@@ -15,4 +15,6 @@ Single place for state. Rules files carry none of it.
 Waiting for the owner: [owner-ledger.md](owner-ledger.md) (defaults are
 standing until revised).
 
+P1-S0 done (gate `./run_tests.sh`, tag `mdp-original`, `tools/build_original.sh`).
+
 Next: owner says "start P1" (P1-S0 first).

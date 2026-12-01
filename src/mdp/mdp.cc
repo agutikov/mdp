@@ -28,7 +28,7 @@ using namespace std::chrono_literals;
 #define MDP_MSG_ID_MAX (0x003FFFFFFFFFFFFFul)
 #define MDP_MSG_ID_MASK (~(0xFFull << 56))
 
-#define MDP_GET_ID(_flags_and_id_) ((_flags_and_id_)&MDP_MSG_ID_MASK)
+#define MDP_GET_ID(_flags_and_id_) ((_flags_and_id_) & MDP_MSG_ID_MASK)
 
 #define MDP_MSG_FLAGS(X) (((uint64_t)(X)) << 56)
 
@@ -96,7 +96,8 @@ struct mdp_confirmation
 
     mdp_confirmation(uint64_t flags_and_id) :
         flags_and_id(flags_and_id), next_restransmit(std::chrono::steady_clock::now() + heartbeat_period * 2)
-    {}
+    {
+    }
 
     void inc()
     {

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# The gate: every per-commit check, in order. Fails on the first failure.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+step() { echo; echo "=== $* ==="; }
+
+step "build (warning_level=3)"
+[ -f build/build.ninja ] || meson setup build -Dwarning_level=3
+meson configure build -Dwarning_level=3 >/dev/null
+ninja -C build
+
+step "format"
+if command -v clang-format >/dev/null; then
+    find include src tests -type f \( -name '*.cc' -o -name '*.h' -o -name '*.hpp' \) \
+        -print0 | xargs -0 clang-format --dry-run --Werror
+else
+    echo "SKIPPED: clang-format not installed; format check NOT run" >&2
+fi
+
+step "tests"
+meson test -C build --print-errorlogs
+
+for cfg in "asan:address,undefined" "tsan:thread"; do
+    dir=build/${cfg%%:*}
+    san=${cfg#*:}
+    step "tests under sanitizer $san"
+    if [ -f $dir/build.ninja ]; then
+        meson configure $dir -Dwarning_level=3 -Db_sanitize=$san -Db_lundef=false >/dev/null
+    else
+        meson setup $dir -Dwarning_level=3 -Db_sanitize=$san -Db_lundef=false
+    fi
+    ninja -C $dir
+    meson test -C $dir --print-errorlogs
+done
+
+step "release voice"
+tools/release_voice.sh
+
+step "generators"
+while read -r g; do
+    case "$g" in ''|'#'*) continue ;; esac
+    echo "$g --check"
+    $g --check
+done < tools/generators.list
+
+step "gate honesty"
+tools/check_gate.sh
+
+echo; echo "run_tests.sh: all steps passed"

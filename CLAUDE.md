@@ -9,7 +9,7 @@ Rules, locations and commands only. No status, counts or measurements here
 - **Product**: `include/`, `src/`, `tests/`, `README.md`, `docs/`. Describes
   only its current state. It never names or links the process: no plan ids
   (`M0`, `P1-S2`), decision ids (`Q-…`), owner-ledger ids (`O-…`), stage names,
-  dates, or the path `plans/`. A "release voice" check (created in P1-S0)
+  dates, or the path `plans/`. The "release voice" check (`tools/release_voice.sh`)
   fails the gate on such lines.
 - **Process**: `plans/`, `CLAUDE.md`, gate and CI scripts, `tools/`
   (benchmark and gate tooling). It reads the product.
@@ -37,7 +37,8 @@ Rules, locations and commands only. No status, counts or measurements here
 meson setup build            # first time; C++20, needs Asio headers (libasio-dev)
 ninja -C build               # build
 build/src/peer/mdp_peer <listen_addr> <listen_port> [<peer_addr> <peer_port>]
-./run_tests.sh               # the gate — does not exist yet; created by P1-S0
+./run_tests.sh               # the gate: build, format, tests, ASan/UBSan, TSan, release voice, generators
+tools/build_original.sh      # builds the mdp-original tag in build/original; prints its mdp_peer path
 ```
 
 `build/` and `logs/` are git-ignored; so is anything a script rewrites

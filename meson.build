@@ -23,3 +23,8 @@ inc = include_directories('include')
 
 subdir('src/mdp')
 subdir('src/peer')
+
+# Warnings are errors for new code (tests). The original sources still carry
+# warnings of their own; they are shown but do not fail the build.
+werror_args = ['-Werror']
+subdir('tests')
