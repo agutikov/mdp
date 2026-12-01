@@ -1,0 +1,18 @@
+# Status
+
+Single place for state. Rules files carry none of it.
+
+| Milestone | Phase | State |
+| --- | --- | --- |
+| M0 PoC | P1 refactor + instrumentation | planned, not started |
+| M0 PoC | P2 metrics and correctness | planned, not started |
+| M0 PoC | P3 benchmark infrastructure | planned, not started |
+| M0 PoC | P4 unoptimized baseline | planned, not started |
+| M0 PoC | P5 minimal optimizations | planned, not started |
+| M0 PoC | P6 results | planned, not started |
+| M1–M6 | see [roadmap.md](roadmap.md) | outline only |
+
+Waiting for the owner: [owner-ledger.md](owner-ledger.md) (defaults are
+standing until revised).
+
+Next: owner says "start P1" (P1-S0 first).

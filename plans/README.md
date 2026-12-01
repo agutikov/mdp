@@ -1,0 +1,40 @@
+# Plans
+
+Plan tree: **milestone → phase → stage**. A finished plan is deleted (it stays
+in `git log --diff-filter=D`) after references are re-aimed; only unfinished
+work lives here. Status is in [STATUS.md](STATUS.md).
+
+```
+plans/
+  STATUS.md            where we are
+  owner-ledger.md      questions that wait for the owner (O-NNN, sticky)
+  rulings.md           the owner's rulings, in their words (binding)
+  roadmap.md           later milestones M1..M6, briefly
+  decisions/           one file per decision, final answer only (Q-NNN, sticky)
+  ideas/               the owner's own writing, kept verbatim
+  m0-poc/              milestone 0: preliminary proof of concept (detailed)
+    README.md          goal, scope, exit criteria, phase list
+    findings/          audit results, one file per topic (F-NNN)
+    open_questions/    work items (not owner questions)
+    p1-refactor/ … p6-results/   phases; README + one file per stage
+```
+
+## Conventions
+
+- A phase has a README (goal, scope, exit criteria) and one file per stage
+  (`sN-name.md`). A stage that needs its own folders becomes a folder with a
+  README. `findings/`, `open_questions/`, `evaluation/` exist where there is
+  something to put in them.
+- A stage brief: goal, files in scope, exit criteria, and which sweeps run
+  **after the last data/corpus edit**.
+- At a phase's close: open items move up to the milestone, closed ones go with
+  the phase. At the milestone's close: open items go to the next milestone.
+  Declared for M0: phase folders are kept until M0 ends (the final report
+  cites them).
+- Ids are never reused. Decisions are cited bare (`Q-001`). Open questions are
+  cited by nothing in the product.
+- Product text (README, headers, source comments, tests) never cites anything
+  in this tree. The release-voice check (P1-S0) enforces it.
+- `ideas/` is authoritative on intent. `../TODO.md` and `../peer.txt` are older
+  owner notes still in place; P1-S1 absorbs `TODO.md` into plans and then it is
+  deleted.

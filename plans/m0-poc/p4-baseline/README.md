@@ -1,0 +1,40 @@
+# P4 — Unoptimized baseline evaluation
+
+**Goal.** Publish what MDP, as left by P1, actually does against TCP and UDP,
+and find where it is limited — **before** changing anything (R-9).
+
+Variants measured: `original` (tag, unreliable data — packets/s only, labelled
+as such, Q-003), `unoptimized` (end of P1), `tcp-framed`, `udp-mmsg`, iperf2.
+
+## Stages (each = a set of sweep files from P3 + a results page + a short analysis)
+
+| Stage | Brief | Output |
+| --- | --- | --- |
+| S1 Environment characterization | Machine, governor, cores/SMT/NUMA, NIC, loopback and veth limits with `iperf2`/`udp_mmsg` (the ceiling any MDP number is read against), noise floor of repeated runs. | `results/env.md`, noise bound used by later stages |
+| S2 Raw baselines | TCP (buffer sizes), UDP (iperf2), raw `sendmmsg/recvmmsg`, framed TCP with batching: throughput and CPU vs message size. | Ceiling curves |
+| S3 MDP vs message size and MTU | Throughput (msg/s, packets/s, goodput), CPU/message, efficiency vs 64 B … 4 MiB and MTU 576/1500/9000/65536. Crossover points with framed TCP. | Curves + crossover table |
+| S4 Loss and RTT | Goodput and tail latency vs loss 0 … 90 % and RTT 0.1 … 50 ms; TCP under identical netem; MDP retransmission/confirmation overhead. | Resilience curves; where MDP wins/loses vs TCP |
+| S5 Latency–throughput | Offered load 10 % … overload, open-loop; p50…p99.9; saturation behaviour (queue growth, stalls, fairness). | Load curves |
+| S6 Scalability | Peers 1…64 and topologies 1:1, N:1, 1:N, N:N; cores 1…unrestricted; per-peer fairness; peer-table and confirmation-state growth. | Scaling curves, bottleneck candidates |
+| S7 Recovery and failure | Burst loss, outage, peer kill and reconnect, duplication, reordering; recovery times. | Recovery table; limitations list |
+| S8 Profiling | `perf record` flame graphs, allocation counts, lock contention, syscall counts for the configurations where S3–S6 show limits; one page per bottleneck. | Ranked bottleneck list with evidence |
+| S9 Publish | Baseline report: commands that re-take every number, raw measurement bundle policy (summaries committed, raw runs described), protocol limitations noted as findings. | Report; `results/` committed |
+
+## Rules
+
+- Single-parameter sweeps first; a two-parameter grid only where S3–S6 show an
+  interaction, and then a small one.
+- Every table row says: build commit, sweep file, repeat count, spread,
+  environment fingerprint, eligible/ineligible.
+- Limitations and anomalies are findings with witnesses (the register
+  convention), not prose.
+- No code changes to MDP in this phase except bug fixes filed as wrong answers
+  (own commit, regression test); any such fix is a **new unoptimized build id**
+  and the affected stages are re-run.
+
+## Exit criteria
+
+Every sweep of the P3 coverage table marked ready has run; the report answers
+for each of H1 (message-oriented vs stream, only where tested), H4 (HOL
+blocking under loss), H5 (batching/CPU) what the data says, or says "not
+tested"; ranked bottlenecks feed P5.
