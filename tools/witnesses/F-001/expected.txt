@@ -1,0 +1,5 @@
+data id 3 reached the receiver: yes
+receiver sent a confirmation entry for id 3: yes
+confirmation entries of id 3 that reached the sender: 0
+sender announced watermark >= 3 (correct value: 2): yes
+receiver stopped repeating id 3 (last entry before the final quarter of its confirmation packets): yes

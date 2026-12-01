@@ -9,5 +9,27 @@ header length is not checked (short datagram, flags from stale buffer).
 packet (and past the buffer). Also a datagram shorter than the header reads
 leftover bytes of the previous packet.
 
-**Witness to build.** Send a datagram with `msg_size_bytes = 0xFFFFFFFF` under
-AddressSanitizer.
+**Witness.** `tools/witnesses/F-005/run.sh`: crafted datagrams to an
+AddressSanitizer build of the original (`tools/witnesses/build_original_asan.sh`,
+second Meson build dir under `build/original/`, git-ignored) and one short
+datagram to the ordinary original build.
+
+**Status: confirmed (wrong answer, remotely triggerable out-of-bounds read).**
+Output of `tools/witnesses/F-005/run.sh` (also `expected.txt`):
+
+```
+(a) AddressSanitizer: global-buffer-overflow READ in peer_copy_rcvd_data
+(a) peer aborted: yes
+(b) AddressSanitizer: global-buffer-overflow READ in peer_consume_confirmations
+(b) peer aborted: yes
+(c) well-formed datagram, id 0x102030405: confirmed: yes
+(c) 1-byte datagram: confirmed as id 0x1020304ff built from the previous header: yes
+```
+
+(a) a data datagram of 120 bytes claiming 16 MiB: the receiver copies 16 MiB
+out of its global receive state (`mdp.cc:372`). (b) a confirmation datagram
+claiming 0xFFFFFFF0 bytes: the entry loop reads past the buffer (`mdp.cc:400`).
+(c) a 1-byte datagram is accepted as a data message whose header is the
+previous datagram's header with one byte replaced. The unchecked length is
+also the source of the heap allocation of `msg_size_bytes` bytes in (a).
+Kind: bug.

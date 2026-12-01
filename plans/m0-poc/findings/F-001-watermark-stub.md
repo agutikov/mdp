@@ -11,9 +11,27 @@ Correct value: (smallest id still awaiting confirmation) − 1, or the last sent
 id when nothing is pending. Today it only looks right because no data message
 is ever pending (F-002).
 
-**Witness to build.** Send ids 1..N, drop the confirmation of id 3 only, deliver
-the rest; observe watermark and the sender's trimming of confirmation 3.
+**Witness.** `tools/witnesses/F-001/run.sh` (sender, shim, receiver on loopback;
+the shim strips the confirmation entry of id 3 from every packet and nothing
+else; the trace shows the watermark word of every service packet the sender
+emits).
 
 **Disposition.** Becomes a stage requirement only by owner ruling; P1-S6 is
 planned on the assumption that it is wanted (it is the "ACK-of-ACK watermark"
 of the ideas).
+
+**Status: confirmed (wrong answer).** Output of `tools/witnesses/F-001/run.sh`
+(also `expected.txt`; run-to-run numbers go to stderr):
+
+```
+data id 3 reached the receiver: yes
+receiver sent a confirmation entry for id 3: yes
+confirmation entries of id 3 that reached the sender: 0
+sender announced watermark >= 3 (correct value: 2): yes
+receiver stopped repeating id 3 (last entry before the final quarter of its confirmation packets): yes
+```
+
+Id 3 stays unconfirmed at the sender, yet the sender announces a watermark above
+it as soon as any higher id is confirmed; the receiver then trims and stops
+repeating its confirmation of 3. With data retransmission (F-002) such an id
+would be abandoned, not resent. Kind: bug.
