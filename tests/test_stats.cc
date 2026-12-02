@@ -112,27 +112,30 @@ static void scripted_sequence()
         CHECK_EQ(s.peers[0].counters.messages_received, 1u);
     }
 
-    // 2. the same datagram again: counted as received again (duplicates are
-    // not detected yet, so none is counted as dropped)
+    // 2. the same datagram again: counted as received again, dropped as a
+    // duplicate (and confirmed again)
     d = inject(b, r, data1.cspan());
     expect(d, "duplicate data", 1, 120, &mdp::counters::rx_data_packets, &mdp::counters::rx_data_bytes);
     CHECK_EQ(d(&mdp::counters::messages_received), 1u);
-    CHECK_EQ(d(&mdp::counters::duplicates_dropped), 0u);
+    CHECK_EQ(d(&mdp::counters::duplicates_dropped), 1u);
 
     // 3. a heartbeat carrying the watermark 7
     d = inject(b, r, raw::confirmation(7, {}).cspan());
     expect(d, "heartbeat", 1, 28, &mdp::counters::rx_heartbeat_packets, &mdp::counters::rx_heartbeat_bytes);
     CHECK_EQ(b.stats_snapshot().peers[0].pccmid, 7u);
 
-    // 4. a confirmation: watermark 5, received entries 10 and 11, delivered entry 12
+    // 4. a confirmation: watermark 5 (the peer's watermark does not decrease:
+    // it stays 7), received entries 10 and 11, delivered entry 12; this instance
+    // sent no messages, so the entries are ignored
     d = inject(b, r, raw::confirmation(5, { raw::received(10), raw::received(11), raw::delivered(12) }).cspan());
     expect(d, "confirmation", 1, 52, &mdp::counters::rx_confirmation_packets, &mdp::counters::rx_confirmation_bytes);
-    CHECK_EQ(d(&mdp::counters::messages_confirmed_received), 2u);
+    CHECK_EQ(d(&mdp::counters::messages_confirmed_received), 0u);
+    CHECK_EQ(d(&mdp::counters::confirmations_ignored), 3u);
     {
         auto p = b.stats_snapshot().peers[0];
-        CHECK_EQ(p.ccmid, 11u);
-        CHECK_EQ(p.pccmid, 5u);
-        CHECK_EQ(p.counters.messages_confirmed_received, 2u);
+        CHECK_EQ(p.ccmid, 0u);
+        CHECK_EQ(p.pccmid, 7u);
+        CHECK_EQ(p.counters.messages_confirmed_received, 0u);
         CHECK_EQ(p.counters.rx_confirmation_packets, 1u);
     }
 
@@ -192,11 +195,11 @@ static void scripted_sequence()
     CHECK_EQ(c.messages_confirmed_delivered, 0u);
     CHECK_EQ(c.messages_timed_out, 0u);
     CHECK_EQ(c.retransmissions_data, 0u);
-    CHECK_EQ(c.duplicates_dropped, 0u);
+    CHECK_EQ(c.duplicates_dropped, 1u);
     CHECK_EQ(c.reordered_seen, 0u);
     CHECK_EQ(s.gauges.pending_transmissions, 0u);
     CHECK_EQ(s.gauges.incomplete_messages, 0u);
-    CHECK_EQ(s.gauges.delivery_queue_length, 2u);
+    CHECK_EQ(s.gauges.delivery_queue_length, 1u);
 
     // Sent side: nothing but confirmations and heartbeats, exact after stop()
     CHECK_EQ(c.tx_data_packets, 0u);
@@ -237,7 +240,8 @@ static void two_instances()
     std::atomic<bool> never{ false };
     CHECK_EQ(generate_load(tx, tx.connect(rx.local_endpoint()), static_cast<int64_t>(N), 1024, never), static_cast<int64_t>(N));
 
-    CHECK(wait_for([&] { return tx.stats_snapshot().counters.tx_data_packets >= N; }));
+    auto first_sends = [&](const mdp::stats& s) { return s.counters.messages_sent - s.counters.retransmissions_data; };
+    CHECK(wait_for([&] { return first_sends(tx.stats_snapshot()) >= N; }));
     CHECK(wait_for([&] { return rx.stats_snapshot().counters.rx_data_packets >= N * 9 / 10; }));
     // tx stops first: from then on rx receives nothing but what was in flight
     tx.stop();
@@ -247,10 +251,12 @@ static void two_instances()
     auto t = tx.stats_snapshot();
     auto r = rx.stats_snapshot();
 
-    // Sender: every message of the load was sent exactly once
-    CHECK_EQ(t.counters.tx_data_packets, N);
-    CHECK_EQ(t.counters.messages_sent, N);
-    CHECK_EQ(t.counters.tx_data_bytes, N * DATAGRAM);
+    // Sender: every message of the load was sent once, and again as often as
+    // it was retransmitted
+    const uint64_t sent = N + t.counters.retransmissions_data;
+    CHECK_EQ(t.counters.tx_data_packets, sent);
+    CHECK_EQ(t.counters.messages_sent, sent);
+    CHECK_EQ(t.counters.tx_data_bytes, sent * DATAGRAM);
     CHECK_EQ(t.counters.tx_packets,
              t.counters.tx_data_packets + t.counters.tx_confirmation_packets + t.counters.tx_heartbeat_packets);
     CHECK_EQ(t.counters.tx_bytes, t.counters.tx_data_bytes + t.counters.tx_confirmation_bytes + t.counters.tx_heartbeat_bytes);
@@ -284,7 +290,7 @@ static void two_instances()
     CHECK(r.counters.rx_packets <= t.counters.tx_packets);
     uint64_t lost = t.counters.tx_packets - r.counters.rx_packets;
     CHECK(lost <= t.counters.tx_packets / 10 + 3);
-    CHECK(r.counters.rx_data_packets <= N);
+    CHECK(r.counters.rx_data_packets <= sent);
     CHECK(r.counters.rx_data_packets >= N * 9 / 10);
     CHECK(t.counters.tx_bytes >= r.counters.rx_bytes);
     uint64_t lost_bytes = t.counters.tx_bytes - r.counters.rx_bytes;

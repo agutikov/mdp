@@ -28,3 +28,5 @@ One observed run (numbers vary, they go to stderr): the shim saw 575790 data
 ids, dropped 57337 (10 %), none of the ids was sent twice and none of the
 dropped ones reappeared. The sender's `transmissions` map exists in three source
 lines and is never filled. Kind: unfinished feature.
+
+**Disposition: done in P1-S6.** Data is kept until confirmed and retransmitted with exponential back-off up to `retransmission_retry_limit`, then reported as `timeout` (outcome unknown).

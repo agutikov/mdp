@@ -149,7 +149,8 @@ static void send_errors_and_limits()
 
     // A failed send does not take an id: the next one that fits gets 4.
     c.start();
-    CHECK(wait_for([&] { return c.message_state(p, 3) != mdp::message_status::queued; }));
+    other.start(); // confirms: the three messages leave the limit
+    CHECK(wait_for([&] { return c.message_state(p, 3) == mdp::message_status::received_by_peer; }));
     CHECK(c.send(p, bytes("e")).id == 4u);
 
     c.stop();

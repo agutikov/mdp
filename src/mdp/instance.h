@@ -71,8 +71,17 @@ struct context::impl
     // Appends to the events queue (dropping the oldest beyond the limit).
     void push_event(event_type type, peer_id peer, msg_id id);
 
-    // Queues a received message for receive(); drops it when the peer's queue is full.
-    void deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer payload);
+    // Queues a received message for receive(). False (and the message is not
+    // taken) when the delivery queue is full.
+    bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer payload);
+
+    // Counts and publishes what the sender window reported for `peer`.
+    void publish_events(mdp_peer& peer, std::span<const sender_window::event> events);
+
+    // Counts (and warns about) sender window misuse detected for `peer`.
+    void note_anomalies(mdp_peer& peer);
+
+    bool rx_full_warned = false; // under rx_mutex
 
     // Unblocks the receiver thread and makes both loops exit.
     void request_stop();

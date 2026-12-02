@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP statistics snapshot (mdp::stats_to_json)",
   "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
-  "x-schema-version": 2,
+  "x-schema-version": 3,
   "x-csv-columns": [
     "schema",
     "t_ms",
@@ -42,9 +42,14 @@
     "messages_confirmed_received",
     "messages_confirmed_delivered",
     "messages_timed_out",
+    "messages_delivery_timed_out",
     "retransmissions_data",
+    "confirmations_ignored",
+    "window_anomalies",
     "retransmissions_confirmation",
     "duplicates_dropped",
+    "stale_dropped",
+    "rx_queue_full",
     "reordered_seen",
     "pending_transmissions",
     "pending_confirmations",
@@ -70,7 +75,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 2,
+      "const": 3,
       "description": "Schema version"
     },
     "peer_count": {
@@ -132,9 +137,14 @@
         "messages_confirmed_received",
         "messages_confirmed_delivered",
         "messages_timed_out",
+        "messages_delivery_timed_out",
         "retransmissions_data",
+        "confirmations_ignored",
+        "window_anomalies",
         "retransmissions_confirmation",
         "duplicates_dropped",
+        "stale_dropped",
+        "rx_queue_full",
         "reordered_seen"
       ],
       "properties": {
@@ -296,17 +306,32 @@
         "messages_confirmed_delivered": {
           "type": "integer",
           "minimum": 0,
-          "description": "Delivered-to-application confirmations received (not produced yet)"
+          "description": "Delivered-to-application confirmations received for messages we sent"
         },
         "messages_timed_out": {
           "type": "integer",
           "minimum": 0,
-          "description": "Messages abandoned after the retransmission limit (no data retransmission yet)"
+          "description": "Messages abandoned after the retransmission limit"
+        },
+        "messages_delivery_timed_out": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Received-confirmed messages whose delivered-confirmation did not arrive in time"
         },
         "retransmissions_data": {
           "type": "integer",
           "minimum": 0,
-          "description": "Data message retransmissions (no data retransmission yet)"
+          "description": "Data message retransmissions"
+        },
+        "confirmations_ignored": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Confirmation entries for messages that were not waiting for one"
+        },
+        "window_anomalies": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sender window misuse detected (non-monotone ids or watermark); nothing is claimed"
         },
         "retransmissions_confirmation": {
           "type": "integer",
@@ -316,12 +341,22 @@
         "duplicates_dropped": {
           "type": "integer",
           "minimum": 0,
-          "description": "Duplicate data messages dropped (no duplicate detection yet)"
+          "description": "Duplicate data messages dropped (their confirmation is repeated)"
+        },
+        "stale_dropped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data messages dropped because the peer's watermark had passed them"
+        },
+        "rx_queue_full": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data messages dropped unconfirmed because the delivery queue was full"
         },
         "reordered_seen": {
           "type": "integer",
           "minimum": 0,
-          "description": "Data messages seen out of order (not detected yet)"
+          "description": "New data messages that arrived with an id below the highest seen"
         }
       }
     },
@@ -370,12 +405,12 @@
         "pending_transmissions": {
           "type": "integer",
           "minimum": 0,
-          "description": "Sent messages waiting for confirmation (no data retransmission yet)"
+          "description": "Sent messages waiting for a received-confirmation"
         },
         "pending_confirmations": {
           "type": "integer",
           "minimum": 0,
-          "description": "Confirmations produced and not yet trimmed by the peer's watermark"
+          "description": "Confirmation entries we owe the peer: not yet passed by its watermark, or delivered entries still repeated"
         },
         "incomplete_messages": {
           "type": "integer",

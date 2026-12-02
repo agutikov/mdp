@@ -73,149 +73,97 @@ static void sstate_seal(mdp::context::impl& inst)
     }
 }
 
-// Do not check if will fit messages, expect caller will not try to send more than allowed
-void sstate_prepare_confirmations(sender_state& sstate,
-                                  const mdp::endpoint& addr,
-                                  uint64_t complete_confirmed_msg_id,
-                                  const std::vector<uint64_t>& confirmations,
-                                  mdp_peer* peer,
-                                  bool retransmission)
+// Entries of one peer into confirmation datagrams (each carries the watermark);
+// the caller made sure there are enough free slots.
+static void sstate_prepare_confirmations(sender_state& sstate,
+                                         mdp_peer& peer,
+                                         uint64_t watermark,
+                                         const std::vector<mdp::receiver_window::entry_out>& entries)
 {
-    auto conf_it = confirmations.begin();
-    auto end = confirmations.end();
-    int pending_confirms_count = confirmations.size();
-
-    while (conf_it != end && sstate.msg_count < sstate.messages_capacity) {
-
-        int this_msg_conf_capacity = sstate.msg_confirms_capacity;
-        if (pending_confirms_count < sstate.msg_confirms_capacity) {
-            this_msg_conf_capacity = pending_confirms_count;
+    size_t next = 0;
+    while (next < entries.size()) {
+        size_t n = std::min<size_t>(entries.size() - next, sstate.msg_confirms_capacity);
+        uint32_t repeats = 0;
+        std::vector<uint64_t> words;
+        words.reserve(n);
+        for (size_t i = next; i < next + n; i++) {
+            words.push_back(entries[i].word);
+            repeats += entries[i].repeat ? 1 : 0;
         }
-
-        uint32_t size = (this_msg_conf_capacity + 1) * sizeof(uint64_t);
-
-        tx_tag tag{ pkt_class::confirmation, peer, retransmission ? static_cast<uint32_t>(this_msg_conf_capacity) : 0u };
-        std::byte* out = sstate_prepare_service_msg(sstate, addr, mdp::wire::service_confirmation, size, tag);
+        uint32_t size = static_cast<uint32_t>((n + 1) * sizeof(uint64_t));
+        std::byte* out = sstate_prepare_service_msg(
+            sstate, peer.addr, mdp::wire::service_confirmation, size, tx_tag{ pkt_class::confirmation, &peer, repeats });
         if (out == nullptr) {
-            break;
+            return;
         }
-
-        // The watermark and the table of confirmations
-        auto first = conf_it;
-        conf_it += this_msg_conf_capacity;
-        mdp::wire::encode_confirmation(std::span<std::byte>(out, size),
-                                       complete_confirmed_msg_id,
-                                       std::span<const uint64_t>(&*first, this_msg_conf_capacity));
-
-        pending_confirms_count -= this_msg_conf_capacity;
+        mdp::wire::encode_confirmation(std::span<std::byte>(out, size), watermark, words);
+        next += n;
     }
 }
 
-bool sstate_prepare_peer_first_confirm_msgs(mdp::context::impl& inst, std::shared_ptr<mdp_peer> peer)
+static void sstate_prepare_heartbeat(mdp::context::impl& inst, mdp_peer& peer, uint64_t watermark)
 {
-    sender_state& sstate = inst.sstate;
-    std::vector<uint64_t> confirmations_to_send = peer->get_first_confirmations_portion();
-
-    if (!confirmations_to_send.empty()) {
-        sstate_prepare_confirmations(sstate,
-                                     peer->addr,
-                                     peer->complete_confirmed_msg_id.load(std::memory_order_relaxed),
-                                     confirmations_to_send,
-                                     peer.get(),
-                                     false);
-
-        if (!peer->add_pending_confirmations(confirmations_to_send)) {
-            sstate.confirmations_overflow = true;
-        }
-
-        return true;
-    }
-
-    return false;
-}
-
-bool sstate_prepare_peer_confirm_msgs(mdp::context::impl& inst, std::shared_ptr<mdp_peer> peer)
-{
-    sender_state& sstate = inst.sstate;
-    std::vector<uint64_t> confirmations_to_send = peer->get_confirmations_to_send();
-
-    if (!confirmations_to_send.empty()) {
-        sstate_prepare_confirmations(sstate,
-                                     peer->addr,
-                                     peer->complete_confirmed_msg_id.load(std::memory_order_relaxed),
-                                     confirmations_to_send,
-                                     peer.get(),
-                                     true);
-
-        return true;
-    }
-
-    return false;
-}
-
-bool sstate_prepare_peer_heartbeat_msg(mdp::context::impl& inst, std::shared_ptr<mdp_peer> peer)
-{
-    sender_state& sstate = inst.sstate;
-    if (peer->last_heartbeat_sent + inst.cfg.peer_heartbeat_delay > std::chrono::steady_clock::now()) {
-        return false;
-    }
-
     std::byte* out = sstate_prepare_service_msg(
-        sstate, peer->addr, mdp::wire::service_confirmation, sizeof(uint64_t), tx_tag{ pkt_class::heartbeat, peer.get(), 0 });
-    if (out == nullptr) {
-        return false;
-    }
-
-    mdp::wire::encode_confirmation(
-        std::span<std::byte>(out, sizeof(uint64_t)), peer->complete_confirmed_msg_id.load(std::memory_order_relaxed), {});
-
-    return true;
-}
-
-void sstate_prepare_peer_confirms(mdp::context::impl& inst, std::shared_ptr<mdp_peer> peer)
-{
-    peer->trim_confirmations();
-
-    if (sstate_prepare_peer_first_confirm_msgs(inst, peer) || sstate_prepare_peer_confirm_msgs(inst, peer) ||
-        sstate_prepare_peer_heartbeat_msg(inst, peer)) {
-        peer->last_heartbeat_sent = std::chrono::steady_clock::now();
+        inst.sstate, peer.addr, mdp::wire::service_confirmation, sizeof(uint64_t), tx_tag{ pkt_class::heartbeat, &peer, 0 });
+    if (out != nullptr) {
+        mdp::wire::encode_confirmation(std::span<std::byte>(out, sizeof(uint64_t)), watermark, {});
     }
 }
 
-static void sender_prepare_service_messages(mdp::context::impl& inst)
-{
-    auto all_peers = inst.peers.get_all_peers();
-
-    for (auto peer : all_peers) {
-        if (peer->blacklisted.load(std::memory_order_relaxed)) {
-            continue;
-        }
-        sstate_prepare_peer_confirms(inst, peer);
-    }
-}
-
-// Moves messages queued by send() into the datagram batch, a few per peer per
-// round.
-static void sender_prepare_data_messages(mdp::context::impl& inst)
+// The confirmations that are due for the peer, or a heartbeat when the last
+// service packet is older than the heartbeat delay.
+static void sender_prepare_service_messages(mdp::context::impl& inst, mdp_peer& peer, mdp::time_point now)
 {
     sender_state& sstate = inst.sstate;
-    std::vector<mdp_peer::queued_message> batch;
-    for (auto& peer : inst.peers.get_all_peers()) {
-        if (peer->blacklisted.load(std::memory_order_relaxed)) {
-            continue;
+    uint64_t watermark;
+    {
+        std::lock_guard<std::mutex> lock(peer.mtx);
+        watermark = peer.swin.watermark();
+    }
+    inst.note_anomalies(peer);
+
+    // At most 32 datagrams of entries per peer per round, the peer lock taken
+    // for one datagram at a time so that the receiver thread is not starved.
+    bool any = false;
+    for (int i = 0; i < 32 && sstate.msg_count < sstate.messages_capacity; i++) {
+        std::vector<mdp::receiver_window::entry_out> entries;
+        {
+            std::lock_guard<std::mutex> lock(peer.mtx);
+            entries = peer.rwin.poll(now, sstate.msg_confirms_capacity);
         }
-        int room = sstate.messages_capacity - sstate.msg_count;
-        if (room <= 0) {
+        if (entries.empty()) {
             break;
         }
-        batch.clear();
-        peer->pop_queued(batch, std::min(room, 32));
-        for (auto& m : batch) {
-            std::byte* data = sstate_prepare_data_msg(sstate, *peer, static_cast<uint32_t>(m.payload->size()), m.id);
-            if (data) {
-                memcpy(data, m.payload->data(), m.payload->size());
-            }
-            peer->mark_sent(m.id);
+        any = true;
+        sstate_prepare_confirmations(sstate, peer, watermark, entries);
+    }
+    if (any) {
+        peer.last_heartbeat_sent = now;
+    } else if (sstate.msg_count < sstate.messages_capacity && peer.last_heartbeat_sent + inst.cfg.peer_heartbeat_delay <= now) {
+        sstate_prepare_heartbeat(inst, peer, watermark);
+        peer.last_heartbeat_sent = now;
+    }
+}
+
+// Moves what has to be transmitted into the datagram batch: retransmissions that
+// are due and messages queued by send(), a few per peer per round.
+static void sender_prepare_data_messages(mdp::context::impl& inst, mdp_peer& peer, mdp::time_point now)
+{
+    sender_state& sstate = inst.sstate;
+    int room = sstate.messages_capacity - sstate.msg_count;
+    if (room <= 0) {
+        return;
+    }
+    std::vector<mdp_peer::tx_item> items;
+    std::vector<mdp::sender_window::event> events;
+    peer.collect_tx(now, std::min(room, 32), inst.cfg.max_enqueued_packets, items, events);
+    inst.publish_events(peer, events);
+    inst.note_anomalies(peer);
+    for (auto& m : items) {
+        std::byte* data = sstate_prepare_data_msg(sstate, peer, static_cast<uint32_t>(m.payload->size()), m.id);
+        if (data) {
+            memcpy(data, m.payload->data(), m.payload->size());
+            sstate.tags[sstate.msg_count - 1].retransmission = m.retransmission;
         }
     }
 }
@@ -261,6 +209,12 @@ static void sender_send_messages(mdp::context::impl& inst)
             if (tag.peer) {
                 count_tx(tag.peer->ctrs, tag.cls, msg->msg_len);
             }
+            if (tag.retransmission) {
+                add(inst.ctrs.retransmissions_data);
+                if (tag.peer) {
+                    add(tag.peer->ctrs.retransmissions_data);
+                }
+            }
             if (tag.retransmitted_entries) {
                 add(inst.ctrs.retransmissions_confirmation, tag.retransmitted_entries);
                 if (tag.peer) {
@@ -279,22 +233,32 @@ static void sender_thread_task(mdp::context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
     sstate.msg_count = 0;
+    auto now = std::chrono::steady_clock::now();
 
-    // First - put confirmations into packets buffer
-    sender_prepare_service_messages(inst);
-
-    if (sstate.confirmations_overflow) {
-        inst.fail(
-            { mdp::error_code::confirmations_overflow, 0, "confirmations are not trimming: over 1000000 pending for a peer" });
-        return;
+    auto peers = inst.peers.get_all_peers();
+    for (auto& peer : peers) {
+        if (peer->id_exhausted.load(std::memory_order_relaxed)) {
+            inst.fail(
+                { mdp::error_code::id_space_exhausted, 0, "message ids to " + mdp::to_string(peer->addr) + " passed 2^53" });
+            return;
+        }
     }
 
-    // Next - put the messages queued by send() into packets buffer
-    sender_prepare_data_messages(inst);
+    // First - confirmations
+    for (auto& peer : peers) {
+        if (!peer->blacklisted.load(std::memory_order_relaxed)) {
+            sender_prepare_service_messages(inst, *peer, now);
+        }
+    }
+
+    // Next - the messages queued by send() and retransmissions
+    for (auto& peer : peers) {
+        if (!peer->blacklisted.load(std::memory_order_relaxed)) {
+            sender_prepare_data_messages(inst, *peer, now);
+        }
+    }
 
     sender_send_messages(inst);
-
-    // std::this_thread::sleep_for(1s);
 }
 
 void sender_thread_loop(mdp::context::impl& inst)

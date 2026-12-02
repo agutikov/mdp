@@ -27,9 +27,12 @@ This page describes what the code does today.
   flags in the top byte, a size, a block sequence number and a CRC-32 checked on
   receipt (`checksum=off` turns it off); every datagram is validated against
   its length before use ([docs/protocol.md](docs/protocol.md)).
-- Receiving peers batch confirmations; confirmations are retransmitted with
-  exponential back-off until the sender's watermark
-  (`complete_confirmed_msg_id`) passes them.
+- Reliable delivery of single-packet messages: the sender keeps and retransmits
+  each message (exponential back-off, retry limit, then a `timeout` event);
+  the receiver drops duplicates, confirms what it took in and what the
+  application consumed, and queues messages for `receive()`; the watermark the
+  sender announces is the highest id below every unconfirmed one
+  ([docs/api.md](docs/api.md)).
 - `mdp_peer` (`src/peer/`) is a demo executable. With a peer address it
   generates load through the public `send()` (the library generates no
   traffic); without one it only receives. It prints packet and byte rates and
@@ -39,9 +42,6 @@ This page describes what the code does today.
 
 ## What does not work yet
 
-- Data messages are not retransmitted, duplicates are not detected, and
-  `delivered_by_peer` / `timeout` events are not produced (see
-  [docs/api.md](docs/api.md)).
 - Messages larger than one packet are not supported.
 - `stop()` is immediate: nothing is drained.
 

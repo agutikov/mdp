@@ -9,10 +9,6 @@
 
 using namespace mdp;
 
-static void peer_consume_confirmations(context::impl& inst,
-                                       const std::shared_ptr<mdp_peer>& peer,
-                                       const std::vector<uint64_t>& entries);
-
 // Counts a datagram for the peer it came from, creating the peer for well-formed
 // datagrams only: a malformed datagram is attributed to a peer that exists.
 static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, const wire::parsed& p, size_t len)
@@ -35,22 +31,78 @@ static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& a
     return peer;
 }
 
-static void handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+// Returns false when the peer was evicted meanwhile (the caller starts again
+// with the peer's new record).
+static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    inst.deliver(peer, p.h.id, buffer(p.payload));
-    peer->push_confirmation(p.h.id);
+    auto now = std::chrono::steady_clock::now();
+    std::lock_guard<std::mutex> lock(peer->mtx);
+    if (peer->evicted) {
+        return false;
+    }
+    switch (peer->rwin.classify(p.h.id)) {
+        case receiver_window::verdict::stale:
+            add(peer->ctrs.stale_dropped);
+            add(inst.ctrs.stale_dropped);
+            return true;
+        case receiver_window::verdict::duplicate:
+            // The sender sent it again: our confirmation probably got lost.
+            peer->rwin.rearm(p.h.id, now);
+            add(peer->ctrs.duplicates_dropped);
+            add(inst.ctrs.duplicates_dropped);
+            return true;
+        case receiver_window::verdict::fresh:
+            break;
+    }
+    if (!inst.deliver(peer, p.h.id, buffer(p.payload))) {
+        // Not confirmed: the sender retransmits when there is room.
+        add(peer->ctrs.rx_queue_full);
+        add(inst.ctrs.rx_queue_full);
+        return true;
+    }
+    peer->rwin.accept(p.h.id, now);
+    if (p.h.id < peer->max_id_seen) {
+        add(peer->ctrs.reordered_seen);
+        add(inst.ctrs.reordered_seen);
+    } else {
+        peer->max_id_seen = p.h.id;
+    }
+    // More pending confirmations than allowed: the peer does not acknowledge.
+    if (peer->rwin.confirmed() > inst.cfg.max_pending_confirmations) {
+        inst.fail({ error_code::confirmations_overflow,
+                    0,
+                    "confirmations are not trimming: over " + std::to_string(inst.cfg.max_pending_confirmations) +
+                        " pending for a peer" });
+    }
+    return true;
 }
 
-static void handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
+    auto now = std::chrono::steady_clock::now();
     std::vector<uint64_t> entries(p.entry_count());
     for (size_t i = 0; i < entries.size(); i++) {
         entries[i] = p.entry(i);
     }
-    // Producer side (data message sender)
-    peer_consume_confirmations(inst, peer, entries);
-    // Consumer side (data message receiver)
-    peer->peers_complete_confirmed_msg_id.store(p.watermark(), std::memory_order_relaxed);
+    // Consumer side (the peer sent the data): its watermark
+    {
+        std::lock_guard<std::mutex> lock(peer->mtx);
+        if (peer->evicted) {
+            return false;
+        }
+        peer->rwin.on_watermark(p.watermark());
+    }
+    // Producer side (we sent the data): what the peer says about our messages
+    if (!entries.empty()) {
+        auto a = peer->on_entries(entries, now);
+        inst.publish_events(*peer, a.events);
+        if (a.ignored_entries) {
+            add(peer->ctrs.confirmations_ignored, a.ignored_entries);
+            add(inst.ctrs.confirmations_ignored, a.ignored_entries);
+        }
+        inst.note_anomalies(*peer);
+    }
+    return true;
 }
 
 static endpoint from_msghdr(const msghdr* hdr)
@@ -62,7 +114,7 @@ static endpoint from_msghdr(const msghdr* hdr)
     return ep;
 }
 
-static void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
+void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
 {
     wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32);
     count_rx(inst.ctrs, p.cls, p.why, datagram.size());
@@ -70,36 +122,14 @@ static void handle_datagram(context::impl& inst, const endpoint& addr, std::span
     if (p.cls == pkt_class::other) {
         return;
     }
-    auto peer = peer_for(inst, addr, p, datagram.size());
-    if (!peer || p.cls == pkt_class::malformed || peer->blacklisted.load(std::memory_order_relaxed)) {
-        return;
-    }
-    if (p.cls == pkt_class::data) {
-        handle_data_msg(inst, peer, p);
-    } else {
-        handle_confirm_msg(inst, peer, p);
-    }
-}
-
-static void peer_consume_confirmations(context::impl& inst,
-                                       const std::shared_ptr<mdp_peer>& peer,
-                                       const std::vector<uint64_t>& entries)
-{
-    for (uint64_t entry : entries) {
-        if (wire::entry_type(entry) != wire::entry_received) {
-            continue;
+    for (;;) {
+        auto peer = peer_for(inst, addr, p, datagram.size());
+        if (!peer || p.cls == pkt_class::malformed || peer->blacklisted.load(std::memory_order_relaxed)) {
+            return;
         }
-        uint64_t confirm_msg_id = wire::entry_id(entry);
-        add(peer->ctrs.messages_confirmed_received);
-        add(inst.ctrs.messages_confirmed_received);
-        if (peer->mark_received(confirm_msg_id)) {
-            inst.push_event(event_type::received_by_peer, peer->id, confirm_msg_id);
-        }
-
-        // update complete_confirmed_msg_id
-        // stub: the correct value is the smallest pending id - 1
-        if (peer->complete_confirmed_msg_id.load(std::memory_order_relaxed) < confirm_msg_id) {
-            peer->complete_confirmed_msg_id.store(confirm_msg_id, std::memory_order_relaxed);
+        bool done = p.cls == pkt_class::data ? handle_data_msg(inst, peer, p) : handle_confirm_msg(inst, peer, p);
+        if (done) {
+            return;
         }
     }
 }

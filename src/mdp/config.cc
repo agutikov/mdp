@@ -177,6 +177,7 @@ const key_entry* keys(size_t& n)
               c.retransmission_retry_limit = static_cast<uint32_t>(n);
           },
           [](const config& c) { return std::to_string(c.retransmission_retry_limit); } },
+        DURATION_KEY(delivery_timeout),
         { "checksum",
           [](config& c, const std::string& v) {
               if (v == "crc32") {
@@ -193,6 +194,8 @@ const key_entry* keys(size_t& n)
         SIZE_KEY(max_packet_size),
         SIZE_KEY(max_enqueued_messages),
         SIZE_KEY(max_enqueued_packets),
+        SIZE_KEY(max_pending_confirmations),
+        SIZE_KEY(max_rx_queue),
         SIZE_KEY(max_tracked_messages),
         SIZE_KEY(max_pending_events),
         SIZE_KEY(socket_receive_buffer),

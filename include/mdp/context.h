@@ -23,7 +23,7 @@
  *   Setup errors (bind, resolve, thread creation) are thrown as exceptions
  *   from the constructor, start() and resolve(). Errors that happen later in
  *   the library threads (an unrecoverable recvmmsg()/sendmmsg() errno, or more
- *   than 1,000,000 unacknowledged confirmations for one peer) never end the
+ *   than config::max_pending_confirmations unacknowledged confirmations for one peer) never end the
  *   process: the instance records the first such error, stops both of its
  *   threads, calls config::on_error (if set) from the failing thread, and
  *   reports it through failed() / last_error(). stop() and the destructor
@@ -49,8 +49,16 @@
  *   a timeout. Events and received messages are handed over only by these
  *   calls, never by a callback; the queues are bounded (config.h:
  *   max_enqueued_messages, max_pending_events).
- *   Delivery is not yet reliable: data is sent once, so a message the network
- *   loses is never received and never produces an event.
+ *   Delivery is reliable up to a limit: a message is kept and sent again until
+ *   the peer confirms it (config::packet_retransmission_timeout, with growing
+ *   waits, at most config::retransmission_retry_limit times), then reported
+ *   with a timeout event and the state timed_out: the outcome is then unknown,
+ *   the peer may have received it. The peer's application gets each message at
+ *   most once, and exactly once unless the sender reports a timeout. Messages
+ *   arrive in the order they were received, not in id order. received_by_peer
+ *   means the peer's library has the message; delivered_by_peer that the
+ *   peer's application took it with receive() (best effort: the confirmation
+ *   is repeated a limited number of times).
  *
  * Threads
  *   Every member function may be called from any thread at any time. Calls

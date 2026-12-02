@@ -22,3 +22,5 @@ receiver's resident memory grew from 5.6 to 11.9 MiB. The only append to the
 per-peer list is commented out (`mdp.cc:374`) and the public header offers no
 call that returns a received message. "Delivered" cannot be told from
 "received". Kind: unfinished feature.
+
+**Disposition: done in P1-S6.** Received messages go to a bounded delivery queue (`max_rx_queue`) read by `receive()`; duplicates are dropped; the delivered confirmation is sent when the application takes the message.

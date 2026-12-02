@@ -6,11 +6,12 @@
  * message states and peers.
  *
  * Messages are sent to peers with context::send() / send_batch(); each
- * (message, peer) pair gets its own id. Data messages are not yet reliable:
- * nothing is retransmitted, duplicates are not detected and a message must fit
- * one packet (config::max_message_size, at most 1024 bytes). What a message
- * went through is reported by events (context::poll_events()) and queried with
- * context::message_state().
+ * (message, peer) pair gets its own id. A message is retransmitted until the
+ * peer confirms it or the retry limit is reached; the peer's application gets
+ * it at most once, and exactly once unless the sender reports a timeout. A
+ * message must fit one packet (config::max_message_size, at most 1024 bytes).
+ * What a message went through is reported by events (context::poll_events())
+ * and queried with context::message_state().
  */
 
 #include "mdp/config.h"
@@ -25,13 +26,14 @@ namespace mdp {
 /** Result of handing one message to the library for one peer. */
 enum class send_status
 {
-    ok,                // queued; `id` is valid
-    queue_full,        // config::max_enqueued_messages messages already wait for this peer; try again later
-    message_too_large, // larger than config::max_message_size
-    empty_message,     // zero-length payloads are not supported
-    unknown_peer,      // no such peer id
-    peer_blacklisted,  // the peer is blacklisted (context::blacklist())
-    stopped,           // the context was stopped
+    ok,                 // queued; `id` is valid
+    queue_full,         // config::max_enqueued_messages messages already wait for this peer; try again later
+    message_too_large,  // larger than config::max_message_size
+    empty_message,      // zero-length payloads are not supported
+    unknown_peer,       // no such peer id
+    peer_blacklisted,   // the peer is blacklisted (context::blacklist())
+    stopped,            // the context was stopped, or is draining
+    id_space_exhausted, // the peer's message ids ran out; the instance fails with error_code::id_space_exhausted
 };
 
 const char* to_string(send_status status);
@@ -62,8 +64,9 @@ struct received_message
 enum class event_type
 {
     received_by_peer,  // the peer confirmed that the message reached it
-    delivered_by_peer, // the peer's application consumed it (not produced yet)
-    timeout,           // the message was given up after the retry limit (not produced yet)
+    delivered_by_peer, // the peer's application consumed it
+    timeout,           // given up after the retry limit: the outcome is unknown (the peer may have it)
+    delivery_timeout,  // received by the peer, but no delivered confirmation arrived in time; it may still be delivered
 };
 
 /** Something that happened to the message `id` sent to `peer`. */
@@ -81,8 +84,8 @@ enum class message_status
     queued,            // accepted by send(), not yet handed to the kernel
     sent,              // handed to the kernel, not confirmed
     received_by_peer,  // the peer confirmed receipt
-    delivered_by_peer, // the peer's application consumed it (not produced yet)
-    timed_out,         // given up (not produced yet)
+    delivered_by_peer, // the peer's application consumed it
+    timed_out,         // given up after the retry limit; the outcome is unknown
 };
 
 const char* to_string(message_status status);

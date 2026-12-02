@@ -22,11 +22,11 @@ struct tx_tag
     pkt_class cls = pkt_class::data;
     mdp_peer* peer = nullptr;
     uint32_t retransmitted_entries = 0;
+    bool retransmission = false; // a data datagram sent again
 };
 
 struct sender_state
 {
-    bool confirmations_overflow = false;
 
     int messages_capacity = 1024;
     int msg_count = 0;

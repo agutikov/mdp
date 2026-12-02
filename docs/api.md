@@ -15,19 +15,39 @@ IPv6 listen address.
 | `context`, `start`, `stop`, `stats_snapshot`, errors, logging | complete |
 | `connect`, `disconnect`, `blacklist`, `peers(active\|connected\|all)`, `peer` | complete, except that nothing is ever evicted: a peer that is not pinned keeps its record, and `config::on_peer_evicted` is never called |
 | `send`, `send_batch` | complete: one copy of the payload into library storage, one id per (message, peer) |
-| `receive` | complete; messages arrive from all peers in arrival order, duplicates are not removed |
-| `poll_events`: `received_by_peer` | produced when the peer confirms receipt |
-| `poll_events`: `delivered_by_peer`, `timeout` | declared, never produced |
-| `message_state`, `message_states` | `unknown`, `queued`, `sent`, `received_by_peer`; `delivered_by_peer` and `timed_out` are never reported |
+| `receive` | complete; messages arrive from all peers in arrival order, each once |
+| `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout` are produced |
+| `message_state`, `message_states` | all states are reported |
 | `config::from_string`, `from_dict`, `to_string` | complete; some keys are `reserved` (see config-keys.md) |
 | `config::filter` (packet filter hook) | declared; a context built with it set throws `std::invalid_argument` |
 
 ## Behaviour of the data path
 
-Data messages are sent once: nothing is retransmitted, duplicates are not
-detected, and a message must fit one packet (`max_message_size`, at most 1024
-bytes). A message the network loses is never received and never produces an
-event. The receiver confirms every data datagram it gets.
+A message must fit one packet (`max_message_size`, at most 1024 bytes). The
+sender keeps every message until the peer confirms it and sends it again when
+no confirmation arrives within `packet_retransmission_timeout`; each further
+wait doubles (up to 64 times the timeout). After `retransmission_retry_limit`
+retransmissions the message is given up: event `timeout`, state `timed_out`.
+That outcome is *unknown*: the peer may have received the message and only its
+confirmations were lost.
+
+The receiver drops duplicates (it confirms them again), drops messages the
+sender has given up once it learns that, and queues the rest for `receive()`
+(at most `max_rx_queue`; when the queue is full the packet is dropped
+unconfirmed and the sender retransmits). When the application takes a message
+with `receive()` the receiver sends the delivered confirmation (event
+`delivered_by_peer`); it repeats it up to `retransmission_retry_limit` times, so
+that event can be missing, in which case `delivery_timeout` follows after
+`delivery_timeout`. A message given up and arriving anyway after the receiver
+learned of it is dropped and counted (`stale_dropped`).
+
+`send()` returns `queue_full` when `max_enqueued_messages` messages to the peer
+are queued or not yet confirmed; messages also wait in the queue while the span
+between the last message sent and the peer's watermark has reached
+`max_enqueued_packets`.
+
+Limits: message ids to one peer run to 2^53; beyond that `send()` returns
+`id_space_exhausted` and the instance stops with that error.
 
 ## Peers
 
@@ -45,15 +65,14 @@ sender thread transmits it later. Ids to one peer are 1, 2, 3, ... in the order
 of the calls (calls from several threads are serialised per peer). A message to
 several peers (`send(span<peer_id>, payload)`, `send_batch`) is copied once and
 gets an independent id and independent events per peer. `status` is `queue_full`
-when `max_enqueued_messages` messages already wait for that peer: try again
-later.
+when the peer's limits are reached: try again later.
 
 `receive(out, max, timeout)` and `poll_events(out, max, timeout)` append to a
 vector; with timeout 0 they only look, otherwise they wait for the first item.
-Both queues are bounded (`max_enqueued_messages` per peer for received messages,
-`max_pending_events`); beyond the bound received messages are dropped and the
-oldest events discarded, with one warning in the log. Nothing is delivered by
-callback.
+Both queues are bounded (`max_rx_queue` for received messages, `max_pending_events`);
+a full delivery queue makes the library drop data packets unconfirmed (the sender
+retransmits), a full event queue discards the oldest events, each with one warning
+in the log. Nothing is delivered by callback.
 
 `message_state(peer, id)` reports where a message is; the last
 `max_tracked_messages` ids per peer are tracked, older ones read `unknown`.

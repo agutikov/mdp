@@ -118,13 +118,6 @@ static void refused()
     }));
     CHECK(throws_invalid([] {
         mdp::config c;
-        c.filter = [](mdp::filter_direction, const mdp::endpoint&, std::span<const std::byte>) {
-            return mdp::filter_verdict{};
-        };
-        mdp::context ctx(c);
-    }));
-    CHECK(throws_invalid([] {
-        mdp::config c;
         c.listen = mdp::endpoint(asio::ip::make_address("::1"), 0);
         mdp::context ctx(c);
     }));

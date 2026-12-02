@@ -42,4 +42,7 @@ struct receiver_state
     }
 };
 
+// Validates, counts and dispatches one received datagram.
+void handle_datagram(mdp::context::impl& inst, const mdp::endpoint& addr, std::span<const std::byte> datagram, bool truncated);
+
 void receiver_thread_loop(mdp::context::impl& inst);

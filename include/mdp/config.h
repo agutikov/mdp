@@ -42,7 +42,8 @@ enum class error_code
 {
     receive_failed,         // recvmmsg() failed with an unrecoverable errno
     send_failed,            // sendmmsg() failed with an unrecoverable errno
-    confirmations_overflow, // more than 1,000,000 unacknowledged confirmations for one peer
+    confirmations_overflow, // more than config::max_pending_confirmations unacknowledged confirmations for one peer
+    id_space_exhausted,     // message ids to one peer passed 2^53
 };
 
 struct error
@@ -121,16 +122,19 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(log_level, level, "info", applied, "Log level: off, error, warn, info, debug, trace (also critical); trace lines exist only in a library built with mdp_trace=true") \
     X(peer_start_heartbeat_timeout, duration, "30s", reserved, "How long a newly connected peer may stay silent before it is considered lost") \
     X(peer_heartbeat_delay, duration, "100ms", applied, "Interval between service packets to a peer and base of the confirmation retransmission back-off") \
-    X(peer_heartbeat_timeout, duration, "10s", reserved, "How long a known peer may stay silent before it is considered lost") \
+    X(peer_heartbeat_timeout, duration, "10s", applied, "How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted") \
     X(max_confirmation_delay, duration, "10ms", reserved, "Longest time a received message waits before it is confirmed") \
-    X(packet_retransmission_timeout, duration, "200ms", reserved, "Time after which an unconfirmed data packet is sent again") \
-    X(retransmission_retry_limit, count, "10", reserved, "Retransmissions of a data packet before the message is reported as timed out") \
+    X(packet_retransmission_timeout, duration, "200ms", applied, "Time after which an unconfirmed data packet is sent again; each further wait doubles, up to 64 times this value") \
+    X(retransmission_retry_limit, count, "10", applied, "Retransmissions of a data packet before the message is reported as timed out (0: never retransmit); also the repeats of a delivered confirmation") \
+    X(delivery_timeout, duration, "60s", applied, "How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout") \
     X(checksum, text, "crc32", applied, "Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree") \
     X(max_message_size, size, "1024", applied, "Largest message payload accepted by send(); at most 1024 (one packet) in this version") \
     X(min_packet_size, size, "64", reserved, "Smallest datagram payload used when packets are packed") \
     X(max_packet_size, size, "1024", reserved, "Largest datagram payload") \
-    X(max_enqueued_messages, count, "100000", applied, "Messages waiting to be sent to one peer, and received messages waiting for the application from one peer; beyond it send() fails with queue_full and received messages are dropped") \
-    X(max_enqueued_packets, count, "65536", reserved, "Datagrams prepared for the kernel at once") \
+    X(max_enqueued_messages, count, "100000", applied, "Messages to one peer that are queued or sent and not yet confirmed as received; beyond it send() fails with queue_full") \
+    X(max_enqueued_packets, count, "65536", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep)") \
+    X(max_pending_confirmations, count, "1000000", applied, "Confirmations one peer may leave unacknowledged (not passed by its watermark); more means the peer does not acknowledge and the instance stops with confirmations_overflow") \
+    X(max_rx_queue, count, "100000", applied, "Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits") \
     X(max_tracked_messages, count, "100000", applied, "Messages per peer whose state message_state() can report; older ones read as unknown") \
     X(max_pending_events, count, "100000", applied, "Events waiting for poll_events(); beyond it the oldest are dropped") \
     X(socket_receive_buffer, size, "16777216", applied, "Kernel receive buffer of the UDP socket in bytes (the kernel may cap it)") \
@@ -147,10 +151,11 @@ struct config
     // Timings.
     std::chrono::milliseconds peer_start_heartbeat_timeout{ 30'000 }; // reserved
     std::chrono::milliseconds peer_heartbeat_delay{ 100 };
-    std::chrono::milliseconds peer_heartbeat_timeout{ 10'000 };     // reserved
-    std::chrono::milliseconds max_confirmation_delay{ 10 };         // reserved
-    std::chrono::milliseconds packet_retransmission_timeout{ 200 }; // reserved
-    uint32_t retransmission_retry_limit = 10;                       // reserved
+    std::chrono::milliseconds peer_heartbeat_timeout{ 10'000 };
+    std::chrono::milliseconds max_confirmation_delay{ 10 }; // reserved
+    std::chrono::milliseconds packet_retransmission_timeout{ 200 };
+    uint32_t retransmission_retry_limit = 10;
+    std::chrono::milliseconds delivery_timeout{ 60'000 };
 
     checksum_mode checksum = checksum_mode::crc32;
 
@@ -161,7 +166,9 @@ struct config
 
     // Resources.
     size_t max_enqueued_messages = 100'000;
-    size_t max_enqueued_packets = 65'536; // reserved
+    size_t max_enqueued_packets = 65'536;
+    size_t max_pending_confirmations = 1'000'000;
+    size_t max_rx_queue = 100'000;
     size_t max_tracked_messages = 100'000;
     size_t max_pending_events = 100'000;
 

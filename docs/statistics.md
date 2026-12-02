@@ -34,11 +34,16 @@ any thread at any time, also after `stop()`.
   over peers can be below the instance total (see `include/mdp/stats.h`).
 - **Delivery.** `messages_delivered` counts the messages `receive()` returned;
   `delivery_queue_length` is the received messages still waiting for it.
-- **Not produced yet** and reading 0: `messages_confirmed_delivered`,
-  `messages_timed_out`, `retransmissions_data`, `duplicates_dropped`,
-  `reordered_seen`, `pending_transmissions`, `incomplete_messages`. A duplicate
-  datagram counts as one more received datagram and, as long as there is no
-  duplicate detection, as one more message for the application.
+- **Reliability.** `retransmissions_data` counts data datagrams sent again (they
+  are also in `tx_data_packets` and `messages_sent`; first sends are
+  `messages_sent - retransmissions_data`); `messages_timed_out` messages given up;
+  `messages_confirmed_received` / `messages_confirmed_delivered` the first
+  received / delivered confirmation of a message; `confirmations_ignored` entries
+  for messages that were not waiting (repeats, late ones);
+  `messages_delivery_timed_out` received messages whose delivered confirmation did
+  not come; `duplicates_dropped`, `stale_dropped`, `rx_queue_full`, `reordered_seen`
+  on the receiving side; `window_anomalies` is expected to stay 0.
+- Not produced yet and reading 0: `incomplete_messages`.
 - Socket batching: `recvmmsg_datagrams / recvmmsg_calls` and
   `sendmmsg_datagrams / sendmmsg_calls` are the mean batch fill.
 

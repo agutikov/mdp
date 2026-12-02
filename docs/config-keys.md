@@ -14,16 +14,19 @@ does; `reserved` means it is accepted and stored but not used yet.
 | `log_level` | log level | `info` | applied | Log level: off, error, warn, info, debug, trace (also critical); trace lines exist only in a library built with mdp_trace=true |
 | `peer_start_heartbeat_timeout` | duration, `<n>ms` or `<n>s` | `30s` | reserved | How long a newly connected peer may stay silent before it is considered lost |
 | `peer_heartbeat_delay` | duration, `<n>ms` or `<n>s` | `100ms` | applied | Interval between service packets to a peer and base of the confirmation retransmission back-off |
-| `peer_heartbeat_timeout` | duration, `<n>ms` or `<n>s` | `10s` | reserved | How long a known peer may stay silent before it is considered lost |
+| `peer_heartbeat_timeout` | duration, `<n>ms` or `<n>s` | `10s` | applied | How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted |
 | `max_confirmation_delay` | duration, `<n>ms` or `<n>s` | `10ms` | reserved | Longest time a received message waits before it is confirmed |
-| `packet_retransmission_timeout` | duration, `<n>ms` or `<n>s` | `200ms` | reserved | Time after which an unconfirmed data packet is sent again |
-| `retransmission_retry_limit` | integer | `10` | reserved | Retransmissions of a data packet before the message is reported as timed out |
+| `packet_retransmission_timeout` | duration, `<n>ms` or `<n>s` | `200ms` | applied | Time after which an unconfirmed data packet is sent again; each further wait doubles, up to 64 times this value |
+| `retransmission_retry_limit` | integer | `10` | applied | Retransmissions of a data packet before the message is reported as timed out (0: never retransmit); also the repeats of a delivered confirmation |
+| `delivery_timeout` | duration, `<n>ms` or `<n>s` | `60s` | applied | How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout |
 | `checksum` | text | `crc32` | applied | Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree |
 | `max_message_size` | bytes, optional `K`/`M`/`G` suffix | `1024` | applied | Largest message payload accepted by send(); at most 1024 (one packet) in this version |
 | `min_packet_size` | bytes, optional `K`/`M`/`G` suffix | `64` | reserved | Smallest datagram payload used when packets are packed |
 | `max_packet_size` | bytes, optional `K`/`M`/`G` suffix | `1024` | reserved | Largest datagram payload |
-| `max_enqueued_messages` | integer | `100000` | applied | Messages waiting to be sent to one peer, and received messages waiting for the application from one peer; beyond it send() fails with queue_full and received messages are dropped |
-| `max_enqueued_packets` | integer | `65536` | reserved | Datagrams prepared for the kernel at once |
+| `max_enqueued_messages` | integer | `100000` | applied | Messages to one peer that are queued or sent and not yet confirmed as received; beyond it send() fails with queue_full |
+| `max_enqueued_packets` | integer | `65536` | applied | Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep) |
+| `max_pending_confirmations` | integer | `1000000` | applied | Confirmations one peer may leave unacknowledged (not passed by its watermark); more means the peer does not acknowledge and the instance stops with confirmations_overflow |
+| `max_rx_queue` | integer | `100000` | applied | Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits |
 | `max_tracked_messages` | integer | `100000` | applied | Messages per peer whose state message_state() can report; older ones read as unknown |
 | `max_pending_events` | integer | `100000` | applied | Events waiting for poll_events(); beyond it the oldest are dropped |
 | `socket_receive_buffer` | bytes, optional `K`/`M`/`G` suffix | `16777216` | applied | Kernel receive buffer of the UDP socket in bytes (the kernel may cap it) |

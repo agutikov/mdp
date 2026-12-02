@@ -1,4 +1,4 @@
-// More than 1,000,000 unacknowledged confirmations for one peer: the instance
+// More than max_pending_confirmations unacknowledged confirmations for one peer: the instance
 // reports confirmations_overflow to its owner (the process keeps running).
 //
 // A raw UDP socket plays a peer that sends distinct data messages and never
@@ -6,7 +6,6 @@
 #include "check.h"
 
 #include "mdp/context.h"
-#include "peer.h" // internal: unit test of the limit itself
 #include "raw_packets.h"
 #include "wire.h"
 
@@ -20,37 +19,27 @@
 
 using namespace std::chrono_literals;
 
-static void unit_limit()
-{
-    mdp_peer p;
-    std::vector<uint64_t> batch;
-    uint64_t id = 1;
-    bool ok = true;
-    while (ok && id < 1'100'000) {
-        batch.clear();
-        for (int i = 0; i < 1000; i++) {
-            batch.push_back(id++);
-        }
-        ok = p.add_pending_confirmations(batch);
-    }
-    CHECK(!ok);
-    CHECK(id > 1'000'000);
-    CHECK(id <= 1'002'000);
-}
-
 int main()
 {
-    unit_limit();
-
     std::atomic<int> handler_calls{ 0 };
     mdp::config cfg;
     cfg.listen = mdp::resolve("127.0.0.1", "0");
+    cfg.max_pending_confirmations = 50'000;
     cfg.on_error = [&](const mdp::error& e) {
         CHECK(e.code == mdp::error_code::confirmations_overflow);
         handler_calls++;
     };
     mdp::context c(cfg);
     c.start();
+    // The application takes everything it gets, so the delivery queue never fills.
+    std::atomic<bool> done{ false };
+    std::thread consumer([&] {
+        std::vector<mdp::received_message> in;
+        while (!done) {
+            in.clear();
+            c.receive(in, 4096, 20ms);
+        }
+    });
 
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     CHECK(fd >= 0);
@@ -97,6 +86,8 @@ int main()
     close(fd);
 
     CHECK(c.failed());
+    done = true;
+    consumer.join();
     auto e = c.last_error();
     CHECK(e.has_value());
     if (e) {

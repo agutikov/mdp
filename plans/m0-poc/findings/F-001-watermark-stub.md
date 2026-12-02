@@ -35,3 +35,5 @@ Id 3 stays unconfirmed at the sender, yet the sender announces a watermark above
 it as soon as any higher id is confirmed; the receiver then trims and stops
 repeating its confirmation of 3. With data retransmission (F-002) such an id
 would be abandoned, not resent. Kind: bug.
+
+**Disposition: fixed in P1-S6.** The watermark is (smallest id awaiting a received-confirmation) - 1, or the last sent id when none pending, and never decreases (`sender_window::watermark`). Moved to [regressions.md](regressions.md).

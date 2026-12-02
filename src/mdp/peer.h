@@ -1,11 +1,16 @@
 #pragma once
 
-// Peers: per-peer state, pending confirmations, the peer table.
+// Peers: per-peer state and the peer table.
+//
+// Locking: `mtx` protects everything below it that is not atomic. Lock order:
+// peer mtx, then the instance's rx_mutex or event_mutex; never the reverse.
 
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
 #include "protocol.h"
+#include "receiver_window.h"
+#include "sender_window.h"
 #include "stat_counters.h"
 #include "wire.h"
 
@@ -16,186 +21,112 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <queue>
 #include <vector>
-
-struct mdp_confirmation
-{
-    uint64_t flags_and_id;
-
-    int retransmit_count = 0;
-    std::chrono::steady_clock::time_point next_restransmit;
-
-    // `delay` is config::peer_heartbeat_delay.
-    mdp_confirmation(uint64_t flags_and_id, std::chrono::milliseconds delay) :
-        flags_and_id(flags_and_id), next_restransmit(std::chrono::steady_clock::now() + delay * 2)
-    {
-    }
-
-    void inc(std::chrono::milliseconds delay)
-    {
-        retransmit_count++;
-        next_restransmit += (1 << retransmit_count) * delay;
-    }
-
-    bool need_to_send() const { return next_restransmit < std::chrono::steady_clock::now(); }
-};
 
 struct mdp_peer
 {
-    uint64_t id;
-    mdp::endpoint addr;
+    using payload_ptr = std::shared_ptr<const mdp::buffer>;
 
-    // config::peer_heartbeat_delay, set when the peer is created.
-    std::chrono::milliseconds heartbeat_delay{ 100 };
+    mdp_peer(mdp::peer_id id, const mdp::endpoint& addr, const mdp::config& cfg);
+
+    const mdp::peer_id id;
+    const mdp::endpoint addr;
 
     // Pinned by connect(); blacklisted by blacklist(); time (steady clock,
     // nanoseconds since its epoch) of the last datagram from the peer, 0 = none.
     std::atomic<bool> pinned{ false };
     std::atomic<bool> blacklisted{ false };
     std::atomic<int64_t> last_rx_ns{ 0 };
-    std::atomic<bool> rx_overflow_warned{ false };
-
-    // Messages to send and the states of the sent ones, all under out_mutex.
-    // Message ids to this peer are consecutive from 1, so `tracked[i]` is the
-    // state of id `tracked_base + i`.
-    struct queued_message
-    {
-        mdp::msg_id id;
-        std::shared_ptr<const mdp::buffer> payload;
-    };
-    std::mutex out_mutex;
-    uint64_t last_sended_msg_id = 0;
-    std::deque<queued_message> out_queue;
-    std::deque<mdp::message_status> tracked;
-    uint64_t tracked_base = 1;
-
-    // Queues a message; false when `max_queue` messages already wait.
-    bool enqueue(std::shared_ptr<const mdp::buffer> payload, size_t max_queue, size_t max_tracked, mdp::msg_id& id_out);
-    // Moves up to `n` queued messages to `out`.
-    void pop_queued(std::vector<queued_message>& out, size_t n);
-    void mark_sent(mdp::msg_id id);
-    // True when `id` was a sent message that was not yet known as received.
-    bool mark_received(mdp::msg_id id);
-    mdp::message_status state_of(mdp::msg_id id);
-    std::vector<mdp::message_info> states();
-
-    // Written by the receiver thread, read by the sender thread and by
-    // statistics snapshots: relaxed atomics (plain loads and stores, no ordering).
-    std::atomic<uint64_t> complete_confirmed_msg_id{ 0 };
-    std::atomic<uint64_t> peers_complete_confirmed_msg_id{ 0 };
+    const int64_t created_ns;
+    std::atomic<bool> id_exhausted{ false };
 
     // Counters of the datagrams attributed to this peer.
     atomic_counters ctrs;
 
-    // Gauges that are not read under a lock are mirrored by the thread that
-    // changes the underlying state.
-    std::atomic<uint64_t> pending_transmissions{ 0 };
-    std::atomic<uint64_t> pending_confirmations{ 0 }; // size of `confirmations`
-    std::atomic<uint64_t> incomplete_messages{ 0 };
+    // Received messages of this peer in the instance's delivery queue (changed
+    // under the instance's rx_mutex).
     std::atomic<uint64_t> delivery_queue_length{ 0 };
 
-    std::chrono::steady_clock::time_point last_heartbeat_sent = std::chrono::steady_clock::now();
+    std::mutex mtx;
+    bool evicted = false; // set under mtx by eviction; the peer is then out of the table
 
-    int client_socket_fd = -1;
+    // ---- sending ---------------------------------------------------------
 
-    // map of receiving multipart messages
-    // not implemented
-
-    // Confirmations that were not sent yet
-    std::queue<std::vector<uint64_t>> first_confirmations;
-    std::mutex first_confirmations_mutex;
-    uint64_t first_confirmations_entries = 0; // under first_confirmations_mutex
-
-    void push_confirmation(uint64_t msg_id)
+    struct queued_message
     {
-        std::lock_guard<std::mutex> lock(first_confirmations_mutex);
+        mdp::msg_id id;
+        payload_ptr payload;
+    };
+    uint64_t last_id = 0; // last id given by enqueue(); tests may set it
+    std::deque<queued_message> out_queue;
+    // Message ids are consecutive from 1: `tracked[i]` is the state of id `tracked_base + i`.
+    std::deque<mdp::message_status> tracked;
+    uint64_t tracked_base = 1;
+    mdp::sender_window swin;
+    std::deque<mdp::sender_window::transmission> backlog; // retransmissions waiting for a datagram slot
+    uint64_t anomalies_reported = 0;
 
-        if (first_confirmations.back().size() >= CONFIRMATION_BATCH_SIZE) {
-            first_confirmations.push(std::vector<uint64_t>());
-        }
-        first_confirmations.back().push_back(mdp::wire::make_entry(mdp::wire::entry_received, msg_id));
-        first_confirmations_entries++;
-    }
-    uint64_t first_confirmations_size()
+    enum class enqueue_result
     {
-        std::lock_guard<std::mutex> lock(first_confirmations_mutex);
-        return first_confirmations_entries;
-    }
-    std::vector<uint64_t> get_first_confirmations_portion()
+        ok,
+        full,      // queued + unconfirmed messages reached the limit
+        exhausted, // ids passed 2^53
+    };
+    // Queues a message and gives it the next id.
+    enqueue_result enqueue(payload_ptr payload, size_t max_messages, size_t max_tracked, mdp::msg_id& id_out);
+
+    struct tx_item
     {
-        std::lock_guard<std::mutex> lock(first_confirmations_mutex);
+        mdp::msg_id id;
+        payload_ptr payload;
+        bool retransmission;
+    };
+    // What to transmit now (at most `room` datagrams): retransmissions that are
+    // due, then queued messages while the span last sent - watermark is below
+    // `max_span`. Events (timeouts) go to `events`.
+    void collect_tx(mdp::time_point now,
+                    size_t room,
+                    size_t max_span,
+                    std::vector<tx_item>& items,
+                    std::vector<mdp::sender_window::event>& events);
 
-        if (first_confirmations.front().size() > 0) {
-            if (first_confirmations.size() == 1) {
-                first_confirmations.push(std::vector<uint64_t>());
-            }
+    // The entries of a confirmation from the peer; events to publish are returned.
+    mdp::sender_window::actions on_entries(std::span<const uint64_t> entries, mdp::time_point now);
 
-            std::vector<uint64_t> first(std::move(first_confirmations.front()));
+    // Watermark to announce to the peer.
+    uint64_t announce_watermark();
 
-            first_confirmations.pop();
-            first_confirmations_entries -= first.size();
+    mdp::message_status state_of(mdp::msg_id id);
+    std::vector<mdp::message_info> states();
 
-            return first;
-        }
+    // Window anomalies detected since the last call.
+    uint64_t take_anomalies();
 
-        return {};
-    }
+    // ---- receiving ---------------------------------------------------------
 
-    // map of confirmations, waiting for trimming by peer's complete_confirmed_msg_id
-    // all modifications are done in sender thread
-    std::map<uint64_t, mdp_confirmation> confirmations;
+    mdp::receiver_window rwin;
+    uint64_t max_id_seen = 0;
 
-    // Returns false when the number of pending confirmations exceeds the limit
-    // (1,000,000); the caller reports the error to the instance owner.
-    bool add_pending_confirmations(const std::vector<uint64_t>& cnfrmns)
-    {
-        for (auto flags_and_id : cnfrmns) {
-            confirmations.emplace(mdp::wire::entry_id(flags_and_id), mdp_confirmation(flags_and_id, heartbeat_delay));
-        }
+    // ---- service -------------------------------------------------------------
 
-        pending_confirmations.store(confirmations.size(), std::memory_order_relaxed);
-        return confirmations.size() <= 1000000;
-    }
+    std::chrono::steady_clock::time_point last_heartbeat_sent = std::chrono::steady_clock::now(); // sender thread only
 
-    void trim_confirmations()
-    {
-        uint64_t pccmid = peers_complete_confirmed_msg_id.load(std::memory_order_relaxed);
-        while (!confirmations.empty() && confirmations.begin()->first <= pccmid) {
-            confirmations.erase(confirmations.begin()->first);
-        }
-        pending_confirmations.store(confirmations.size(), std::memory_order_relaxed);
-    }
-
-    std::vector<uint64_t> get_confirmations_to_send()
-    {
-        std::vector<uint64_t> result;
-
-        // Filter and limit
-        for (auto& p : confirmations) {
-            mdp_confirmation& c = p.second;
-            if (c.need_to_send()) {
-                result.push_back(c.flags_and_id);
-                c.inc(heartbeat_delay);
-            }
-            if (result.size() >= CONFIRMATION_BATCH_SIZE) {
-                break;
-            }
-        }
-
-        return result;
-    }
-
-    mdp_peer() { first_confirmations.push(std::vector<uint64_t>()); }
+    // True (and the peer is marked evicted) when it is unpinned, not blacklisted,
+    // silent for `silence` and holds no state at all.
+    bool evict_if_idle(std::chrono::steady_clock::time_point now, std::chrono::milliseconds silence);
 
     mdp::peer_stats stats_snapshot();
+
+private:
+    void apply(const std::vector<mdp::sender_window::event>& events);
+    void set_state(mdp::msg_id id, mdp::message_status from, mdp::message_status to);
 };
 
 // The peers of one instance, keyed by remote endpoint.
 class peer_table
 {
 public:
-    explicit peer_table(std::chrono::milliseconds heartbeat_delay) : heartbeat_delay(heartbeat_delay) {}
+    explicit peer_table(const mdp::config& cfg) : cfg_(cfg) {}
 
     std::vector<std::shared_ptr<mdp_peer>> get_all_peers();
 
@@ -203,17 +134,18 @@ public:
 
     std::shared_ptr<mdp_peer> get_peer_by_addr(const mdp::endpoint& addr);
 
-    std::shared_ptr<mdp_peer> new_peer(const mdp::endpoint& addr);
-
     // `created` (optional) tells whether the peer is new.
     std::shared_ptr<mdp_peer> get_or_create_peer(const mdp::endpoint& addr, bool* created = nullptr);
+
+    // Removes an evicted peer from the table.
+    void erase(const std::shared_ptr<mdp_peer>& peer);
 
     size_t size();
 
 private:
-    std::chrono::milliseconds heartbeat_delay;
-    std::atomic<uint64_t> last_peer_id{ 0 };
-    std::map<mdp::endpoint, std::shared_ptr<mdp_peer>> peer_by_addr;
-    std::map<mdp::peer_id, std::shared_ptr<mdp_peer>> peer_by_id;
-    std::mutex peer_mutex;
+    const mdp::config& cfg_;
+    mdp::peer_id last_peer_id_ = 0;
+    std::map<mdp::endpoint, std::shared_ptr<mdp_peer>> peer_by_addr_;
+    std::map<mdp::peer_id, std::shared_ptr<mdp_peer>> peer_by_id_;
+    std::mutex peer_mutex_;
 };

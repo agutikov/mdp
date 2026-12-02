@@ -27,6 +27,8 @@ const char* to_string(send_status status)
             return "peer_blacklisted";
         case send_status::stopped:
             return "stopped";
+        case send_status::id_space_exhausted:
+            return "id_space_exhausted";
     }
     return "?";
 }
@@ -84,9 +86,17 @@ sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte>
     if (!copy) {
         copy = std::make_shared<const buffer>(payload);
     }
-    if (!peer->enqueue(copy, in.cfg.max_enqueued_messages, in.cfg.max_tracked_messages, r.id)) {
-        r.status = send_status::queue_full;
-        r.id = 0;
+    switch (peer->enqueue(copy, in.cfg.max_enqueued_messages, in.cfg.max_tracked_messages, r.id)) {
+        case mdp_peer::enqueue_result::ok:
+            break;
+        case mdp_peer::enqueue_result::full:
+            r.status = send_status::queue_full;
+            r.id = 0;
+            break;
+        case mdp_peer::enqueue_result::exhausted:
+            r.status = send_status::id_space_exhausted;
+            r.id = 0;
+            break;
     }
     return r;
 }
@@ -192,22 +202,32 @@ std::vector<sent_message> context::send_batch(std::span<const outgoing_message> 
 
 size_t context::receive(std::vector<received_message>& out, size_t max, std::chrono::milliseconds timeout)
 {
-    std::unique_lock<std::mutex> lock(impl_->rx_mutex);
-    if (impl_->rx_queue.empty() && timeout.count() > 0) {
-        impl_->rx_cv.wait_for(lock, timeout, [&] { return !impl_->rx_queue.empty() || impl_->stopping(); });
+    std::vector<std::pair<std::shared_ptr<mdp_peer>, msg_id>> taken;
+    {
+        std::unique_lock<std::mutex> lock(impl_->rx_mutex);
+        if (impl_->rx_queue.empty() && timeout.count() > 0) {
+            impl_->rx_cv.wait_for(lock, timeout, [&] { return !impl_->rx_queue.empty() || impl_->stopping(); });
+        }
+        while (taken.size() < max && !impl_->rx_queue.empty()) {
+            rx_entry& e = impl_->rx_queue.front();
+            out.push_back({ e.peer->id,
+                            e.id,
+                            std::vector<std::byte>(e.payload.cspan().begin(), e.payload.cspan().end()) }); // API boundary
+            e.peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
+            add(e.peer->ctrs.messages_delivered);
+            add(impl_->ctrs.messages_delivered);
+            taken.push_back({ std::move(e.peer), e.id });
+            impl_->rx_queue.pop_front();
+        }
     }
-    size_t n = 0;
-    while (n < max && !impl_->rx_queue.empty()) {
-        rx_entry& e = impl_->rx_queue.front();
-        out.push_back(
-            { e.peer->id, e.id, std::vector<std::byte>(e.payload.cspan().begin(), e.payload.cspan().end()) }); // API boundary
-        e.peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
-        add(e.peer->ctrs.messages_delivered);
-        add(impl_->ctrs.messages_delivered);
-        impl_->rx_queue.pop_front();
-        n++;
+    // The application has the messages: the senders are told (outside rx_mutex,
+    // see the lock order in peer.h).
+    auto now = std::chrono::steady_clock::now();
+    for (auto& [peer, id] : taken) {
+        std::lock_guard<std::mutex> lock(peer->mtx);
+        peer->rwin.on_delivered(id, now);
     }
-    return n;
+    return taken.size();
 }
 
 size_t context::poll_events(std::vector<event>& out, size_t max, std::chrono::milliseconds timeout)

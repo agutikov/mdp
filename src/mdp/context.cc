@@ -30,9 +30,6 @@ constexpr size_t single_packet_payload = 1024;
 
 const config& validated(const config& c)
 {
-    if (c.filter) {
-        throw std::invalid_argument("mdp::config::filter: packet filters are not implemented");
-    }
     if (!c.listen.address().is_v4()) {
         throw std::invalid_argument("mdp::config::listen: only IPv4 is supported");
     }
@@ -42,8 +39,13 @@ const config& validated(const config& c)
     if (c.max_enqueued_messages == 0 || c.max_tracked_messages == 0 || c.max_pending_events == 0) {
         throw std::invalid_argument("mdp::config: queue limits must be at least 1");
     }
-    if (c.peer_heartbeat_delay.count() <= 0) {
-        throw std::invalid_argument("mdp::config::peer_heartbeat_delay: must be positive");
+    if (c.max_enqueued_packets == 0 || c.max_rx_queue == 0) {
+        throw std::invalid_argument("mdp::config: queue limits must be at least 1");
+    }
+    if (c.peer_heartbeat_delay.count() <= 0 || c.packet_retransmission_timeout.count() <= 0 ||
+        c.delivery_timeout.count() <= 0 || c.peer_heartbeat_timeout.count() <= 0) {
+        throw std::invalid_argument("mdp::config: heartbeat delay, retransmission timeout, delivery timeout and heartbeat "
+                                    "timeout must be positive");
     }
     return c;
 }
@@ -55,7 +57,7 @@ int clamp_buffer(size_t n)
 
 } // namespace
 
-context::impl::impl(config c) : cfg(validated(c)), sock(io), peers(cfg.peer_heartbeat_delay)
+context::impl::impl(config c) : cfg(validated(c)), sock(io), peers(cfg)
 {
     sock.open(cfg.listen.protocol());
     sock.bind(cfg.listen);
@@ -85,22 +87,64 @@ void context::impl::push_event(event_type type, peer_id peer, msg_id id)
     event_cv.notify_all();
 }
 
-void context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer payload)
+bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer payload)
 {
     {
         std::lock_guard<std::mutex> lock(rx_mutex);
-        if (peer->delivery_queue_length.load(std::memory_order_relaxed) >= cfg.max_enqueued_messages) {
-            if (!peer->rx_overflow_warned.exchange(true)) {
-                SPDLOG_LOGGER_WARN(log,
-                                   "[peers] peer {}: received messages are not consumed fast enough: dropping",
-                                   mdp::to_string(peer->addr));
+        if (rx_queue.size() >= cfg.max_rx_queue) {
+            if (!rx_full_warned) {
+                rx_full_warned = true;
+                SPDLOG_LOGGER_WARN(log, "[receiver] received messages are not consumed fast enough: dropping unconfirmed");
             }
-            return;
+            return false;
         }
         rx_queue.push_back({ peer, id, std::move(payload) });
         peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
     }
     rx_cv.notify_one();
+    return true;
+}
+
+void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window::event> events)
+{
+    for (const auto& e : events) {
+        switch (e.kind) {
+            case sender_window::event_kind::received:
+                add(peer.ctrs.messages_confirmed_received);
+                add(ctrs.messages_confirmed_received);
+                push_event(event_type::received_by_peer, peer.id, e.id);
+                break;
+            case sender_window::event_kind::delivered:
+                add(peer.ctrs.messages_confirmed_delivered);
+                add(ctrs.messages_confirmed_delivered);
+                push_event(event_type::delivered_by_peer, peer.id, e.id);
+                break;
+            case sender_window::event_kind::timeout:
+                add(peer.ctrs.messages_timed_out);
+                add(ctrs.messages_timed_out);
+                SPDLOG_LOGGER_DEBUG(log, "[sender] message {} to {} timed out: outcome unknown", e.id, to_string(peer.addr));
+                push_event(event_type::timeout, peer.id, e.id);
+                break;
+            case sender_window::event_kind::delivery_timeout:
+                add(peer.ctrs.messages_delivery_timed_out);
+                add(ctrs.messages_delivery_timed_out);
+                push_event(event_type::delivery_timeout, peer.id, e.id);
+                break;
+        }
+    }
+}
+
+void context::impl::note_anomalies(mdp_peer& peer)
+{
+    uint64_t n = peer.take_anomalies();
+    if (n) {
+        add(peer.ctrs.window_anomalies, n);
+        add(ctrs.window_anomalies, n);
+        SPDLOG_LOGGER_WARN(log,
+                           "[sender] peer {}: message ids or watermark went backwards ({} times); nothing is claimed",
+                           to_string(peer.addr),
+                           n);
+    }
 }
 
 void context::impl::request_stop()

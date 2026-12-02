@@ -58,7 +58,11 @@ int main()
     }
 
     auto end = std::chrono::steady_clock::now() + 20s;
-    while (tx.stats_snapshot().counters.tx_data_packets < static_cast<uint64_t>(N) && std::chrono::steady_clock::now() < end) {
+    auto first_sends = [&] {
+        auto c = tx.stats_snapshot().counters;
+        return c.tx_data_packets - c.retransmissions_data;
+    };
+    while (first_sends() < static_cast<uint64_t>(N) && std::chrono::steady_clock::now() < end) {
         std::this_thread::sleep_for(10ms);
     }
     std::this_thread::sleep_for(300ms);
@@ -69,7 +73,7 @@ int main()
     tx.stop();
     rx.stop();
 
-    CHECK_EQ(tx.stats_snapshot().counters.tx_data_packets, static_cast<uint64_t>(N));
+    CHECK_EQ(first_sends(), static_cast<uint64_t>(N)); // retransmissions are extra
     CHECK(rx.stats_snapshot().counters.rx_data_packets > 0);
     CHECK(polls > 10);
     return CHECK_RESULT();

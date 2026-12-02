@@ -28,8 +28,6 @@
  * than the instance total: `rx_other` and any malformed datagram from an address
  * that is not a known peer carry no peer (a malformed datagram never creates one).
  *
- * Counters whose events do not exist yet read 0.
- *
  * Output formats (docs/stats-schema.json is generated from this file):
  *   stats_to_json()      one JSON document per snapshot
  *   stats_csv_writer     CSV time series, one instance row and one row per peer
@@ -44,7 +42,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 2
+#define MDP_STATS_SCHEMA_VERSION 3
 
 // clang-format off
 
@@ -81,12 +79,17 @@
     X(messages_received, "Data messages received, packet level (duplicates included)") \
     X(messages_delivered, "Messages handed to the application by receive()") \
     X(messages_confirmed_received, "Confirmation entries received for messages we sent") \
-    X(messages_confirmed_delivered, "Delivered-to-application confirmations received (not produced yet)") \
-    X(messages_timed_out, "Messages abandoned after the retransmission limit (no data retransmission yet)") \
-    X(retransmissions_data, "Data message retransmissions (no data retransmission yet)") \
+    X(messages_confirmed_delivered, "Delivered-to-application confirmations received for messages we sent") \
+    X(messages_timed_out, "Messages abandoned after the retransmission limit") \
+    X(messages_delivery_timed_out, "Received-confirmed messages whose delivered-confirmation did not arrive in time") \
+    X(retransmissions_data, "Data message retransmissions") \
+    X(confirmations_ignored, "Confirmation entries for messages that were not waiting for one") \
+    X(window_anomalies, "Sender window misuse detected (non-monotone ids or watermark); nothing is claimed") \
     X(retransmissions_confirmation, "Confirmation entries sent again") \
-    X(duplicates_dropped, "Duplicate data messages dropped (no duplicate detection yet)") \
-    X(reordered_seen, "Data messages seen out of order (not detected yet)")
+    X(duplicates_dropped, "Duplicate data messages dropped (their confirmation is repeated)") \
+    X(stale_dropped, "Data messages dropped because the peer's watermark had passed them") \
+    X(rx_queue_full, "Data messages dropped unconfirmed because the delivery queue was full") \
+    X(reordered_seen, "New data messages that arrived with an id below the highest seen")
 
 // Counters of the instance's socket calls: batch fill is datagrams / calls.
 #define MDP_IO_COUNTERS(X) \
@@ -97,8 +100,8 @@
 
 // Gauges kept for every peer, summed for the instance.
 #define MDP_GAUGES(X) \
-    X(pending_transmissions, "Sent messages waiting for confirmation (no data retransmission yet)") \
-    X(pending_confirmations, "Confirmations produced and not yet trimmed by the peer's watermark") \
+    X(pending_transmissions, "Sent messages waiting for a received-confirmation") \
+    X(pending_confirmations, "Confirmation entries we owe the peer: not yet passed by its watermark, or delivered entries still repeated") \
     X(incomplete_messages, "Messages being reassembled (single-packet messages only)") \
     X(delivery_queue_length, "Received messages waiting for receive()")
 
