@@ -38,11 +38,13 @@ Rules, locations and commands only. No status, counts or measurements here
 ## Commands
 
 ```
-meson setup build            # first time; C++23, needs Asio (libasio-dev), spdlog (libspdlog-dev), CLI11 (libcli11-dev), Glaze (libglaze-dev)
+meson setup build            # first time; release by default; C++23, needs Asio (libasio-dev), spdlog (libspdlog-dev), CLI11 (libcli11-dev), Glaze (libglaze-dev)
 ninja -C build               # build
 build/src/peer/mdp_peer --help   # flags; docs/peer.md
 ./run_tests.sh               # the gate: build, format, tests, ASan/UBSan, TSan, release voice, generators
-tools/build_original.sh      # builds the mdp-original tag in build/original; prints its mdp_peer path
+tools/build_original.sh      # builds the mdp-original tag in build/original; prints its mdp_peer path (BUILDTYPE=release for benchmarks)
+tools/bench_build.sh         # benchmark build of the tree (BUILDTYPE, default release) in build/bench-*; prints its mdp_peer path
+tools/compare_original/run.py --repeats 3   # original vs current, pinned, release; profile.py for perf per thread
 ```
 
 `build/` and `logs/` are git-ignored; so is anything a script rewrites

@@ -1,7 +1,7 @@
 project('mdp', ['c', 'cpp'],
     version: '0.1',
     license: 'MIT',
-    default_options: ['cpp_std=c++23', 'buildtype=debug'])
+    default_options: ['cpp_std=c++23', 'buildtype=release'])
 
 
 thread_dep = dependency('threads')

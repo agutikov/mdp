@@ -44,9 +44,10 @@ for cfg in "asan:address,undefined" "tsan:thread"; do
     san=${cfg#*:}
     step "tests under sanitizer $san"
     if [ -f $dir/build.ninja ]; then
-        meson configure $dir -Dwarning_level=3 -Dcpp_std=c++23 -Db_sanitize=$san -Db_lundef=false >/dev/null
+        meson configure $dir -Dbuildtype=debug -Dwarning_level=3 -Dcpp_std=c++23 -Db_sanitize=$san -Db_lundef=false >/dev/null
     else
-        meson setup $dir -Dwarning_level=3 -Db_sanitize=$san -Db_lundef=false
+        # debug: the sanitizer reports need symbols and every frame
+        meson setup $dir -Dbuildtype=debug -Dwarning_level=3 -Db_sanitize=$san -Db_lundef=false
     fi
     ninja -C $dir
     meson test -C $dir --print-errorlogs --no-suite heavy
