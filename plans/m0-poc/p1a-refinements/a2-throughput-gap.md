@@ -1,5 +1,11 @@
 # P1a-A2 — Where is the throughput gap to the original? (F-013)
 
+**Position.** Last stage of P1a: it runs after A0, A1, A3, A4, A5 and A6, so it measures
+the configuration the phase leaves (size model, checksum choice, CLI11/Glaze
+peer, no leftover debug build) and its table is the phase's closing evidence.
+Early obvious per-packet costs found along the way are filed as findings, not
+fixed out of order.
+
 **Goal.** Explain, then close what can be closed by parity fixes (not
 optimization), the gap between `mdp-original` and the current build.
 
@@ -14,7 +20,7 @@ optimization), the gap between `mdp-original` and the current build.
    Original reports wire packets/s; the current one reports wire rate and
    goodput separately (Q-003) — the comparison states which numbers are being
    compared.
-2. **Decompose, one factor at a time**: `checksum=off`; stats counters; spdlog
+2. **Decompose, one factor at a time**: checksum mode (the A5 decision versus off); stats counters; spdlog
    level `off`; per-round budget (32 data datagrams per peer per round) and the
    1 ms idle sleep (F-008); per-message allocation/copy and locking; timers/
    spurious retransmits at 0 % loss; `--outstanding`/pacing limits of the peer

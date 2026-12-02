@@ -21,9 +21,11 @@ the end** (header iovec + pure payload iovec).
   catches reassembly bugs (wrong block placed, stale block of a previous message
   with a reused id) — a per-message check, carried in the first block or the
   completion confirmation, not per block.
-- **Costs**: measure software CRC-32 (current), CRC-32C with SSE4.2 hardware
-  instruction, a fast non-CRC hash (xxHash) over 1/4/8 KiB; per-core packets/s
-  with each (this is part of the F-013 decomposition).
+- **Costs**: a standalone microbenchmark (not the full stack; the throughput
+  comparison with the original is A2, which runs last): software CRC-32
+  (current), CRC-32C with the SSE4.2 instruction, a fast non-CRC hash (xxHash)
+  over 64 B header and 1/4/8 KiB payloads; GB/s and cycles per packet per core
+  at the release build type.
 - **Layout**: a checksum field **in the header** covering header-without-field
   plus payload does not need a tail (the sender computes over the two iovecs;
   one pass). That is compatible with R-17.
