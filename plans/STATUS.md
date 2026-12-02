@@ -5,7 +5,7 @@ Single place for state. Rules files carry none of it.
 | Milestone | Phase | State |
 | --- | --- | --- |
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
-| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0 done; order A1, A3, A4, A5, A6, then A2 |
+| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0, A1 done; order A3, A4, A5, A6, then A2 |
 | M0 PoC | P2 metrics and correctness | planned, not started |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
@@ -32,4 +32,6 @@ P1-S9 done (P1 closed: report with real runs in `m0-poc/p1-refactor/report.md`; 
 
 P1a-A0 done (CLI11 for `mdp_peer`, Glaze for the statistics and summary JSON, project built as C++23; Boost audit and library survey in `m0-poc/open_questions/libraries.md`; README dependency table).
 
-Next: P1a-A1 (P1a, planned, [p1a-refinements](m0-poc/p1a-refinements/README.md)) then the rest of P1a, then P2 (planned).
+P1a-A1 done (`mdp_peer` binds 0.0.0.0 and takes the first free port from `--port-base`, `--dest PORT`).
+
+Next: P1a-A3 (P1a, planned, [p1a-refinements](m0-poc/p1a-refinements/README.md)) then the rest of P1a, then P2 (planned).

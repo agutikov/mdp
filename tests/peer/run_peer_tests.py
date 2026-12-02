@@ -56,8 +56,8 @@ class Peer:
         counter[0] += 1
         self.base = os.path.join(WORK, "%03d_%s" % (counter[0], name))
         self.json, self.csv, self.scsv = self.base + ".json", self.base + ".csv", self.base + ".summary.csv"
-        listen = listen or "%s:0" % LOCAL
-        self.args = [PEER, "--listen", listen, "--json", self.json, "--csv", self.csv, "--summary-csv", self.scsv] + COMMON + args
+        listen = "%s:0" % LOCAL if listen is None else listen  # "": no --listen
+        self.args = [PEER] + (["--listen", listen] if listen else []) + ["--json", self.json, "--csv", self.csv, "--summary-csv", self.scsv] + COMMON + args
         self.p = subprocess.Popen(self.args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         line = self.p.stdout.readline()
         m = re.search(r"listening on (\S+):(\d+)", line)
@@ -403,6 +403,69 @@ def affinity():
     check(bad.rc == 2 and "cpu" in bad.out.lower(), "affinity: a CPU that does not exist is refused: %r" % bad.out[-200:])
 
 
+def free_port_range(n):
+    """A base such that n consecutive UDP ports on every address are free now."""
+    import random
+
+    for _ in range(200):
+        base = random.randint(20000, 60000)
+        socks = []
+        try:
+            for i in range(n):
+                t = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                socks.append(t)
+                t.bind(("0.0.0.0", base + i))
+            return base
+        except OSError:
+            continue
+        finally:
+            for t in socks:
+                t.close()
+    raise RuntimeError("no free port range")
+
+
+@scenario
+def auto_port():
+    base = free_port_range(4)
+    # no arguments about the endpoint: wildcard address, first free port from the base
+    a = Peer("auto_a", ["--port-base", str(base), "--expect-sources", "1", "--duration", "60s"], listen="")
+    check(a.port == base and "listening on 0.0.0.0:%d" % base in a.first, "auto port: first peer on the base: %r" % a.first)
+    b = Peer("auto_b", ["--port-base", str(base), "--dest", str(base), "--count", "200"], listen="")
+    check(b.port == base + 1, "auto port: second peer on the next port: %r" % b.first)
+    # only the sender was told the other's port; the receiver confirms to the source address it saw
+    b.wait()
+    a.wait()
+    clean(a, "auto receiver")
+    clean(b, "auto sender")
+    if a.summary and b.summary:
+        check(a.summary["listen"] == "0.0.0.0:%d" % base and b.summary["listen"] == "0.0.0.0:%d" % (base + 1), "auto port: summary names the bound endpoint")
+        check(a.summary["rx_verified"] == 200, "auto port: all messages arrived")
+    # a port in use is skipped
+    t = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    t.bind(("0.0.0.0", base))
+    c = Peer("auto_c", ["--port-base", str(base), "--duration", "300ms"], listen="")
+    check(c.port == base + 1, "auto port: busy port skipped: %r" % c.first)
+    c.wait()
+    t.close()
+    # a host without a port searches too; a port given is used as it is
+    d = Peer("auto_d", ["--port-base", str(base + 2), "--duration", "300ms"], listen="127.0.0.1")
+    check(d.port == base + 2 and "listening on 127.0.0.1:%d" % (base + 2) in d.first, "auto port: HOST alone: %r" % d.first)
+    e = Peer("auto_e", ["--port-base", str(base), "--duration", "300ms"], listen=":%d" % (base + 3))
+    check(e.port == base + 3, "auto port: :PORT: %r" % e.first)
+    d.wait()
+    e.wait()
+    # every port of a small range taken: a clear error
+    socks = []
+    for i in range(3):
+        t = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        t.bind(("0.0.0.0", base + i))
+        socks.append(t)
+    p = subprocess.run([PEER, "--port-base", str(base), "--port-tries", "3"], capture_output=True, text=True, timeout=30)
+    check(p.returncode == 2 and "no free UDP port" in p.stderr, "auto port: range exhausted: %d %r" % (p.returncode, p.stderr[-200:]))
+    for t in socks:
+        t.close()
+
+
 @scenario
 def command_line():
     def refused(args, what):
@@ -421,6 +484,8 @@ def command_line():
     refused(["--size", "1.5KiB"], "fractional size")
     refused(["--outstanding", "0"], "outstanding below 1")
     refused(["--dest", "nowhere"], "bad destination")
+    refused(["--listen", "127.0.0.1:99999"], "listen port out of range")
+    refused(["--port-base", "0"], "port base 0")
     refused(["--config", "no_such_key=1"], "unknown library key")
     refused(["--size", "32MiB", "--config", "max_message_size=1M", "--dest", "127.0.0.1:9"], "size above max_message_size")
     p = subprocess.run([PEER, "--help"], capture_output=True, text=True, timeout=30)

@@ -78,7 +78,10 @@ enum class pattern
 
 struct options
 {
-    std::string listen = "127.0.0.1:0";
+    std::string listen_host = "0.0.0.0";
+    std::optional<int> listen_port; // none: the first free port from port_base
+    int port_base = 9000;
+    int port_tries = 100;
     std::string config_text;
     std::optional<uint64_t> sockbuf;
     std::vector<destination> dests;

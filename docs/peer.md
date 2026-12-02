@@ -7,12 +7,30 @@ line is not a stable interface. `mdp_peer --help` lists every flag.
 
 ```
 # receiver: waits for one source to finish, then reports
-mdp_peer --listen 127.0.0.1:9000 --expect-sources 1
-# sender: 10000 messages of 64 B to it
-mdp_peer --listen 127.0.0.1:9001 --dest 127.0.0.1:9000 --count 10000
+mdp_peer --expect-sources 1
+# sender: 10000 messages of 64 B to it (a bare port means this host)
+mdp_peer --dest 9000 --count 10000
 # bulk: 1 MiB messages, 4 in flight, for 10 s
-mdp_peer --profile bulk --dest 127.0.0.1:9000 --duration 10s
+mdp_peer --profile bulk --dest 9000 --duration 10s
 ```
+
+## Endpoint
+
+Without `--listen` the peer binds `0.0.0.0` on the first free UDP port from
+`--port-base` (default 9000), trying at most `--port-tries` (100) consecutive
+ports, and fails with a clear error when none is free. The bound endpoint is
+printed on the first line (`listening on ADDR:PORT`) and is the `listen` field of
+the JSON summary. `--listen` takes `HOST:PORT` (used as given; port 0 lets the
+system choose), `:PORT` (wildcard host) or `HOST` (port searched as above).
+
+`--dest` takes `HOST:PORT[@weight]` or a bare `PORT` (`127.0.0.1`).
+
+A peer is addressed by the source address the other side sees, so only the
+sender has to be told the receiver's port. A socket bound to `0.0.0.0` receives
+on every interface and answers (confirmations, responses) to the source address
+of the datagram it received; one bound to a specific interface address receives
+only what is sent to that address. A test pins it: two peers started without
+`--listen`, the sender knows only the receiver's port.
 
 ## Roles and patterns
 

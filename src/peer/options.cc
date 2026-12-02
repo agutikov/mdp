@@ -276,12 +276,41 @@ static destination parse_destination(const std::string& text)
         }
     }
     auto colon = addr.rfind(':');
-    if (colon == std::string::npos || colon == 0 || colon + 1 == addr.size()) {
-        fail("--dest '" + text + "': expected addr:port[@weight]");
+    if (colon == std::string::npos) {
+        // PORT alone: this host
+        if (addr.empty() || addr.find_first_not_of("0123456789") != std::string::npos) {
+            fail("--dest '" + text + "': expected addr:port[@weight] or a port");
+        }
+        d.host = "127.0.0.1";
+        d.port = addr;
+        return d;
+    }
+    if (colon == 0 || colon + 1 == addr.size()) {
+        fail("--dest '" + text + "': expected addr:port[@weight] or a port");
     }
     d.host = addr.substr(0, colon);
     d.port = addr.substr(colon + 1);
     return d;
+}
+
+// HOST:PORT, :PORT, HOST (port chosen by the search) or nothing.
+static void parse_listen(const std::string& text, options& o)
+{
+    auto colon = text.rfind(':');
+    std::string host = colon == std::string::npos ? text : text.substr(0, colon);
+    o.listen_host = host.empty() ? "0.0.0.0" : host;
+    o.listen_port.reset();
+    if (colon != std::string::npos) {
+        std::string port = text.substr(colon + 1);
+        if (port.empty()) {
+            fail("--listen '" + text + "': expected HOST:PORT, :PORT or HOST");
+        }
+        int64_t v = parse_int(port, "the --listen port");
+        if (v < 0 || v > 65535) {
+            fail("--listen '" + text + "': the port must be 0..65535");
+        }
+        o.listen_port = static_cast<int>(v);
+    }
 }
 
 static std::vector<int> parse_cpu_list(const std::string& text)
@@ -354,6 +383,7 @@ CLI::Validator syntax(const std::string& name, F parse)
 struct raw_args
 {
     std::vector<std::string> dests;
+    std::string listen;
     std::string cpu_app;
     std::string pattern = "uni";
 };
@@ -370,7 +400,23 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
     auto prob = CLI::Range(0.0, 1.0);
 
     const char* identity = "Identity";
-    app->add_option("--listen", o.listen, "Local endpoint addr:port")->group(identity)->capture_default_str();
+    app->add_option("--listen",
+                    r.listen,
+                    "Local endpoint HOST:PORT, :PORT or HOST. Default 0.0.0.0 with the first free port from --port-base; "
+                    "the bound endpoint is printed and written to the summary")
+        ->group(identity)
+        ->check(syntax("HOST[:PORT]", [](const std::string& s) {
+            options scratch;
+            parse_listen(s, scratch);
+        }));
+    app->add_option("--port-base", o.port_base, "First port tried when --listen has no port")
+        ->group(identity)
+        ->capture_default_str()
+        ->check(CLI::Range(1, 65535));
+    app->add_option("--port-tries", o.port_tries, "How many consecutive ports are tried from --port-base")
+        ->group(identity)
+        ->capture_default_str()
+        ->check(CLI::Range(1, 65535));
     app->add_option("--config", o.config_text, "Library configuration: key=value pairs separated by , or ;")->group(identity);
     app->add_option("--sockbuf", o.sockbuf, "Kernel send and receive buffer of the socket (SIZE)")
         ->group(identity)
@@ -490,6 +536,9 @@ options parse_options(int argc, const char* const argv[], bool& help)
             what = what.substr(10);
         }
         fail(what);
+    }
+    if (!r.listen.empty()) {
+        parse_listen(r.listen, o);
     }
     for (const auto& d : r.dests) {
         o.dests.push_back(parse_destination(d));

@@ -105,6 +105,7 @@ class runner
 public:
     explicit runner(const options& o) : opt_(o), verifier_(o.verify) {}
 
+    void bind_context();
     int run();
 
 private:
@@ -269,7 +270,6 @@ void runner::setup()
     std::replace(text.begin(), text.end(), ',', ';');
     cfg_ = mdp::config::from_string(text);
     auto mentioned = [&](const char* key) { return text.find(key) != std::string::npos; };
-    cfg_.listen = mdp::resolve(opt_.listen.substr(0, opt_.listen.rfind(':')), opt_.listen.substr(opt_.listen.rfind(':') + 1));
     if (!opt_.log_level.empty()) {
         cfg_.log.level = mdp::parse_log_level(opt_.log_level);
     }
@@ -972,13 +972,38 @@ void runner::finish()
     }
 }
 
+// Binds the context: the given port, or the first free one from port_base.
+void runner::bind_context()
+{
+    if (opt_.listen_port) {
+        cfg_.listen = mdp::resolve(opt_.listen_host, std::to_string(*opt_.listen_port));
+        ctx_ = std::make_unique<mdp::context>(cfg_);
+        return;
+    }
+    const int first = opt_.port_base;
+    const int last = std::min(65535, first + opt_.port_tries - 1);
+    for (int port = first; port <= last; port++) {
+        cfg_.listen = mdp::resolve(opt_.listen_host, std::to_string(port));
+        try {
+            ctx_ = std::make_unique<mdp::context>(cfg_);
+            return;
+        } catch (const std::system_error& e) {
+            if (e.code() != std::errc::address_in_use) {
+                throw;
+            }
+        }
+    }
+    throw std::runtime_error("no free UDP port on " + opt_.listen_host + " from " + std::to_string(first) + " to " +
+                             std::to_string(last) + " (see --port-base, --port-tries or give --listen a port)");
+}
+
 int runner::run()
 {
     setup();
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
-    ctx_ = std::make_unique<mdp::context>(cfg_);
+    bind_context();
     ctx_->start();
     id_ = opt_.id ? *opt_.id : ctx_->local_endpoint().port();
     for (const auto& d : opt_.dests) {

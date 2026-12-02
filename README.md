@@ -80,8 +80,8 @@ Debian's; Arch: `asio spdlog fmt cli11 glaze`):
 ```
 meson setup build
 ninja -C build
-build/src/peer/mdp_peer --listen 127.0.0.1:9000 --expect-sources 1              # receiver
-build/src/peer/mdp_peer --listen 127.0.0.1:9001 --dest 127.0.0.1:9000 --count 100000   # sender to it
+build/src/peer/mdp_peer --expect-sources 1            # receiver: 0.0.0.0, first free port from 9000
+build/src/peer/mdp_peer --dest 9000 --count 100000     # sender to it
 build/src/peer/mdp_peer --help
 ```
 
