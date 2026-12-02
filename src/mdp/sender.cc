@@ -8,7 +8,7 @@
 #include <string>
 #include <thread>
 
-void* sstate_prepare_msg(sender_state& sstate, const mdp::endpoint& addr, uint32_t size, uint64_t flags_and_id)
+void* sstate_prepare_msg(sender_state& sstate, const mdp::endpoint& addr, uint32_t size, uint64_t flags_and_id, tx_tag tag)
 {
     if (sstate.msg_count >= sstate.messages_capacity) {
         return nullptr;
@@ -38,6 +38,7 @@ void* sstate_prepare_msg(sender_state& sstate, const mdp::endpoint& addr, uint32
     mdp_iovecs* iov = &sstate.iovecs[sstate.msg_count];
     iov->payload_iovec.iov_len = size;
 
+    sstate.tags[sstate.msg_count] = tag;
     sstate.msg_count++;
 
     return iov->payload_iovec.iov_base;
@@ -46,19 +47,21 @@ void* sstate_prepare_msg(sender_state& sstate, const mdp::endpoint& addr, uint32
 void* sstate_prepare_data_msg(sender_state& sstate, const mdp::endpoint& addr, uint32_t size, int64_t msg_id)
 {
     // TODO: msg_id >>>>> peer->last_sended_msg_id
-    return sstate_prepare_msg(sstate, addr, size, msg_id);
+    return sstate_prepare_msg(sstate, addr, size, msg_id, tx_tag{ pkt_class::data, nullptr, 0 });
 }
 
-void* sstate_prepare_service_msg(sender_state& sstate, const mdp::endpoint& addr, uint8_t flags, uint32_t size)
+void* sstate_prepare_service_msg(sender_state& sstate, const mdp::endpoint& addr, uint8_t flags, uint32_t size, tx_tag tag)
 {
-    return sstate_prepare_msg(sstate, addr, size, MDP_MSG_FLAGS(MDP_MSG_FLAG_SERVICE | flags));
+    return sstate_prepare_msg(sstate, addr, size, MDP_MSG_FLAGS(MDP_MSG_FLAG_SERVICE | flags), tag);
 }
 
 // Do not check if will fit messages, expect caller will not try to send more than allowed
 void sstate_prepare_confirmations(sender_state& sstate,
                                   const mdp::endpoint& addr,
                                   uint64_t complete_confirmed_msg_id,
-                                  const std::vector<uint64_t>& confirmations)
+                                  const std::vector<uint64_t>& confirmations,
+                                  mdp_peer* peer,
+                                  bool retransmission)
 {
     auto conf_it = confirmations.begin();
     auto end = confirmations.end();
@@ -73,7 +76,8 @@ void sstate_prepare_confirmations(sender_state& sstate,
 
         uint32_t size = (this_msg_conf_capacity + 1) * sizeof(uint64_t);
 
-        uint64_t* confirms = (uint64_t*)sstate_prepare_service_msg(sstate, addr, MDP_MSG_FLAG_SERVICE_CONFIRMATION, size);
+        tx_tag tag{ pkt_class::confirmation, peer, retransmission ? static_cast<uint32_t>(this_msg_conf_capacity) : 0u };
+        uint64_t* confirms = (uint64_t*)sstate_prepare_service_msg(sstate, addr, MDP_MSG_FLAG_SERVICE_CONFIRMATION, size, tag);
         if (confirms == nullptr) {
             break;
         }
@@ -90,12 +94,18 @@ void sstate_prepare_confirmations(sender_state& sstate,
     }
 }
 
-bool sstate_prepare_peer_first_confirm_msgs(sender_state& sstate, std::shared_ptr<mdp_peer> peer)
+bool sstate_prepare_peer_first_confirm_msgs(mdp::context::impl& inst, std::shared_ptr<mdp_peer> peer)
 {
+    sender_state& sstate = inst.sstate;
     std::vector<uint64_t> confirmations_to_send = peer->get_first_confirmations_portion();
 
     if (!confirmations_to_send.empty()) {
-        sstate_prepare_confirmations(sstate, peer->addr, peer->complete_confirmed_msg_id, confirmations_to_send);
+        sstate_prepare_confirmations(sstate,
+                                     peer->addr,
+                                     peer->complete_confirmed_msg_id.load(std::memory_order_relaxed),
+                                     confirmations_to_send,
+                                     peer.get(),
+                                     false);
 
         if (!peer->add_pending_confirmations(confirmations_to_send)) {
             sstate.confirmations_overflow = true;
@@ -107,12 +117,18 @@ bool sstate_prepare_peer_first_confirm_msgs(sender_state& sstate, std::shared_pt
     return false;
 }
 
-bool sstate_prepare_peer_confirm_msgs(sender_state& sstate, std::shared_ptr<mdp_peer> peer)
+bool sstate_prepare_peer_confirm_msgs(mdp::context::impl& inst, std::shared_ptr<mdp_peer> peer)
 {
+    sender_state& sstate = inst.sstate;
     std::vector<uint64_t> confirmations_to_send = peer->get_confirmations_to_send();
 
     if (!confirmations_to_send.empty()) {
-        sstate_prepare_confirmations(sstate, peer->addr, peer->complete_confirmed_msg_id, confirmations_to_send);
+        sstate_prepare_confirmations(sstate,
+                                     peer->addr,
+                                     peer->complete_confirmed_msg_id.load(std::memory_order_relaxed),
+                                     confirmations_to_send,
+                                     peer.get(),
+                                     true);
 
         return true;
     }
@@ -120,29 +136,30 @@ bool sstate_prepare_peer_confirm_msgs(sender_state& sstate, std::shared_ptr<mdp_
     return false;
 }
 
-bool sstate_prepare_peer_heartbeat_msg(sender_state& sstate, std::shared_ptr<mdp_peer> peer)
+bool sstate_prepare_peer_heartbeat_msg(mdp::context::impl& inst, std::shared_ptr<mdp_peer> peer)
 {
+    sender_state& sstate = inst.sstate;
     if (peer->last_heartbeat_sent + heartbeat_period > std::chrono::steady_clock::now()) {
         return false;
     }
 
-    uint64_t* confirms =
-        (uint64_t*)sstate_prepare_service_msg(sstate, peer->addr, MDP_MSG_FLAG_SERVICE_CONFIRMATION, sizeof(uint64_t));
+    uint64_t* confirms = (uint64_t*)sstate_prepare_service_msg(
+        sstate, peer->addr, MDP_MSG_FLAG_SERVICE_CONFIRMATION, sizeof(uint64_t), tx_tag{ pkt_class::heartbeat, peer.get(), 0 });
     if (confirms == nullptr) {
         return false;
     }
 
-    *confirms = peer->complete_confirmed_msg_id;
+    *confirms = peer->complete_confirmed_msg_id.load(std::memory_order_relaxed);
 
     return true;
 }
 
-void sstate_prepare_peer_confirms(sender_state& sstate, std::shared_ptr<mdp_peer> peer)
+void sstate_prepare_peer_confirms(mdp::context::impl& inst, std::shared_ptr<mdp_peer> peer)
 {
     peer->trim_confirmations();
 
-    if (sstate_prepare_peer_first_confirm_msgs(sstate, peer) || sstate_prepare_peer_confirm_msgs(sstate, peer) ||
-        sstate_prepare_peer_heartbeat_msg(sstate, peer)) {
+    if (sstate_prepare_peer_first_confirm_msgs(inst, peer) || sstate_prepare_peer_confirm_msgs(inst, peer) ||
+        sstate_prepare_peer_heartbeat_msg(inst, peer)) {
         peer->last_heartbeat_sent = std::chrono::steady_clock::now();
     }
 }
@@ -152,7 +169,7 @@ static void sender_prepare_service_messages(mdp::context::impl& inst)
     auto all_peers = inst.peers.get_all_peers();
 
     for (auto peer : all_peers) {
-        sstate_prepare_peer_confirms(inst.sstate, peer);
+        sstate_prepare_peer_confirms(inst, peer);
     }
 }
 
@@ -187,39 +204,40 @@ static void sender_send_messages(mdp::context::impl& inst)
         if (inst.stopping()) {
             return;
         }
-
-        // printf("sendmmsg(): msg_count=%d, msg_sent=%d\n", sstate.msg_count, sstate.msg_sent);
-
         int r = sendmmsg(inst.sock.native_handle(), sstate.messages + sstate.msg_sent, sstate.msg_count - sstate.msg_sent, 0);
         if (r <= 0) {
             int err = errno;
-            fprintf(stderr, "sendmmsg(): r=%d, errno=%d\n", r, errno);
+            MDP_LOG(inst.log, mdp::log_level::debug, "sender", "sendmmsg(): r=%d, errno=%d (%s)", r, err, strerror(err));
 
-            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
-                printf("sendmmsg():  EAGAIN,EWOULDBLOCK,EINTR\n");
+            if (err == EAGAIN || err == EWOULDBLOCK || err == EINTR || err == ECONNREFUSED) {
                 continue;
             }
 
-            if (errno == ECONNREFUSED) {
-                printf("sendmmsg(): ECONNREFUSED\n");
-                continue;
-            }
-
-            fprintf(stderr, "sendmmsg() failed, stopping the instance\n");
+            MDP_LOG(inst.log, mdp::log_level::error, "sender", "sendmmsg() failed, stopping the instance");
             inst.fail({ mdp::error_code::send_failed, err, "sendmmsg() failed: " + std::string(strerror(err)) });
             return;
         }
+        add(inst.io_ctrs.sendmmsg_calls);
+        add(inst.io_ctrs.sendmmsg_datagrams, r);
+        MDP_TRACE_LOG(inst.log, "sender", "sendmmsg() sent %d of %d", r, sstate.msg_count - sstate.msg_sent);
 
-        // Count sent bytes and messages
-        int i, bytes = 0;
-        for (i = sstate.msg_sent; i < sstate.msg_sent + r; i++) {
+        // Count the sent datagrams by class, for the instance and for the peer
+        for (int i = sstate.msg_sent; i < sstate.msg_sent + r; i++) {
             struct mmsghdr* msg = &sstate.messages[i];
-            /* char *buf = msg->msg_hdr.msg_iov->iov_base; */
-            bytes += msg->msg_len;
+            const tx_tag& tag = sstate.tags[i];
+            count_tx(inst.ctrs, tag.cls, msg->msg_len);
+            if (tag.peer) {
+                count_tx(tag.peer->ctrs, tag.cls, msg->msg_len);
+            }
+            if (tag.retransmitted_entries) {
+                add(inst.ctrs.retransmissions_confirmation, tag.retransmitted_entries);
+                if (tag.peer) {
+                    add(tag.peer->ctrs.retransmissions_confirmation, tag.retransmitted_entries);
+                }
+            }
             msg->msg_hdr.msg_flags = 0;
             msg->msg_len = 0;
         }
-        sstate.stats.consume(r, bytes);
 
         sstate.msg_sent += r;
     }

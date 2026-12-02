@@ -1,0 +1,180 @@
+#pragma once
+
+/*
+ * MDP statistics: counters and gauges of one instance and of each of its
+ * peers, and their machine-readable forms.
+ *
+ * context::stats_snapshot() returns a copy taken without stopping the
+ * threads. Counters only grow; each is a relaxed atomic updated by the thread
+ * that owns the event, so the fields of one snapshot are not taken at the same
+ * instant (a snapshot of a running instance may show a packet in `tx_packets`
+ * before it shows it in its class). Gauges say how much state exists now.
+ *
+ * Packet classes. Every datagram handed to the kernel is one of data,
+ * confirmation (service packet with confirmation entries) or heartbeat
+ * (service packet carrying only the watermark). Every datagram received is
+ * one of those, `other` (a service packet of an unknown type) or `malformed`,
+ * so that
+ *   tx_packets = tx_data + tx_confirmation + tx_heartbeat
+ *   rx_packets = rx_data + rx_confirmation + rx_heartbeat + rx_other + rx_malformed
+ * and the same for bytes. Bytes are whole datagrams, header included.
+ * Malformed datagrams are counted by reason; they are counted only here and
+ * their handling is otherwise as for any datagram of the same flags.
+ *
+ * Per-peer counters count the datagrams attributed to that peer: the received
+ * ones that were dispatched to a handler that identifies the peer, and the sent
+ * ones that were addressed to a known peer. The sum over peers can be smaller
+ * than the instance total: `rx_other`, a datagram too short to have a header
+ * and the generated load carry no peer.
+ *
+ * Counters whose events do not exist yet read 0.
+ *
+ * Output formats (docs/stats-schema.json is generated from this file):
+ *   stats_to_json()      one JSON document per snapshot
+ *   stats_csv_writer     CSV time series, one instance row and one row per peer
+ *                        per call to write()
+ */
+
+#include <cstdint>
+#include <iosfwd>
+#include <memory>
+#include <string>
+#include <vector>
+
+// Version of the JSON document and of the CSV column set. Changes with any
+// field added, removed or renamed.
+#define MDP_STATS_SCHEMA_VERSION 1
+
+// clang-format off
+
+// Counters kept for the instance and for every peer: X(name, description).
+#define MDP_COUNTERS(X) \
+    X(tx_packets, "Datagrams sent") \
+    X(tx_bytes, "Bytes sent, headers included") \
+    X(tx_data_packets, "Data datagrams sent") \
+    X(tx_data_bytes, "Bytes of data datagrams sent") \
+    X(tx_confirmation_packets, "Confirmation datagrams sent") \
+    X(tx_confirmation_bytes, "Bytes of confirmation datagrams sent") \
+    X(tx_heartbeat_packets, "Heartbeat datagrams sent") \
+    X(tx_heartbeat_bytes, "Bytes of heartbeat datagrams sent") \
+    X(rx_packets, "Datagrams received") \
+    X(rx_bytes, "Bytes received, headers included") \
+    X(rx_data_packets, "Well-formed data datagrams received") \
+    X(rx_data_bytes, "Bytes of well-formed data datagrams received") \
+    X(rx_confirmation_packets, "Well-formed confirmation datagrams received") \
+    X(rx_confirmation_bytes, "Bytes of well-formed confirmation datagrams received") \
+    X(rx_heartbeat_packets, "Well-formed heartbeat datagrams received") \
+    X(rx_heartbeat_bytes, "Bytes of well-formed heartbeat datagrams received") \
+    X(rx_other_packets, "Service datagrams of an unknown type received") \
+    X(rx_other_bytes, "Bytes of service datagrams of an unknown type received") \
+    X(rx_malformed_packets, "Malformed datagrams received (sum of the reasons)") \
+    X(rx_malformed_bytes, "Bytes of malformed datagrams received") \
+    X(malformed_short_header, "Malformed: datagram shorter than the message header") \
+    X(malformed_size_exceeds_datagram, "Malformed: declared size larger than the bytes received") \
+    X(malformed_confirmation_size, "Malformed: confirmation size is not a multiple of 8 or below 8") \
+    X(malformed_flags, "Malformed: illegal flag combination (not detected yet)") \
+    X(malformed_checksum, "Malformed: checksum mismatch (not checked yet)") \
+    X(messages_sent, "Data messages handed to the kernel") \
+    X(messages_received, "Data messages received, packet level (duplicates included)") \
+    X(messages_delivered, "Messages delivered to the application (no delivery queue yet)") \
+    X(messages_confirmed_received, "Confirmation entries received for messages we sent") \
+    X(messages_confirmed_delivered, "Delivered-to-application confirmations received (not produced yet)") \
+    X(messages_timed_out, "Messages abandoned after the retransmission limit (no data retransmission yet)") \
+    X(retransmissions_data, "Data message retransmissions (no data retransmission yet)") \
+    X(retransmissions_confirmation, "Confirmation entries sent again") \
+    X(duplicates_dropped, "Duplicate data messages dropped (no duplicate detection yet)") \
+    X(reordered_seen, "Data messages seen out of order (not detected yet)")
+
+// Counters of the instance's socket calls: batch fill is datagrams / calls.
+#define MDP_IO_COUNTERS(X) \
+    X(recvmmsg_calls, "recvmmsg() calls that returned datagrams") \
+    X(recvmmsg_datagrams, "Datagrams returned by recvmmsg()") \
+    X(sendmmsg_calls, "sendmmsg() calls that sent datagrams") \
+    X(sendmmsg_datagrams, "Datagrams sent by sendmmsg()")
+
+// Gauges kept for every peer, summed for the instance.
+#define MDP_GAUGES(X) \
+    X(pending_transmissions, "Sent messages waiting for confirmation (no data retransmission yet)") \
+    X(pending_confirmations, "Confirmations produced and not yet trimmed by the peer's watermark") \
+    X(incomplete_messages, "Messages being reassembled (single-packet messages only)") \
+    X(delivery_queue_length, "Messages waiting for the application (no delivery queue yet)")
+
+// Peer-only gauges.
+#define MDP_PEER_GAUGES(X) \
+    X(ccmid, "Highest message id we sent that the peer confirmed (complete_confirmed_msg_id)") \
+    X(pccmid, "Watermark announced by the peer (peers_complete_confirmed_msg_id)")
+
+// clang-format on
+
+namespace mdp {
+
+struct counters
+{
+#define X(name, desc) uint64_t name = 0;
+    MDP_COUNTERS(X)
+#undef X
+};
+
+struct io_counters
+{
+#define X(name, desc) uint64_t name = 0;
+    MDP_IO_COUNTERS(X)
+#undef X
+};
+
+struct gauges
+{
+#define X(name, desc) uint64_t name = 0;
+    MDP_GAUGES(X)
+#undef X
+};
+
+struct peer_stats
+{
+    uint64_t id = 0;
+    std::string address; // ip:port
+    mdp::counters counters;
+    mdp::gauges gauges;
+#define X(name, desc) uint64_t name = 0;
+    MDP_PEER_GAUGES(X)
+#undef X
+};
+
+struct stats
+{
+    uint32_t schema = MDP_STATS_SCHEMA_VERSION;
+    mdp::counters counters; // the instance, all peers and unattributed datagrams
+    mdp::io_counters io;
+    mdp::gauges gauges; // sums over the peers
+    uint64_t peer_count = 0;
+    std::vector<peer_stats> peers; // in order of creation
+};
+
+// One JSON document (schema: docs/stats-schema.json), no trailing newline.
+std::string stats_to_json(const stats& s);
+
+// CSV time series. The first write() emits the header line. Each write()
+// emits one row with scope "instance" and one row per peer with scope "peer".
+// Columns (stable order): schema, t_ms, scope, peer, address, the counters,
+// the gauges, the peer gauges, the io counters; cells that do not apply to a
+// row are empty. t_ms is the time since the writer was created.
+class stats_csv_writer
+{
+public:
+    explicit stats_csv_writer(std::ostream& out);
+    ~stats_csv_writer();
+
+    stats_csv_writer(const stats_csv_writer&) = delete;
+    stats_csv_writer& operator=(const stats_csv_writer&) = delete;
+
+    void write(const stats& s);
+
+    // The header line (without newline).
+    static std::string header();
+
+private:
+    struct state;
+    std::unique_ptr<state> st_;
+};
+
+} // namespace mdp

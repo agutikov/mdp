@@ -4,9 +4,11 @@
 
 #include "mdp/context.h"
 
+#include "logger.h"
 #include "peer.h"
 #include "receiver.h"
 #include "sender.h"
+#include "stat_counters.h"
 
 #include <atomic>
 #include <mutex>
@@ -21,6 +23,10 @@ struct context::impl
     // Used for the socket handle only (address resolution is mdp::resolve()).
     asio::io_context io;
     asio::ip::udp::socket sock;
+
+    logger log;
+    atomic_counters ctrs;       // the whole instance
+    atomic_io_counters io_ctrs; // socket calls
 
     receiver_state rstate;
     sender_state sstate;

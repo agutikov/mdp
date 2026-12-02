@@ -1,4 +1,5 @@
 #include "mdp/context.h"
+#include "state_printer.h"
 
 #include <chrono>
 #include <cstdio>
@@ -16,6 +17,9 @@ int main(int argc, const char* argv[])
 
     try {
         mdp::config cfg;
+        if (const char* level = getenv("MDP_LOG_LEVEL")) {
+            cfg.log.level = mdp::parse_log_level(level);
+        }
         cfg.listen = mdp::resolve(argv[1], argv[2]);
 
         printf("sizeof(endpoint) = %d\n", (int)sizeof(cfg.listen));
@@ -27,8 +31,9 @@ int main(int argc, const char* argv[])
         mdp::context ctx(cfg);
         ctx.start();
 
+        state_printer printer;
         while (!ctx.failed()) {
-            ctx.print_state();
+            printer.print(ctx.stats_snapshot());
             std::this_thread::sleep_for(1s);
         }
 

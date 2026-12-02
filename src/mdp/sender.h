@@ -4,12 +4,24 @@
 
 #include "mdp/context.h"
 #include "protocol.h"
-#include "stats.h"
+#include "stat_counters.h"
 #include "wire.h"
 
 #include <cstdint>
 #include <cstdlib>
 #include <sys/socket.h>
+#include <vector>
+
+struct mdp_peer;
+
+// Class, owning peer (null for generated load) and the number of
+// retransmitted confirmation entries of a prepared datagram.
+struct tx_tag
+{
+    pkt_class cls = pkt_class::data;
+    mdp_peer* peer = nullptr;
+    uint32_t retransmitted_entries = 0;
+};
 
 struct sender_state
 {
@@ -30,8 +42,8 @@ struct sender_state
     mdp_iovecs* iovecs;
     mdp_msg_header* headers;
 
-    stats_t stats;
-    stats_t data_stats; // count confirmed data
+    // What each prepared datagram is, for the counters when it is sent.
+    std::vector<tx_tag> tags;
 
     int msg_confirms_capacity;
 
@@ -54,6 +66,7 @@ struct sender_state
         iovecs = (mdp_iovecs*)calloc(messages_capacity, sizeof(struct mdp_iovecs));
         headers = (mdp_msg_header*)calloc(messages_capacity, sizeof(struct mdp_msg_header));
         payloads = (char*)malloc(messages_capacity * payload_max_size);
+        tags.resize(messages_capacity);
 
         for (int i = 0; i < messages_capacity; i++) {
             struct mdp_iovecs* iovec = &iovecs[i];

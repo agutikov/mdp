@@ -4,12 +4,12 @@
 
 #include "mdp/config.h"
 #include "protocol.h"
+#include "stat_counters.h"
 #include "wire.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <cstdio>
 #include <list>
 #include <map>
 #include <memory>
@@ -57,8 +57,21 @@ struct mdp_peer
     mdp::endpoint addr;
 
     uint64_t last_sended_msg_id = 0;
-    uint64_t complete_confirmed_msg_id = 0;
-    uint64_t peers_complete_confirmed_msg_id = 0;
+
+    // Written by the receiver thread, read by the sender thread and by
+    // statistics snapshots: relaxed atomics (plain loads and stores, no ordering).
+    std::atomic<uint64_t> complete_confirmed_msg_id{ 0 };
+    std::atomic<uint64_t> peers_complete_confirmed_msg_id{ 0 };
+
+    // Counters of the datagrams attributed to this peer.
+    atomic_counters ctrs;
+
+    // Gauges that are not read under a lock are mirrored by the thread that
+    // changes the underlying state.
+    std::atomic<uint64_t> pending_transmissions{ 0 };
+    std::atomic<uint64_t> pending_confirmations{ 0 }; // size of `confirmations`
+    std::atomic<uint64_t> incomplete_messages{ 0 };
+    std::atomic<uint64_t> delivery_queue_length{ 0 };
 
     std::chrono::steady_clock::time_point last_heartbeat_sent = std::chrono::steady_clock::now();
 
@@ -73,6 +86,7 @@ struct mdp_peer
     // Confirmations that were not sent yet
     std::queue<std::vector<uint64_t>> first_confirmations;
     std::mutex first_confirmations_mutex;
+    uint64_t first_confirmations_entries = 0; // under first_confirmations_mutex
 
     void push_confirmation(uint64_t flags_and_id)
     {
@@ -82,6 +96,12 @@ struct mdp_peer
             first_confirmations.push(std::vector<uint64_t>());
         }
         first_confirmations.back().push_back(flags_and_id | MDP_MSG_FLAGS(MDP_MSG_FLAG_DELIVERED));
+        first_confirmations_entries++;
+    }
+    uint64_t first_confirmations_size()
+    {
+        std::lock_guard<std::mutex> lock(first_confirmations_mutex);
+        return first_confirmations_entries;
     }
     std::vector<uint64_t> get_first_confirmations_portion()
     {
@@ -95,6 +115,7 @@ struct mdp_peer
             std::vector<uint64_t> first(std::move(first_confirmations.front()));
 
             first_confirmations.pop();
+            first_confirmations_entries -= first.size();
 
             return first;
         }
@@ -114,18 +135,17 @@ struct mdp_peer
             confirmations.emplace(MDP_GET_ID(flags_and_id), flags_and_id);
         }
 
-        if (confirmations.size() > 1000000) {
-            printf("ERROR: Confirmations not trimming\n");
-            return false;
-        }
-        return true;
+        pending_confirmations.store(confirmations.size(), std::memory_order_relaxed);
+        return confirmations.size() <= 1000000;
     }
 
     void trim_confirmations()
     {
-        while (!confirmations.empty() && confirmations.begin()->first <= peers_complete_confirmed_msg_id) {
+        uint64_t pccmid = peers_complete_confirmed_msg_id.load(std::memory_order_relaxed);
+        while (!confirmations.empty() && confirmations.begin()->first <= pccmid) {
             confirmations.erase(confirmations.begin()->first);
         }
+        pending_confirmations.store(confirmations.size(), std::memory_order_relaxed);
     }
 
     std::vector<uint64_t> get_confirmations_to_send()
@@ -152,14 +172,7 @@ struct mdp_peer
 
     mdp_peer() { first_confirmations.push(std::vector<uint64_t>()); }
 
-    void print()
-    {
-        printf("peer %lu %s: ccmid=%lu pccmid=%lu\n",
-               id,
-               mdp::to_string(addr).c_str(),
-               complete_confirmed_msg_id,
-               peers_complete_confirmed_msg_id);
-    }
+    mdp::peer_stats stats_snapshot();
 };
 
 // The peers of one instance, keyed by remote endpoint.
@@ -168,13 +181,12 @@ class peer_table
 public:
     std::vector<std::shared_ptr<mdp_peer>> get_all_peers();
 
-    void dump_peers();
-
     std::shared_ptr<mdp_peer> get_peer_by_addr(const mdp::endpoint& addr);
 
     std::shared_ptr<mdp_peer> new_peer(const mdp::endpoint& addr);
 
-    std::shared_ptr<mdp_peer> get_or_create_peer(const mdp::endpoint& addr);
+    // `created` (optional) tells whether the peer is new.
+    std::shared_ptr<mdp_peer> get_or_create_peer(const mdp::endpoint& addr, bool* created = nullptr);
 
     size_t size();
 

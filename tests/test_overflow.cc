@@ -86,7 +86,7 @@ int main()
         }
         // Keep the receiver's socket buffer from overflowing.
         auto t0 = std::chrono::steady_clock::now();
-        while (c.snapshot().data_packets + 20 < total && std::chrono::steady_clock::now() - t0 < 5ms) {
+        while (c.stats_snapshot().counters.rx_data_packets + 20 < total && std::chrono::steady_clock::now() - t0 < 5ms) {
             std::this_thread::yield();
         }
     }

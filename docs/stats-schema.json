@@ -1,0 +1,418 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MDP statistics snapshot (mdp::stats_to_json)",
+  "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
+  "x-schema-version": 1,
+  "x-csv-columns": [
+    "schema",
+    "t_ms",
+    "scope",
+    "peer",
+    "address",
+    "tx_packets",
+    "tx_bytes",
+    "tx_data_packets",
+    "tx_data_bytes",
+    "tx_confirmation_packets",
+    "tx_confirmation_bytes",
+    "tx_heartbeat_packets",
+    "tx_heartbeat_bytes",
+    "rx_packets",
+    "rx_bytes",
+    "rx_data_packets",
+    "rx_data_bytes",
+    "rx_confirmation_packets",
+    "rx_confirmation_bytes",
+    "rx_heartbeat_packets",
+    "rx_heartbeat_bytes",
+    "rx_other_packets",
+    "rx_other_bytes",
+    "rx_malformed_packets",
+    "rx_malformed_bytes",
+    "malformed_short_header",
+    "malformed_size_exceeds_datagram",
+    "malformed_confirmation_size",
+    "malformed_flags",
+    "malformed_checksum",
+    "messages_sent",
+    "messages_received",
+    "messages_delivered",
+    "messages_confirmed_received",
+    "messages_confirmed_delivered",
+    "messages_timed_out",
+    "retransmissions_data",
+    "retransmissions_confirmation",
+    "duplicates_dropped",
+    "reordered_seen",
+    "pending_transmissions",
+    "pending_confirmations",
+    "incomplete_messages",
+    "delivery_queue_length",
+    "ccmid",
+    "pccmid",
+    "recvmmsg_calls",
+    "recvmmsg_datagrams",
+    "sendmmsg_calls",
+    "sendmmsg_datagrams"
+  ],
+  "x-csv-notes": "One row with scope 'instance' (peer and address empty, peer gauges empty) and one row per peer with scope 'peer' (io counters empty) per write; t_ms is the time since the writer was created.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "peer_count",
+    "counters",
+    "io",
+    "gauges",
+    "peers"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1,
+      "description": "Schema version"
+    },
+    "peer_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of peers"
+    },
+    "counters": {
+      "$ref": "#/$defs/counters"
+    },
+    "io": {
+      "$ref": "#/$defs/io"
+    },
+    "gauges": {
+      "$ref": "#/$defs/gauges"
+    },
+    "peers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/peer"
+      }
+    }
+  },
+  "$defs": {
+    "counters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tx_packets",
+        "tx_bytes",
+        "tx_data_packets",
+        "tx_data_bytes",
+        "tx_confirmation_packets",
+        "tx_confirmation_bytes",
+        "tx_heartbeat_packets",
+        "tx_heartbeat_bytes",
+        "rx_packets",
+        "rx_bytes",
+        "rx_data_packets",
+        "rx_data_bytes",
+        "rx_confirmation_packets",
+        "rx_confirmation_bytes",
+        "rx_heartbeat_packets",
+        "rx_heartbeat_bytes",
+        "rx_other_packets",
+        "rx_other_bytes",
+        "rx_malformed_packets",
+        "rx_malformed_bytes",
+        "malformed_short_header",
+        "malformed_size_exceeds_datagram",
+        "malformed_confirmation_size",
+        "malformed_flags",
+        "malformed_checksum",
+        "messages_sent",
+        "messages_received",
+        "messages_delivered",
+        "messages_confirmed_received",
+        "messages_confirmed_delivered",
+        "messages_timed_out",
+        "retransmissions_data",
+        "retransmissions_confirmation",
+        "duplicates_dropped",
+        "reordered_seen"
+      ],
+      "properties": {
+        "tx_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Datagrams sent"
+        },
+        "tx_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes sent, headers included"
+        },
+        "tx_data_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data datagrams sent"
+        },
+        "tx_data_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of data datagrams sent"
+        },
+        "tx_confirmation_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Confirmation datagrams sent"
+        },
+        "tx_confirmation_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of confirmation datagrams sent"
+        },
+        "tx_heartbeat_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Heartbeat datagrams sent"
+        },
+        "tx_heartbeat_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of heartbeat datagrams sent"
+        },
+        "rx_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Datagrams received"
+        },
+        "rx_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes received, headers included"
+        },
+        "rx_data_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Well-formed data datagrams received"
+        },
+        "rx_data_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of well-formed data datagrams received"
+        },
+        "rx_confirmation_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Well-formed confirmation datagrams received"
+        },
+        "rx_confirmation_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of well-formed confirmation datagrams received"
+        },
+        "rx_heartbeat_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Well-formed heartbeat datagrams received"
+        },
+        "rx_heartbeat_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of well-formed heartbeat datagrams received"
+        },
+        "rx_other_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Service datagrams of an unknown type received"
+        },
+        "rx_other_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of service datagrams of an unknown type received"
+        },
+        "rx_malformed_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Malformed datagrams received (sum of the reasons)"
+        },
+        "rx_malformed_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of malformed datagrams received"
+        },
+        "malformed_short_header": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Malformed: datagram shorter than the message header"
+        },
+        "malformed_size_exceeds_datagram": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Malformed: declared size larger than the bytes received"
+        },
+        "malformed_confirmation_size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Malformed: confirmation size is not a multiple of 8 or below 8"
+        },
+        "malformed_flags": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Malformed: illegal flag combination (not detected yet)"
+        },
+        "malformed_checksum": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Malformed: checksum mismatch (not checked yet)"
+        },
+        "messages_sent": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data messages handed to the kernel"
+        },
+        "messages_received": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data messages received, packet level (duplicates included)"
+        },
+        "messages_delivered": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages delivered to the application (no delivery queue yet)"
+        },
+        "messages_confirmed_received": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Confirmation entries received for messages we sent"
+        },
+        "messages_confirmed_delivered": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Delivered-to-application confirmations received (not produced yet)"
+        },
+        "messages_timed_out": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages abandoned after the retransmission limit (no data retransmission yet)"
+        },
+        "retransmissions_data": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data message retransmissions (no data retransmission yet)"
+        },
+        "retransmissions_confirmation": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Confirmation entries sent again"
+        },
+        "duplicates_dropped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Duplicate data messages dropped (no duplicate detection yet)"
+        },
+        "reordered_seen": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data messages seen out of order (not detected yet)"
+        }
+      }
+    },
+    "io": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recvmmsg_calls",
+        "recvmmsg_datagrams",
+        "sendmmsg_calls",
+        "sendmmsg_datagrams"
+      ],
+      "properties": {
+        "recvmmsg_calls": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "recvmmsg() calls that returned datagrams"
+        },
+        "recvmmsg_datagrams": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Datagrams returned by recvmmsg()"
+        },
+        "sendmmsg_calls": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "sendmmsg() calls that sent datagrams"
+        },
+        "sendmmsg_datagrams": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Datagrams sent by sendmmsg()"
+        }
+      }
+    },
+    "gauges": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pending_transmissions",
+        "pending_confirmations",
+        "incomplete_messages",
+        "delivery_queue_length"
+      ],
+      "properties": {
+        "pending_transmissions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sent messages waiting for confirmation (no data retransmission yet)"
+        },
+        "pending_confirmations": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Confirmations produced and not yet trimmed by the peer's watermark"
+        },
+        "incomplete_messages": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages being reassembled (single-packet messages only)"
+        },
+        "delivery_queue_length": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages waiting for the application (no delivery queue yet)"
+        }
+      }
+    },
+    "peer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "address",
+        "counters",
+        "gauges",
+        "ccmid",
+        "pccmid"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Peer number, in order of creation"
+        },
+        "address": {
+          "type": "string",
+          "description": "Peer address, ip:port"
+        },
+        "counters": {
+          "$ref": "#/$defs/counters"
+        },
+        "gauges": {
+          "$ref": "#/$defs/gauges"
+        },
+        "ccmid": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Highest message id we sent that the peer confirmed (complete_confirmed_msg_id)"
+        },
+        "pccmid": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Watermark announced by the peer (peers_complete_confirmed_msg_id)"
+        }
+      }
+    }
+  }
+}

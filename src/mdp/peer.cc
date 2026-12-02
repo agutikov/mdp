@@ -14,13 +14,19 @@ std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers()
     return all_peers;
 }
 
-void peer_table::dump_peers()
+mdp::peer_stats mdp_peer::stats_snapshot()
 {
-    auto all_peers = get_all_peers();
-
-    for (auto peer : all_peers) {
-        peer->print();
-    }
+    mdp::peer_stats s;
+    s.id = id;
+    s.address = mdp::to_string(addr);
+    s.counters = ctrs.load();
+    s.gauges.pending_transmissions = pending_transmissions.load(std::memory_order_relaxed);
+    s.gauges.pending_confirmations = pending_confirmations.load(std::memory_order_relaxed) + first_confirmations_size();
+    s.gauges.incomplete_messages = incomplete_messages.load(std::memory_order_relaxed);
+    s.gauges.delivery_queue_length = delivery_queue_length.load(std::memory_order_relaxed);
+    s.ccmid = complete_confirmed_msg_id.load(std::memory_order_relaxed);
+    s.pccmid = peers_complete_confirmed_msg_id.load(std::memory_order_relaxed);
+    return s;
 }
 
 std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const mdp::endpoint& addr)
@@ -37,7 +43,6 @@ std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const mdp::endpoint& addr
 
 std::shared_ptr<mdp_peer> peer_table::new_peer(const mdp::endpoint& addr)
 {
-    printf("new peer %s\n", mdp::to_string(addr).c_str());
     auto peer = std::make_shared<mdp_peer>();
     peer->id = last_peer_id.fetch_add(1);
     peer->addr = addr;
@@ -51,11 +56,12 @@ std::shared_ptr<mdp_peer> peer_table::new_peer(const mdp::endpoint& addr)
     return peer;
 }
 
-std::shared_ptr<mdp_peer> peer_table::get_or_create_peer(const mdp::endpoint& addr)
+std::shared_ptr<mdp_peer> peer_table::get_or_create_peer(const mdp::endpoint& addr, bool* created)
 {
     auto peer = get_peer_by_addr(addr);
-    // printf("get_or_create_peer %s %s %p %lu\n", std::string(addr).c_str(), peer ? std::string(peer->addr).c_str() : "null",
-    // peer.get(), peer_by_addr.size());
+    if (created) {
+        *created = !peer;
+    }
     if (!peer) {
         peer = new_peer(addr);
     }

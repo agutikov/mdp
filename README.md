@@ -7,13 +7,16 @@ This page describes what the code does today.
 
 ## What exists
 
-- A C++20 library (`src/mdp/`, headers `include/mdp/context.h` and
-  `include/mdp/config.h`). One `mdp::context` is one instance: it owns a UDP
+- A C++20 library (`src/mdp/`, headers `include/mdp/context.h`,
+  `include/mdp/config.h` and `include/mdp/stats.h`). One `mdp::context` is one instance: it owns a UDP
   socket, one receiver thread (`recvmmsg`), one sender thread (`sendmmsg`), the
   peer table and the counters. A process can hold several contexts on
   different ports; the library has no mutable global state. Failures in the
   library threads are reported to the owner of the context (`config::on_error`,
   `context::last_error()`), never by ending the process.
+- Counters and gauges per instance and per peer (`context::stats_snapshot()`),
+  JSON and CSV output, and log levels with a per-instance sink:
+  [docs/statistics.md](docs/statistics.md).
 - Peers are identified by UDP address and created on the first packet from
   them.
 - Each message carries a 64-bit id with flags (service, delivered, multipart,
@@ -23,7 +26,7 @@ This page describes what the code does today.
   (`complete_confirmed_msg_id`) passes them.
 - `mdp_peer` (`src/peer/`) is a demo executable. With a peer address it
   generates load; without one it only receives. It prints packet and byte rates
-  and per-peer watermarks once a second.
+  and per-peer watermarks once a second, from a statistics snapshot.
 
 ## What does not work yet
 

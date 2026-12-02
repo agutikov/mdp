@@ -7,6 +7,7 @@
 //                             an ephemeral loopback port, no traffic) living in
 //                             the same process
 #include "mdp/context.h"
+#include "state_printer.h"
 
 #include <chrono>
 #include <cstdio>
@@ -48,8 +49,9 @@ int main(int argc, const char* argv[])
         mdp::context ctx(cfg);
         ctx.start();
 
+        state_printer printer;
         while (!ctx.failed()) {
-            ctx.print_state();
+            printer.print(ctx.stats_snapshot());
             std::this_thread::sleep_for(1s);
         }
         fprintf(stderr, "helper_peer: %s\n", ctx.last_error()->message.c_str());

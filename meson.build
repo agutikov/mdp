@@ -24,6 +24,9 @@ inc = include_directories('include')
 # Warnings are errors, tests and sources alike.
 werror_args = ['-Werror']
 
+# Trace log lines are compiled in only with -Dmdp_trace=true.
+trace_args = get_option('mdp_trace') ? ['-DMDP_TRACE'] : []
+
 subdir('src/mdp')
 subdir('src/peer')
 

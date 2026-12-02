@@ -28,9 +28,14 @@
  *   threads, calls config::on_error (if set) from the failing thread, and
  *   reports it through failed() / last_error(). stop() and the destructor
  *   still work (and join) after a failure.
+ *
+ * Logging and statistics
+ *   config::log selects the level and the sink of the instance's log lines;
+ *   stats_snapshot() returns the counters and gauges (mdp/stats.h).
  */
 
 #include "mdp/config.h"
+#include "mdp/stats.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -38,16 +43,6 @@
 #include <optional>
 
 namespace mdp {
-
-struct counters
-{
-    uint64_t sent_packets = 0;
-    uint64_t sent_bytes = 0;
-    uint64_t received_packets = 0;
-    uint64_t received_bytes = 0;
-    uint64_t data_packets = 0; // received data (non-service) messages
-    uint64_t data_bytes = 0;
-};
 
 class context
 {
@@ -67,11 +62,11 @@ public:
     bool failed() const;
     std::optional<error> last_error() const;
 
-    counters snapshot() const;
-    size_t peer_count() const;
+    // Counters and gauges of the instance and of every peer (see stats.h).
+    // Safe to call from any thread at any time, also after stop().
+    stats stats_snapshot() const;
 
-    // Prints the packet rates (since the previous call) and the peers to stdout.
-    void print_state();
+    size_t peer_count() const;
 
     struct impl;
 

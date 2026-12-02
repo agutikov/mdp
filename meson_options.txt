@@ -1,0 +1,2 @@
+option('mdp_trace', type : 'boolean', value : false,
+    description : 'Compile the trace log level (per-packet lines) into the library')

@@ -21,3 +21,4 @@ P1-S2 done (`src/mdp/mdp.cc` split into units; `tools/invariance/run.py` compare
 P1-S3 done (`mdp::context` owns all state, no mutable globals: `tools/check_no_globals.sh`; errors reported to the owner; invariance holds with a second idle instance).
 
 Next: owner says "start P1" (P1-S0 first).
+P1-S4 done (counters/gauges per instance and peer: `stats_snapshot()`; log levels and sinks; JSON/CSV with `docs/stats-schema.json` generated and checked in the gate; F-011 filed).

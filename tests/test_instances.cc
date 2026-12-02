@@ -70,18 +70,18 @@ int main()
     rx.start();
     tx.start();
 
-    CHECK(wait_for([&] { return tx.snapshot().sent_packets >= static_cast<uint64_t>(N); }));
-    CHECK(wait_for([&] { return rx.snapshot().data_packets > 0; }));
+    CHECK(wait_for([&] { return tx.stats_snapshot().counters.tx_packets >= static_cast<uint64_t>(N); }));
+    CHECK(wait_for([&] { return rx.stats_snapshot().counters.rx_data_packets > 0; }));
     // Let in-flight datagrams land.
     std::this_thread::sleep_for(500ms);
 
-    auto s = tx.snapshot();
-    auto r = rx.snapshot();
-    CHECK(r.data_packets > 0);
-    CHECK(r.data_packets <= static_cast<uint64_t>(N));
-    CHECK(r.data_bytes == r.data_packets * 1024);
-    CHECK(r.received_packets >= r.data_packets);
-    CHECK(s.sent_packets >= static_cast<uint64_t>(N));
+    auto s = tx.stats_snapshot().counters;
+    auto r = rx.stats_snapshot().counters;
+    CHECK(r.rx_data_packets > 0);
+    CHECK(r.rx_data_packets <= static_cast<uint64_t>(N));
+    CHECK(r.rx_data_bytes == r.rx_data_packets * 1044);
+    CHECK(r.rx_packets >= r.rx_data_packets);
+    CHECK(s.tx_packets >= static_cast<uint64_t>(N));
 
     // The receiver learned the sender as a peer; the sender learned the
     // receiver from its service packets (heartbeats/confirmations).
@@ -91,7 +91,7 @@ int main()
     CHECK(!rx.failed());
 
     // The idle pair is untouched by the traffic.
-    CHECK(a.snapshot().received_packets == 0);
+    CHECK(a.stats_snapshot().counters.rx_packets == 0);
     CHECK(a.peer_count() == 0);
     CHECK(b.peer_count() == 0);
 
@@ -99,9 +99,9 @@ int main()
     rx.stop();
 
     // Counters stop moving after stop().
-    auto s1 = tx.snapshot();
+    auto s1 = tx.stats_snapshot().counters;
     std::this_thread::sleep_for(100ms);
-    CHECK(tx.snapshot().sent_packets == s1.sent_packets);
+    CHECK(tx.stats_snapshot().counters.tx_packets == s1.tx_packets);
 
     return CHECK_RESULT();
 }

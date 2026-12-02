@@ -13,6 +13,9 @@ ninja -C build
 step "no mutable global state in the library"
 tools/check_no_globals.sh
 
+step "no direct printing in the library"
+tools/check_no_stdio.sh
+
 step "format"
 if command -v clang-format >/dev/null; then
     find include src tests -type f \( -name '*.cc' -o -name '*.h' -o -name '*.hpp' \) \
@@ -36,6 +39,15 @@ for cfg in "asan:address,undefined" "tsan:thread"; do
     ninja -C $dir
     meson test -C $dir --print-errorlogs
 done
+
+step "trace build (-Dmdp_trace=true): trace lines exist and are logged"
+if [ -f build/trace/build.ninja ]; then
+    meson configure build/trace -Dwarning_level=3 -Dmdp_trace=true >/dev/null
+else
+    meson setup build/trace -Dwarning_level=3 -Dmdp_trace=true
+fi
+ninja -C build/trace
+meson test -C build/trace --print-errorlogs logging stats
 
 step "udp_shim invariance (drop probability 0 changes nothing)"
 python3 tools/udp_shim.py --selftest

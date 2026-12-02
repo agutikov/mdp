@@ -10,7 +10,7 @@ foreach t : ['smoke']
 endforeach
 
 # Tests of the library through its public header.
-foreach t : ['instances', 'lifecycle']
+foreach t : ['instances', 'lifecycle', 'stats_poll']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc],
         cpp_args : werror_args,
@@ -30,6 +30,22 @@ endforeach
 
 # Peer used by the invariance harness (see tools/invariance/run.py).
 executable('helper_peer', 'helper_peer.cc',
-    include_directories : [inc],
+    include_directories : [inc, include_directories('../src/peer')],
     cpp_args : werror_args,
     dependencies : external_deps + [mdp_dep])
+
+# Counters and output formats; the output files are checked by a python script
+# against the generated schema.
+stats_exe = executable('test_stats', 'test_stats.cc',
+    include_directories : [inc, tests_inc],
+    cpp_args : werror_args,
+    dependencies : external_deps + [mdp_dep])
+test('stats', stats_exe, timeout : 300,
+    args : [meson.current_build_dir(), files('check_stats_output.py'), files('../docs/stats-schema.json')])
+
+# Log levels and sinks.
+logging_exe = executable('test_logging', 'test_logging.cc',
+    include_directories : [inc, tests_inc],
+    cpp_args : werror_args + trace_args,
+    dependencies : external_deps + [mdp_dep])
+test('logging', logging_exe, timeout : 120, args : [meson.current_build_dir()])

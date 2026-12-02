@@ -4,7 +4,7 @@
 
 #include "mdp/context.h"
 #include "protocol.h"
-#include "stats.h"
+#include "stat_counters.h"
 #include "wire.h"
 
 #include <netinet/in.h>
@@ -12,9 +12,6 @@
 
 struct receiver_state
 {
-    stats_t stats;
-    stats_t data_stats;
-
     // mmsghdr contains pointer to sockaddr_in and array of iovec
     // mdp_iovecs contains MDP message header buffer and payload buffer
     struct mmsghdr messages[MAX_MSG];
@@ -43,5 +40,15 @@ struct receiver_state
     }
 
 } __attribute__((aligned(64)));
+
+struct rx_kind
+{
+    pkt_class cls;
+    malformed_reason why;
+};
+
+// Class of a received datagram of `len` bytes whose header is `h` (the header
+// is read only when len covers it).
+rx_kind classify_rx(const mdp_msg_header* h, size_t len);
 
 void receiver_thread_loop(mdp::context::impl& inst);

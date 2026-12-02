@@ -2,7 +2,7 @@
 
 #include "instance.h"
 
-#include <cstdio>
+#include <algorithm>
 #include <stdexcept>
 #include <sys/socket.h>
 
@@ -23,20 +23,16 @@ endpoint resolve(const std::string& host, const std::string& service)
 namespace {
 constexpr int socket_buffer_size = 16 * 1024 * 1024;
 
-// Counters are updated with relaxed atomic adds by the threads.
-uint64_t load(const volatile uint64_t& v)
-{
-    return __atomic_load_n(&v, __ATOMIC_RELAXED);
-}
 } // namespace
 
-context::impl::impl(config c) : cfg(std::move(c)), sock(io)
+context::impl::impl(config c) : cfg(std::move(c)), sock(io), log(cfg.log, "")
 {
     sock.open(cfg.listen.protocol());
     sock.bind(cfg.listen);
     sock.set_option(asio::ip::udp::socket::receive_buffer_size(socket_buffer_size));
     sock.set_option(asio::ip::udp::socket::send_buffer_size(socket_buffer_size));
     sstate.load_remaining = cfg.load_messages;
+    log.set_instance(to_string(sock.local_endpoint()));
 }
 
 void context::impl::request_stop()
@@ -55,6 +51,7 @@ void context::impl::fail(error e)
         }
         first_error = e;
     }
+    MDP_LOG(log, mdp::log_level::error, "context", "%s", e.message.c_str());
     request_stop();
     if (cfg.on_error) {
         cfg.on_error(e);
@@ -75,14 +72,16 @@ void context::start()
         throw std::logic_error("mdp::context::start(): already started or stopped");
     }
 
-    fprintf(stderr,
-            "[*] Starting udpreceiver on %s, send/recv buffer %iKiB\n",
+    MDP_LOG(impl_->log,
+            mdp::log_level::info,
+            "context",
+            "starting on %s, send/recv buffer %iKiB",
             to_string(impl_->cfg.listen).c_str(),
             socket_buffer_size / 1024);
-    fprintf(stderr, "[*] Starting receiver thread\n");
+    MDP_LOG(impl_->log, mdp::log_level::info, "context", "starting receiver thread");
     impl_->receiver_thread = std::thread(receiver_thread_loop, std::ref(*impl_));
     try {
-        fprintf(stderr, "[*] Starting sender thread\n");
+        MDP_LOG(impl_->log, mdp::log_level::info, "context", "starting sender thread");
         impl_->sender_thread = std::thread(sender_thread_loop, std::ref(*impl_));
     } catch (...) {
         impl_->request_stop();
@@ -122,30 +121,26 @@ std::optional<error> context::last_error() const
     return impl_->first_error;
 }
 
-counters context::snapshot() const
+stats context::stats_snapshot() const
 {
-    counters c;
-    c.sent_packets = load(impl_->sstate.stats.pps);
-    c.sent_bytes = load(impl_->sstate.stats.bps);
-    c.received_packets = load(impl_->rstate.stats.pps);
-    c.received_bytes = load(impl_->rstate.stats.bps);
-    c.data_packets = load(impl_->rstate.data_stats.pps);
-    c.data_bytes = load(impl_->rstate.data_stats.bps);
-    return c;
+    stats s;
+    s.counters = impl_->ctrs.load();
+    s.io = impl_->io_ctrs.load();
+    for (auto& peer : impl_->peers.get_all_peers()) {
+        s.peers.push_back(peer->stats_snapshot());
+        const peer_stats& p = s.peers.back();
+#define X(name, desc) s.gauges.name += p.gauges.name;
+        MDP_GAUGES(X)
+#undef X
+    }
+    std::sort(s.peers.begin(), s.peers.end(), [](const peer_stats& a, const peer_stats& b) { return a.id < b.id; });
+    s.peer_count = s.peers.size();
+    return s;
 }
 
 size_t context::peer_count() const
 {
     return impl_->peers.size();
-}
-
-void context::print_state()
-{
-    impl_->sstate.stats.print("send", ";  ");
-    impl_->rstate.stats.print("rcvd", ";  ");
-    impl_->rstate.data_stats.print("data", "\n");
-    impl_->peers.dump_peers();
-    printf("\n");
 }
 
 } // namespace mdp

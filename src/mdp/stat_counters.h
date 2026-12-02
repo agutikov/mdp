@@ -1,0 +1,132 @@
+#pragma once
+
+// Live counters: relaxed atomics updated by the library threads, copied into
+// the public structs (mdp/stats.h) by snapshot().
+
+#include "mdp/stats.h"
+
+#include <atomic>
+#include <cstdint>
+
+struct atomic_counters
+{
+#define X(name, desc) std::atomic<uint64_t> name{ 0 };
+    MDP_COUNTERS(X)
+#undef X
+
+    mdp::counters load() const
+    {
+        mdp::counters c;
+#define X(name, desc) c.name = name.load(std::memory_order_relaxed);
+        MDP_COUNTERS(X)
+#undef X
+        return c;
+    }
+};
+
+struct atomic_io_counters
+{
+#define X(name, desc) std::atomic<uint64_t> name{ 0 };
+    MDP_IO_COUNTERS(X)
+#undef X
+
+    mdp::io_counters load() const
+    {
+        mdp::io_counters c;
+#define X(name, desc) c.name = name.load(std::memory_order_relaxed);
+        MDP_IO_COUNTERS(X)
+#undef X
+        return c;
+    }
+};
+
+inline void add(std::atomic<uint64_t>& counter, uint64_t n = 1)
+{
+    counter.fetch_add(n, std::memory_order_relaxed);
+}
+
+// Classes of datagrams; see mdp/stats.h.
+enum class pkt_class
+{
+    data,
+    confirmation,
+    heartbeat,
+    other,
+    malformed,
+};
+
+// Why a received datagram is malformed.
+enum class malformed_reason
+{
+    none,
+    short_header,
+    size_exceeds_datagram,
+    confirmation_size,
+};
+
+inline void count_tx(atomic_counters& c, pkt_class cls, uint64_t bytes)
+{
+    // The totals are added last: a reader that sees a datagram in tx_packets
+    // sees it in its class too (on the platforms the library targets).
+    switch (cls) {
+        case pkt_class::data:
+            add(c.tx_data_packets);
+            add(c.tx_data_bytes, bytes);
+            add(c.messages_sent);
+            break;
+        case pkt_class::confirmation:
+            add(c.tx_confirmation_packets);
+            add(c.tx_confirmation_bytes, bytes);
+            break;
+        case pkt_class::heartbeat:
+            add(c.tx_heartbeat_packets);
+            add(c.tx_heartbeat_bytes, bytes);
+            break;
+        default:
+            break;
+    }
+    add(c.tx_bytes, bytes);
+    add(c.tx_packets);
+}
+
+inline void count_rx(atomic_counters& c, pkt_class cls, malformed_reason why, uint64_t bytes)
+{
+    switch (cls) {
+        case pkt_class::data:
+            add(c.rx_data_packets);
+            add(c.rx_data_bytes, bytes);
+            add(c.messages_received);
+            break;
+        case pkt_class::confirmation:
+            add(c.rx_confirmation_packets);
+            add(c.rx_confirmation_bytes, bytes);
+            break;
+        case pkt_class::heartbeat:
+            add(c.rx_heartbeat_packets);
+            add(c.rx_heartbeat_bytes, bytes);
+            break;
+        case pkt_class::other:
+            add(c.rx_other_packets);
+            add(c.rx_other_bytes, bytes);
+            break;
+        case pkt_class::malformed:
+            add(c.rx_malformed_packets);
+            add(c.rx_malformed_bytes, bytes);
+            switch (why) {
+                case malformed_reason::short_header:
+                    add(c.malformed_short_header);
+                    break;
+                case malformed_reason::size_exceeds_datagram:
+                    add(c.malformed_size_exceeds_datagram);
+                    break;
+                case malformed_reason::confirmation_size:
+                    add(c.malformed_confirmation_size);
+                    break;
+                case malformed_reason::none:
+                    break;
+            }
+            break;
+    }
+    add(c.rx_bytes, bytes);
+    add(c.rx_packets);
+}

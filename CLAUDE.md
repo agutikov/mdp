@@ -19,7 +19,8 @@ Rules, locations and commands only. No status, counts or measurements here
 
 | What | Where |
 | --- | --- |
-| Library public headers | `include/mdp/context.h`, `include/mdp/config.h` |
+| Library public headers | `include/mdp/context.h`, `include/mdp/config.h`, `include/mdp/stats.h` |
+| Stats schema (generated, never hand-edited) | `docs/stats-schema.json` ← `tools/gen_stats_schema.py` |
 | Library source | `src/mdp/` |
 | Benchmark / test peer | `src/peer/` → binary `mdp_peer` |
 | Owner's ideas (authoritative on intent, keep quotes) | `plans/ideas/` |
