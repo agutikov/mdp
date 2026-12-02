@@ -3,7 +3,21 @@
 **Reported by the owner (P1a input):** roughly 40 times lower pps than
 `mdp-original`.
 
-**Status:** suspected, not measured under controlled conditions. The S1/S9
+**Status:** explained in P1a-A2
+([throughput-gap.md](../open_questions/throughput-gap.md)): the 40 times was
+mostly the build type (debug: 22.7 times; the original is as fast in debug as
+in release); at `buildtype=release` the current build delivers 0.33 M verified
+1 KiB messages/s against the original's 0.9 M datagrams/s (2.8 times). The
+remaining gap is per-message reliability bookkeeping in node-based containers
+under one per-peer mutex, and socket-buffer loss of the 4096-message closed loop
+with a 200 ms retransmission timeout; delivered-entry repeats are the largest
+single factor (+39 % when off, O-032). Not a wrong answer. One parity fix made
+(`receive()` moves instead of copying); the rest is listed for P5 and the owner in
+[performance-issues.md](../open_questions/performance-issues.md).
+
+**Witness:** `tools/compare_original/run.py` (output `tools/compare_original/result.txt`).
+
+**Status before P1a-A2:** suspected, not measured under controlled conditions. The S1/S9
 reference numbers of the original are packets/s on the wire, not goodput
 (Q-003); the current build now does per-message bookkeeping the original did not,
 so some drop is expected — the question is how much, and where.

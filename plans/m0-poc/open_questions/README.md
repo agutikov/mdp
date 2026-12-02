@@ -22,3 +22,6 @@ Cited by nothing in the product. Questions that wait for the owner are in
 | one-way-same-host | P1-S8 | `mdp_peer` one-way times use one steady clock and are valid on one host only (ledger O-006). | As stated |
 | checksum | P1a-A5 | What the checksum protects, coverage, algorithm, cost. | [checksum.md](checksum.md); default applied as Q-009, pending owner review (O-022) |
 | libraries | P1a-A0 | Which libraries are adopted, which Boost headers earn a place, which libraries later phases may pull in. | [libraries.md](libraries.md); nothing beyond A0 adopted without the owner |
+| throughput-gap | P1a-A2 | F-013: the gap to the original under controlled conditions, decomposed and profiled. | [throughput-gap.md](throughput-gap.md); explained, one parity fix |
+| performance-issues | P1a-A2 | Every place found where the build spends more than it must, with a proposal each. | [performance-issues.md](performance-issues.md); P5 / M2 / M3 (O-032 ruled: P5; O-033, O-034 built) |
+| buffer-layout | P1a-A6 | Header and payload iovecs, application headers, receiving without a reassembly copy; alignment probes. | [buffer-layout.md](buffer-layout.md); agreed by the owner, [Q-010](../../decisions/Q-010-buffer-layout.md) |
