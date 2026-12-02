@@ -1,0 +1,3 @@
+sender retransmitted blocks: yes
+filter dropped datagrams: yes
+retransmitted_bytes_share below a tenth of the retransmitted block share: yes

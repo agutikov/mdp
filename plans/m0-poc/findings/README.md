@@ -21,3 +21,4 @@ is not a requirement; the stage briefs say what is built.
 | [F-011](F-011-zero-size-memcpy.md) | Zero-size data message calls `memcpy(nullptr, ..., 0)` | bug | fixed in P1-S6, regression ([regressions.md](regressions.md)); witness `tools/witnesses/F-011` |
 | [F-012](F-012-restarted-sender-rate-zero.md) | Second sender run against the same receiver drops to rate 0 | bug (suspected) | suspected, owner-reported |
 | [F-013](F-013-throughput-regression-vs-original.md) | Current build far below the original in packets/s | performance (suspected) | suspected, owner-reported |
+| [F-014](F-014-retransmitted-share.md) | `retransmitted_bytes_share` of `mdp_peer` reads near zero under its own drop filter | bug | confirmed (`tools/witnesses/F-014`), open: fix in the peer (P1a) |

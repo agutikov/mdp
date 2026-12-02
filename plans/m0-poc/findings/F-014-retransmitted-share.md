@@ -1,0 +1,30 @@
+# F-014 — `retransmitted_bytes_share` reads near zero when the peer's own filter drops datagrams
+
+**Where.** `src/peer/runner.cc` (summary): the share is
+`(tx_data_bytes - first_transmission_bytes) / tx_data_bytes`. The library's
+`tx_data_bytes` counts datagrams that left the filter, not those the filter
+dropped, so a dropped first transmission cancels a retransmission in the
+numerator: with `--drop-rate` the field understates the retransmitted share by
+the drop rate (here a factor of 70). With kernel or `tc netem` loss the counter
+is exact, so only runs that use the peer's own fault filter are affected, which
+is every loss run of the P1 tests and of the report.
+
+**Witness.** `tools/witnesses/F-014/run.sh` (current build): 10 messages of
+1 MiB, `--drop-rate 0.10`; output (also `expected.txt`):
+
+```
+sender retransmitted blocks: yes
+filter dropped datagrams: yes
+retransmitted_bytes_share below a tenth of the retransmitted block share: yes
+```
+
+stderr of the same run: `blocks_sent 7230 blocks_retransmitted 669 real share
+0.0847 reported share 0.001146`.
+
+**Status: confirmed (wrong answer in a reported metric; the library counters
+are right).** Found while taking the report examples in P1-S9; not fixed there
+(S9 builds nothing). The fix is in the peer (count the filter's drops, or
+compute the share from `blocks_retransmitted`) and moves the row to
+`regressions.md` with the witness turned into a check in `tests/peer/`.
+Kind: bug. Until fixed, a number from this field is not quoted from runs with
+`--drop-rate`, `--dup-rate` or `--corrupt-rate`.
