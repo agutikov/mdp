@@ -1,0 +1,188 @@
+# Metrics catalogue
+
+Generated from the pages in this folder by `tools/gen_metrics_index.py`; do not edit.
+
+Every metric is defined once, on one page: what it is (a formula), its unit, where it is measured, what
+collecting it costs, and the invariant check that fails when the definition is violated. The conventions
+all pages share (windows, clocks, notation, the three places a number can come from, what `available`,
+`partly` and `not available` mean) are on [00-conventions.md](00-conventions.md).
+
+## Pages
+
+| # | Page | Metrics | Content |
+| --- | --- | --- | --- |
+| 00 | [Conventions](00-conventions.md) | 0 | What every page of the catalogue assumes: where a number comes from, the window rates are taken over, the clock, the notation, and what the status of a metric means. |
+| 01 | [Throughput](01-throughput.md) | 6 | Rates on the wire and of messages, over the window: what moves, whether or not it was useful. |
+| 02 | [Goodput](02-goodput.md) | 5 | Unique application messages and payload bytes the receiving application got, verified, over the window; anything weaker is a wire rate. |
+| 03 | [Latency](03-latency.md) | 6 | How long a message takes: one-way, until its confirmation, until its delivery confirmation, and the round trip of a request, with the clock and the effect of a stall stated for each. |
+| 04 | [Tail latency](04-tail-latency.md) | 5 | The percentiles of each latency kind: p50, p90, p99, p99.9 and the maximum, and how far the estimate can be from the true percentile. |
+| 05 | [Reliability](05-reliability.md) | 8 | What was lost, retransmitted, duplicated, reordered or left undelivered, in datagrams and in messages. |
+| 06 | [Recovery](06-recovery.md) | 5 | How long a loss takes to repair and how many tries it needs: retransmission latency, retry count, recovery time after a burst of loss or an outage. |
+| 07 | [Protocol overhead](07-protocol-overhead.md) | 5 | The bytes on the wire that are not first transmissions of the application's payload: headers, confirmations, heartbeats and retransmissions. |
+| 08 | [Resources](08-resources.md) | 6 | CPU, memory and queues the run uses: per-thread CPU, resident memory, allocations and the sizes of the library's queues. |
+| 09 | [CPU efficiency](09-cpu-efficiency.md) | 5 | CPU spent per message and per byte, per request, and per core: how much processor a unit of work costs. |
+| 10 | [Kernel](10-kernel.md) | 5 | What happens between the library and the network card: socket drops, system call frequency, batch sizes, context switches, socket buffer sizes. |
+| 11 | [Stability](11-stability.md) | 3 | Whether the rate holds: its variance over the run, stalls, and the fairness between peers. |
+| 12 | [Internal state](12-internal-state.md) | 7 | The amount of state the library holds now: pending transmissions, pending confirmations, incomplete messages, delivery queue, and the two watermarks. |
+
+## Metrics
+
+| Metric | Page | Unit | Measured | Status | Check |
+| --- | --- | --- | --- | --- | --- |
+| [`tx_packets_per_s`](01-throughput.md#tx_packets_per_s) | 01 | datagrams per second | peer (rate over the window); library (`tx_packets`, any interval from the time series) | available | `packet_classes_sum`, `rate_matches_counts` |
+| [`rx_packets_per_s`](01-throughput.md#rx_packets_per_s) | 01 | datagrams per second | peer (rate over the window); library (`rx_packets`) | available | `packet_classes_sum`, `rate_matches_counts` |
+| [`tx_bytes_per_s`](01-throughput.md#tx_bytes_per_s) | 01 | bytes per second | library (`tx_bytes`, from the time series of two samples) | partly | `packet_classes_sum` |
+| [`rx_bytes_per_s`](01-throughput.md#rx_bytes_per_s) | 01 | bytes per second | library (`rx_bytes`, from the time series of two samples) | partly | `packet_classes_sum` |
+| [`messages_per_s`](01-throughput.md#messages_per_s) | 01 | messages per second | peer | available | `rate_matches_counts` |
+| [`payload_bytes_per_s`](01-throughput.md#payload_bytes_per_s) | 01 | gigabytes per second, gigabits per second | peer | available | `rate_matches_counts` |
+| [`goodput_messages_per_s`](02-goodput.md#goodput_messages_per_s) | 02 | messages per second | peer (receiver) | available | `goodput_label_conditions`, `delivered_le_sent`, `exactly_once` |
+| [`goodput_payload_bytes_per_s`](02-goodput.md#goodput_payload_bytes_per_s) | 02 | gigabytes per second | peer (receiver) | available | `goodput_label_conditions`, `delivered_le_sent` |
+| [`requests_per_s`](02-goodput.md#requests_per_s) (headline) | 02 | requests per second | peer (requester) | available | `goodput_label_conditions`, `message_conservation` |
+| [`messages_confirmed_received`](02-goodput.md#messages_confirmed_received) | 02 | messages | library (instance and peer); peer (`tx_confirmed`, load messages only) | available | `delivered_le_sent`, `message_conservation` |
+| [`messages_delivered_by_peer`](02-goodput.md#messages_delivered_by_peer) | 02 | messages | library (instance and peer) | available | `delivered_le_sent` |
+| [`confirmation_time`](03-latency.md#confirmation_time) | 03 | microseconds | peer (sender) | available | `latency_histogram_consistent`, `percentiles_monotone` |
+| [`delivery_confirmation_time`](03-latency.md#delivery_confirmation_time) | 03 | microseconds | library (stamps at the send call and at the event) | not available | `predicate_delivery_after_confirmation` |
+| [`oneway_time`](03-latency.md#oneway_time) | 03 | microseconds | peer (receiver) | available | `latency_histogram_consistent`, `percentiles_monotone` |
+| [`rtt`](03-latency.md#rtt) (headline) | 03 | microseconds | peer (requester) | available | `latency_histogram_consistent`, `percentiles_monotone` |
+| [`latency_from_intended_time`](03-latency.md#latency_from_intended_time) | 03 | microseconds | peer (sender) | not available | `predicate_latency_from_intended_time` |
+| [`schedule_lag`](03-latency.md#schedule_lag) | 03 | messages; microseconds | peer (sender) | available | `schedule_lag_consistent` |
+| [`percentile_estimate`](04-tail-latency.md#percentile_estimate) | 04 | nanoseconds (the summary shows microseconds) | peer | available | `percentile_reference` |
+| [`tail_rtt`](04-tail-latency.md#tail_rtt) (headline) | 04 | microseconds | peer (requester) | partly | `percentiles_monotone`, `percentile_reference` |
+| [`tail_confirmation_time`](04-tail-latency.md#tail_confirmation_time) | 04 | microseconds | peer (sender) | partly | `percentiles_monotone`, `percentile_reference` |
+| [`tail_oneway_time`](04-tail-latency.md#tail_oneway_time) | 04 | microseconds | peer (receiver) | partly | `percentiles_monotone`, `percentile_reference` |
+| [`tail_library_latency`](04-tail-latency.md#tail_library_latency) | 04 | microseconds | library | not available | `predicate_delivery_after_confirmation` |
+| [`datagrams_lost`](05-reliability.md#datagrams_lost) | 05 | datagrams | library (all instances of the run); `filter_tx_dropped`, `filter_rx_dropped` for injected loss | available | `wire_conservation`, `packet_classes_sum` |
+| [`datagrams_retransmitted`](05-reliability.md#datagrams_retransmitted) | 05 | datagrams | library | available | `retransmission_counters_ordered` |
+| [`datagrams_duplicated`](05-reliability.md#datagrams_duplicated) | 05 | datagrams | library | available | `receive_side_counters_bounded` |
+| [`datagrams_reordered`](05-reliability.md#datagrams_reordered) | 05 | datagrams | library | partly | `receive_side_counters_bounded` |
+| [`datagrams_malformed`](05-reliability.md#datagrams_malformed) | 05 | datagrams | library | available | `packet_classes_sum`, `wire_conservation` |
+| [`messages_given_up`](05-reliability.md#messages_given_up) | 05 | messages | library; peer | available | `message_conservation`, `given_up_is_not_clean` |
+| [`messages_missing`](05-reliability.md#messages_missing) | 05 | messages | peer (receiver) | available | `exactly_once` |
+| [`messages_duplicated_to_application`](05-reliability.md#messages_duplicated_to_application) | 05 | messages | peer (receiver) | available | `exactly_once` |
+| [`retransmission_latency`](06-recovery.md#retransmission_latency) | 06 | microseconds | library (the sender) | not available | `predicate_retransmission_latency_bound` |
+| [`retry_count`](06-recovery.md#retry_count) | 06 | retransmissions per message | library (the sender) | partly | `predicate_retry_count_conservation` |
+| [`recovery_time`](06-recovery.md#recovery_time) | 06 | milliseconds | library (the sender) | not available | `predicate_recovery_time_bounds` |
+| [`request_recovery_time`](06-recovery.md#request_recovery_time) (headline) | 06 | milliseconds | peer (requester) | not available | `predicate_request_recovery_time` |
+| [`spurious_retransmissions`](06-recovery.md#spurious_retransmissions) | 06 | datagrams | library | partly | `receive_side_counters_bounded` |
+| [`header_overhead`](07-protocol-overhead.md#header_overhead) | 07 | share (0 to 1) | library | available | `overhead_decomposition`, `payload_bytes_identity` |
+| [`confirmation_overhead`](07-protocol-overhead.md#confirmation_overhead) | 07 | share (0 to 1) | library | available | `overhead_decomposition` |
+| [`heartbeat_overhead`](07-protocol-overhead.md#heartbeat_overhead) | 07 | share (0 to 1) | library | available | `overhead_decomposition` |
+| [`retransmitted_share`](07-protocol-overhead.md#retransmitted_share) (headline) | 07 | share (0 to 1) | peer (`retransmitted_bytes_share`); library (the counters, packets only) | partly | `retransmitted_share_peer_field`, `predicate_retransmitted_share` |
+| [`protocol_overhead`](07-protocol-overhead.md#protocol_overhead) | 07 | share (0 to 1) | library | partly | `overhead_decomposition`, `payload_bytes_identity` |
+| [`cpu_utilization_process`](08-resources.md#cpu_utilization_process) | 08 | cores (CPU seconds per second) | peer | available | `cpu_threads_le_process` |
+| [`cpu_utilization_thread`](08-resources.md#cpu_utilization_thread) | 08 | cores (CPU seconds per second) | peer (library receiver and sender threads, the peer's own threads together) | partly | `cpu_threads_le_process` |
+| [`rss`](08-resources.md#rss) | 08 | bytes | external (`/proc/<pid>/status`) | not available | `predicate_unavailable_is_not_zero` |
+| [`allocations`](08-resources.md#allocations) | 08 | allocations per message; bytes per message | external (a counting allocator in a test build) | not available | `predicate_unavailable_is_not_zero` |
+| [`reassembly_memory`](08-resources.md#reassembly_memory) | 08 | bytes | library (gauge); peer (peak) | available | `reassembly_within_limit`, `drained_gauges_zero` |
+| [`queue_peak`](08-resources.md#queue_peak) | 08 | messages | library (gauges, from the time series) | partly | `gauges_sum_over_peers` |
+| [`cpu_ns_per_message`](09-cpu-efficiency.md#cpu_ns_per_message) | 09 | nanoseconds per message | peer | available | `cpu_per_msg_per_byte` |
+| [`cpu_ns_per_payload_byte`](09-cpu-efficiency.md#cpu_ns_per_payload_byte) | 09 | nanoseconds per byte | peer | available | `cpu_per_msg_per_byte` |
+| [`cpu_per_request`](09-cpu-efficiency.md#cpu_per_request) (headline) | 09 | nanoseconds per request | peer (both ends) | partly | `cpu_per_msg_per_byte` |
+| [`messages_per_s_per_core`](09-cpu-efficiency.md#messages_per_s_per_core) | 09 | messages per CPU second | peer | not available | `predicate_efficiency_figures` |
+| [`cycles_per_message`](09-cpu-efficiency.md#cycles_per_message) | 09 | cycles per message; cycles per byte; instructions per message | external (hardware counters, where the host permits them) | not available | `predicate_efficiency_figures` |
+| [`socket_drops`](10-kernel.md#socket_drops) (headline) | 10 | datagrams | external (`/proc/net/snmp`, `nstat`) | not available | `predicate_socket_drops_explain_loss`, `predicate_unavailable_is_not_zero` |
+| [`syscall_rate`](10-kernel.md#syscall_rate) | 10 | calls per second | library (instance counters, from the time series) | available | `batch_counters_consistent` |
+| [`batch_size`](10-kernel.md#batch_size) | 10 | datagrams per call | library (instance counters) | available | `batch_counters_consistent` |
+| [`socket_buffer_size`](10-kernel.md#socket_buffer_size) | 10 | bytes | library (instance, fixed after construction) | available | `batch_counters_consistent` |
+| [`context_switches`](10-kernel.md#context_switches) | 10 | switches | external (`/proc/<pid>/task/*/status`) | not available | `predicate_unavailable_is_not_zero` |
+| [`throughput_variance`](11-stability.md#throughput_variance) | 11 | ratio (dimensionless) | library (CSV time series) | partly | `timeseries_conservation` |
+| [`stalls`](11-stability.md#stalls) | 11 | intervals; milliseconds | library (CSV time series) | partly | `timeseries_conservation` |
+| [`per_peer_fairness`](11-stability.md#per_peer_fairness) | 11 | index (1/n to 1) | peer (receiver, the `sources` array of the summary) | available | `fairness_jain_bounds` |
+| [`pending_transmissions`](12-internal-state.md#pending_transmissions) | 12 | messages | library (peer and instance) | available | `gauges_sum_over_peers`, `drained_gauges_zero`, `message_conservation` |
+| [`pending_confirmations`](12-internal-state.md#pending_confirmations) | 12 | entries | library (peer and instance) | available | `gauges_sum_over_peers`, `drained_gauges_zero` |
+| [`incomplete_messages`](12-internal-state.md#incomplete_messages) | 12 | messages | library (peer and instance) | available | `gauges_sum_over_peers`, `drained_gauges_zero` |
+| [`reassembly_bytes`](12-internal-state.md#reassembly_bytes) | 12 | bytes | library (peer and instance) | available | `gauges_sum_over_peers`, `drained_gauges_zero`, `reassembly_within_limit` |
+| [`delivery_queue_length`](12-internal-state.md#delivery_queue_length) | 12 | messages | library (peer and instance) | available | `gauges_sum_over_peers`, `drained_gauges_zero` |
+| [`ccmid`](12-internal-state.md#ccmid) | 12 | message id | library (per peer) | available | `watermark_order` |
+| [`pccmid`](12-internal-state.md#pccmid) | 12 | message id | library (per peer) | available | `watermark_order` |
+
+## Headline metrics
+
+The metrics of the request/response workload (4 KiB requests, many open at once):
+
+- [`requests_per_s`](02-goodput.md#requests_per_s): available
+- [`rtt`](03-latency.md#rtt): available
+- [`tail_rtt`](04-tail-latency.md#tail_rtt): partly
+- [`request_recovery_time`](06-recovery.md#request_recovery_time): not available
+- [`retransmitted_share`](07-protocol-overhead.md#retransmitted_share): partly
+- [`cpu_per_request`](09-cpu-efficiency.md#cpu_per_request): partly
+- [`socket_drops`](10-kernel.md#socket_drops): not available
+
+## Not available
+
+Defined, not exported yet (the library or `mdp_peer` has no counter for it, or no collector exists):
+
+- `tx_bytes_per_s` (partly): a summary field; the rate is computed from two samples of the CSV time series
+- `rx_bytes_per_s` (partly): a summary field; the rate is computed from two samples of the CSV time series
+- `delivery_confirmation_time` (not available): a stamp at the send call and at the delivery event in the library, and a histogram of their difference
+- `latency_from_intended_time` (not available): the intended time carried with the message and a second histogram; today only the build time is stamped
+- `tail_rtt` (partly): the 95th percentile (the summary has p50, p90, p99, p99.9 and the maximum)
+- `tail_confirmation_time` (partly): the 95th percentile
+- `tail_oneway_time` (partly): the 95th percentile
+- `tail_library_latency` (not available): the library keeps no timestamps and no histograms; only the peer measures time
+- `datagrams_reordered` (partly): the distance (the id gap at arrival) as a distribution
+- `retransmission_latency` (not available): the library keeps no transmission time per datagram and no histogram of the gap to the retransmission
+- `retry_count` (partly): the distribution; only the total number of retransmissions is exported
+- `recovery_time` (not available): the time of the first loss of an event and the time the last gap closed
+- `request_recovery_time` (not available): the peer cannot tell which requests a burst hit; the loss pattern and the completion times are not exported together
+- `spurious_retransmissions` (partly): the sender's count of retransmissions whose original proved delivered
+- `retransmitted_share` (partly): retransmitted bytes and bytes sent counted in the library before the packet filter; until then the figure is right only without the peer's fault flags
+- `protocol_overhead` (partly): the retransmitted payload bytes, counted in the library
+- `cpu_utilization_thread` (partly): a time series per thread (utilisation per interval), and the peer's own threads one by one
+- `rss` (not available): a collector of the resident set size
+- `allocations` (not available): an allocation counter
+- `queue_peak` (partly): a peak per gauge in the summary; the series gives the highest sampled value, not the highest value
+- `cpu_per_request` (partly): a field that divides the window's CPU by completed requests
+- `messages_per_s_per_core` (not available): the CPU of the window as a field (the summary has only the ratio to messages and the CPU of the whole run)
+- `cycles_per_message` (not available): a collector of hardware counters; when the host does not permit them the figure is reported unavailable with the reason
+- `socket_drops` (not available): a collector of the host's UDP counters; the library only reports the socket buffer size it got (`socket_receive_buffer`) and warns when the kernel capped it
+- `context_switches` (not available): a collector of context switches
+- `throughput_variance` (partly): a summary field; computed from the CSV time series
+- `stalls` (partly): a summary field; computed from the CSV time series
+
+## Invariant checks
+
+The checks live in `tests/metrics/` and run in the test suite: `metrics_runs` applies each to fresh
+loopback runs of `mdp_peer`, `metrics_selftest` breaks a counter of a recorded run in the way a defect
+would and demands that the check notices, `metrics_histogram` holds the percentile estimate against an
+exact reference. A check marked *predicate* is a function of numbers for a metric that is not exported yet;
+the self-test gives it an example that satisfies the definition and one that violates it.
+
+| Check | Holds | Kind | Metrics |
+| --- | --- | --- | --- |
+| `batch_counters_consistent` | Every datagram goes through a counted sendmmsg/recvmmsg call; a call carries at least one datagram. | run | `syscall_rate`, `batch_size`, `socket_buffer_size` |
+| `cpu_per_msg_per_byte` | Known answer for fixed sizes: both CPU figures share one numerator, so their ratio is the mean message size. | run | `cpu_ns_per_message`, `cpu_ns_per_payload_byte`, `cpu_per_request` |
+| `cpu_threads_le_process` | Per-thread CPU times add up to no more than the process's, and no thread runs longer than the run. | run | `cpu_utilization_process`, `cpu_utilization_thread` |
+| `delivered_le_sent` | What the receiving applications got never exceeds what was sent, in messages and in payload bytes. | run | `goodput_messages_per_s`, `goodput_payload_bytes_per_s`, `messages_confirmed_received`, `messages_delivered_by_peer` |
+| `drained_gauges_zero` | After a completed drain nothing is pending, incomplete or queued. | run | `reassembly_memory`, `pending_transmissions`, `pending_confirmations`, `incomplete_messages`, `reassembly_bytes`, `delivery_queue_length` |
+| `exactly_once` | A run that reports verification clean delivered every message once, intact. | run | `goodput_messages_per_s`, `messages_missing`, `messages_duplicated_to_application` |
+| `fairness_jain_bounds` | Jain's index of the per-source counts is in [1/n, 1], and is 1 when every source delivered the same count. | run | `per_peer_fairness` |
+| `gauges_sum_over_peers` | The instance gauges are the sums over its peers. | run | `queue_peak`, `pending_transmissions`, `pending_confirmations`, `incomplete_messages`, `reassembly_bytes`, `delivery_queue_length` |
+| `given_up_is_not_clean` | A message the library gave up has an unknown outcome: the run is not clean and its exit status is not 0. | run | `messages_given_up` |
+| `goodput_label_conditions` | A rate is labelled goodput exactly when it counts verified messages at the receiver of a clean, drained run. | run | `goodput_messages_per_s`, `goodput_payload_bytes_per_s`, `requests_per_s` |
+| `latency_histogram_consistent` | Latency samples are counted like the events they time, and no latency exceeds the run. | run | `confirmation_time`, `oneway_time`, `rtt` |
+| `message_conservation` | After the drain every message sent is confirmed, given up, or ended by a restart; nothing is outstanding. | run | `requests_per_s`, `messages_confirmed_received`, `messages_given_up`, `pending_transmissions` |
+| `overhead_decomposition` | tx_bytes is payload plus headers plus service bytes; every share is in [0, 1] and they sum to 1. | run | `header_overhead`, `confirmation_overhead`, `heartbeat_overhead`, `protocol_overhead` |
+| `packet_classes_sum` | Every datagram sent or received is in exactly one class, in packets and in bytes. | run | `tx_packets_per_s`, `rx_packets_per_s`, `tx_bytes_per_s`, `rx_bytes_per_s`, `datagrams_lost`, `datagrams_malformed` |
+| `payload_bytes_identity` | Known answer: with no retransmission and no fault, the payload bytes on the wire are the payload bytes the application sent. | run | `header_overhead`, `protocol_overhead` |
+| `percentile_reference` | Held by the meson test `metrics_histogram` (tests/metrics/test_histogram_reference.cc). | test | `percentile_estimate`, `tail_rtt`, `tail_confirmation_time`, `tail_oneway_time` |
+| `percentiles_monotone` | p50 <= p90 <= p99 <= p99.9 <= max for every latency kind. | run | `confirmation_time`, `oneway_time`, `rtt`, `tail_rtt`, `tail_confirmation_time`, `tail_oneway_time` |
+| `predicate_delivery_after_confirmation` | The delivery confirmation of a message comes no sooner than its confirmation of receipt. | predicate | `delivery_confirmation_time`, `tail_library_latency` |
+| `predicate_efficiency_figures` | Cycles and instructions per message and per byte come from one counter pair: the per-byte figure times the bytes is the per-message figure times the messages. | predicate | `messages_per_s_per_core`, `cycles_per_message` |
+| `predicate_latency_from_intended_time` | Latency from the intended send time is never below the latency from the actual send time. | predicate | `latency_from_intended_time` |
+| `predicate_recovery_time_bounds` | Recovery time (first lost datagram to last gap closed) is zero without a loss, otherwise at least one retransmission timeout and within the run. | predicate | `recovery_time` |
+| `predicate_request_recovery_time` | A request hit by a loss burst completes after the burst ended, and the recovery time is not negative. | predicate | `request_recovery_time` |
+| `predicate_retransmission_latency_bound` | A retransmission goes out no sooner than one timeout after the transmission it replaces. | predicate | `retransmission_latency` |
+| `predicate_retransmitted_share` | share in [0,1], and between the least and the most the retransmitted datagrams can hold: each is at least a header and a byte, and the others of the data datagrams keep at least that much. | predicate | `retransmitted_share` |
+| `predicate_retry_count_conservation` | Retry counts: the histogram {k: messages retried k times} covers every message and its total is the retransmissions. | predicate | `retry_count` |
+| `predicate_socket_drops_explain_loss` | Datagrams the kernel dropped at the receive buffer are datagrams that were sent and not received: drops <= lost. | predicate | `socket_drops` |
+| `predicate_unavailable_is_not_zero` | A figure that could not be collected is reported as unavailable, never as 0. | predicate | `rss`, `allocations`, `socket_drops`, `context_switches` |
+| `rate_matches_counts` | A rate over the window never exceeds the count it is made from; the units agree. | run | `tx_packets_per_s`, `rx_packets_per_s`, `messages_per_s`, `payload_bytes_per_s` |
+| `reassembly_within_limit` | The memory held by incomplete messages never exceeds max_reassembly_bytes; the peak is at least the end value. | run | `reassembly_memory`, `reassembly_bytes` |
+| `receive_side_counters_bounded` | Duplicates, stale drops, queue drops and reorderings are counted among the data datagrams received. | run | `datagrams_duplicated`, `datagrams_reordered`, `spurious_retransmissions` |
+| `retransmission_counters_ordered` | Retransmissions are part of the datagrams sent; blocks are part of the data datagrams. | run | `datagrams_retransmitted` |
+| `retransmitted_share_peer_field` | The peer's retransmitted_bytes_share agrees with the library's retransmission counters (runs without fault flags). | run | `retransmitted_share` |
+| `schedule_lag_consistent` | Open loop: a late send is a send more than 1 ms behind its intended time, and the lag maximum says so. | run | `schedule_lag` |
+| `timeseries_conservation` | Counters never decrease between samples, time increases, and the interval rates add up to the final count. | run | `throughput_variance`, `stalls` |
+| `watermark_order` | A watermark announced by a peer is never ahead of what that peer holds; both only grow. | run | `ccmid`, `pccmid` |
+| `wire_conservation` | On a closed loopback run nothing arrives that was not sent; without faults no data datagram is lost. | run | `datagrams_lost`, `datagrams_malformed` |

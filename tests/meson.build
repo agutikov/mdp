@@ -95,3 +95,19 @@ test('peer', find_program('python3'), timeout : 900,
     args : [files('peer/run_peer_tests.py'), mdp_peer_exe,
             files('../docs/peer-summary-schema.json'), files('../docs/stats-schema.json')],
     depends : [mdp_peer_exe])
+
+# Metric catalogue (docs/metrics/): the invariant checks. metrics_selftest breaks counters of
+# recorded runs and demands that every check notices; metrics_runs applies the checks to fresh
+# loopback runs of mdp_peer; metrics_histogram holds the percentile estimate against an exact
+# reference.
+test('metrics_selftest', find_program('python3'), timeout : 120,
+    args : [files('metrics/selftest.py')])
+test('metrics_runs', find_program('python3'), timeout : 600,
+    args : [files('metrics/run_metrics.py'), mdp_peer_exe],
+    depends : [mdp_peer_exe])
+test('metrics_histogram', executable('test_histogram_reference', 'metrics/test_histogram_reference.cc',
+        include_directories : [inc, tests_inc, include_directories('../src/peer')],
+        cpp_args : werror_args,
+        link_with : [peer_core],
+        dependencies : external_deps + [mdp_dep]),
+    timeout : 120)

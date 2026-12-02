@@ -1,0 +1,751 @@
+"""The invariant checks of the metric catalogue (docs/metrics/).
+
+Every metric of the catalogue names one or more checks here. A check is a
+function of a *run* (the JSON summaries and CSV time series of the peers of one
+loopback scenario) that returns the list of ways the run violates the metric's
+definition; an empty list is a pass. A check raises `NotApplicable` when the
+run does not carry what it needs (a field the library does not export yet, a
+scenario that does not have the property). `predicate_*` checks are pure
+functions of numbers: they define what a metric that is not exported yet must
+satisfy, and are held by `selftest.py` on a satisfying and a violating example.
+
+Run structure:
+  run["peers"]         list of {"name", "s": summary JSON (with "stats"), "series": CSV rows or None}
+  run["fixed_size"]    every load message has this payload size (bytes), or None
+  run["faults"]        some peer installed fault flags (drop, duplicate, reorder, corrupt)
+  run["closed"]        the peers talk only to each other on loopback, nothing else on the sockets
+  run["block"]         library block_size of the run
+  run["limits"]        library limits in force: {"max_reassembly_bytes": n}
+"""
+
+import math
+
+HEADER = 20  # bytes of a datagram header (include/mdp/config.h, datagram_header_size)
+EOS_PAYLOAD = 56  # bytes of the peer's end-of-stream marker (the test header)
+TICK_S = 0.01  # clock tick resolution of the per-thread CPU times
+
+CHECKS = {}  # id -> (function, kind)  kind: "run" or "predicate"
+
+# Checks that are meson tests of their own: id -> test name in tests/meson.build.
+EXTERNAL = {"percentile_reference": "metrics_histogram"}
+
+
+class NotApplicable(Exception):
+    pass
+
+
+def check(check_id, kind="run"):
+    def deco(fn):
+        CHECKS[check_id] = (fn, kind)
+        return fn
+
+    return deco
+
+
+def need(cond, why):
+    if not cond:
+        raise NotApplicable(why)
+
+
+# ---- accessors ---------------------------------------------------------------
+
+def S(p):
+    return p["s"]
+
+
+def C(p):
+    return p["s"]["stats"]["counters"]
+
+
+def G(p):
+    return p["s"]["stats"]["gauges"]
+
+
+def IO(p):
+    return p["s"]["stats"]["io"]
+
+
+def scopes(p):
+    """The instance counters and those of every peer entry of one process: (label, counters)."""
+    st = p["s"]["stats"]
+    yield "instance", st["counters"]
+    for e in st["peers"]:
+        yield "peer " + e["address"], e["counters"]
+
+
+def total(run, getter):
+    return sum(getter(p) for p in run["peers"])
+
+
+def close(a, b, rel=1e-6, absolute=1e-9):
+    return abs(a - b) <= max(absolute, rel * max(abs(a), abs(b)))
+
+
+# ---- throughput --------------------------------------------------------------
+
+@check("packet_classes_sum")
+def packet_classes_sum(run):
+    """Every datagram sent or received is in exactly one class, in packets and in bytes."""
+    bad = []
+    for p in run["peers"]:
+        for label, c in scopes(p):
+            w = "%s %s" % (p["name"], label)
+            for what in ("packets", "bytes"):
+                tx = c["tx_data_" + what] + c["tx_confirmation_" + what] + c["tx_heartbeat_" + what]
+                if c["tx_" + what] != tx:
+                    bad.append("%s: tx_%s %d != sum of classes %d" % (w, what, c["tx_" + what], tx))
+                rx = (c["rx_data_" + what] + c["rx_confirmation_" + what] + c["rx_heartbeat_" + what] +
+                      c["rx_other_" + what] + c["rx_malformed_" + what])
+                if c["rx_" + what] != rx:
+                    bad.append("%s: rx_%s %d != sum of classes %d" % (w, what, c["rx_" + what], rx))
+            reasons = sum(v for k, v in c.items() if k.startswith("malformed_"))
+            if c["rx_malformed_packets"] != reasons:
+                bad.append("%s: rx_malformed_packets %d != sum of reasons %d" % (w, c["rx_malformed_packets"], reasons))
+    return bad
+
+
+@check("rate_matches_counts")
+def rate_matches_counts(run):
+    """A rate over the window never exceeds the count it is made from; the units agree."""
+    bad = []
+    for p in run["peers"]:
+        s = S(p)
+        need(s["window_s"] > 0, "no window")
+        n = s["rx_verified"] if s["rate_source"] == "rx_verified" else s["tx_confirmed"]
+        nb = s["rx_verified_bytes"] if s["rate_source"] == "rx_verified" else s["tx_payload_bytes"]
+        w = p["name"]
+        if s["msgs_per_s"] * s["window_s"] > n + 0.5:
+            bad.append("%s: msgs_per_s x window %.1f exceeds the %d messages counted" % (w, s["msgs_per_s"] * s["window_s"], n))
+        if s["payload_gbytes_per_s"] * s["window_s"] * 1e9 > nb + 1:
+            bad.append("%s: payload rate x window exceeds the %d bytes counted" % (w, nb))
+        if not close(s["payload_gbit_per_s"], 8 * s["payload_gbytes_per_s"]):
+            bad.append("%s: payload_gbit_per_s is not 8 x payload_gbytes_per_s" % w)
+        want = s["payload_gbytes_per_s"] if s["primary_metric"] == "payload_gbytes_per_s" else s["msgs_per_s"]
+        if not close(s["primary_value"], want):
+            bad.append("%s: primary_value is not the metric it names" % w)
+    return bad
+
+
+# ---- goodput -----------------------------------------------------------------
+
+@check("goodput_label_conditions")
+def goodput_label_conditions(run):
+    """A rate is labelled goodput exactly when it counts verified messages at the receiver of a clean, drained run."""
+    bad = []
+    for p in run["peers"]:
+        s = S(p)
+        good = (s["rate_source"] == "rx_verified" and s["verify"] and s["verification_clean"] and
+                s["drain_completed"] and s["exit_status"] == 0)
+        if (s["primary_label"] == "goodput") != good:
+            bad.append("%s: primary_label %r but the conditions say %s" % (p["name"], s["primary_label"], "goodput" if good else "wire rate"))
+        if s["exit_status"] == 0 and (s["rx_mismatches"] or s["rx_duplicates"] or s["rx_missing"] or s["tx_timed_out"]):
+            bad.append("%s: exit status 0 with mismatches, duplicates, missing or given-up messages" % p["name"])
+    return bad
+
+
+@check("delivered_le_sent")
+def delivered_le_sent(run):
+    """What the receiving applications got never exceeds what was sent, in messages and in payload bytes."""
+    bad = []
+    load_sent = total(run, lambda p: S(p)["tx_messages"] + S(p)["responses_sent"])
+    got = total(run, lambda p: S(p)["rx_verified"])
+    if got > load_sent:
+        bad.append("verified messages %d exceed load messages sent %d" % (got, load_sent))
+    if run.get("same_size_answers", True):
+        sent_bytes = total(run, lambda p: S(p)["tx_payload_bytes"])
+        if all(S(p)["responses_sent"] == 0 for p in run["peers"]):
+            got_bytes = total(run, lambda p: S(p)["rx_verified_bytes"])
+            if got_bytes > sent_bytes:
+                bad.append("verified payload bytes %d exceed payload bytes sent %d" % (got_bytes, sent_bytes))
+    lib_sent = total(run, lambda p: S(p)["tx_messages"] + S(p)["responses_sent"] + S(p)["eos_sent"])
+    lib_delivered = total(run, lambda p: C(p)["messages_delivered"])
+    if lib_delivered > lib_sent:
+        bad.append("library delivered %d messages, applications sent %d" % (lib_delivered, lib_sent))
+    for p in run["peers"]:
+        c = C(p)
+        if c["messages_confirmed_delivered"] > c["messages_confirmed_received"]:
+            bad.append("%s: more delivered confirmations (%d) than received ones (%d)" %
+                       (p["name"], c["messages_confirmed_delivered"], c["messages_confirmed_received"]))
+        if c["messages_confirmed_received"] > c["messages_sent"]:
+            bad.append("%s: more messages confirmed (%d) than datagrams sent (%d)" %
+                       (p["name"], c["messages_confirmed_received"], c["messages_sent"]))
+        if c["messages_delivered"] > c["messages_received"]:
+            bad.append("%s: messages_delivered %d above messages_received %d" % (p["name"], c["messages_delivered"], c["messages_received"]))
+    return bad
+
+
+@check("exactly_once")
+def exactly_once(run):
+    """A run that reports verification clean delivered every message once, intact."""
+    bad = []
+    for p in run["peers"]:
+        s = S(p)
+        need(s["verify"], "verification off")
+        if s["verification_clean"] and (s["rx_duplicates"] or s["rx_mismatches"] or s["rx_missing"]):
+            bad.append("%s: verification_clean with %d duplicates, %d mismatches, %d missing" %
+                       (p["name"], s["rx_duplicates"], s["rx_mismatches"], s["rx_missing"]))
+        per_source = sum(x["duplicates"] for x in s["sources"])
+        if per_source != s["rx_duplicates"]:
+            bad.append("%s: duplicates per source %d != rx_duplicates %d" % (p["name"], per_source, s["rx_duplicates"]))
+        got = sum(x["received"] for x in s["sources"])
+        if got != s["rx_verified"]:
+            bad.append("%s: messages per source %d != rx_verified %d" % (p["name"], got, s["rx_verified"]))
+    return bad
+
+
+# ---- latency and tail latency -------------------------------------------------
+
+KINDS = ("confirm", "oneway", "rtt")
+
+
+@check("latency_histogram_consistent")
+def latency_histogram_consistent(run):
+    """Latency samples are counted like the events they time, and no latency exceeds the run."""
+    bad = []
+    for p in run["peers"]:
+        s = S(p)
+        w = p["name"]
+        if s["confirm_count"] != s["tx_confirmed"]:
+            bad.append("%s: confirm_count %d != tx_confirmed %d" % (w, s["confirm_count"], s["tx_confirmed"]))
+        if s["rtt_count"] != s["responses_received"]:
+            bad.append("%s: rtt_count %d != responses_received %d" % (w, s["rtt_count"], s["responses_received"]))
+        if s["oneway_count"] + s["rtt_count"] != s["rx_verified"]:
+            bad.append("%s: oneway_count + rtt_count %d != rx_verified %d" % (w, s["oneway_count"] + s["rtt_count"], s["rx_verified"]))
+        for k in KINDS:
+            if s[k + "_count"] == 0:
+                if any(s[k + "_us_" + q] != 0 for q in ("mean", "p50", "p90", "p99", "p999", "max")):
+                    bad.append("%s: %s has no samples but a non-zero value" % (w, k))
+                continue
+            if s[k + "_us_max"] > s["run_s"] * 1e6:
+                bad.append("%s: %s_us_max %.0f exceeds the run (%.0f us)" % (w, k, s[k + "_us_max"], s["run_s"] * 1e6))
+            if s[k + "_us_mean"] > s[k + "_us_max"] * (1 + 1e-9) or s[k + "_us_mean"] < 0:
+                bad.append("%s: %s_us_mean %.1f outside [0, max]" % (w, k, s[k + "_us_mean"]))
+    return bad
+
+
+@check("percentiles_monotone")
+def percentiles_monotone(run):
+    """p50 <= p90 <= p99 <= p99.9 <= max for every latency kind."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s = S(p)
+        for k in KINDS:
+            if s[k + "_count"] == 0:
+                continue
+            seen = True
+            q = [s[k + "_us_" + n] for n in ("p50", "p90", "p99", "p999", "max")]
+            if any(a > b for a, b in zip(q, q[1:])):
+                bad.append("%s: %s percentiles not monotone: %s" % (p["name"], k, q))
+    need(seen, "no latency samples")
+    return bad
+
+
+@check("schedule_lag_consistent")
+def schedule_lag_consistent(run):
+    """Open loop: a late send is a send more than 1 ms behind its intended time, and the lag maximum says so."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s = S(p)
+        if s["mode"] == "receive_only":
+            continue
+        seen = True
+        w = p["name"]
+        if s["late_sends"] > s["tx_messages"] + s["eos_sent"] + s["responses_sent"]:
+            bad.append("%s: late_sends %d above the messages sent" % (w, s["late_sends"]))
+        if s["late_sends"] > 0 and s["schedule_lag_max_us"] < 1000:
+            bad.append("%s: %d late sends but schedule_lag_max_us %.0f < 1000" % (w, s["late_sends"], s["schedule_lag_max_us"]))
+        if s["mode"] == "closed_loop" and (s["late_sends"] or s["schedule_lag_max_us"]):
+            bad.append("%s: closed loop reports a schedule lag" % w)
+    need(seen, "no sender")
+    return bad
+
+
+# ---- reliability -------------------------------------------------------------
+
+@check("wire_conservation")
+def wire_conservation(run):
+    """On a closed loopback run nothing arrives that was not sent; without faults no data datagram is lost."""
+    need(run["closed"] and len(run["peers"]) >= 2, "not a closed run of two peers or more")
+    bad = []
+    for cls in ("data", "confirmation", "heartbeat"):
+        for what in ("packets", "bytes"):
+            tx = total(run, lambda p: C(p)["tx_%s_%s" % (cls, what)])
+            rx = total(run, lambda p: C(p)["rx_%s_%s" % (cls, what)])
+            if rx > tx:
+                bad.append("%s %s: received %d, sent %d" % (cls, what, rx, tx))
+            if cls == "data" and not run["faults"] and rx != tx:
+                bad.append("data %s: received %d, sent %d, without faults" % (what, rx, tx))
+    if not run["faults"]:
+        mal = total(run, lambda p: C(p)["rx_malformed_packets"] + C(p)["rx_other_packets"])
+        if mal:
+            bad.append("%d malformed or unknown datagrams in a run without faults" % mal)
+    return bad
+
+
+@check("retransmission_counters_ordered")
+def retransmission_counters_ordered(run):
+    """Retransmissions are part of the datagrams sent; blocks are part of the data datagrams."""
+    bad = []
+    for p in run["peers"]:
+        for label, c in scopes(p):
+            w = "%s %s" % (p["name"], label)
+            chain = [("blocks_retransmitted", c["blocks_retransmitted"]), ("retransmissions_data", c["retransmissions_data"]),
+                     ("tx_data_packets", c["tx_data_packets"])]
+            for (n1, v1), (n2, v2) in zip(chain, chain[1:]):
+                if v1 > v2:
+                    bad.append("%s: %s %d > %s %d" % (w, n1, v1, n2, v2))
+            if c["blocks_sent"] > c["tx_data_packets"] or c["blocks_retransmitted"] > c["blocks_sent"]:
+                bad.append("%s: blocks_sent %d / blocks_retransmitted %d outside tx_data_packets %d" %
+                           (w, c["blocks_sent"], c["blocks_retransmitted"], c["tx_data_packets"]))
+            if c["messages_sent"] != c["tx_data_packets"]:
+                bad.append("%s: messages_sent %d != tx_data_packets %d" % (w, c["messages_sent"], c["tx_data_packets"]))
+    return bad
+
+
+@check("message_conservation")
+def message_conservation(run):
+    """After the drain every message sent is confirmed, given up, or ended by a restart; nothing is outstanding."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s = S(p)
+        w = p["name"]
+        if s["tx_confirmed"] > s["tx_messages"]:
+            bad.append("%s: tx_confirmed %d > tx_messages %d" % (w, s["tx_confirmed"], s["tx_messages"]))
+        if s["tx_messages"] == 0 or not s["drain_completed"]:
+            continue
+        seen = True
+        ended = s["tx_confirmed"] + s["tx_timed_out"] + s["tx_peer_restarted"]
+        if ended < s["tx_messages"]:
+            bad.append("%s: %d messages sent, %d confirmed, %d given up, %d ended by restart: %d outstanding after the drain" %
+                       (w, s["tx_messages"], s["tx_confirmed"], s["tx_timed_out"], s["tx_peer_restarted"], s["tx_messages"] - ended))
+        if s["requests_sent"]:
+            answered = s["responses_received"] - s["late_responses"] + s["requests_timed_out"]
+            if answered != s["requests_sent"]:
+                bad.append("%s: %d requests sent, %d answered or given up" % (w, s["requests_sent"], answered))
+        if G(p)["pending_transmissions"] != 0:
+            bad.append("%s: pending_transmissions %d after the drain" % (w, G(p)["pending_transmissions"]))
+    need(seen, "no sender that drained")
+    return bad
+
+
+@check("given_up_is_not_clean")
+def given_up_is_not_clean(run):
+    """A message the library gave up has an unknown outcome: the run is not clean and its exit status is not 0."""
+    bad = []
+    for p in run["peers"]:
+        s = S(p)
+        if (s["tx_timed_out"] or s["tx_peer_restarted"]) and (s["verification_clean"] or s["exit_status"] == 0):
+            bad.append("%s: messages given up or restarted but the run is clean" % p["name"])
+        c = C(p)
+        if c["messages_timed_out"] < s["tx_timed_out"]:
+            bad.append("%s: library messages_timed_out %d below the peer's tx_timed_out %d" % (p["name"], c["messages_timed_out"], s["tx_timed_out"]))
+    return bad
+
+
+@check("receive_side_counters_bounded")
+def receive_side_counters_bounded(run):
+    """Duplicates, stale drops, queue drops and reorderings are counted among the data datagrams received."""
+    bad = []
+    for p in run["peers"]:
+        c = C(p)
+        dropped = c["duplicates_dropped"] + c["stale_dropped"] + c["rx_queue_full"]
+        if dropped > c["rx_data_packets"]:
+            bad.append("%s: %d data datagrams dropped as duplicate, stale or queue full, %d received" % (p["name"], dropped, c["rx_data_packets"]))
+        if c["reordered_seen"] > c["rx_data_packets"]:
+            bad.append("%s: reordered_seen %d > rx_data_packets %d" % (p["name"], c["reordered_seen"], c["rx_data_packets"]))
+        if c["window_anomalies"] != 0:
+            bad.append("%s: window_anomalies %d" % (p["name"], c["window_anomalies"]))
+        if not run["faults"] and c["duplicates_dropped"] and C(p)["rx_data_packets"] and not total(run, lambda q: C(q)["retransmissions_data"]):
+            bad.append("%s: duplicates without a retransmission and without faults" % p["name"])
+    return bad
+
+
+# ---- protocol overhead -------------------------------------------------------
+
+@check("overhead_decomposition")
+def overhead_decomposition(run):
+    """tx_bytes is payload plus headers plus service bytes; every share is in [0, 1] and they sum to 1."""
+    bad = []
+    for p in run["peers"]:
+        c = C(p)
+        w = p["name"]
+        if c["tx_bytes"] == 0:
+            continue
+        payload = c["tx_data_bytes"] - HEADER * c["tx_data_packets"]
+        if payload < 0:
+            bad.append("%s: data bytes %d below %d header bytes" % (w, c["tx_data_bytes"], HEADER * c["tx_data_packets"]))
+            continue
+        parts = {"payload": payload, "header": HEADER * c["tx_data_packets"], "confirmation": c["tx_confirmation_bytes"],
+                 "heartbeat": c["tx_heartbeat_bytes"]}
+        if sum(parts.values()) != c["tx_bytes"]:
+            bad.append("%s: parts %s do not sum to tx_bytes %d" % (w, parts, c["tx_bytes"]))
+        shares = [v / c["tx_bytes"] for v in parts.values()]
+        if any(x < 0 or x > 1 for x in shares) or not close(sum(shares), 1.0):
+            bad.append("%s: shares %s" % (w, shares))
+    return bad
+
+
+@check("payload_bytes_identity")
+def payload_bytes_identity(run):
+    """Known answer: with no retransmission and no fault, the payload bytes on the wire are the payload bytes the application sent."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        c, s = C(p), S(p)
+        if run["faults"] or c["retransmissions_data"] or c["filter_duplicated"] or c["filter_tx_dropped"]:
+            continue
+        seen = True
+        payload = c["tx_data_bytes"] - HEADER * c["tx_data_packets"]
+        want = s["tx_payload_bytes"] + EOS_PAYLOAD * s["eos_sent"]
+        if s["responses_sent"]:
+            need(run["fixed_size"], "responses of unknown size")
+            want += run["fixed_size"] * s["responses_sent"]
+        if payload != want:
+            bad.append("%s: payload bytes on the wire %d, application payload bytes %d" % (p["name"], payload, want))
+        if run["fixed_size"]:
+            first = 0
+            packets_per = -(-run["fixed_size"] // run["block"])
+            n = s["tx_messages"] + s["responses_sent"]
+            first = n * packets_per + s["eos_sent"]
+            if c["tx_data_packets"] != first:
+                bad.append("%s: %d data datagrams, %d expected for %d messages of %d bytes" %
+                           (p["name"], c["tx_data_packets"], first, n, run["fixed_size"]))
+    need(seen, "every peer retransmitted or ran with faults")
+    return bad
+
+
+@check("retransmitted_share_peer_field")
+def retransmitted_share_peer_field(run):
+    """The peer's retransmitted_bytes_share agrees with the library's retransmission counters (runs without fault flags)."""
+    need(not run["faults"], "the peer's own fault flags make its share wrong")
+    bad = []
+    for p in run["peers"]:
+        c, s = C(p), S(p)
+        if c["tx_data_packets"] == 0:
+            continue
+        bad += predicate_retransmitted_share(c["retransmissions_data"], c["tx_data_packets"], c["tx_data_bytes"],
+                                             s["retransmitted_bytes_share"], p["name"])
+    return bad
+
+
+@check("predicate_retransmitted_share", "predicate")
+def predicate_retransmitted_share(retransmitted_packets, data_packets, data_bytes, share, name="run"):
+    """share in [0,1], and between the least and the most the retransmitted datagrams can hold: each is at least a header and a byte, and the others of the data datagrams keep at least that much."""
+    bad = []
+    if not (0 <= share <= 1):
+        bad.append("%s: share %.6f outside [0, 1]" % (name, share))
+    if retransmitted_packets == 0:
+        if share != 0:
+            bad.append("%s: share %.6f without a retransmission" % (name, share))
+        return bad
+    smallest = HEADER + 1
+    lo = retransmitted_packets * smallest / data_bytes
+    hi = (data_bytes - (data_packets - retransmitted_packets) * smallest) / data_bytes
+    if share < lo or share > hi:
+        bad.append("%s: share %.6f outside [%.6f, %.6f] for %d retransmitted of %d data datagrams" %
+                   (name, share, lo, hi, retransmitted_packets, data_packets))
+    return bad
+
+
+# ---- resources, CPU efficiency -------------------------------------------------
+
+@check("cpu_threads_le_process")
+def cpu_threads_le_process(run):
+    """Per-thread CPU times add up to no more than the process's, and no thread runs longer than the run."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s = S(p)
+        if not s["cpu_threads_known"]:
+            continue
+        seen = True
+        threads = s["cpu_recv_thread_s"] + s["cpu_send_thread_s"] + s["cpu_app_threads_s"]
+        proc = s["cpu_user_s"] + s["cpu_system_s"]
+        if threads > proc + 4 * TICK_S:
+            bad.append("%s: threads %.3f s above the process %.3f s" % (p["name"], threads, proc))
+        for k in ("cpu_recv_thread_s", "cpu_send_thread_s"):
+            if s[k] > s["run_s"] + 2 * TICK_S:
+                bad.append("%s: %s %.3f s above the run %.3f s" % (p["name"], k, s[k], s["run_s"]))
+    need(seen, "per-thread CPU unavailable")
+    return bad
+
+
+@check("reassembly_within_limit")
+def reassembly_within_limit(run):
+    """The memory held by incomplete messages never exceeds max_reassembly_bytes; the peak is at least the end value."""
+    need(run["limits"].get("max_reassembly_bytes"), "limit not set by the scenario")
+    lim = run["limits"]["max_reassembly_bytes"]
+    bad = []
+    for p in run["peers"]:
+        s = S(p)
+        if s["reassembly_bytes_peak"] > lim:
+            bad.append("%s: reassembly_bytes_peak %d above the limit %d" % (p["name"], s["reassembly_bytes_peak"], lim))
+        if G(p)["reassembly_bytes"] > lim:
+            bad.append("%s: reassembly_bytes %d above the limit %d" % (p["name"], G(p)["reassembly_bytes"], lim))
+        if G(p)["reassembly_bytes"] > s["reassembly_bytes_peak"] and s["reassembly_bytes_peak"]:
+            bad.append("%s: end value above the peak" % p["name"])
+        for row in p["series"] or []:
+            if row["scope"] == "instance" and int(row["reassembly_bytes"]) > lim:
+                bad.append("%s: reassembly_bytes %s above the limit in the series" % (p["name"], row["reassembly_bytes"]))
+                break
+    return bad
+
+
+@check("cpu_per_msg_per_byte")
+def cpu_per_msg_per_byte(run):
+    """Known answer for fixed sizes: both CPU figures share one numerator, so their ratio is the mean message size."""
+    need(run["fixed_size"], "sizes vary")
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s = S(p)
+        if s["cpu_ns_per_msg"] <= 0 or s["cpu_ns_per_byte"] <= 0:
+            continue
+        seen = True
+        ratio = s["cpu_ns_per_msg"] / s["cpu_ns_per_byte"]
+        if abs(ratio - run["fixed_size"]) > 0.02 * run["fixed_size"]:
+            bad.append("%s: cpu_ns_per_msg / cpu_ns_per_byte = %.1f, messages are %d bytes" % (p["name"], ratio, run["fixed_size"]))
+    need(seen, "no CPU figures")
+    return bad
+
+
+# ---- kernel ------------------------------------------------------------------
+
+@check("batch_counters_consistent")
+def batch_counters_consistent(run):
+    """Every datagram goes through a counted sendmmsg/recvmmsg call; a call carries at least one datagram."""
+    bad = []
+    for p in run["peers"]:
+        io, c = IO(p), C(p)
+        w = p["name"]
+        if io["sendmmsg_datagrams"] != c["tx_packets"]:
+            bad.append("%s: sendmmsg_datagrams %d != tx_packets %d" % (w, io["sendmmsg_datagrams"], c["tx_packets"]))
+        if io["recvmmsg_datagrams"] != c["rx_packets"] and not run["faults"]:
+            bad.append("%s: recvmmsg_datagrams %d != rx_packets %d" % (w, io["recvmmsg_datagrams"], c["rx_packets"]))
+        for k in ("send", "recv"):
+            if io[k + "mmsg_calls"] > io[k + "mmsg_datagrams"] or (io[k + "mmsg_datagrams"] > 0 and io[k + "mmsg_calls"] == 0):
+                bad.append("%s: %smmsg_calls %d for %d datagrams" % (w, k, io[k + "mmsg_calls"], io[k + "mmsg_datagrams"]))
+        sock = p["s"]["stats"]["socket"]
+        if sock["socket_receive_buffer"] <= 0 or sock["socket_send_buffer"] <= 0:
+            bad.append("%s: socket buffer sizes not read back" % w)
+    return bad
+
+
+@check("predicate_socket_drops_explain_loss", "predicate")
+def predicate_socket_drops_explain_loss(kernel_drops, datagrams_lost):
+    """Datagrams the kernel dropped at the receive buffer are datagrams that were sent and not received: drops <= lost."""
+    return [] if 0 <= kernel_drops <= datagrams_lost else ["kernel drops %d, datagrams lost %d" % (kernel_drops, datagrams_lost)]
+
+
+# ---- stability ---------------------------------------------------------------
+
+def series_rows(p, scope="instance"):
+    return [r for r in (p["series"] or []) if r["scope"] == scope]
+
+
+@check("timeseries_conservation")
+def timeseries_conservation(run):
+    """Counters never decrease between samples, time increases, and the interval rates add up to the final count."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        rows = series_rows(p)
+        if len(rows) < 2:
+            continue
+        seen = True
+        t = [float(r["t_ms"]) for r in rows]
+        if any(b <= a for a, b in zip(t, t[1:])):
+            bad.append("%s: t_ms not increasing" % p["name"])
+        for k in ("tx_packets", "rx_packets", "tx_bytes", "rx_bytes", "messages_delivered", "retransmissions_data"):
+            v = [int(r[k]) for r in rows]
+            if any(b < a for a, b in zip(v, v[1:])):
+                bad.append("%s: %s decreases between samples" % (p["name"], k))
+            if v[-1] != C(p)[k]:
+                bad.append("%s: last sample of %s %d != final statistics %d" % (p["name"], k, v[-1], C(p)[k]))
+            deltas = [b - a for a, b in zip(v, v[1:])]
+            if sum(deltas) != v[-1] - v[0]:
+                bad.append("%s: interval deltas of %s do not add up" % (p["name"], k))
+    need(seen, "no time series")
+    return bad
+
+
+@check("fairness_jain_bounds")
+def fairness_jain_bounds(run):
+    """Jain's index of the per-source counts is in [1/n, 1], and is 1 when every source delivered the same count."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        xs = [x["received"] for x in S(p)["sources"] if x["stream"] == "data"]
+        if len(xs) < 2:
+            continue
+        seen = True
+        j = jain(xs)
+        if not (1 / len(xs) - 1e-12 <= j <= 1 + 1e-12):
+            bad.append("%s: index %.6f outside [1/%d, 1]" % (p["name"], j, len(xs)))
+        if len(set(xs)) == 1 and not close(j, 1.0):
+            bad.append("%s: equal counts %s but index %.6f" % (p["name"], xs, j))
+        if run.get("equal_sources") and not close(j, 1.0):
+            bad.append("%s: sources sent equally and completed, index %.6f from %s" % (p["name"], j, xs))
+    need(seen, "fewer than two sources at a receiver")
+    return bad
+
+
+def jain(xs):
+    s = sum(xs)
+    return (s * s) / (len(xs) * sum(x * x for x in xs)) if s else 1.0
+
+
+# ---- internal state ----------------------------------------------------------
+
+@check("gauges_sum_over_peers")
+def gauges_sum_over_peers(run):
+    """The instance gauges are the sums over its peers."""
+    bad = []
+    for p in run["peers"]:
+        st = p["s"]["stats"]
+        for k, v in st["gauges"].items():
+            sm = sum(e["gauges"][k] for e in st["peers"])
+            if sm != v:
+                bad.append("%s: gauge %s instance %d != sum over peers %d" % (p["name"], k, v, sm))
+        if st["peer_count"] != len(st["peers"]):
+            bad.append("%s: peer_count %d != %d entries" % (p["name"], st["peer_count"], len(st["peers"])))
+    return bad
+
+
+@check("drained_gauges_zero")
+def drained_gauges_zero(run):
+    """After a completed drain nothing is pending, incomplete or queued."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s = S(p)
+        if not s["drain_completed"]:
+            continue
+        seen = True
+        g = G(p)
+        for k in ("pending_transmissions", "incomplete_messages", "reassembly_bytes", "delivery_queue_length"):
+            if g[k] != 0:
+                bad.append("%s: %s = %d after the drain" % (p["name"], k, g[k]))
+        if g["pending_confirmations"] > C(p)["messages_received"]:
+            bad.append("%s: pending_confirmations %d above messages_received %d" % (p["name"], g["pending_confirmations"], C(p)["messages_received"]))
+    need(seen, "no drained peer")
+    return bad
+
+
+@check("watermark_order")
+def watermark_order(run):
+    """A watermark announced by a peer is never ahead of what that peer holds; both only grow."""
+    bad = []
+    peers = run["peers"]
+    need(len(peers) == 2, "pairwise check")
+    a, b = peers
+    for x, y in ((a, b), (b, a)):
+        ex, ey = x["s"]["stats"]["peers"], y["s"]["stats"]["peers"]
+        need(ex and ey, "no peer entries")
+        if ex[0]["pccmid"] > ey[0]["ccmid"]:
+            bad.append("%s announces nothing beyond: pccmid %d above the other side's ccmid %d" % (x["name"], ex[0]["pccmid"], ey[0]["ccmid"]))
+    for p in peers:
+        rows = series_rows(p, "peer")
+        for col in ("ccmid", "pccmid"):
+            v = [int(r[col]) for r in rows if r[col] != ""]
+            if any(q < w for w, q in zip(v, v[1:])):
+                bad.append("%s: %s decreases in the series" % (p["name"], col))
+    return bad
+
+
+# ---- recovery (not exported yet): pure predicates ----------------------------
+
+@check("predicate_retry_count_conservation", "predicate")
+def predicate_retry_count_conservation(retries_histogram, retransmissions, messages):
+    """Retry counts: the histogram {k: messages retried k times} covers every message and its total is the retransmissions."""
+    bad = []
+    if sum(retries_histogram.values()) != messages:
+        bad.append("histogram covers %d messages, %d were sent" % (sum(retries_histogram.values()), messages))
+    if sum(k * n for k, n in retries_histogram.items()) != retransmissions:
+        bad.append("histogram says %d retransmissions, counter says %d" % (sum(k * n for k, n in retries_histogram.items()), retransmissions))
+    return bad
+
+
+@check("predicate_recovery_time_bounds", "predicate")
+def predicate_recovery_time_bounds(first_loss_s, last_gap_closed_s, rto_s, run_s, losses):
+    """Recovery time (first lost datagram to last gap closed) is zero without a loss, otherwise at least one retransmission timeout and within the run."""
+    t = last_gap_closed_s - first_loss_s
+    if losses == 0:
+        return [] if t == 0 else ["recovery time %.6f s without a loss" % t]
+    bad = []
+    if t < rto_s:
+        bad.append("recovery time %.6f s below one retransmission timeout %.6f s" % (t, rto_s))
+    if t > run_s:
+        bad.append("recovery time %.6f s above the run %.6f s" % (t, run_s))
+    return bad
+
+
+@check("predicate_retransmission_latency_bound", "predicate")
+def predicate_retransmission_latency_bound(latencies_s, rto_s, run_s):
+    """A retransmission goes out no sooner than one timeout after the transmission it replaces."""
+    bad = [("latency %.6f s below the timeout %.6f s" % (x, rto_s)) for x in latencies_s if x < rto_s]
+    bad += [("latency %.6f s above the run %.6f s" % (x, run_s)) for x in latencies_s if x > run_s]
+    return bad
+
+
+@check("predicate_request_recovery_time", "predicate")
+def predicate_request_recovery_time(burst_end_s, last_affected_completion_s, round_trip_p50_s):
+    """A request hit by a loss burst completes after the burst ended, and the recovery time is not negative."""
+    t = last_affected_completion_s - burst_end_s
+    bad = []
+    if t < 0:
+        bad.append("recovery %.6f s negative: a request completed before the burst ended" % t)
+    if t > 0 and t < round_trip_p50_s / 2:
+        bad.append("recovery %.6f s below half a typical round trip" % t)
+    return bad
+
+
+@check("predicate_latency_from_intended_time", "predicate")
+def predicate_latency_from_intended_time(corrected_s, uncorrected_s):
+    """Latency from the intended send time is never below the latency from the actual send time."""
+    return [] if corrected_s >= uncorrected_s else ["corrected %.6f s below uncorrected %.6f s" % (corrected_s, uncorrected_s)]
+
+
+@check("predicate_delivery_after_confirmation", "predicate")
+def predicate_delivery_after_confirmation(delivery_s, confirmation_s):
+    """The delivery confirmation of a message comes no sooner than its confirmation of receipt."""
+    return [] if delivery_s >= confirmation_s >= 0 else ["delivery %.6f s, confirmation %.6f s" % (delivery_s, confirmation_s)]
+
+
+@check("predicate_efficiency_figures", "predicate")
+def predicate_efficiency_figures(cycles, instructions, messages, payload_bytes):
+    """Cycles and instructions per message and per byte come from one counter pair: the per-byte figure times the bytes is the per-message figure times the messages."""
+    if messages <= 0 or payload_bytes <= 0:
+        return ["no messages or bytes"]
+    per_msg, per_byte = cycles / messages, cycles / payload_bytes
+    bad = []
+    if not close(per_msg * messages, per_byte * payload_bytes):
+        bad.append("cycles per message and per byte disagree")
+    if instructions < 0 or cycles < 0:
+        bad.append("negative counter")
+    return bad
+
+
+@check("predicate_unavailable_is_not_zero", "predicate")
+def predicate_unavailable_is_not_zero(value, available):
+    """A figure that could not be collected is reported as unavailable, never as 0."""
+    return [] if available or value is None else ["unavailable reported as %r" % (value,)]
+
+
+def predicate_cases():
+    """Good and violating example for every predicate check: (id, good args, bad args)."""
+    return [
+        ("predicate_retransmitted_share", (10, 100, 104000, 0.1), (673, 7230, 7_550_000, 0.001146)),
+        ("predicate_socket_drops_explain_loss", (5, 9), (12, 9)),
+        ("predicate_retry_count_conservation", ({0: 90, 1: 8, 2: 2}, 12, 100), ({0: 90, 1: 8, 2: 2}, 13, 100)),
+        ("predicate_recovery_time_bounds", (1.0, 1.25, 0.2, 10, 3), (1.0, 1.05, 0.2, 10, 3)),
+        ("predicate_retransmission_latency_bound", ([0.2, 0.4], 0.2, 10), ([0.05, 0.4], 0.2, 10)),
+        ("predicate_request_recovery_time", (2.0, 2.01, 0.0005), (2.0, 1.9, 0.0005)),
+        ("predicate_latency_from_intended_time", (0.003, 0.001), (0.0005, 0.001)),
+        ("predicate_delivery_after_confirmation", (0.002, 0.001), (0.0005, 0.001)),
+        ("predicate_efficiency_figures", (5e6, 9e6, 1000, 4_096_000), (5e6, 9e6, 0, 4_096_000)),
+        ("predicate_unavailable_is_not_zero", (None, False), (0, False)),
+    ]
