@@ -28,3 +28,5 @@ magic; the 54-bit id limit is defined and never used (no wrap handling).
 Kind: design limit.
 
 **Disposition (P1-S6):** header and confirmation words are in network byte order and `crc32` is a real checksum, checked (`checksum = crc32|off`); ids above 2^53 are not produced or accepted (the sender stops loudly before that). No version or magic field: not changed (no protocol redesign). See `../p1-refactor/wire-changes.md`.
+
+**Disposition (P1a-A5):** the checksum is CRC-32C (hardware instruction where present), default **off**, covering the header without the field plus the payload; analysis and measured cost in `../open_questions/checksum.md`, decision [Q-009](../../../decisions/Q-009-checksum.md) (default pending owner review, O-022). The witness `tools/witnesses/F-009` describes the original and is unchanged.

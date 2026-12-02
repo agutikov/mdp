@@ -20,4 +20,5 @@ Cited by nothing in the product. Questions that wait for the owner are in
 | delivered-best-effort | P1-S6 | `delivered_by_peer` is best effort: the delivered entry is repeated `delivered_repeats` times and then forgotten; `delivery_timeout` is reported instead, never a wrong state (reliability-design). | Keep for M0 |
 | session-restart | P1-S6 | A restarted peer reusing ids is not told apart (F-012, ledger O-004, O-024). | Closed in P1a-A3b: incarnation in every confirmation (Q-008); options and the ruling in [session-restart.md](session-restart.md) |
 | one-way-same-host | P1-S8 | `mdp_peer` one-way times use one steady clock and are valid on one host only (ledger O-006). | As stated |
+| checksum | P1a-A5 | What the checksum protects, coverage, algorithm, cost. | [checksum.md](checksum.md); default applied as Q-009, pending owner review (O-022) |
 | libraries | P1a-A0 | Which libraries are adopted, which Boost headers earn a place, which libraries later phases may pull in. | [libraries.md](libraries.md); nothing beyond A0 adopted without the owner |

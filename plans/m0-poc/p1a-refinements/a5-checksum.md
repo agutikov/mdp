@@ -41,3 +41,17 @@ malformed-reason counters, tests (corruption demonstration of S8 adapted), and
 
 Note + numbers committed; the ruling recorded as a decision; implementation
 matches; F-009 disposition updated.
+
+## Result
+
+Done. Analysis and measurements: [../open_questions/checksum.md](../open_questions/checksum.md);
+microbenchmark `tools/bench_checksum/` (output `result.txt`, governor `powersave`
+stated beside the numbers). Default applied and recorded as
+[Q-009](../../../decisions/Q-009-checksum.md), **pending owner review**: CRC-32C
+(instruction where present, portable fallback with the same result), header
+field, off by default, coverage header-without-field plus payload; `checksum=crc32`
+is replaced by `crc32c`. Wire change in `../p1-refactor/wire-changes.md`; F-009
+disposition updated; test vectors (CRC-32C check value, RFC 3720 patterns,
+hardware = software for every length and alignment), fixtures recomputed, peer
+corruption demonstration adapted (off by default shows delivered damage; `crc32c`
+drops and retransmits). Open for the owner: see section 4 of the note.

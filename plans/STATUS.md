@@ -5,7 +5,7 @@ Single place for state. Rules files carry none of it.
 | Milestone | Phase | State |
 | --- | --- | --- |
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
-| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0, A1, A3, A3b, A4 done; order A5, A6, then A2 |
+| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0, A1, A3, A3b, A4, A5 done; order A6, then A2 |
 | M0 PoC | P2 metrics and correctness | planned, not started |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
@@ -40,4 +40,6 @@ P1a-A4 done (size model of [Q-007](decisions/Q-007-size-model.md): `block_size` 
 
 P1a-A3b done (F-012 fixed: incarnation of a run in every confirmation, [Q-008](decisions/Q-008-incarnation.md); restart recognised before eviction, pending messages end as `peer_restarted`, data waits for the peer's answer, `reset_peer`, `on_peer_restarted`; size model amended to `block - 24` = 7.8 / 127.2 / 510.5 MiB in Q-007; F-012 in regressions.md, corpus `tests/test_restart.cc`).
 
-Next: P1a-A5 ([p1a-refinements](m0-poc/p1a-refinements/README.md)), then A6, then A2, then P2 (planned).
+P1a-A5 done (checksum analysis with measurements in `m0-poc/open_questions/checksum.md`, microbenchmark `tools/bench_checksum/`; O-022 default applied as [Q-009](decisions/Q-009-checksum.md), pending owner review: CRC-32C with the processor's instruction, header field, off by default, header-without-field plus payload; the previous bytewise CRC-32 ran at 0.47 GB/s per core, the instruction at 10.9 GB/s at 8 KiB on a powersave-governor host).
+
+Next: P1a-A6 ([p1a-refinements](m0-poc/p1a-refinements/README.md)), then A2, then P2 (planned).

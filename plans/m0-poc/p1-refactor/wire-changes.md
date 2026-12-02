@@ -37,3 +37,11 @@ No version or magic field was added (Q-001: no protocol redesign).
 | Watermark and entries count only when the confirmation answers the receiver's current run; a greater incarnation from an address is a new run (state dropped, pending messages end as `peer_restarted`, ids continue); a smaller one is dropped whole | `mdp_peer::observe`, `handle_confirm_msg` |
 | Data is sent to a peer only after it answered the sender's incarnation; a queued message that waits as long as a sent one needs to run out of retransmissions ends as `timeout` | `mdp_peer::collect_tx` |
 | A confirmation with an incarnation word of 0 or with bits above the 56th is malformed (`flags`); a confirmation shorter than two words is `confirmation_size` | `wire::parse` |
+
+## Made in P1a-A5 (checksum, Q-009)
+
+| Change | Where |
+| --- | --- |
+| The checksum is **CRC-32C** (Castagnoli, was CRC-32 IEEE) of header bytes 0-15 and the payload, so the same datagram carries another value in bytes 16-19; hardware instruction where present, portable routine otherwise, same result | `wire::crc32c`, `wire::checksum` |
+| Default **off** (was on): bytes 16-19 are 0 unless `checksum=crc32c`; value `crc32` of the key is removed | `config::checksum`, `checksum_mode` |
+| A receiver with the checksum on drops a datagram whose field is 0 (a sender with it off) as `malformed_checksum`; both ends use one setting | `wire::parse` |
