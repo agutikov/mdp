@@ -10,15 +10,15 @@ as such, Q-003), `unoptimized` (end of P1), `tcp-framed`, `udp-mmsg`, iperf2.
 
 | Stage | Brief | Output |
 | --- | --- | --- |
-| S1 Environment characterization | Machine, governor, cores/SMT/NUMA, NIC, loopback and veth limits with `iperf2`/`udp_mmsg` (the ceiling any MDP number is read against), noise floor of repeated runs. | `results/env.md`, noise bound used by later stages |
-| S2 Raw baselines | TCP (buffer sizes), UDP (iperf2), raw `sendmmsg/recvmmsg`, framed TCP with batching: throughput and CPU vs message size. | Ceiling curves |
-| S3 MDP vs message size and MTU | Two separate result sets. **Small (`iops`)**: msg/s and packets/s, CPU/message, latency tail vs 64 B … 1 KiB and MTU. **Large (`bulk`)**: goodput GB/s, CPU/byte, message completion time vs 1 MiB … 64 MiB and MTU 576/1500/9000/65536, with socket buffer sweep (128 KiB … 16 MiB). Crossover points with framed TCP in each class, and the message size where MDP changes from packet-rate-bound to bandwidth-bound. | Two curve sets + crossover table |
-| S4 Loss and RTT | Goodput and tail latency vs loss 0 … 90 % and RTT 0.1 … 50 ms; TCP under identical netem; MDP retransmission/confirmation overhead. | Resilience curves; where MDP wins/loses vs TCP |
-| S5 Latency–throughput | Offered load 10 % … overload, open-loop; p50…p99.9; saturation behaviour (queue growth, stalls, fairness). | Load curves |
-| S6 Scalability | Peers 1…64 and topologies 1:1, N:1, 1:N, N:N; cores 1…unrestricted; per-peer fairness; peer-table and confirmation-state growth. | Scaling curves, bottleneck candidates |
-| S7 Recovery and failure | Burst loss, outage, peer kill and reconnect, duplication, reordering; recovery times. | Recovery table; limitations list |
-| S8 Profiling | `perf record` flame graphs, allocation counts, lock contention, syscall counts for the configurations where S3–S6 show limits; one page per bottleneck. | Ranked bottleneck list with evidence |
-| S9 Publish | Baseline report: commands that re-take every number, raw measurement bundle policy (summaries committed, raw runs described), protocol limitations noted as findings. | Report; `results/` committed |
+| [S1 Environment characterization](s1-environment.md) | Machine, governor, cores/SMT/NUMA, NIC, loopback and veth limits with `iperf2`/`udp_mmsg` (the ceiling any MDP number is read against), noise floor of repeated runs. | `results/env.md`, noise bound used by later stages |
+| [S2 Raw baselines](s2-raw-baselines.md) | TCP (buffer sizes), UDP (iperf2), raw `sendmmsg/recvmmsg`, framed TCP with batching: throughput and CPU vs message size. | Ceiling curves |
+| [S3 MDP vs message size and MTU](s3-size-and-mtu.md) | Two separate result sets. **Small (`iops`)**: msg/s and packets/s, CPU/message, latency tail vs 64 B … 1 KiB and MTU. **Large (`bulk`)**: goodput GB/s, CPU/byte, message completion time vs 1 MiB … 64 MiB and MTU 576/1500/9000/65536, with socket buffer sweep (128 KiB … 16 MiB). Crossover points with framed TCP in each class, and the message size where MDP changes from packet-rate-bound to bandwidth-bound. | Two curve sets + crossover table |
+| [S4 Loss and RTT](s4-loss-and-rtt.md) | Goodput and tail latency vs loss 0 … 90 % and RTT 0.1 … 50 ms; TCP under identical netem; MDP retransmission/confirmation overhead. | Resilience curves; where MDP wins/loses vs TCP |
+| [S5 Latency–throughput](s5-latency-throughput.md) | Offered load 10 % … overload, open-loop; p50…p99.9; saturation behaviour (queue growth, stalls, fairness). | Load curves |
+| [S6 Scalability](s6-scalability.md) | Peers 1…64 and topologies 1:1, N:1, 1:N, N:N; cores 1…unrestricted; per-peer fairness; peer-table and confirmation-state growth. | Scaling curves, bottleneck candidates |
+| [S7 Recovery and failure](s7-recovery-and-failure.md) | Burst loss, outage, peer kill and reconnect, duplication, reordering; recovery times. | Recovery table; limitations list |
+| [S8 Profiling](s8-profiling.md) | `perf record` flame graphs, allocation counts, lock contention, syscall counts for the configurations where S3–S6 show limits; one page per bottleneck. | Ranked bottleneck list with evidence |
+| [S9 Publish](s9-publish.md) | Baseline report: commands that re-take every number, raw measurement bundle policy (summaries committed, raw runs described), protocol limitations noted as findings. | Report; `results/` committed |
 
 ## Rules
 
