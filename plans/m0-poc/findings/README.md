@@ -18,3 +18,4 @@ is not a requirement; the stage briefs say what is built.
 | [F-008](F-008-sender-loop.md) | Sender thread sleeps 1 ms when idle; error handling spins | performance | confirmed: latency floor (`tools/witnesses/F-008`); error spin not reproduced |
 | [F-009](F-009-wire-format.md) | Host-endian header, unused CRC, no version | design limit | confirmed (`tools/witnesses/F-009`) |
 | [F-010](F-010-confirmation-queue.md) | Confirmation bookkeeping quirks | design limit | refuted: duplicate confirmed again, queue never empty (probe `tools/witnesses/F-010`) |
+| [F-011](F-011-zero-size-memcpy.md) | Zero-size data message calls `memcpy(nullptr, ..., 0)` | bug | confirmed (`tools/witnesses/F-011`) |
