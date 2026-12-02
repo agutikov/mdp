@@ -215,9 +215,8 @@ const key_entry* keys(size_t& n)
               }
           },
           [](const config& c) { return std::string(c.checksum == checksum_mode::crc32 ? "crc32" : "off"); } },
+        SIZE_KEY(block_size),
         SIZE_KEY(max_message_size),
-        SIZE_KEY(min_packet_size),
-        SIZE_KEY(max_packet_size),
         SIZE_KEY(max_enqueued_messages),
         SIZE_KEY(max_enqueued_packets),
         SIZE_KEY(max_pending_confirmations),

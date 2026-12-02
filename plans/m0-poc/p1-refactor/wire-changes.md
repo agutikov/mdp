@@ -15,3 +15,14 @@ Allowed by Q-001 and the phase README; each is listed with the commit that made 
 
 Unchanged: header size and field order, flag bits, confirmation layout (watermark word then entries), ids.
 No version or magic field was added (Q-001: no protocol redesign).
+
+## Made in P1a-A4 (size model, Q-007)
+
+| Change | Where |
+| --- | --- |
+| Packet = `20 + block`, `block` in {1, 4, 8 KiB} per instance; `max_packet_size` / `min_packet_size` removed | `config::block_size` |
+| Blocks are not padded: every block but the last carries exactly `block` bytes, the last one the rest of the message (its length follows from `msg_size` and the block size, and is validated) | `wire::parse`, `src/mdp/sender.cc` |
+| Parsing needs the instance's block size (a block's payload length is checked against it; single packets and confirmations are at most `block` bytes) | `wire::parse(..., block_size)` |
+| Blocks entry (`0x20`): the `first_block \| count` word is gone; the entry is the id word and the bitmap of all blocks of the message from block 0, `ceil(blocks / 64)` words, which fits one datagram (`block - 16` bytes at most); multi-window reports are removed | `wire::parse_bitmap`, `wire::append_blocks_entry`, `receiver_window::poll` |
+| The entry's length is known to the reader from the message size, not from the entry; a blocks entry for an unknown message ends the reading of its datagram; writers put one-word entries first; several entries may share a datagram | `parsed::for_each_entry`, `sstate_prepare_confirmations` |
+| Largest message `8 * (block - 16) * block` (7.9 / 127.5 / 511 MiB); a size above it is refused before any allocation | `receiver_window::add_block`, `context` validation |

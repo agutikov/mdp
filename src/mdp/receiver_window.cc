@@ -74,13 +74,9 @@ void receiver_window::touch(msg_id id, reassembly& r, time_point now)
 void receiver_window::mark_dirty(msg_id id, reassembly& r, time_point now)
 {
     if (r.dirty) {
-        if (r.cursor > 0) {
-            r.changed_during = true; // a report is under way: another follows it
-        }
         return;
     }
     r.dirty = true;
-    r.cursor = 0;
     r.report_due = std::max(now, r.next_report);
     report_due_.insert({ r.report_due, id });
 }
@@ -94,14 +90,15 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b, tim
         rearm(b.id, now);
         return block_verdict::duplicate_message;
     }
-    const uint64_t p = b.data.size();
+    const uint64_t p = params_.block_size;
     auto it = rasm_.find(b.id);
     if (it == rasm_.end()) {
         // A message we know nothing about: every check precedes the allocation.
-        if (b.total > params_.max_message_size || p + wire::header_size < params_.min_packet_size) {
+        if (b.total > params_.max_message_size || b.total > max_message_size_for(p)) {
             return block_verdict::oversized;
         }
-        if (p == 0 || !blocks::is_multipart(b.total, p) || b.block >= blocks::block_count(b.total, p)) {
+        if (!blocks::is_multipart(b.total, p) || b.block >= blocks::block_count(b.total, p) ||
+            b.data.size() != blocks::block_length(b.total, p, b.block)) {
             return block_verdict::mismatch;
         }
         uint64_t count = blocks::block_count(b.total, p);
@@ -111,7 +108,6 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b, tim
         }
         reassembly r;
         r.total = b.total;
-        r.p = static_cast<uint32_t>(p);
         r.count = static_cast<uint32_t>(count);
         r.data = buffer(b.total);
         r.bits = buffer(wire::window_bytes(count));
@@ -122,18 +118,16 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b, tim
         it = rasm_.emplace(b.id, std::move(r)).first;
     }
     reassembly& r = it->second;
-    if (r.total != b.total || r.p != p || b.block >= r.count) {
+    if (r.total != b.total || b.block >= r.count || b.data.size() != blocks::block_length(r.total, p, b.block)) {
         return block_verdict::mismatch;
     }
     if (blocks::bit_get(r.bits.cspan(), b.block)) {
         mark_dirty(b.id, r, now);
         return block_verdict::duplicate_block;
     }
-    uint64_t len = blocks::block_length(r.total, r.p, b.block);
-    std::memcpy(r.data.data() + blocks::block_offset(b.block, r.p), b.data.data(), len);
+    std::memcpy(r.data.data() + blocks::block_offset(b.block, p), b.data.data(), b.data.size());
     blocks::bit_set(r.bits.span(), b.block);
     r.have++;
-    r.highest = std::max(r.highest, b.block);
     if (r.have == r.count) {
         if (!deliver(r.data)) {
             blocks::bit_clear(r.bits.span(), b.block);
@@ -214,36 +208,22 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
         r.due = now + backoff(params_.delay, r.sends);
         by_due_.insert({ r.due, type, id });
     }
-    // Progress reports of incomplete messages: windows over the blocks present,
-    // as many as fit.
+    // Progress reports of incomplete messages: the whole bitmap of the blocks present,
+    // while one fits.
     size_t words_left = max > out.size() ? max - out.size() : 0;
-    while (words_left >= 3 && !report_due_.empty() && report_due_.begin()->first <= now) {
+    while (!report_due_.empty() && report_due_.begin()->first <= now) {
         msg_id id = report_due_.begin()->second;
         reassembly& r = rasm_.find(id)->second;
-        const uint32_t hi = std::min<uint64_t>((uint64_t{ r.highest } + 64) / 64 * 64, uint64_t{ r.count });
-        const uint64_t room_bits = (words_left - 2) * 64;
-        const uint32_t count = static_cast<uint32_t>(std::min<uint64_t>(hi - r.cursor, room_bits));
-        const size_t bytes = wire::window_bytes(count);
-        auto bits = std::make_shared<buffer>(bytes);
-        std::memset(bits->data(), 0, bytes);
-        const size_t avail = r.bits.size() - r.cursor / 8;
-        std::memcpy(bits->data(), r.bits.data() + r.cursor / 8, std::min(bytes, avail));
-        // the window ends at a multiple of 64 or at the last block of the message, and
-        // no block lies beyond `highest`: the bits from `count` on are zero
-        entry_out e{ wire::make_entry(wire::entry_blocks, id), false, r.cursor, count, std::move(bits) };
+        if (1 + r.bits.size() / 8 > words_left) {
+            break;
+        }
+        auto bits = std::make_shared<buffer>(r.bits.cspan());
+        entry_out e{ wire::make_entry(wire::entry_blocks, id), false, std::move(bits) };
         words_left -= e.words();
         out.push_back(std::move(e));
-        r.cursor += count;
-        if (r.cursor >= hi) {
-            report_due_.erase(report_due_.begin());
-            r.dirty = false;
-            r.cursor = 0;
-            r.next_report = now + params_.delay;
-            if (r.changed_during) {
-                r.changed_during = false;
-                mark_dirty(id, r, now);
-            }
-        }
+        report_due_.erase(report_due_.begin());
+        r.dirty = false;
+        r.next_report = now + params_.delay;
     }
     return out;
 }

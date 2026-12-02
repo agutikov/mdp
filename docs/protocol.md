@@ -16,19 +16,43 @@ The checksum is CRC-32 as in zlib (IEEE 802.3, reflected, initial and final
 xor `0xFFFFFFFF`). Message ids to one peer are 1, 2, 3, ...; ids above 2^53 are
 not produced and not accepted.
 
+## Size model
+
+Every datagram is at most `20 + block` bytes, where the block size is a
+per-instance setting, `block_size`: 1 KiB, 4 KiB or 8 KiB. A receiver posts
+identical buffers for data and confirmations before it knows which a datagram
+is, so a confirmation fits the same `20 + block` bytes as a data packet. The
+bitmap of an incomplete message is one confirmation entry (below), which must fit
+one datagram; that bounds the message size:
+
+| Block | Datagram | Bitmap of the largest message | Blocks | Largest message |
+| --- | --- | --- | --- | --- |
+| 1 KiB | 1044 | 1008 bytes | 8 064 | 8 257 536 bytes (7.9 MiB) |
+| 4 KiB | 4116 | 4080 bytes | 32 640 | 133 693 440 bytes (127.5 MiB) |
+| 8 KiB | 8212 | 8176 bytes | 65 408 | 535 822 336 bytes (511 MiB) |
+
+The bitmap has `block - 16` bytes: the datagram is the 20-byte header, the
+8-byte watermark word, the 8-byte id word of the entry and the bitmap. The
+largest message is `8 * (block - 16) * block` bytes; `max_message_size` may be
+set lower and defaults to it. The network MTU has to be at least
+`20 + block + 28` (IPv4 and UDP headers): 1 KiB blocks fit an MTU of 1500, 4 KiB
+and 8 KiB blocks need 9000. Both peers must use the same block size; the
+protocol does not negotiate it, and a datagram longer than the receiver's
+`20 + block` arrives truncated and is dropped as malformed.
+
 ## Packet kinds
 
-- **Data**: flags 0, payload is the message when it fits one datagram (1 to
-  `max_packet_size - 20` bytes; an empty message is not part of the protocol).
+- **Data**: flags 0, payload is the message when it fits one block (1 to
+  `block_size` bytes; an empty message is not part of the protocol).
 - **Block**: flags `0x20` (multipart), a message of `n` bytes that does not fit
-  one datagram. With `p = max_packet_size - 20` the message is `ceil(n / p)`
-  blocks; block `b` is a datagram with the message id, size field `n`, block
-  sequence number `b` and exactly `p` payload bytes: message bytes
-  `[b*p, min((b+1)*p, n))`, the last block padded with zeros. A receiver finds
-  `p` as the length of any block's payload, the block count as `ceil(n / p)`
-  and where the block goes as `b*p`; blocks of one message must agree on `n` and
-  on the payload length. An example: 5000 bytes at `max_packet_size` 1472 are
-  4 datagrams of 1472 bytes; the last carries 644 message bytes.
+  one block. With `p = block_size` the message is `ceil(n / p)` blocks; block
+  `b` is a datagram with the message id, size field `n`, block sequence number
+  `b` and the payload: message bytes `[b*p, min((b+1)*p, n))`. Every block but
+  the last has exactly `p` bytes; the last one has the rest and is not padded.
+  The receiver derives the block count `ceil(n / p)`, where a block goes
+  (`b*p`) and the length of the last block (`n - (count - 1) * p`) from the
+  header and its own block size. An example: 5000 bytes at 1 KiB blocks are 5
+  datagrams, four of 1044 bytes and one of 20 + 904.
 - **Service**: flag `0x80`; the low four bits are the type. Type 1 is the
   confirmation; a service packet of another type is counted as `other` and
   ignored.
@@ -38,13 +62,17 @@ not produced and not accepted.
   up to that id is settled. An entry starts with a word that has its type in the
   top byte and the message id in the low 56 bits: `0x40` the message (all of it,
   all its blocks) was received, `0x08` the application took the message,
-  `0x20` some blocks of a larger message are present. The blocks entry has two
-  more words: first block (32 bits) and count (32 bits), then the bitmap of the
-  `count` blocks starting at the first (bit `i` of byte `j` is block
-  `first + 8j + i`; zero padded to a multiple of 8 bytes; bits from `count` on
-  are zero). A message with many blocks is reported in several windows. The
-  sender ORs what it learns; a message is complete when all its blocks are
-  confirmed or a `0x40` entry arrives.
+  `0x20` some blocks of a larger message are present. The blocks entry is the id
+  word followed by the bitmap of all blocks of the message, from block 0 (bit `i`
+  of byte `j` is block `8j + i`; `ceil(blocks / 64)` words, so the length is a
+  multiple of 8 bytes; bits from the block count on are zero). The entry has no
+  length or window field: the reader knows the block count from the message it
+  sent. A datagram may carry several entries; a sender of confirmations puts the
+  one-word entries first. The reader of a blocks entry for a message it does not
+  have pending cannot size it and stops there: the entries after it in that
+  datagram are not read (counted as one ignored confirmation entry; everything
+  still wanted is reported again). The sender ORs what it learns; a message is
+  complete when all its blocks are confirmed or a `0x40` entry arrives.
 
 ## Reliability and the packet filter
 
@@ -60,11 +88,14 @@ declared size exceeds the bytes received or the kernel truncated it
 field is set (`flags`); a data message has id 0 or above 2^53, or an entry or
 the watermark does (`id`); a data message is empty (`empty_message`); a
 confirmation payload is not a whole number of words (`confirmation_size`).
-A block datagram is also malformed (`block`) when its payload is empty, the
-message it announces fits one datagram, or its block number is not below
-`ceil(size / payload)`; a blocks entry when its count is 0, its bitmap does not
-fit the datagram or it has bits set from `count` on. A dropped datagram is not
-confirmed.
+A single-packet data message longer than `block_size` and a confirmation longer
+than `block_size` are dropped as `size_exceeds_datagram` and `confirmation_size`.
+A block datagram is also malformed (`block`) when the message it announces fits
+one block, its block number is not below `ceil(size / block_size)`, or its payload
+is not `block_size` bytes (the last block: the rest of the message). A blocks
+entry is malformed (`block`, found when the entries are read) when its bitmap does
+not fit the datagram or has bits set from the block count on. A dropped datagram is
+not confirmed.
 
 ## Large messages
 
@@ -81,14 +112,16 @@ datagrams per peer per round (retransmissions first, then blocks and messages in
 order of their ids), so a large message cannot starve confirmations.
 
 The receiver keeps a buffer of the announced size and the bitmap of the blocks
-present for every incomplete message, and reports its progress at most once per
-`peer_heartbeat_delay` per message. Before any buffer is allocated the announced
-size is compared with `max_message_size`, the datagram size with
-`min_packet_size`, and the number and total memory of the incomplete messages
-(all peers together) with `max_incomplete_messages` and `max_reassembly_bytes`;
-blocks over a limit are dropped **unconfirmed** (the sender retransmits and is
-admitted when room appears) and counted. A block whose message size or payload
-length disagrees with the earlier blocks of its message is dropped and counted.
+present for every incomplete message, and reports its progress (the whole
+bitmap, one entry) at most once per `peer_heartbeat_delay` per message. Before
+any buffer is allocated the announced size is compared with `max_message_size`
+(and so with the largest the block size carries), and the number and total memory
+of the incomplete messages (all peers together) with `max_incomplete_messages`
+and `max_reassembly_bytes`; blocks over a limit are dropped **unconfirmed** (the
+sender retransmits and is admitted when room appears) and counted. A block whose
+message size disagrees with the earlier blocks of its message is dropped and
+counted. `max_reassembly_bytes` defaults to four times the largest message size
+in effect.
 An incomplete message that got no new block for `reassembly_timeout` is
 released; the sender's retransmission starts it again, but blocks the sender
 already counts as confirmed are not sent again, so the message then ends as
@@ -97,5 +130,6 @@ already counts as confirmed are not sent again, so the message then ends as
 the delivery queue is full at the last block, that block is not recorded and not
 confirmed.
 
-Both ends should use the same `max_packet_size`: a datagram larger than the
-receiver's is truncated by the kernel and dropped as malformed.
+Both ends must use the same `block_size`: a datagram larger than the receiver's
+is truncated by the kernel and dropped as malformed, and blocks of another size
+are dropped as malformed.

@@ -58,11 +58,10 @@ const char* pattern_name(pattern p)
 }
 
 // Datagrams a message of `size` bytes takes, and their bytes, with the library's
-// 20-byte headers: the first transmission of a message.
-uint64_t first_transmission_bytes(uint64_t size, uint64_t max_packet)
+// 20-byte headers: the first transmission of a message (blocks of `block` bytes).
+uint64_t first_transmission_bytes(uint64_t size, uint64_t block)
 {
-    uint64_t room = max_packet - mdp::datagram_header_size;
-    uint64_t packets = (size + room - 1) / room;
+    uint64_t packets = (size + block - 1) / block;
     return size + packets * mdp::datagram_header_size;
 }
 
@@ -282,15 +281,27 @@ void runner::setup()
     if (opt_.cpu_sender >= 0) {
         cfg_.sender_cpu = opt_.cpu_sender;
     }
-    if (sender && !mentioned("max_message_size") && cfg_.max_message_size < sizes_.max()) {
-        cfg_.max_message_size = sizes_.max();
+    if (opt_.block_size) {
+        if (mentioned("block_size")) {
+            throw std::invalid_argument("--block-size and --config block_size both given");
+        }
+        cfg_.block_size = *opt_.block_size;
     }
-    if (sender && !mentioned("max_reassembly_bytes")) {
-        cfg_.max_reassembly_bytes = std::max<size_t>(cfg_.max_reassembly_bytes, 4 * cfg_.max_message_size);
+    if (!mdp::valid_block_size(cfg_.block_size)) {
+        throw std::invalid_argument("block size " + std::to_string(cfg_.block_size) + " is not 1KiB, 4KiB or 8KiB");
     }
-    if (sender && sizes_.max() > cfg_.max_message_size) {
+    // The largest message follows from the block size (config max_message_size, 0: the most it allows).
+    const size_t message_limit = cfg_.message_size_limit();
+    if (message_limit > mdp::max_message_size_for(cfg_.block_size)) {
+        throw std::invalid_argument("max_message_size " + std::to_string(message_limit) + " is above the " +
+                                    std::to_string(mdp::max_message_size_for(cfg_.block_size)) + " that block size " +
+                                    std::to_string(cfg_.block_size) + " allows");
+    }
+    if (sender && sizes_.max() > message_limit) {
         throw std::invalid_argument("--size has messages of " + std::to_string(sizes_.max()) +
-                                    " bytes, above max_message_size " + std::to_string(cfg_.max_message_size));
+                                    " bytes, above max_message_size " + std::to_string(message_limit) + " (block size " +
+                                    std::to_string(cfg_.block_size) + " carries at most " +
+                                    std::to_string(mdp::max_message_size_for(cfg_.block_size)) + ")");
     }
     if (opt_.drop_rate > 0 || opt_.dup_rate > 0 || opt_.reorder_rate > 0 || opt_.corrupt_rate > 0) {
         mdp::loss_filter_config fc;
@@ -487,7 +498,7 @@ bool runner::send_one(mdp::peer_id peer, payload::header h, size_t size, mdp::bu
     for (;;) {
         mdp::sent_message sm = ctx_->send(peer, scratch.cspan().first(size));
         if (sm.status == mdp::send_status::ok) {
-            first_serial_bytes_ += first_transmission_bytes(size, cfg_.max_packet_size);
+            first_serial_bytes_ += first_transmission_bytes(size, cfg_.block_size);
             track(peer, sm.id, r);
             return true;
         }
@@ -661,7 +672,7 @@ void runner::flush_jobs()
             return;
         }
         resp_seq_[job.peer]++;
-        first_serial_bytes_ += first_transmission_bytes(job.size, cfg_.max_packet_size);
+        first_serial_bytes_ += first_transmission_bytes(job.size, cfg_.block_size);
         record r;
         r.sent_ns = static_cast<int64_t>(h.send_ts);
         r.k = payload::kind::response;

@@ -100,6 +100,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     mdp::sender_window::actions on_entries(std::span<const uint64_t> entries, mdp::time_point now);
 
     // A blocks entry (progress of a message sent as blocks).
+    // Blocks of our message `id` that is pending as blocks (0: none): the bitmap size of its entry.
+    uint64_t block_count(mdp::msg_id id);
     mdp::sender_window::actions on_block_entry(const mdp::wire::entry_view& e, mdp::time_point now);
 
     // Watermark to announce to the peer.

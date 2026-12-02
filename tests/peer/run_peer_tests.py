@@ -107,8 +107,10 @@ def validate(p, label):
     for k in PEER_SCHEMA["x-csv-columns"]:
         v = s[k]
         text = ("true" if v else "false") if isinstance(v, bool) else str(v)
-        if isinstance(v, float):
-            check(abs(float(row[k]) - v) <= 1e-6 * max(1, abs(v)), "%s: summary CSV %s" % (label, k))
+        # a double is written with 9 significant digits in the CSV (scientific from 1e9 on) and
+        # with its shortest form in the JSON, which reads back as an int when it has no fraction
+        if isinstance(v, float) or re.fullmatch(r"-?\d+(\.\d+)?[eE][+-]?\d+", row[k]):
+            check(abs(float(row[k]) - v) <= 1e-8 * max(1, abs(v)), "%s: summary CSV %s: %r vs %r" % (label, k, row[k], text))
         else:
             check(row[k] == text, "%s: summary CSV %s: %r vs %r" % (label, k, row[k], text))
     st = s["stats"]["counters"]
@@ -334,8 +336,8 @@ def warmup():
 
 @scenario
 def corruption():
-    # 1400-byte messages: one datagram each, larger than any confirmation.
-    base = ["--size", "1400", "--count", "60", "--seed", "3", "--corrupt-rate", "0.3", "--corrupt-min-size", "1400"]
+    # 1024-byte messages (a full block): one datagram each, 1044 bytes, longer than any confirmation of 60 messages.
+    base = ["--size", "1024", "--count", "60", "--seed", "3", "--corrupt-rate", "0.3", "--corrupt-min-size", "1044"]
     # checksum off: the damaged payload reaches the application and verification finds it
     r = receiver("c_off_r", 1, ["--config", "checksum=off," + FAST])
     s = run_peer("c_off_s", base + ["--dest", r.dest(), "--config", "checksum=off," + FAST])
@@ -467,6 +469,19 @@ def auto_port():
 
 
 @scenario
+def block_sizes():
+    # 9 MiB is above what 1 KiB blocks carry: the 4 KiB and 8 KiB blocks of the library's size model.
+    for block in ("4KiB", "8KiB"):
+        r = receiver("blk_r_" + block, 1, ["--block-size", block])
+        s = run_peer("blk_s_" + block, ["--dest", r.dest(), "--count", "3", "--size", "9MiB", "--seed", "11", "--block-size", block, "--config", FAST])
+        r.wait()
+        clean(s, "block %s sender" % block)
+        clean(r, "block %s receiver" % block)
+        check(r.summary["rx_verified"] == 3 and r.summary["verification_clean"], "block %s: verified" % block)
+        check(s.summary["tx_confirmed"] == 3, "block %s: confirmed" % block)
+
+
+@scenario
 def command_line():
     def refused(args, what):
         p = subprocess.run([PEER] + args, capture_output=True, text=True, timeout=30)
@@ -488,6 +503,15 @@ def command_line():
     refused(["--port-base", "0"], "port base 0")
     refused(["--config", "no_such_key=1"], "unknown library key")
     refused(["--size", "32MiB", "--config", "max_message_size=1M", "--dest", "127.0.0.1:9"], "size above max_message_size")
+    refused(["--size", "8MiB", "--dest", "127.0.0.1:9"], "size above what 1 KiB blocks carry (7.875 MiB)")
+    refused(["--size", "200MiB", "--block-size", "4KiB", "--dest", "127.0.0.1:9"], "size above what 4 KiB blocks carry (127.5 MiB)")
+    refused(["--size", "600MiB", "--block-size", "8KiB", "--dest", "127.0.0.1:9"], "size above what 8 KiB blocks carry (511 MiB)")
+    refused(["--block-size", "2KiB"], "block size that is not 1, 4 or 8 KiB")
+    refused(["--block-size", "1500"], "a packet size is not a block size")
+    refused(["--config", "block_size=3K"], "block size in --config")
+    refused(["--config", "block_size=4K", "--block-size", "4KiB"], "block size given twice")
+    refused(["--config", "max_message_size=9M"], "max_message_size above what 1 KiB blocks carry")
+    refused(["--config", "max_packet_size=1472"], "removed key")
     p = subprocess.run([PEER, "--help"], capture_output=True, text=True, timeout=30)
     check(p.returncode == 0 and "--profile" in p.stdout, "--help")
 

@@ -28,25 +28,29 @@ endpoint resolve(const std::string& host, const std::string& service)
 
 namespace {
 
-const config& validated(const config& c)
+// Checks a configuration and returns it with the derived defaults filled in.
+config validated(const config& in)
 {
+    config c = in;
     if (!c.listen.address().is_v4()) {
         throw std::invalid_argument("mdp::config::listen: only IPv4 is supported");
     }
-    if (c.max_message_size == 0 || c.max_message_size > 0xFFFFFFFFull) {
-        throw std::invalid_argument("mdp::config::max_message_size: must be 1..4294967295");
+    if (!valid_block_size(c.block_size)) {
+        throw std::invalid_argument("mdp::config::block_size: must be 1024, 4096 or 8192");
     }
-    // A confirmation datagram must hold the header, the watermark and a blocks entry of one word of bitmap.
-    constexpr size_t smallest_packet = wire::header_size + 8 + 16 + 8;
-    if (c.min_packet_size < smallest_packet || c.min_packet_size > c.max_packet_size ||
-        c.max_packet_size > wire::max_udp_payload) {
-        throw std::invalid_argument("mdp::config: min_packet_size and max_packet_size must satisfy " +
-                                    std::to_string(smallest_packet) +
-                                    " <= min_packet_size <= max_packet_size <= " + std::to_string(wire::max_udp_payload));
+    const size_t largest = max_message_size_for(c.block_size);
+    if (c.max_message_size > largest) {
+        throw std::invalid_argument("mdp::config::max_message_size: at most " + std::to_string(largest) + " for block_size " +
+                                    std::to_string(c.block_size));
     }
-    if (c.max_incomplete_messages == 0 || c.max_reassembly_bytes < c.max_message_size) {
-        throw std::invalid_argument("mdp::config: max_incomplete_messages must be at least 1 and max_reassembly_bytes at "
-                                    "least max_message_size");
+    c.max_message_size = c.message_size_limit();
+    if (c.max_reassembly_bytes != 0 && c.max_reassembly_bytes < c.max_message_size) {
+        throw std::invalid_argument("mdp::config::max_reassembly_bytes: at least max_message_size (" +
+                                    std::to_string(c.max_message_size) + ")");
+    }
+    c.max_reassembly_bytes = c.reassembly_limit();
+    if (c.max_incomplete_messages == 0) {
+        throw std::invalid_argument("mdp::config: max_incomplete_messages must be at least 1");
     }
     if (c.reassembly_timeout.count() <= 0) {
         throw std::invalid_argument("mdp::config: reassembly_timeout must be positive");

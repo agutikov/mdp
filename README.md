@@ -32,11 +32,13 @@ This page describes what the code does today.
   duplicates, confirms what it took in and what the application consumed, and
   queues messages for `receive()`; the watermark the sender announces is the
   highest id below every unconfirmed one ([docs/api.md](docs/api.md)).
-- Messages larger than one datagram (up to `max_message_size`, 16 MiB by
-  default, at most 4 GiB - 1) are cut into blocks of `max_packet_size` (1472
-  bytes by default), confirmed block by block with a bitmap, retransmitted
-  selectively and reassembled by the receiver within `max_incomplete_messages`,
-  `max_reassembly_bytes` and `reassembly_timeout` ([docs/protocol.md](docs/protocol.md)).
+- Messages larger than one block are cut into blocks of `block_size` (1, 4 or
+  8 KiB; 1 KiB by default, MTU 1500; 4 and 8 KiB need MTU 9000), confirmed
+  with one bitmap of all blocks, retransmitted selectively and reassembled by
+  the receiver within `max_incomplete_messages`, `max_reassembly_bytes` and
+  `reassembly_timeout`. The bitmap fits one datagram, which bounds
+  `max_message_size`: 7.9, 127.5 or 511 MiB for the three block sizes
+  ([docs/protocol.md](docs/protocol.md)).
 - `mdp_peer` (`src/peer/`) is the load generator, receiver and verifier,
   written against the public headers: destinations with weights, message sizes
   (fixed, list, range, weighted mix), open-loop (deadline schedule) or closed-loop

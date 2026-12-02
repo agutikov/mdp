@@ -14,13 +14,13 @@
 // A data datagram has flags 0 (a message that fits one datagram) or the
 // multipart flag (one block of a larger message: `msg_size` is then the size of
 // the whole message, `block` the index of the block, and the payload is the
-// rest of the datagram: every block of a message has the same length, the
-// last one padded with zeros; see blocks.h). A service datagram has the
+// rest of the datagram: block_size bytes for every block but the last, which
+// carries the rest of the message; see blocks.h). A service datagram has the
 // service flag; the only service type is the confirmation: its payload is the
 // sender's watermark word followed by zero or more entries. An entry starts
 // with a word that has its type in the top byte and a message id in the low 56
-// bits; the blocks entry continues with a word (first block, count) and the
-// bitmap of the blocks present.
+// bits; the blocks entry continues with the bitmap of all blocks of the message
+// (ceil(blocks / 64) words), whose length the reader knows from the message.
 
 #include "mdp/buffer.h"
 #include "mdp/config.h"
@@ -51,9 +51,6 @@ constexpr uint8_t entry_blocks = 0x20;
 constexpr uint64_t id_mask = (1ull << 56) - 1;
 // Ids above this are not produced and not accepted (see the id space notes).
 constexpr uint64_t id_limit = 1ull << 53;
-
-// Largest payload of an IPv4 UDP datagram (the limit of max_packet_size).
-constexpr size_t max_udp_payload = 65507;
 
 struct header
 {
@@ -125,36 +122,44 @@ constexpr uint64_t entry_id(uint64_t word)
 void encode_confirmation(std::span<std::byte> out, uint64_t watermark, std::span<const uint64_t> entries);
 
 // One entry of a confirmation. `word` is its first word (type and id). A
-// blocks entry also has the window: blocks first .. first + count - 1 and their
-// bitmap (bit i of byte j is block first + 8j + i; `bits` is a multiple of 8
-// bytes, the bits from `count` on are 0).
+// blocks entry also has the bitmap of all blocks of the message (bit i of byte
+// j is block 8j + i; `bits` is a multiple of 8 bytes, the bits from the block
+// count on are 0).
 struct entry_view
 {
     uint8_t type = 0;
     uint64_t id = 0;
     uint64_t word = 0;
-    uint32_t first = 0;
-    uint32_t count = 0;
     std::span<const std::byte> bits;
 };
 
-// Number of bytes of the bitmap of a window of `count` blocks, padded to words.
+// Number of bytes of the bitmap of `count` blocks, padded to words.
 constexpr size_t window_bytes(uint64_t count)
 {
     return static_cast<size_t>((count + 63) / 64 * 8);
 }
 
-// Reads the entry that starts at byte `offset` of a confirmation payload.
-// Returns its length in bytes, or 0 (and `why` set) when it is malformed or cut.
-size_t parse_entry(std::span<const std::byte> payload, size_t offset, entry_view& out, malformed_reason& why);
+// Reads the entry word at byte `offset` of a confirmation payload and checks
+// its type and id. Returns 8, or 0 (and `why` set) when it is cut or illegal.
+// For a blocks entry the bitmap follows; read it with parse_bitmap().
+size_t parse_entry_word(std::span<const std::byte> payload, size_t offset, entry_view& out, malformed_reason& why);
 
-// Appends the words of a blocks entry to `words`: the two header words and the
-// bitmap (`bits` is window_bytes(count) bytes long).
-void append_blocks_entry(std::vector<uint64_t>& words,
-                         uint64_t id,
-                         uint32_t first,
-                         uint32_t count,
-                         std::span<const std::byte> bits);
+// The bitmap of a blocks entry of a message of `blocks` blocks that starts at
+// byte `offset` (after the entry word). Returns its length in bytes, or 0 (and
+// `why` set) when it does not fit the payload or has bits set from `blocks` on.
+size_t parse_bitmap(std::span<const std::byte> payload, size_t offset, uint64_t blocks, entry_view& out, malformed_reason& why);
+
+// Appends the words of a blocks entry to `words`: the id word and the bitmap
+// (`bits` is a multiple of 8 bytes).
+void append_blocks_entry(std::vector<uint64_t>& words, uint64_t id, std::span<const std::byte> bits);
+
+// How for_each_entry() ended.
+enum class walk
+{
+    complete,        // every entry was visited
+    unknown_message, // a blocks entry for a message the reader has no bitmap size for: the rest is not read
+    malformed,       // a blocks entry whose bitmap does not fit or is not zero beyond the blocks
+};
 
 // Result of parsing one received datagram. For a data datagram `payload` is the
 // message (a single-packet message) or the block (multipart; `h.size` is then
@@ -169,42 +174,60 @@ struct parsed
 
     // Confirmation only.
     uint64_t watermark() const;
-    size_t entry_count() const;
-    // The first word of the i-th entry.
-    uint64_t entry(size_t i) const;
-    // Calls f(const entry_view&) for every entry, in order.
-    template<class F>
-    void for_each_entry(F&& f) const
+    // Calls f(const entry_view&) for every entry, in order. The length of a
+    // blocks entry depends on the message: blocks_of(id) is the number of
+    // blocks of message `id` (0: not known). The walk stops at the first blocks
+    // entry it cannot size.
+    template<class Blocks, class F>
+    walk for_each_entry(Blocks&& blocks_of, F&& f) const
     {
         size_t off = 8;
         entry_view v;
         malformed_reason why;
         while (off < payload.size()) {
-            size_t n = parse_entry(payload, off, v, why);
-            if (n == 0) {
-                return;
+            if (parse_entry_word(payload, off, v, why) == 0) {
+                return walk::malformed;
+            }
+            off += 8;
+            if (v.type == entry_blocks) {
+                uint64_t blocks = blocks_of(v.id);
+                if (blocks == 0) {
+                    return walk::unknown_message;
+                }
+                size_t n = parse_bitmap(payload, off, blocks, v, why);
+                if (n == 0) {
+                    return walk::malformed;
+                }
+                off += n;
             }
             f(v);
-            off += n;
         }
+        return walk::complete;
+    }
+    // Calls f for the entries that are one word (received, delivered), in order.
+    template<class F>
+    void for_each_word_entry(F&& f) const
+    {
+        for_each_entry([](uint64_t) { return uint64_t{ 0 }; }, f);
     }
 };
 
-// A multipart data datagram is well formed when its payload (the datagram after
-// the header) is not empty, the size of the message is larger than that payload
-// (a message that fits is never sent as blocks) and the block index is below
-// ceil(size / payload). A blocks entry has a count of at least 1, a window
-// inside 32 bits, the whole bitmap inside the datagram and zero bits from `count` on.
+// A multipart data datagram is well formed when the size of the message is
+// larger than `block_size` (a message that fits is never sent as blocks), the
+// block index is below ceil(size / block_size) and its payload (the datagram
+// after the header) is block_size bytes, or for the last block the rest of the
+// message.
 //
-// Validates and classifies `datagram` (`len` = its length; `truncated` is true
-// when the kernel cut it). Nothing is read beyond the datagram. A datagram is
+// Validates and classifies `datagram` (`truncated` is true when the kernel cut
+// it; `block_size` is the instance's). Nothing is read beyond the datagram. A datagram is
 // well formed when: it covers the header; the declared size fits in the bytes
 // received (not for a block, whose declared size is the whole message); the checksum matches (when `verify_checksum`); the
 // flags are a legal combination (data: none; service: the confirmation type only, no data flags); a data message has a size of
 // at least 1 and a message id in 1..id_limit; a confirmation payload is a multiple of 8 bytes, at least one word; its watermark
-// word has no flags and is at most id_limit; every entry is of one of the three entry types and has an id in 1..id_limit. A
-// service datagram of another type is `other` (not inspected further).
-parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_checksum);
+// word has no flags and is at most id_limit; every entry is of one of the three entry types and has an id in 1..id_limit
+// (entries after the first blocks entry are read when its bitmap size is known: see for_each_entry). A service datagram of
+// another type is `other` (not inspected further).
+parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_checksum, size_t block_size);
 
 } // namespace mdp::wire
 

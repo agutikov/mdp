@@ -122,14 +122,14 @@ outcome run(uint64_t seed, const scenario& sc)
     sparams.max_retries = sc.max_retries;
     sparams.delivery_timeout = ms(3000);
     if (sc.block_payload) {
-        sparams.block_payload = sc.block_payload;
+        sparams.block_size = sc.block_payload;
     }
     sender_window S(sparams);
     receiver_window::params rparams;
     rparams.delay = ms(sc.delay);
     rparams.max_retries = 8;
     rparams.max_message_size = 1u << 20;
-    rparams.min_packet_size = 64;
+    rparams.block_size = sc.block_payload ? sc.block_payload : 1024;
     rparams.reassembly_timeout = ms(100000000); // expiry is tested apart: a released message cannot complete
     auto budget = std::make_shared<reassembly_budget>(sc.max_reassembly, sc.max_incomplete);
     rparams.budget = budget;
@@ -216,11 +216,8 @@ outcome run(uint64_t seed, const scenario& sc)
                 }
                 case packet::block_data: {
                     auto whole = payload_of(p.id, sc.max_size);
-                    buffer d(sc.block_payload);
-                    std::memset(d.data(), 0, d.size());
-                    std::memcpy(d.data(),
-                                whole->data() + blocks::block_offset(p.block, sc.block_payload),
-                                blocks::block_length(whole->size(), sc.block_payload, p.block));
+                    buffer d(blocks::block_length(whole->size(), sc.block_payload, p.block));
+                    std::memcpy(d.data(), whole->data() + blocks::block_offset(p.block, sc.block_payload), d.size());
                     auto v = R.add_block({ p.id, p.total, p.block, d.cspan() }, T(now), [&](buffer& b) {
                         if (rxq.size() >= sc.rx_queue) {
                             return false;
@@ -261,7 +258,7 @@ outcome run(uint64_t seed, const scenario& sc)
                 case packet::confirmation:
                     sender_events(S.on_entries(p.entries, T(now)));
                     for (auto& e : p.blocks) {
-                        sender_events(S.on_block_entry(wire::entry_id(e.word), e.first, e.count, e.bits->cspan(), T(now)));
+                        sender_events(S.on_block_entry(wire::entry_id(e.word), e.bits->cspan(), T(now)));
                     }
                     break;
             }
@@ -483,15 +480,15 @@ void blocks_invariance(uint64_t seed)
             order = twice;
         }
         receiver_window::params rp;
+        rp.block_size = p;
         rp.max_message_size = 1u << 20;
         rp.budget = std::make_shared<reassembly_budget>(size_t(1) << 20, 1000);
         receiver_window R(rp);
         std::map<msg_id, uint64_t> got;
         for (auto& x : order) {
             auto& m = messages.at(x.id);
-            buffer d(p);
-            std::memset(d.data(), 0, p);
-            std::memcpy(d.data(), m->data() + blocks::block_offset(x.b, p), blocks::block_length(m->size(), p, x.b));
+            buffer d(blocks::block_length(m->size(), p, x.b));
+            std::memcpy(d.data(), m->data() + blocks::block_offset(x.b, p), d.size());
             R.add_block({ x.id, static_cast<uint32_t>(m->size()), x.b, d.cspan() }, T(1), [&](buffer& b) {
                 CHECK(got.emplace(x.id, oracle::fnv(b.cspan())).second); // once
                 return true;

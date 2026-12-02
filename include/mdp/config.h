@@ -90,6 +90,30 @@ enum class checksum_mode
 // Size of the header every datagram starts with (see docs/protocol.md).
 inline constexpr size_t datagram_header_size = 20;
 
+// Block sizes: the payload of every full datagram. A datagram is
+// datagram_header_size + block_size bytes; a confirmation fits the same size.
+inline constexpr size_t block_size_small = 1024;  // MTU 1500
+inline constexpr size_t block_size_medium = 4096; // MTU 9000
+inline constexpr size_t block_size_large = 8192;  // MTU 9000
+
+constexpr bool valid_block_size(size_t block)
+{
+    return block == block_size_small || block == block_size_medium || block == block_size_large;
+}
+
+// The largest message a block size carries: the whole block bitmap of an
+// incomplete message is one confirmation entry that fits one datagram, so a
+// message has at most 8 * (block - 16) blocks (16 = the watermark word and the
+// entry's id word).
+constexpr size_t max_blocks_for(size_t block)
+{
+    return 8 * (block - 16);
+}
+constexpr size_t max_message_size_for(size_t block)
+{
+    return max_blocks_for(block) * block;
+}
+
 // What a packet filter does with one datagram.
 struct filter_verdict
 {
@@ -145,13 +169,12 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(delivered_repeats, count, "5", applied, "Times a delivered confirmation is sent again after its first send (nothing acknowledges it); repeats back off like confirmations") \
     X(delivery_timeout, duration, "60s", applied, "How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout") \
     X(checksum, text, "crc32", applied, "Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree") \
-    X(max_message_size, size, "16777216", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 1 to 4294967295; a message that does not fit one datagram is sent as blocks") \
-    X(min_packet_size, size, "64", applied, "Smallest datagram accepted as a block of a larger message (bounds the number of blocks a peer can announce); at least 52 and at most max_packet_size") \
-    X(max_packet_size, size, "1472", applied, "Largest datagram: UDP payload, 20-byte header included (1472 fills an Ethernet MTU of 1500); a message is cut into blocks of this size; both ends should use the same value; at most 65507") \
+    X(block_size, size, "1024", applied, "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K); a message larger than a block is sent as blocks; both ends must use the same value") \
+    X(max_message_size, size, "0", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 16) * block_size (7.9 MiB for 1K, 127.5 MiB for 4K, 511 MiB for 8K); a lower value is allowed") \
     X(max_enqueued_messages, count, "100000", applied, "Messages to one peer that are queued or sent and not yet confirmed as received; beyond it send() fails with queue_full") \
     X(max_enqueued_packets, count, "65536", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep)") \
     X(max_incomplete_messages, count, "1024", applied, "Messages being reassembled, all peers together; beyond it blocks of new messages are dropped unconfirmed and the sender retransmits") \
-    X(max_reassembly_bytes, size, "67108864", applied, "Memory of the messages being reassembled (message sizes and bitmaps), all peers together; at least max_message_size; beyond it blocks of new messages are dropped unconfirmed") \
+    X(max_reassembly_bytes, size, "0", applied, "Memory of the messages being reassembled (message sizes and bitmaps), all peers together; 0 is four times the largest message size in effect, otherwise at least max_message_size; beyond it blocks of new messages are dropped unconfirmed") \
     X(reassembly_timeout, duration, "30s", applied, "An incomplete message that received no new block for this long is dropped; it should exceed 64 times packet_retransmission_timeout") \
     X(max_pending_confirmations, count, "1000000", applied, "Confirmations one peer may leave unacknowledged (not passed by its watermark); more means the peer does not acknowledge and the instance stops with confirmations_overflow") \
     X(max_rx_queue, count, "100000", applied, "Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits") \
@@ -183,9 +206,10 @@ struct config
     checksum_mode checksum = checksum_mode::crc32;
 
     // Sizes, in bytes.
-    size_t max_message_size = 16 * 1024 * 1024;
-    size_t min_packet_size = 64;
-    size_t max_packet_size = 1472;
+    // Payload of a full datagram: 1024, 4096 or 8192. Both ends use the same.
+    size_t block_size = block_size_small;
+    // 0: the largest the block size allows (max_message_size_for(block_size)).
+    size_t max_message_size = 0;
 
     // Resources.
     size_t max_enqueued_messages = 100'000;
@@ -193,7 +217,8 @@ struct config
     size_t max_pending_confirmations = 1'000'000;
     size_t max_rx_queue = 100'000;
     size_t max_incomplete_messages = 1024;
-    size_t max_reassembly_bytes = 64 * 1024 * 1024;
+    // 0: four times message_size_limit().
+    size_t max_reassembly_bytes = 0;
     std::chrono::milliseconds reassembly_timeout{ 30'000 };
     size_t max_tracked_messages = 100'000;
     size_t max_pending_events = 100'000;
@@ -222,6 +247,11 @@ struct config
 
     // Optional packet filter hook, off when empty; see packet_filter.
     packet_filter filter;
+
+    // The values in effect: max_message_size and max_reassembly_bytes with the
+    // 0 defaults resolved.
+    size_t message_size_limit() const { return max_message_size ? max_message_size : max_message_size_for(block_size); }
+    size_t reassembly_limit() const { return max_reassembly_bytes ? max_reassembly_bytes : 4 * message_size_limit(); }
 
     // The string form is "key=value" pairs separated by newlines or semicolons;
     // blanks around keys and values are ignored and a line starting with '#' is

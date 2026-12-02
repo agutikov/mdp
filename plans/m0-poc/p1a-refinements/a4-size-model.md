@@ -57,3 +57,27 @@ delivered bytes identical across the three block sizes.
 
 Gate + heavy green; no removed option referenced in docs; owner's ruling recorded
 as a decision (Q-…).
+
+## Result
+
+- Ruling recorded as [Q-007](../../decisions/Q-007-size-model.md); O-021 marked
+  ruled in the ledger; wire changes listed in
+  [../p1-refactor/wire-changes.md](../p1-refactor/wire-changes.md); the
+  fragmentation design note follows the model.
+- Library: `block_size` (1/4/8 KiB), `max_message_size` and
+  `max_reassembly_bytes` default to 0 = derived (the most the block size
+  carries; four times that), `max_packet_size` / `min_packet_size` removed;
+  `wire::parse` takes the block size; the receiver window reports the whole
+  bitmap as one entry; the last block is not padded.
+- A blocks entry has no length field (the owner's "no first/count words"): the
+  reader sizes it from the message it sent. A blocks entry for a message that is
+  not pending ends the reading of that datagram (counted in
+  `confirmations_ignored`); the writer puts one-word entries first. Owner's
+  call, see the report.
+- Tests: `tests/test_size_model.cc` (1/4/8 KiB blocks, sizes around block
+  boundaries up to the 1 KiB maximum, the maximum + 1 refused, the confirmation of a
+  maximum-size message exactly `20 + block` bytes, delivered bytes identical
+  across block sizes; `--heavy` adds the maximum at 4 and 8 KiB),
+  `tests/test_blocks.cc` (exact-fit and arithmetic), grid in `tests/test_large.cc`,
+  invariance in `tests/test_large_invariance.cc`, `tests/peer/run_peer_tests.py`
+  (`--block-size`, refusals).

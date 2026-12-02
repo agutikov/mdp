@@ -10,7 +10,7 @@
  * peer confirms it or the retry limit is reached; the peer's application gets
  * it at most once, and exactly once unless the sender reports a timeout. A
  * message of up to config::max_message_size bytes is accepted; one that does not
- * fit a datagram (config::max_packet_size) is sent as blocks and delivered whole.
+ * fit a block (config::block_size) is sent as blocks and delivered whole.
  * What a message went through is reported by events (context::poll_events())
  * and queried with context::message_state().
  */

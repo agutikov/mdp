@@ -51,18 +51,26 @@ logging_exe = executable('test_logging', 'test_logging.cc',
 test('logging', logging_exe, timeout : 120)
 
 # Wire format on fixed byte vectors, parsing rules, buffer class.
-foreach t : ['wire', 'buffer', 'malformed', 'windows', 'blocks', 'properties', 'reassembly']
+foreach t : ['wire', 'buffer', 'malformed', 'windows', 'blocks', 'properties', 'reassembly', 'size_model']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc, internal_inc],
         cpp_args : werror_args,
         dependencies : external_deps + [mdp_dep])
-    test(t, exe, timeout : (t == 'properties' ? 600 : 60)) # the property runs are slow under TSan
+    test(t, exe, timeout : (t == 'properties' or t == 'size_model' ? 600 : 60)) # the property and size runs are slow under TSan
 endforeach
 
 # The full size x loss x datagram size grid of messages larger than one packet:
 #   meson test -C build --suite heavy
 test('large_heavy', executable('test_large_heavy', 'test_large.cc',
         include_directories : [inc, tests_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep]),
+    args : ['--heavy'], timeout : 3600, suite : ['heavy'])
+
+# The largest message at 4 KiB and 8 KiB blocks (127.5 MiB and 511 MiB):
+#   meson test -C build --suite heavy
+test('size_model_heavy', executable('test_size_model_heavy', 'test_size_model.cc',
+        include_directories : [inc, tests_inc, internal_inc],
         cpp_args : werror_args,
         dependencies : external_deps + [mdp_dep]),
     args : ['--heavy'], timeout : 3600, suite : ['heavy'])

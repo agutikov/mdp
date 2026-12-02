@@ -357,7 +357,7 @@
         "blocks_oversized": {
           "type": "integer",
           "minimum": 0,
-          "description": "Blocks of a new message dropped because it exceeds max_message_size or the datagram is below min_packet_size"
+          "description": "Blocks of a new message dropped because it exceeds max_message_size"
         },
         "blocks_dropped_limit": {
           "type": "integer",

@@ -13,7 +13,7 @@ void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now)
     e.payload = std::move(payload);
     if (is_multipart(e.payload->size())) {
         auto b = std::make_unique<block_state>();
-        b->count = static_cast<uint32_t>(blocks::block_count(e.payload->size(), params_.block_payload));
+        b->count = static_cast<uint32_t>(blocks::block_count(e.payload->size(), params_.block_size));
         b->bits = buffer(wire::window_bytes(b->count));
         std::fill(b->bits.data(), b->bits.data() + b->bits.size(), std::byte{ 0 });
         b->attempts.assign(b->count, 0);
@@ -71,11 +71,13 @@ size_t sender_window::blocks_unsent() const
     return n;
 }
 
-sender_window::actions sender_window::on_block_entry(msg_id id,
-                                                     uint32_t first,
-                                                     uint32_t count,
-                                                     std::span<const std::byte> bits,
-                                                     time_point now)
+uint32_t sender_window::block_count(msg_id id) const
+{
+    auto it = pending_.find(id);
+    return it == pending_.end() || !it->second.blocks ? 0 : it->second.blocks->count;
+}
+
+sender_window::actions sender_window::on_block_entry(msg_id id, std::span<const std::byte> bits, time_point now)
 {
     actions a;
     auto it = pending_.find(id);
@@ -84,13 +86,12 @@ sender_window::actions sender_window::on_block_entry(msg_id id,
         return a;
     }
     block_state& m = *it->second.blocks;
-    if (uint64_t{ first } + count > m.count || bits.size() < wire::window_bytes(count)) {
+    if (bits.size() != wire::window_bytes(m.count)) {
         a.ignored_entries++;
         return a;
     }
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t b = first + i;
-        if (!blocks::bit_get(bits, i) || blocks::bit_get(m.bits.cspan(), b)) {
+    for (uint32_t b = 0; b < m.count; b++) {
+        if (!blocks::bit_get(bits, b) || blocks::bit_get(m.bits.cspan(), b)) {
             continue;
         }
         if (b >= m.next_new) {

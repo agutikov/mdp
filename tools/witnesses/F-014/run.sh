@@ -17,7 +17,7 @@ python3 - "$d/s.json" <<'P'
 import json, sys
 j = json.load(open(sys.argv[1]))
 c = j["stats"]["counters"]
-first = 10 * 723  # 10 messages of 1 MiB at 1452 payload bytes per block
+first = 10 * 1024  # 10 messages of 1 MiB at 1024 payload bytes per block
 real = c["blocks_retransmitted"] / (first + c["blocks_retransmitted"])
 share = j["retransmitted_bytes_share"]
 print("sender retransmitted blocks: %s" % ("yes" if c["blocks_retransmitted"] > 0 else "no"))

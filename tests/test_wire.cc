@@ -11,6 +11,8 @@
 
 using namespace mdp::wire;
 
+constexpr size_t B = 1024; // block size of the vectors
+
 // Hex text to bytes.
 static mdp::buffer hex(const std::string& s)
 {
@@ -47,6 +49,25 @@ static void crc_and_integers()
     CHECK_EQ(get_u32(d), 0xA1B2C3D4u);
 }
 
+static size_t count_entries(const parsed& p)
+{
+    size_t n = 0;
+    p.for_each_word_entry([&](const entry_view&) { n++; });
+    return n;
+}
+
+static uint64_t nth_entry(const parsed& p, size_t i)
+{
+    uint64_t w = 0;
+    size_t n = 0;
+    p.for_each_word_entry([&](const entry_view& v) {
+        if (n++ == i) {
+            w = v.word;
+        }
+    });
+    return w;
+}
+
 static void vectors()
 {
     // Data message: id 0x0102030405, payload "abcd".
@@ -58,7 +79,7 @@ static void vectors()
     encode_header(h, hb);
     seal(hb, text("abcd"), true);
     CHECK(same(hb, mdp::buffer(data.cspan().first(20))));
-    auto p = parse(data.cspan(), false, true);
+    auto p = parse(data.cspan(), false, true, B);
     CHECK(p.cls == pkt_class::data);
     CHECK_EQ(p.h.id, 0x0102030405u);
     CHECK_EQ(p.h.flags, 0u);
@@ -66,22 +87,22 @@ static void vectors()
 
     // Heartbeat: watermark 7.
     mdp::buffer hb7 = hex("81000000000000000000000800000000ab3a1ca30000000000000007");
-    p = parse(hb7.cspan(), false, true);
+    p = parse(hb7.cspan(), false, true, B);
     CHECK(p.cls == pkt_class::heartbeat);
     CHECK_EQ(p.watermark(), 7u);
-    CHECK_EQ(p.entry_count(), 0u);
+    CHECK_EQ(count_entries(p), 0u);
     CHECK(same(raw::confirmation(7, {}).cspan(), hb7));
 
     // Confirmation: watermark 5, received 10, delivered 11.
     mdp::buffer conf = hex("81000000000000000000001800000000af89b3700000000000000005400000000000000a080000000000000b");
-    p = parse(conf.cspan(), false, true);
+    p = parse(conf.cspan(), false, true, B);
     CHECK(p.cls == pkt_class::confirmation);
     CHECK_EQ(p.watermark(), 5u);
-    CHECK_EQ(p.entry_count(), 2u);
-    CHECK_EQ(entry_type(p.entry(0)), entry_received);
-    CHECK_EQ(entry_id(p.entry(0)), 10u);
-    CHECK_EQ(entry_type(p.entry(1)), entry_delivered);
-    CHECK_EQ(entry_id(p.entry(1)), 11u);
+    CHECK_EQ(count_entries(p), 2u);
+    CHECK_EQ(entry_type(nth_entry(p, 0)), entry_received);
+    CHECK_EQ(entry_id(nth_entry(p, 0)), 10u);
+    CHECK_EQ(entry_type(nth_entry(p, 1)), entry_delivered);
+    CHECK_EQ(entry_id(nth_entry(p, 1)), 11u);
     CHECK(same(raw::confirmation(5, { raw::received(10), raw::delivered(11) }).cspan(), conf));
 
     // encode_confirmation
@@ -98,14 +119,14 @@ static void vectors()
 
 static malformed_reason why(const mdp::buffer& b, bool crc = true, bool truncated = false)
 {
-    auto p = parse(b.cspan(), truncated, crc);
+    auto p = parse(b.cspan(), truncated, crc, B);
     return p.cls == pkt_class::malformed ? p.why : malformed_reason::none;
 }
 
 static void validation()
 {
     mdp::buffer ok = raw::datagram(0, 1, raw::filled(10, 1).cspan());
-    CHECK(parse(ok.cspan(), false, true).cls == pkt_class::data);
+    CHECK(parse(ok.cspan(), false, true, B).cls == pkt_class::data);
 
     // shorter than the header: never read past the datagram
     for (size_t n = 0; n < header_size; n++) {
@@ -119,15 +140,15 @@ static void validation()
     // trailing bytes beyond the declared size are not part of the message
     mdp::buffer padded(ok.size() + 5);
     std::memcpy(padded.data(), ok.data(), ok.size());
-    CHECK(parse(padded.cspan(), false, true).cls == pkt_class::data);
-    CHECK_EQ(parse(padded.cspan(), false, true).payload.size(), 10u);
+    CHECK(parse(padded.cspan(), false, true, B).cls == pkt_class::data);
+    CHECK_EQ(parse(padded.cspan(), false, true, B).payload.size(), 10u);
 
     // checksum: any flipped bit is detected, unless checking is off
     for (size_t i = 0; i < ok.size(); i++) {
         for (int bit = 0; bit < 8; bit += 3) {
             mdp::buffer c{ ok.cspan() };
             c.data()[i] ^= static_cast<std::byte>(1 << bit);
-            auto p = parse(c.cspan(), false, true);
+            auto p = parse(c.cspan(), false, true, B);
             CHECK(p.cls == pkt_class::malformed);
         }
     }
@@ -144,8 +165,8 @@ static void validation()
     CHECK(why(raw::datagram(0x81 | 0x20, 0, raw::words({ 0 }).cspan())) == malformed_reason::flags);
     CHECK(why(raw::datagram(0x81 | 0x10, 0, raw::words({ 0 }).cspan())) == malformed_reason::flags);
     // unknown service type: class other, not inspected
-    CHECK(parse(raw::datagram(0x82, 0, {}).cspan(), false, true).cls == pkt_class::other);
-    CHECK(parse(raw::datagram(0x8F, 0, raw::filled(3, 1).cspan()).cspan(), false, true).cls == pkt_class::other);
+    CHECK(parse(raw::datagram(0x82, 0, {}).cspan(), false, true, B).cls == pkt_class::other);
+    CHECK(parse(raw::datagram(0x8F, 0, raw::filled(3, 1).cspan()).cspan(), false, true, B).cls == pkt_class::other);
 
     // ids and sizes of data messages
     CHECK(why(raw::datagram(0, 0, raw::filled(4, 1).cspan())) == malformed_reason::id);

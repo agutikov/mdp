@@ -83,7 +83,7 @@
     X(blocks_received, "Well-formed block datagrams received") \
     X(blocks_duplicate, "Blocks dropped because the block was already present (the progress report is repeated)") \
     X(blocks_mismatch, "Blocks dropped because the message size or block length differs from the earlier blocks of the message") \
-    X(blocks_oversized, "Blocks of a new message dropped because it exceeds max_message_size or the datagram is below min_packet_size") \
+    X(blocks_oversized, "Blocks of a new message dropped because it exceeds max_message_size") \
     X(blocks_dropped_limit, "Blocks of a new message dropped unconfirmed because max_incomplete_messages or max_reassembly_bytes was reached") \
     X(reassemblies_expired, "Incomplete messages released after reassembly_timeout without a new block") \
     X(messages_delivered, "Messages handed to the application by receive()") \

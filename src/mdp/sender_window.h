@@ -7,7 +7,7 @@
 //   pending            transmitted, no received-confirmation yet (retransmitted)
 //   awaiting_delivery  received-confirmed, no delivered-confirmation yet
 //
-// A message larger than one datagram (`params::block_payload`) is pending until
+// A message larger than one block (`params::block_size`) is pending until
 // every one of its blocks is confirmed. Its blocks are handed out by take(), at
 // most as many as the caller has room for, first those whose own deadline
 // passed (selective retransmission: a block the peer's bitmap confirmed is
@@ -56,8 +56,8 @@ public:
         std::chrono::milliseconds retransmission_timeout{ 200 };
         uint32_t max_retries = 10;
         std::chrono::milliseconds delivery_timeout{ 60'000 };
-        // Payload of a datagram: a message larger than this is sent as blocks.
-        uint64_t block_payload = std::numeric_limits<uint64_t>::max();
+        // Payload of a full datagram: a message larger than this is sent as blocks.
+        uint64_t block_size = std::numeric_limits<uint64_t>::max();
     };
 
     struct transmission
@@ -93,7 +93,7 @@ public:
     explicit sender_window(params p) : params_(p) {}
 
     // True when a message of `size` bytes is sent as blocks.
-    bool is_multipart(size_t size) const { return size > params_.block_payload; }
+    bool is_multipart(size_t size) const { return size > params_.block_size; }
 
     // The first transmission of `id` (ids are strictly increasing) happens now.
     // For a message sent as blocks nothing is transmitted yet: take() hands out
@@ -103,10 +103,14 @@ public:
     // Entry words of a confirmation (wire::make_entry): received, delivered.
     actions on_entries(std::span<const uint64_t> entries, time_point now);
 
-    // A blocks entry: of the blocks first .. first + count - 1 those with a bit
-    // set in `bits` are present at the peer. An entry that does not fit the
-    // message is ignored (counted in ignored_entries).
-    actions on_block_entry(msg_id id, uint32_t first, uint32_t count, std::span<const std::byte> bits, time_point now);
+    // Number of blocks of pending message `id` sent as blocks (0: not pending, or
+    // a single-packet message): the length of the bitmap of its blocks entry.
+    uint32_t block_count(msg_id id) const;
+
+    // A blocks entry: the blocks with a bit set in `bits` (all blocks of the
+    // message, from block 0) are present at the peer. An entry that does not fit
+    // the message is ignored (counted in ignored_entries).
+    actions on_block_entry(msg_id id, std::span<const std::byte> bits, time_point now);
 
     // Retransmissions of single-packet messages that are due and messages to
     // abandon (events).

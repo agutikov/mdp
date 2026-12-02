@@ -23,15 +23,18 @@ IPv6 listen address.
 
 ## Behaviour of the data path
 
-A message may be up to `max_message_size` bytes (16 MiB by default; any value up
-to 4294967295 can be configured, 64 MiB and more work). One that does not fit a
-datagram (`max_packet_size` less the 20-byte header, 1452 bytes by default) is
-sent as blocks, confirmed and retransmitted block by block and reassembled by
-the receiver; the application sees whole messages only, delivered once. The
-receiver holds incomplete messages within `max_incomplete_messages`,
+A message may be up to `max_message_size` bytes: by default the most the block
+size carries, `8 * (block_size - 16) * block_size` (7.9 MiB with the default 1 KiB
+blocks, 127.5 MiB with 4 KiB, 511 MiB with 8 KiB; a lower value can be
+configured). One that does not fit a block (`block_size`: 1 KiB, 4 KiB or 8 KiB;
+a datagram is the 20-byte header plus at most one block, so the MTU must be at
+least `block_size + 48`: 1500 for 1 KiB, 9000 for 4 KiB and 8 KiB) is sent as
+blocks, confirmed and retransmitted block by block and reassembled by the
+receiver; the application sees whole messages only, delivered once. The receiver
+holds incomplete messages within `max_incomplete_messages`,
 `max_reassembly_bytes` and `reassembly_timeout`; blocks beyond the limits are
-dropped unconfirmed and sent again later. `max_message_size`,
-`max_packet_size` and `min_packet_size` should be the same on both ends. The
+dropped unconfirmed and sent again later. `block_size` must be the same on both
+ends, and `max_message_size` should be. The
 sender keeps every message until the peer confirms it and sends it again when
 no confirmation arrives within `packet_retransmission_timeout`; each further
 wait doubles (up to 64 times the timeout). After `retransmission_retry_limit`

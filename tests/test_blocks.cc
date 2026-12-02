@@ -45,24 +45,30 @@ static bool same(std::span<const std::byte> a, std::span<const std::byte> b)
 
 static void arithmetic()
 {
-    constexpr uint64_t p = 1452;
-    CHECK_EQ(blocks::payload_size(1472), p);
-    CHECK_EQ(blocks::payload_size(576), 556u);
-    CHECK_EQ(blocks::payload_size(9000), 8980u);
-    const uint64_t sizes[] = { 0, 1, p - 1, p, p + 1, 2 * p, 2 * p + 1, 7 * p, 7 * p - 1, 7 * p + 1 };
-    const uint64_t counts[] = { 0, 1, 1, 1, 2, 2, 3, 7, 7, 8 };
-    for (size_t i = 0; i < std::size(sizes); i++) {
-        CHECK_EQ(blocks::block_count(sizes[i], p), counts[i]);
-        CHECK_EQ(blocks::is_multipart(sizes[i], p), sizes[i] > p);
+    for (uint64_t p : { 1024ull, 4096ull, 8192ull }) {
+        CHECK(valid_block_size(p));
+        const uint64_t sizes[] = { 0, 1, p - 1, p, p + 1, 2 * p, 2 * p + 1, 7 * p, 7 * p - 1, 7 * p + 1 };
+        const uint64_t counts[] = { 0, 1, 1, 1, 2, 2, 3, 7, 7, 8 };
+        for (size_t i = 0; i < std::size(sizes); i++) {
+            CHECK_EQ(blocks::block_count(sizes[i], p), counts[i]);
+            CHECK_EQ(blocks::is_multipart(sizes[i], p), sizes[i] > p);
+        }
+        // the size model: the whole bitmap is one confirmation entry that fits one datagram
+        CHECK_EQ(max_blocks_for(p), 8 * (p - 16));
+        CHECK_EQ(max_message_size_for(p), 8 * (p - 16) * p);
+        CHECK_EQ(blocks::block_count(max_message_size_for(p), p), max_blocks_for(p));
+        CHECK_EQ(blocks::block_count(max_message_size_for(p) + 1, p), max_blocks_for(p) + 1);
+        CHECK_EQ(wire::window_bytes(max_blocks_for(p)), p - 16);
+        CHECK_EQ(wire::window_bytes(max_blocks_for(p) + 1), p - 8);
+        CHECK_EQ(20 + 8 + 8 + wire::window_bytes(max_blocks_for(p)), 20 + p); // header, watermark, id word, bitmap
+        // the last block is the rest of the message, never padded
+        CHECK_EQ(blocks::block_length(max_message_size_for(p), p, max_blocks_for(p) - 1), p);
+        CHECK_EQ(blocks::block_length(max_message_size_for(p) - 1, p, max_blocks_for(p) - 1), p - 1);
     }
-    CHECK_EQ(blocks::block_count(0xFFFFFFFFull, p), 2957967u);
-    // the rows of the computed tables
-    CHECK_EQ(blocks::block_count(4u << 20, 1480), 2834u);
-    CHECK_EQ(blocks::block_count(4u << 20, 556), 7544u);
-    CHECK_EQ(blocks::block_count(4u << 20, 1452), 2889u);
-    CHECK_EQ(blocks::block_count(4u << 20, 8980), 468u);
-    CHECK_EQ(blocks::block_count(64u << 20, 556), 120700u);
-    CHECK_EQ(blocks::block_length(4u << 20, 1480, 2833), 1464u);
+    CHECK_EQ(max_message_size_for(1024), 8257536u); // 7.875 MiB
+    CHECK_EQ(max_message_size_for(4096), 133693440u);
+    CHECK_EQ(max_message_size_for(8192), 535822336u);
+    CHECK(!valid_block_size(0) && !valid_block_size(512) && !valid_block_size(2048) && !valid_block_size(1500));
     CHECK_EQ(wire::window_bytes(2834), 360u);
     CHECK_EQ(wire::window_bytes(1), 8u);
     CHECK_EQ(wire::window_bytes(64), 8u);
@@ -76,51 +82,73 @@ static void arithmetic()
                 CHECK_EQ(blocks::block_offset(b, pp), sum);
                 uint64_t len = blocks::block_length(n, pp, b);
                 CHECK(len >= 1 && len <= pp);
+                CHECK(b + 1 == c || len == pp); // every block but the last is full
                 sum += len;
             }
             CHECK_EQ(sum, n);
             CHECK_EQ(blocks::block_length(n, pp, c), 0u);
         }
     }
-    // the largest block count the limits allow: 64 MiB at the smallest datagram
-    CHECK_EQ(blocks::block_count(64u << 20, 64 - wire::header_size), 1525202u);
 }
 
 // ---- wire -----------------------------------------------------------------------
 
-static wire::malformed_reason why(const mdp::buffer& b, bool truncated = false)
+static wire::malformed_reason why(const mdp::buffer& b, bool truncated = false, size_t block = 1024)
 {
-    auto p = wire::parse(b.cspan(), truncated, true);
+    auto p = wire::parse(b.cspan(), truncated, true, block);
     return p.cls == wire::pkt_class::malformed ? p.why : wire::malformed_reason::none;
+}
+
+// The bitmap sizes a reader knows: message id -> number of blocks.
+static auto sizes_of(std::map<uint64_t, uint64_t> m)
+{
+    return [m](uint64_t id) {
+        auto it = m.find(id);
+        return it == m.end() ? uint64_t{ 0 } : it->second;
+    };
+}
+
+static wire::walk walk_of(const mdp::buffer& b, std::map<uint64_t, uint64_t> m, size_t* entries = nullptr)
+{
+    auto p = wire::parse(b.cspan(), false, true, 1024);
+    CHECK(p.cls == wire::pkt_class::confirmation);
+    size_t n = 0;
+    auto r = p.for_each_entry(sizes_of(std::move(m)), [&](const wire::entry_view&) { n++; });
+    if (entries) {
+        *entries = n;
+    }
+    return r;
 }
 
 static void wire_forms()
 {
     using wire::malformed_reason;
-    // A block: id 5, a message of 10 bytes in blocks of 4, block 2 (computed with python's zlib).
-    mdp::buffer v = hex("20000000000000050000000a000000022b2eb36661626364");
-    auto p = wire::parse(v.cspan(), false, true);
+    // The last block of a message of 10 bytes in blocks of 4: id 5, block 2 carries the 2 bytes that
+    // remain, no padding (computed with python's zlib).
+    mdp::buffer v = hex("20000000000000050000000a0000000233a40a8d6162");
+    auto p = wire::parse(v.cspan(), false, true, 4);
     CHECK(p.cls == wire::pkt_class::data);
     CHECK_EQ(p.h.flags, wire::flag_multipart);
     CHECK_EQ(p.h.id, 5u);
     CHECK_EQ(p.h.size, 10u); // the whole message
     CHECK_EQ(p.h.block, 2u);
-    CHECK_EQ(p.payload.size(), 4u);
-    CHECK(same(raw::block_datagram(5, 10, 2, raw::filled(4, 0).cspan()).cspan().first(16), v.cspan().first(16)));
+    CHECK_EQ(p.payload.size(), 2u);
+    CHECK(same(raw::block_datagram(5, 10, 2, raw::filled(2, 0).cspan()).cspan().first(16), v.cspan().first(16)));
+    // the same bytes are malformed at another block size: the length of the last block follows from it
+    CHECK(wire::parse(v.cspan(), false, true, 5).cls == wire::pkt_class::malformed);
+    CHECK(wire::parse(v.cspan(), false, true, 3).cls == wire::pkt_class::malformed);
 
-    // A confirmation with a blocks entry (id 7: blocks 0..3, bits 0,1,3) and a received entry (9).
-    mdp::buffer c = hex("8100000000000000000000280000000066449e790000000000000003200000000000000700000000000000040b000000000000"
-                        "004000000000000009");
-    p = wire::parse(c.cspan(), false, true);
+    // A confirmation with a blocks entry (id 7: 4 blocks, bits 0,1,3: one bitmap word, no window words)
+    // and a received entry (9).
+    mdp::buffer c =
+        hex("8100000000000000000000200000000033768537000000000000000320000000000000070b000000000000004000000000000009");
+    p = wire::parse(c.cspan(), false, true, 1024);
     CHECK(p.cls == wire::pkt_class::confirmation);
-    CHECK_EQ(p.entry_count(), 2u);
     size_t seen = 0;
-    p.for_each_entry([&](const wire::entry_view& e) {
+    auto w = p.for_each_entry(sizes_of({ { 7, 4 } }), [&](const wire::entry_view& e) {
         if (seen++ == 0) {
             CHECK_EQ(e.type, wire::entry_blocks);
             CHECK_EQ(e.id, 7u);
-            CHECK_EQ(e.first, 0u);
-            CHECK_EQ(e.count, 4u);
             CHECK_EQ(e.bits.size(), 8u);
             CHECK(blocks::bit_get(e.bits, 0) && blocks::bit_get(e.bits, 1) && !blocks::bit_get(e.bits, 2) &&
                   blocks::bit_get(e.bits, 3));
@@ -129,20 +157,26 @@ static void wire_forms()
             CHECK_EQ(e.id, 9u);
         }
     });
+    CHECK(w == wire::walk::complete);
+    CHECK_EQ(seen, 2u);
+    // a reader that does not know message 7 cannot size its bitmap: it stops there
+    seen = 0;
+    CHECK(p.for_each_entry(sizes_of({}), [&](const wire::entry_view&) { seen++; }) == wire::walk::unknown_message);
+    CHECK_EQ(seen, 0u);
     // and the encoder produces the same bytes
     {
         mdp::buffer bits(8);
         std::memset(bits.data(), 0, 8);
         bits.data()[0] = std::byte{ 0x0B };
         std::vector<uint64_t> words;
-        wire::append_blocks_entry(words, 7, 0, 4, bits.cspan());
+        wire::append_blocks_entry(words, 7, bits.cspan());
         words.push_back(raw::received(9));
         mdp::buffer payload(8 * (1 + words.size()));
         wire::encode_confirmation(payload.span(), 3, words);
         CHECK(same(raw::datagram(0x81, 0, payload.cspan()).cspan(), c.cspan()));
     }
 
-    // a window round trip for odd sizes
+    // a bitmap round trip for odd block counts
     for (uint32_t count : { 1u, 7u, 8u, 63u, 64u, 65u, 200u }) {
         mdp::buffer bits(wire::window_bytes(count));
         std::memset(bits.data(), 0, bits.size());
@@ -150,59 +184,75 @@ static void wire_forms()
             blocks::bit_set(bits.span(), i);
         }
         std::vector<uint64_t> words;
-        wire::append_blocks_entry(words, 9, 128, count, bits.cspan());
-        CHECK_EQ(words.size(), 2 + bits.size() / 8);
+        wire::append_blocks_entry(words, 9, bits.cspan());
+        CHECK_EQ(words.size(), 1 + bits.size() / 8);
         mdp::buffer payload(8 * (1 + words.size()));
         wire::encode_confirmation(payload.span(), 0, words);
         mdp::buffer dg = raw::datagram(0x81, 0, payload.cspan());
-        auto q = wire::parse(dg.cspan(), false, true);
+        auto q = wire::parse(dg.cspan(), false, true, 1024);
         CHECK(q.cls == wire::pkt_class::confirmation);
-        q.for_each_entry([&](const wire::entry_view& e) {
-            CHECK_EQ(e.first, 128u);
-            CHECK_EQ(e.count, count);
+        size_t n = 0;
+        q.for_each_entry(sizes_of({ { 9, count } }), [&](const wire::entry_view& e) {
+            n++;
             CHECK(same(e.bits, bits.cspan()));
         });
+        CHECK_EQ(n, 1u);
     }
 
-    // malformed blocks: counted as `block`, never read past the datagram
+    // malformed blocks (block size 4): counted as `block`, never read past the datagram
     auto blk = [](uint32_t total, uint32_t block, size_t payload) {
         return raw::block_datagram(1, total, block, raw::filled(payload, 1).cspan());
     };
-    CHECK(why(blk(10, 2, 4)) == malformed_reason::none);
-    CHECK(why(blk(10, 3, 4)) == malformed_reason::block); // 3 blocks: 0..2
-    CHECK(why(blk(10, 0xFFFFFFFFu, 4)) == malformed_reason::block);
-    CHECK(why(blk(10, 0, 0)) == malformed_reason::block); // an empty block
-    CHECK(why(blk(4, 0, 4)) == malformed_reason::block);  // the message fits one datagram
-    CHECK(why(blk(3, 0, 4)) == malformed_reason::block);
-    CHECK(why(blk(5, 1, 4)) == malformed_reason::none); // 2 blocks
-    CHECK(why(blk(5, 2, 4)) == malformed_reason::block);
-    CHECK(why(blk(10, 2, 4), true) == malformed_reason::size_exceeds_datagram); // the kernel cut it
+    auto why4 = [](const mdp::buffer& b, bool truncated = false) { return why(b, truncated, 4); };
+    CHECK(why4(blk(10, 2, 2)) == malformed_reason::none);
+    CHECK(why4(blk(10, 2, 4)) == malformed_reason::block); // the last block is not padded
+    CHECK(why4(blk(10, 1, 4)) == malformed_reason::none);
+    CHECK(why4(blk(10, 1, 3)) == malformed_reason::block); // an inner block is full
+    CHECK(why4(blk(10, 3, 2)) == malformed_reason::block); // 3 blocks: 0..2
+    CHECK(why4(blk(10, 0xFFFFFFFFu, 4)) == malformed_reason::block);
+    CHECK(why4(blk(10, 0, 0)) == malformed_reason::block); // an empty block
+    CHECK(why4(blk(4, 0, 4)) == malformed_reason::block);  // the message fits one datagram
+    CHECK(why4(blk(3, 0, 3)) == malformed_reason::block);
+    CHECK(why4(blk(8, 1, 4)) == malformed_reason::none); // exactly 2 full blocks
+    CHECK(why4(blk(5, 1, 1)) == malformed_reason::none); // 2 blocks, the last of 1 byte
+    CHECK(why4(blk(5, 2, 1)) == malformed_reason::block);
+    CHECK(why4(blk(10, 2, 2), true) == malformed_reason::size_exceeds_datagram); // the kernel cut it
     {
-        mdp::buffer d = blk(10, 2, 4);
-        d.data()[22] ^= std::byte{ 1 };
-        CHECK(why(d) == malformed_reason::checksum);
+        mdp::buffer d = blk(10, 2, 2);
+        d.data()[21] ^= std::byte{ 1 };
+        CHECK(why4(d) == malformed_reason::checksum);
     }
     CHECK(why(raw::datagram(0x30, 1, raw::filled(4, 1).cspan())) == malformed_reason::flags);
-    CHECK(why(raw::datagram(0x20, 0, raw::filled(4, 1).cspan(), 10, true, 0)) == malformed_reason::id);
+    CHECK(why(raw::datagram(0x20, 0, raw::filled(4, 1).cspan(), 10, true, 0), false, 4) == malformed_reason::id);
     CHECK(why(raw::datagram(0, 1, raw::filled(4, 1).cspan(), -1, true, 1)) ==
           malformed_reason::flags); // block field on a single packet
+    // a single packet is at most a block; a confirmation at most a datagram's payload
+    CHECK(why(raw::datagram(0, 1, raw::filled(5, 1).cspan()), false, 4) == malformed_reason::size_exceeds_datagram);
+    CHECK(why(raw::datagram(0, 1, raw::filled(4, 1).cspan()), false, 4) == malformed_reason::none);
 
-    // malformed blocks entries
+    // malformed blocks entries (the walk reports them: the datagram itself is a confirmation)
     auto entry = [](std::vector<uint64_t> words) {
         mdp::buffer payload(8 * (1 + words.size()));
         wire::encode_confirmation(payload.span(), 0, words);
         return raw::datagram(0x81, 0, payload.cspan());
     };
     const uint64_t head = wire::make_entry(wire::entry_blocks, 5);
-    CHECK(why(entry({ head, (0ull << 32) | 4, 0x0Bull << 56 })) == malformed_reason::none);
-    CHECK(why(entry({ head, (0ull << 32) | 0, 0 })) == malformed_reason::block);             // no blocks
-    CHECK(why(entry({ head })) == malformed_reason::block);                                  // cut after word 0
-    CHECK(why(entry({ head, (0ull << 32) | 65, 0xFF })) == malformed_reason::block);         // bitmap beyond the datagram
-    CHECK(why(entry({ head, (0ull << 32) | 4, 0x1Bull << 56 })) == malformed_reason::block); // a bit beyond `count`
-    CHECK(why(entry({ head, (0ull << 32) | 64, 0xFFull })) == malformed_reason::none);
+    CHECK(walk_of(entry({ head, 0x0Bull << 56 }), { { 5, 4 } }) == wire::walk::complete);
+    CHECK(walk_of(entry({ head }), { { 5, 4 } }) == wire::walk::malformed);                // cut after word 0
+    CHECK(walk_of(entry({ head, 0xFF }), { { 5, 65 } }) == wire::walk::malformed);         // bitmap beyond the datagram
+    CHECK(walk_of(entry({ head, 0x1Bull << 56 }), { { 5, 4 } }) == wire::walk::malformed); // a bit beyond the blocks
+    CHECK(walk_of(entry({ head, 0xFFull }), { { 5, 64 } }) == wire::walk::complete);
+    CHECK(walk_of(entry({ head, 0xFFull, raw::received(3) }), { { 5, 64 } }) == wire::walk::complete);
+    CHECK(walk_of(entry({ head, 0xFFull, 77 }), { { 5, 64 } }) == wire::walk::malformed); // an entry without a type
+    CHECK(walk_of(entry({ raw::received(3), head, 1ull << 56 }), { { 5, 4 } }) == wire::walk::complete);
+    CHECK(walk_of(entry({ raw::received(3), head, 1ull << 56 }), {}) == wire::walk::unknown_message);
+    // entries of one word before a blocks entry are checked by parse itself
     CHECK(why(entry({ wire::make_entry(wire::entry_blocks, 0), 4, 1 })) == malformed_reason::id);
-    CHECK(why(entry({ head, 4, 1ull << 56, raw::received(3) })) == malformed_reason::none); // entries follow
-    CHECK(why(entry({ head, 4, 1ull << 56, 77 })) == malformed_reason::flags);
+    CHECK(why(entry({ raw::received(3), 77, head, 1 })) == malformed_reason::flags);
+    // one word entries after the first blocks entry are read when its bitmap is sized
+    size_t n = 0;
+    CHECK(walk_of(entry({ head, 1ull << 56, raw::received(3), raw::delivered(4) }), { { 5, 4 } }, &n) == wire::walk::complete);
+    CHECK_EQ(n, 3u);
 }
 
 // ---- reassembly -------------------------------------------------------------------
@@ -218,12 +268,11 @@ static mdp::buffer message_of(uint32_t n, uint8_t seed)
     return m;
 }
 
-// The datagram payload of block b: P bytes, the last padded with zeros.
+// The datagram payload of block b: P bytes, the last block the rest of the message.
 static mdp::buffer block_data(const mdp::buffer& m, uint32_t b)
 {
-    mdp::buffer d(P);
-    std::memset(d.data(), 0, P);
     uint64_t len = blocks::block_length(m.size(), P, b);
+    mdp::buffer d(len);
     std::memcpy(d.data(), m.data() + blocks::block_offset(b, P), len);
     return d;
 }
@@ -233,22 +282,22 @@ static receiver_window::params rparams(size_t max_msgs = 1024, size_t max_bytes 
     receiver_window::params p;
     p.delay = ms(100);
     p.max_retries = 3;
+    p.block_size = P;
     p.max_message_size = 1u << 20;
-    p.min_packet_size = 64;
     p.reassembly_timeout = ms(1000);
     p.budget = std::make_shared<reassembly_budget>(max_bytes, max_msgs);
     return p;
 }
 
-// Window of a report: the set of blocks it says are present.
+// The set of blocks a report says are present.
 static std::set<uint32_t> present(const std::vector<receiver_window::entry_out>& out, msg_id id)
 {
     std::set<uint32_t> s;
     for (auto& e : out) {
         if (e.bits && wire::entry_id(e.word) == id) {
-            for (uint32_t i = 0; i < e.count; i++) {
+            for (uint32_t i = 0; i < e.bits->size() * 8; i++) {
                 if (blocks::bit_get(e.bits->cspan(), i)) {
-                    s.insert(e.first + i);
+                    s.insert(i);
                 }
             }
         }
@@ -333,8 +382,8 @@ static void duplicates_and_reports()
     auto out = r.poll(T(1), 100);
     CHECK_EQ(out.size(), 1u);
     CHECK((present(out, 8) == std::set<uint32_t>{ 1, 4 }));
-    CHECK_EQ(out[0].first, 0u);
-    CHECK_EQ(out[0].count, 10u); // up to the highest block present rounded to 64, within the message
+    CHECK_EQ(out[0].bits->size(), 8u); // the whole bitmap of the message, from block 0
+    CHECK_EQ(out[0].words(), 2u);
     // nothing more until something changes
     CHECK(r.poll(T(500), 100).empty());
     // a new block: the next report waits for the period (100 ms after the last)
@@ -360,8 +409,9 @@ static void duplicates_and_reports()
     CHECK(delivered && same(got.cspan(), m.cspan()));
 }
 
-// A message of 300 blocks: the report is cut into windows of 64-aligned blocks that fit the words given.
-static void report_windows()
+// A message of 300 blocks: the report is the whole bitmap in one entry (1 + 5 words); an entry is
+// never cut, so with less room it waits.
+static void report_whole_bitmap()
 {
     const uint32_t count = 300;
     const uint32_t n = P * (count - 1) + 11;
@@ -379,26 +429,52 @@ static void report_windows()
             have.insert(b);
         }
     }
-    CHECK(!have.count(count - 1) || true);
-    // 7 words per datagram: a window of 5 words = 320 bits is cut to 320; two windows of 64 would be words 3 each
-    std::set<uint32_t> reported;
-    size_t datagrams = 0;
-    for (; datagrams < 100; datagrams++) {
-        auto out = r.poll(T(1), 5); // 2 header words + 3 words of bitmap = 192 blocks at most
-        if (out.empty()) {
-            break;
-        }
+    // five words of room hold the id word and four of the five bitmap words: nothing is cut
+    CHECK(r.poll(T(1), 5).empty());
+    auto out = r.poll(T(1), 6);
+    CHECK_EQ(out.size(), 1u);
+    CHECK_EQ(out[0].words(), 6u);
+    CHECK_EQ(out[0].bits->size(), wire::window_bytes(count));
+    CHECK(present(out, 4) == have);
+    CHECK(r.poll(T(1), 100).empty()); // reported; nothing changed
+}
+
+// The largest message of a block size: its whole bitmap is one entry of exactly the words of a
+// confirmation datagram (block / 8 - 1 after the watermark); a message with one more block is
+// refused before anything is allocated, and an entry is never cut: with one word less it waits.
+static void bitmap_exactly_fits()
+{
+    for (size_t block : { size_t(1024), size_t(4096), size_t(8192) }) {
+        const size_t capacity = block / 8 - 1; // words of entries in a confirmation datagram
+        receiver_window::params p;
+        p.block_size = block;
+        p.max_message_size = max_message_size_for(block);
+        p.budget = std::make_shared<reassembly_budget>(size_t(1) << 40, 10);
+        receiver_window r(p);
+        mdp::buffer got;
+        bool delivered = false;
+        auto deliver = sink(got, delivered);
+        const uint32_t n = static_cast<uint32_t>(max_message_size_for(block));
+        mdp::buffer first(block);
+        std::memset(first.data(), 1, block);
+        CHECK(r.add_block({ 1, n, 0, first.cspan() }, T(0), deliver) == bv::accepted);
+        CHECK_EQ(r.reassembly_bytes(), size_t(n) + block - 16);
+        CHECK(r.poll(T(0), capacity - 1).empty());
+        auto out = r.poll(T(0), capacity);
         CHECK_EQ(out.size(), 1u);
-        CHECK(out[0].words() <= 5);
-        CHECK_EQ(out[0].first % 64, 0u);
-        for (uint32_t b : present(out, 4)) {
-            reported.insert(b);
-        }
+        CHECK_EQ(out[0].words(), capacity);
+        CHECK_EQ(out[0].bits->size(), block - 16);
+        CHECK_EQ(20 + 8 + out[0].words() * 8, 20 + block); // header, watermark, entry: one full datagram
+        CHECK((present(out, 1) == std::set<uint32_t>{ 0 }));
+        // one block more than the bitmap can say, and one byte more than the limit
+        CHECK(r.add_block({ 2, n + 1, 0, first.cspan() }, T(1), deliver) == bv::oversized);
+        CHECK(r.add_block({ 2, n + 1, static_cast<uint32_t>(max_blocks_for(block)), first.cspan().first(1) }, T(1), deliver) ==
+              bv::oversized);
+        CHECK_EQ(r.incomplete(), 1u);
+        // the last block of the largest message is a full block; of one byte less, a short one
+        CHECK_EQ(blocks::block_length(n, block, max_blocks_for(block) - 1), block);
+        CHECK_EQ(blocks::block_length(n - 1, block, max_blocks_for(block) - 1), block - 1);
     }
-    CHECK(reported == have);
-    CHECK_EQ(datagrams, 2u); // 300 blocks: windows of 192 and 108
-    // too little room for even one word of bitmap: nothing is cut
-    CHECK(r.poll(T(1000), 2).empty());
 }
 
 static void limits_and_expiry()
@@ -429,12 +505,10 @@ static void limits_and_expiry()
     CHECK_EQ(r.incomplete(), 2u);
     // blocks of the messages that exist are still taken
     CHECK(add(r, 1, 1, 2) == bv::accepted);
-    // a size above max_message_size is refused before the budget is asked, as is a datagram below the minimum
+    // a size above max_message_size is refused before the budget is asked, as is one whose bitmap
+    // would not fit one confirmation (more than 8 * (P - 16) blocks)
     CHECK(add(r, 5, 0, 3, (1u << 20) + 1) == bv::oversized);
-    {
-        auto d = block_data(m, 0);
-        CHECK(r.add_block({ 5, 1000, 0, d.cspan().first(43) }, T(3), deliver) == bv::oversized); // 43 + 20 < 64
-    }
+    CHECK(add(r, 5, 0, 3, max_message_size_for(P) + 1) == bv::oversized);
     CHECK_EQ(budget->messages(), 3u);
     // expiry: message 2 got nothing new since t=0, 1 got a block at t=2 (restart of its timer)
     CHECK_EQ(r.expire(T(999)), 0u);
@@ -549,7 +623,7 @@ static sender_window::params sparams(uint32_t retries = 3)
     p.retransmission_timeout = ms(200);
     p.max_retries = retries;
     p.delivery_timeout = ms(1000);
-    p.block_payload = P;
+    p.block_size = P;
     return p;
 }
 
@@ -602,7 +676,7 @@ static void sender_selective()
 
     // the peer has 0, 1, 3, 4 (block 2 was lost): window with a bit per block
     auto bits = bits_of({ 0, 1, 3, 4 }, 5);
-    a = s.on_block_entry(1, 0, 5, bits.cspan(), T(60));
+    a = s.on_block_entry(1, bits.cspan(), T(60));
     CHECK(a.events.empty());
     CHECK_EQ(a.ignored_entries, 0u);
     CHECK(s.pending() == 1);
@@ -629,24 +703,27 @@ static void sender_complete_by_bitmap_and_ignored()
     sender_window s(sparams());
     s.on_sent(1, payload(450), T(0));
     s.take(T(0), 2); // blocks 0 and 1 out
-    // blocks the sender has not sent cannot be confirmed; a window beyond the message is ignored
-    auto a = s.on_block_entry(1, 0, 5, bits_of({ 0, 4 }, 5).cspan(), T(1));
+    // blocks the sender has not sent cannot be confirmed; a bitmap of another length is ignored
+    auto a = s.on_block_entry(1, bits_of({ 0, 4 }, 5).cspan(), T(1));
     CHECK_EQ(a.ignored_entries, 1u); // block 4: never sent
-    a = s.on_block_entry(1, 3, 3, bits_of({ 0 }, 3).cspan(), T(1));
-    CHECK_EQ(a.ignored_entries, 1u); // 3..5 beyond 5 blocks
-    a = s.on_block_entry(9, 0, 5, bits_of({ 0 }, 5).cspan(), T(1));
+    CHECK_EQ(s.block_count(1), 5u);
+    CHECK_EQ(s.block_count(9), 0u);
+    a = s.on_block_entry(1, bits_of({ 0 }, 65).cspan(), T(1));
+    CHECK_EQ(a.ignored_entries, 1u); // 65 blocks: two words, the message has one
+    a = s.on_block_entry(9, bits_of({ 0 }, 5).cspan(), T(1));
     CHECK_EQ(a.ignored_entries, 1u); // no such message
     s.take(T(1), 10);                // 2, 3, 4 out
-    // a report in two windows completes the message without the plain entry
-    a = s.on_block_entry(1, 0, 3, bits_of({ 0, 1, 2 }, 3).cspan(), T(2));
+    // two reports that together hold every block complete the message without the plain entry
+    a = s.on_block_entry(1, bits_of({ 0, 1, 2 }, 5).cspan(), T(2));
     CHECK(a.events.empty());
-    a = s.on_block_entry(1, 3, 2, bits_of({ 0, 1 }, 2).cspan(), T(3)); // window starting at 3
+    a = s.on_block_entry(1, bits_of({ 1, 3, 4 }, 5).cspan(), T(3));
     CHECK_EQ(a.events.size(), 1u);
     CHECK(a.events[0].kind == ev::received);
     CHECK_EQ(s.pending(), 0u);
     CHECK_EQ(s.watermark(), 1u);
+    CHECK_EQ(s.block_count(1), 0u);
     // a report after completion is ignored
-    a = s.on_block_entry(1, 0, 3, bits_of({ 0, 1, 2 }, 3).cspan(), T(4));
+    a = s.on_block_entry(1, bits_of({ 0, 1, 2 }, 5).cspan(), T(4));
     CHECK_EQ(a.ignored_entries, 1u);
     // the old report cannot undo a confirmed block (merge by OR): nothing to undo after completion either
     CHECK(s.take(T(10000), 10).retransmit.empty());
@@ -701,7 +778,8 @@ int main()
     wire_forms();
     every_permutation();
     duplicates_and_reports();
-    report_windows();
+    report_whole_bitmap();
+    bitmap_exactly_fits();
     limits_and_expiry();
     memory_bound_under_flood();
     queue_full_at_completion();

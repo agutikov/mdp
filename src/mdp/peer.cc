@@ -14,7 +14,7 @@ sender_window::params sender_params(const mdp::config& c)
     p.retransmission_timeout = c.packet_retransmission_timeout;
     p.max_retries = c.retransmission_retry_limit;
     p.delivery_timeout = c.delivery_timeout;
-    p.block_payload = c.max_packet_size - mdp::wire::header_size;
+    p.block_size = c.block_size;
     return p;
 }
 
@@ -24,7 +24,7 @@ mdp::receiver_window::params receiver_params(const mdp::config& c, std::shared_p
     p.delay = c.peer_heartbeat_delay;
     p.max_retries = c.delivered_repeats;
     p.max_message_size = c.max_message_size;
-    p.min_packet_size = c.min_packet_size;
+    p.block_size = c.block_size;
     p.reassembly_timeout = c.reassembly_timeout;
     p.budget = std::move(budget);
     return p;
@@ -143,10 +143,16 @@ sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, m
     return a;
 }
 
+uint64_t mdp_peer::block_count(mdp::msg_id id)
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    return swin.block_count(id);
+}
+
 sender_window::actions mdp_peer::on_block_entry(const mdp::wire::entry_view& e, mdp::time_point now)
 {
     std::lock_guard<std::mutex> lock(mtx);
-    auto a = swin.on_block_entry(e.id, e.first, e.count, e.bits, now);
+    auto a = swin.on_block_entry(e.id, e.bits, now);
     apply(a.events);
     return a;
 }

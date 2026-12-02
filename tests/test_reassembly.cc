@@ -31,11 +31,14 @@ bool wait_for(F pred, std::chrono::milliseconds limit = 5s)
     return lossy::wait_for(pred, limit);
 }
 
-constexpr size_t P = 1452; // payload of a datagram at the default max_packet_size
+constexpr size_t P = 1024; // block size (the default)
 
-mdp::buffer block(uint64_t id, uint32_t total, uint32_t b, size_t payload = P)
+// Block `b` of a message of `total` bytes with the payload the wire format asks for;
+// `payload` overrides its length to make a malformed one.
+mdp::buffer block(uint64_t id, uint32_t total, uint32_t b, int64_t payload = -1)
 {
-    return raw::block_datagram(id, total, b, raw::filled(payload, static_cast<uint8_t>(id)).cspan());
+    size_t len = payload >= 0 ? static_cast<size_t>(payload) : mdp::blocks::block_length(total, P, b);
+    return raw::block_datagram(id, total, b, raw::filled(len, static_cast<uint8_t>(id)).cspan());
 }
 
 // Sends `d` and waits until the context has counted one more datagram.
@@ -92,9 +95,10 @@ static void flood_stays_at_the_bound()
                 std::this_thread::sleep_for(2ms);
                 continue;
             }
-            auto p = mdp::wire::parse(std::span<const std::byte>(buf, static_cast<size_t>(n)), false, true);
+            auto p = mdp::wire::parse(std::span<const std::byte>(buf, static_cast<size_t>(n)), false, true, P);
             if (p.cls == mdp::wire::pkt_class::confirmation) {
-                p.for_each_entry([&](const mdp::wire::entry_view& e) { reported.insert(e.id); });
+                p.for_each_entry([](uint64_t) { return mdp::blocks::block_count(N, P); },
+                                 [&](const mdp::wire::entry_view& e) { reported.insert(e.id); });
             }
         }
     }
@@ -164,7 +168,6 @@ static void byte_limit()
 static void malformed_and_refused_blocks()
 {
     mdp::context rx(loopback("max_message_size=100000\n"
-                             "min_packet_size=200\n"
                              "log_level=error\n"));
     rx.start();
     raw::socket_to r(rx.local_endpoint());
@@ -172,33 +175,33 @@ static void malformed_and_refused_blocks()
     inject(rx, r, block(1, 100001, 0));
     inject(rx, r, block(2, 0xFFFFFFFFu, 0));
     inject(rx, r, block(3, 0xFFFFFFFFu, 7));
-    // a datagram below min_packet_size
-    inject(rx, r, block(4, 5000, 0, 100));
     auto s = rx.stats_snapshot();
-    CHECK_EQ(s.counters.blocks_oversized, 4u);
+    CHECK_EQ(s.counters.blocks_oversized, 3u);
     CHECK_EQ(s.gauges.incomplete_messages, 0u);
     CHECK_EQ(s.gauges.reassembly_bytes, 0u);
     // the limit itself is accepted
     inject(rx, r, block(5, 100000, 0));
     CHECK_EQ(rx.stats_snapshot().gauges.incomplete_messages, 1u);
-    // a block beyond the count, an empty block, a message that fits one datagram: malformed
-    inject(rx, r, block(6, 5000, 4)); // 4 blocks: 0..3
+    // a block beyond the count, an empty block, a message that fits one datagram, a block of the
+    // wrong length (the last one padded, an inner one short): malformed
+    inject(rx, r, block(6, 5000, 5)); // 5 blocks: 0..4
     inject(rx, r, block(6, 5000, 0, 0));
     inject(rx, r, block(6, P, 0)); // fits
+    inject(rx, r, block(6, 5000, 4, P));
+    inject(rx, r, block(6, 5000, 1, P - 8));
     s = rx.stats_snapshot();
-    CHECK_EQ(s.counters.malformed_block, 3u);
-    CHECK_EQ(s.counters.rx_malformed_packets, 3u);
+    CHECK_EQ(s.counters.malformed_block, 5u);
+    CHECK_EQ(s.counters.rx_malformed_packets, 5u);
     CHECK_EQ(s.gauges.incomplete_messages, 1u);
-    // blocks of one message must agree on the size and on the payload length
+    // blocks of one message must agree on the size
     inject(rx, r, block(7, 5000, 0));
-    inject(rx, r, block(7, 5001, 1));        // other size
-    inject(rx, r, block(7, 5000, 1, P - 8)); // other payload length: 5000 / 1444 -> still 4 blocks
-    inject(rx, r, block(7, 5000, 1));        // fine
-    inject(rx, r, block(7, 5000, 1));        // duplicate
+    inject(rx, r, block(7, 5001, 1)); // other size
+    inject(rx, r, block(7, 5000, 1)); // fine
+    inject(rx, r, block(7, 5000, 1)); // duplicate
     s = rx.stats_snapshot();
-    CHECK_EQ(s.counters.blocks_mismatch, 2u);
+    CHECK_EQ(s.counters.blocks_mismatch, 1u);
     CHECK_EQ(s.counters.blocks_duplicate, 1u);
-    CHECK_EQ(s.counters.blocks_received, 4u + 1u + 5u); // well-formed block datagrams (the 3 malformed are not)
+    CHECK_EQ(s.counters.blocks_received, 3u + 1u + 4u); // well-formed block datagrams (the malformed are not)
     CHECK_EQ(s.gauges.incomplete_messages, 2u);
     // nothing was confirmed as received: no message is complete
     std::vector<mdp::received_message> in;
@@ -216,9 +219,8 @@ static void complete_message_from_raw_blocks()
     const uint32_t n = 3 * P + 100; // 4 blocks
     mdp::buffer msg = lossy::make_payload(5, 0, n);
     auto datagram = [&](uint32_t b) {
-        mdp::buffer d(P);
-        std::memset(d.data(), 0, P);
-        std::memcpy(d.data(), msg.data() + b * P, std::min<size_t>(P, n - b * P));
+        mdp::buffer d(mdp::blocks::block_length(n, P, b));
+        std::memcpy(d.data(), msg.data() + b * P, d.size());
         return raw::block_datagram(9, n, b, d.cspan());
     };
     for (uint32_t b : { 3u, 1u, 1u, 0u, 3u, 2u, 0u }) {

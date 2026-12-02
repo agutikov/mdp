@@ -84,6 +84,7 @@ struct options
     int port_tries = 100;
     std::string config_text;
     std::optional<uint64_t> sockbuf;
+    std::optional<size_t> block_size;
     std::vector<destination> dests;
 
     std::string profile = "iops";

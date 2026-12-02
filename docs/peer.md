@@ -49,10 +49,12 @@ deterministically). `--pattern`:
 - `--size`: `N` (fixed), `a,b,c` (one of the listed, equal chance), `min-max`
   (uniform), `a:w1,b:w2` (weighted mix). Suffixes `B`, `KiB`, `MiB`, `GiB`. The
   smallest message is 56 bytes (the test header, below). The sequence of sizes
-  and destinations depends only on `--seed`. The sender raises its own
-  `max_message_size` (and `max_reassembly_bytes`) to the largest size unless
-  `--config` sets them; a receiver needs the same `--config` for sizes above
-  the default 16 MiB.
+  and destinations depends only on `--seed`. The largest message follows from
+  the block size: 7.9 MiB with the default 1 KiB blocks, 127.5 MiB with
+  `--block-size 4KiB`, 511 MiB with `--block-size 8KiB` (or a lower
+  `max_message_size` in `--config`); a `--size` above it is refused at start.
+  Both peers need the same `--block-size` (1KiB, 4KiB or 8KiB; the MTU must be
+  1500 for 1 KiB and 9000 for the others).
 - `--rate`: `Nmsg/s`, `Nbps` (payload bits per second; `k`, `M`, `G` allowed),
   `N%` of `--reference` (a rate), or `max` (the default).
   A finite rate is **open loop**: message *n* has the intended send time

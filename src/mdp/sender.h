@@ -38,7 +38,7 @@ struct sender_state
     int msg_sent = 0;
     std::vector<struct mmsghdr> messages;
 
-    // Payload of one datagram (max_packet_size less the header).
+    // Payload of a full datagram (block_size).
     int payload_max_size;
 
     // Scratch space for one whole datagram (the packet filter reads datagrams).
@@ -86,8 +86,9 @@ struct sender_state
     sender_state& operator=(const sender_state&) = delete;
 
     explicit sender_state(const mdp::config& cfg) :
-        messages(messages_capacity), payload_max_size(static_cast<int>(cfg.max_packet_size - mdp::wire::header_size)),
-        scratch(cfg.max_packet_size), header_store(static_cast<size_t>(messages_capacity) * mdp::wire::header_size),
+        messages(messages_capacity), payload_max_size(static_cast<int>(cfg.block_size)),
+        scratch(mdp::wire::header_size + cfg.block_size),
+        header_store(static_cast<size_t>(messages_capacity) * mdp::wire::header_size),
         payload_store(static_cast<size_t>(messages_capacity) * payload_max_size), iovecs(messages_capacity),
         tags(messages_capacity)
     {

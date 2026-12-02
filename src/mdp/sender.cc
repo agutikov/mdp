@@ -61,19 +61,18 @@ std::byte* sstate_prepare_data_msg(sender_state& sstate, mdp_peer& peer, uint32_
     return sstate_prepare_msg(sstate, peer.addr, size, size, 0, msg_id, 0, tx_tag{ pkt_class::data, &peer, 0 });
 }
 
-// One block of a message of `total` bytes: the payload area is the whole datagram payload.
-std::byte* sstate_prepare_block_msg(sender_state& sstate, mdp_peer& peer, uint32_t total, uint64_t msg_id, uint32_t block)
+// One block of a message of `total` bytes; `len` is the block's payload (the block size,
+// or the rest of the message for the last block).
+std::byte* sstate_prepare_block_msg(sender_state& sstate,
+                                    mdp_peer& peer,
+                                    uint32_t total,
+                                    uint32_t len,
+                                    uint64_t msg_id,
+                                    uint32_t block)
 {
     tx_tag tag{ pkt_class::data, &peer, 0 };
     tag.block = true;
-    return sstate_prepare_msg(sstate,
-                              peer.addr,
-                              total,
-                              static_cast<uint32_t>(sstate.payload_max_size),
-                              mdp::wire::flag_multipart,
-                              msg_id,
-                              block,
-                              tag);
+    return sstate_prepare_msg(sstate, peer.addr, total, len, mdp::wire::flag_multipart, msg_id, block, tag);
 }
 
 std::byte* sstate_prepare_service_msg(sender_state& sstate, const mdp::endpoint& addr, uint8_t type, uint32_t size, tx_tag tag)
@@ -95,12 +94,15 @@ static void sstate_seal(mdp::context::impl& inst)
 }
 
 // Entries of one peer into confirmation datagrams (each carries the watermark);
-// an entry is never split. The caller made sure there are enough free slots.
+// an entry is never split. The caller made sure there are enough free slots. One-word entries
+// go before blocks entries: the reader cannot size a blocks entry of a message it does not know
+// and stops there.
 static void sstate_prepare_confirmations(sender_state& sstate,
                                          mdp_peer& peer,
                                          uint64_t watermark,
-                                         const std::vector<mdp::receiver_window::entry_out>& entries)
+                                         std::vector<mdp::receiver_window::entry_out> entries)
 {
+    std::stable_partition(entries.begin(), entries.end(), [](const auto& e) { return !e.bits; });
     size_t next = 0;
     while (next < entries.size()) {
         std::vector<uint64_t> words;
@@ -109,7 +111,7 @@ static void sstate_prepare_confirmations(sender_state& sstate,
                words.size() + entries[next].words() <= static_cast<size_t>(sstate.msg_confirms_capacity)) {
             const auto& e = entries[next++];
             if (e.bits) {
-                mdp::wire::append_blocks_entry(words, mdp::wire::entry_id(e.word), e.first, e.count, e.bits->cspan());
+                mdp::wire::append_blocks_entry(words, mdp::wire::entry_id(e.word), e.bits->cspan());
             } else {
                 words.push_back(e.word);
             }
@@ -206,13 +208,12 @@ static void sender_prepare_data_messages(mdp::context::impl& inst, mdp_peer& pee
     for (auto& m : items) {
         std::byte* data;
         if (m.multipart) {
-            // One copy of the block's slice into the datagram; the last block is padded with zeros.
+            // One copy of the block's slice into the datagram.
             uint64_t n = m.payload->size();
-            data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), m.id, m.block);
+            const uint64_t len = mdp::blocks::block_length(n, p, m.block);
+            data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block);
             if (data) {
-                uint64_t len = mdp::blocks::block_length(n, p, m.block);
                 memcpy(data, m.payload->data() + mdp::blocks::block_offset(m.block, p), len);
-                memset(data + len, 0, p - len);
             }
         } else {
             data = sstate_prepare_data_msg(sstate, peer, static_cast<uint32_t>(m.payload->size()), m.id);

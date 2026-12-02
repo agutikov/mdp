@@ -1,5 +1,5 @@
 // Invariance of large messages: the same messages sent with different
-// max_packet_size (576, 1500, 9000), with and without loss, deliver the same
+// block size (1 KiB, 4 KiB, 8 KiB), with and without loss, deliver the same
 // bytes; one message and the same bytes split by the application into smaller
 // messages deliver the same concatenation.
 #include "lossy_harness.h"
@@ -18,7 +18,6 @@ mdp::config node(const std::string& extra, mdp::loss_filter* filter)
                                                "peer_heartbeat_delay=5ms\n"
                                                "retransmission_retry_limit=80\n"
                                                "delivered_repeats=8\n"
-                                               "max_message_size=8M\n"
                                                "log_level=warn\n" +
                                                extra);
     cfg.listen = mdp::resolve("127.0.0.1", "0");
@@ -30,7 +29,7 @@ mdp::config node(const std::string& extra, mdp::loss_filter* filter)
 
 // Sends `messages` from one context to another (ids 1..n in order) and returns what the
 // application of the receiver got.
-delivered_set transfer(const std::vector<mdp::buffer>& messages, size_t max_packet_size, double loss, uint64_t seed)
+delivered_set transfer(const std::vector<mdp::buffer>& messages, size_t block_size, double loss, uint64_t seed)
 {
     mdp::loss_filter_config fc;
     fc.tx_drop = loss;
@@ -40,7 +39,7 @@ delivered_set transfer(const std::vector<mdp::buffer>& messages, size_t max_pack
     mdp::loss_filter fa(fc);
     fc.seed = seed + 1;
     mdp::loss_filter fb(fc);
-    std::string extra = "max_packet_size=" + std::to_string(max_packet_size) + "\n";
+    std::string extra = "block_size=" + std::to_string(block_size) + "\n";
     mdp::context a(node(extra, loss > 0 ? &fa : nullptr));
     mdp::context b(node(extra, loss > 0 ? &fb : nullptr));
     a.start();
@@ -94,46 +93,53 @@ bool same(const delivered_set& x, const delivered_set& y)
 
 int main()
 {
-    // sizes around the datagram boundaries of all three packet sizes
+    // sizes around the block boundaries of all three block sizes
     std::vector<mdp::buffer> set;
     uint64_t seed = 1;
     for (size_t n : { size_t(1),
                       size_t(100),
-                      size_t(556),
-                      size_t(557),
-                      size_t(1452),
-                      size_t(1453),
-                      size_t(8980),
-                      size_t(8981),
-                      size_t(2 * 556 + 1),
+                      size_t(1023),
+                      size_t(1024),
+                      size_t(1025),
+                      size_t(2 * 1024),
+                      size_t(2 * 1024 + 1),
+                      size_t(4095),
+                      size_t(4096),
+                      size_t(4097),
+                      size_t(8191),
+                      size_t(8192),
+                      size_t(8193),
                       size_t(5000),
                       size_t(70000),
-                      size_t(1 << 20) }) {
+                      size_t(1 << 20),
+                      size_t(5 << 20) }) {
         set.push_back(bytes_of(n, seed++));
     }
-    auto reference = transfer(set, 1500, 0, 1);
+    auto reference = transfer(set, 1024, 0, 1);
     for (size_t i = 0; i < set.size(); i++) {
         const auto& got = reference.at(i + 1);
         CHECK(got.size() == set[i].size() && std::memcmp(got.data(), set[i].data(), got.size()) == 0);
     }
-    for (size_t packet : { size_t(576), size_t(9000) }) {
-        CHECK(same(reference, transfer(set, packet, 0, 2)));
+    // the delivered bytes are the same at every block size
+    for (size_t block : { size_t(4096), size_t(8192) }) {
+        CHECK(same(reference, transfer(set, block, 0, 2)));
     }
     // loss changes the time, never the answer
-    CHECK(same(reference, transfer(set, 576, 0.15, 3)));
-    CHECK(same(reference, transfer(set, 9000, 0.15, 4)));
+    CHECK(same(reference, transfer(set, 1024, 0.15, 3)));
+    CHECK(same(reference, transfer(set, 4096, 0.15, 4)));
+    CHECK(same(reference, transfer(set, 8192, 0.15, 5)));
 
     // one message, or the same bytes split by the application
     mdp::buffer whole = bytes_of(400000, 99);
     std::vector<mdp::buffer> single;
     single.emplace_back(whole.cspan());
-    delivered_set one = transfer(single, 1500, 0, 5);
-    for (size_t piece : { size_t(1000), size_t(1452), size_t(7777), size_t(123456) }) {
+    delivered_set one = transfer(single, 1024, 0, 5);
+    for (size_t piece : { size_t(1000), size_t(1024), size_t(7777), size_t(123456) }) {
         std::vector<mdp::buffer> parts;
         for (size_t off = 0; off < whole.size(); off += piece) {
             parts.emplace_back(whole.cspan().subspan(off, std::min(piece, whole.size() - off)));
         }
-        auto got = transfer(parts, 1500, 0.05, 6 + piece);
+        auto got = transfer(parts, 1024, 0.05, 6 + piece);
         mdp::buffer joined(whole.size());
         size_t at = 0;
         for (auto& [id, buf] : got) { // ids are in the order of the calls

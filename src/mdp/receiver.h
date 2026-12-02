@@ -31,11 +31,13 @@ struct receiver_state
     std::vector<struct sockaddr_in> addrs;
     std::vector<struct iovec> iovecs;
     mdp::buffer storage;
-    size_t slot_size; // max_packet_size: a larger datagram arrives truncated and is malformed
+    size_t slot_size; // header + block_size: the same for data and confirmations; a larger datagram arrives truncated and is
+                      // malformed
 
     explicit receiver_state(const mdp::config& cfg) :
-        messages(slots), addrs(slots), iovecs(slots), storage(static_cast<size_t>(slots) * cfg.max_packet_size),
-        slot_size(cfg.max_packet_size)
+        messages(slots), addrs(slots), iovecs(slots),
+        storage(static_cast<size_t>(slots) * (mdp::datagram_header_size + cfg.block_size)),
+        slot_size(mdp::datagram_header_size + cfg.block_size)
     {
         for (int i = 0; i < slots; i++) {
             messages[i] = {};

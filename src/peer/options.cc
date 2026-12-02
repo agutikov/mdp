@@ -421,6 +421,12 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
     app->add_option("--sockbuf", o.sockbuf, "Kernel send and receive buffer of the socket (SIZE)")
         ->group(identity)
         ->transform(bytes);
+    app->add_option("--block-size",
+                    o.block_size,
+                    "Payload of a full datagram: 1KiB (MTU 1500), 4KiB or 8KiB (MTU 9000); both peers the same")
+        ->group(identity)
+        ->transform(bytes)
+        ->check(CLI::IsMember({ 1024, 4096, 8192 }));
     app->add_option("--id", o.id, "Source number carried in the payload (default: the port)")
         ->group(identity)
         ->check(CLI::NonNegativeNumber);

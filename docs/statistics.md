@@ -51,7 +51,7 @@ any thread at any time, also after `stop()`.
   `blocks_received` the well-formed ones received; `blocks_duplicate` blocks
   that were already present; `blocks_mismatch` and `blocks_oversized` blocks
   dropped because their message size disagrees with earlier blocks or exceeds
-  `max_message_size` (or the datagram is below `min_packet_size`);
+  `max_message_size`;
   `blocks_dropped_limit` blocks of a new message dropped unconfirmed because
   `max_incomplete_messages` or `max_reassembly_bytes` was reached;
   `reassemblies_expired` incomplete messages released after

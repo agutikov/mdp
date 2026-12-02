@@ -8,9 +8,9 @@
 //   confirmed     ids accepted and confirmed (received entry) that pccmid has
 //                 not passed yet; they also are the duplicate-detection set
 //   delivered     delivered entries still being repeated (bounded retries)
-//   reassembly    messages larger than one datagram that are not complete: the
+//   reassembly    messages larger than one block that are not complete: the
 //                 buffer, the bitmap of the blocks present, and when the next
-//                 progress report (blocks entry) is due
+//                 progress report (blocks entry: the whole bitmap) is due
 //
 // A message that is complete becomes an ordinary `confirmed` id, so that
 // everything after the last block is the path of a single-packet message.
@@ -86,8 +86,8 @@ public:
         std::chrono::milliseconds delay{ 100 }; // base of the entry back-off; period of block reports
         uint32_t max_retries = 10;              // repeats of a delivered entry
         // Reassembly.
-        size_t max_message_size = 16u << 20;
-        size_t min_packet_size = 64; // smallest datagram accepted as a block
+        size_t block_size = 1024; // payload of a full datagram
+        size_t max_message_size = 8 * (1024 - 16) * 1024;
         std::chrono::milliseconds reassembly_timeout{ 30'000 };
         std::shared_ptr<reassembly_budget> budget; // null: a private one (64 MiB, 1024 messages)
     };
@@ -99,9 +99,9 @@ public:
         stale,     // settled at the sender (id <= pccmid): drop
     };
 
-    // One block of a message larger than one datagram: `total` is the size of
-    // the whole message, `data` the payload of the datagram (every block has
-    // the same length; the last is padded).
+    // One block of a message larger than one block: `total` is the size of
+    // the whole message, `data` the payload of the datagram (block_size bytes,
+    // or the rest of the message for the last block).
     struct block_in
     {
         msg_id id;
@@ -117,8 +117,8 @@ public:
         duplicate_block,   // the block was present: dropped, the report is repeated
         duplicate_message, // the message is complete already: dropped, its entry is re-armed
         stale,             // id <= pccmid
-        oversized,         // size above the limit, or a datagram below the minimum: dropped
-        mismatch,          // size or block length differs from the earlier blocks: dropped
+        oversized,         // size above the limit: dropped
+        mismatch,          // size or block length differs from the earlier blocks or the size model: dropped
         limit,             // a reassembly limit would be exceeded: dropped unconfirmed
         queue_full,        // complete, but the delivery refused it: the block is not recorded
     };
@@ -131,12 +131,10 @@ public:
     {
         uint64_t word; // wire::make_entry
         bool repeat;   // not the first send of this entry
-        // Blocks entry (type wire::entry_blocks): window and bitmap.
-        uint32_t first = 0;
-        uint32_t count = 0;
+        // Blocks entry (type wire::entry_blocks): the bitmap of all blocks.
         std::shared_ptr<const buffer> bits = nullptr;
 
-        size_t words() const { return bits ? 2 + bits->size() / 8 : 1; }
+        size_t words() const { return bits ? 1 + bits->size() / 8 : 1; }
     };
 
     explicit receiver_window(params p);
@@ -169,8 +167,9 @@ public:
     size_t expire(time_point now);
 
     // Entries that are due, in at most `max_words` words (a single entry is one
-    // word, a blocks entry 2 + the bitmap words), each returned once per call;
-    // schedules their next send.
+    // word, a blocks entry 1 + the bitmap words; an entry is never split, so a
+    // blocks entry that does not fit waits for the next call), each returned
+    // once per call; schedules their next send.
     std::vector<entry_out> poll(time_point now, size_t max_words);
 
     uint64_t pccmid() const { return pccmid_; }
@@ -195,19 +194,14 @@ private:
     struct reassembly
     {
         uint32_t total = 0;
-        uint32_t p = 0;
         uint32_t count = 0;
         uint32_t have = 0;
-        uint32_t highest = 0; // highest block present
         buffer data;
         buffer bits;
         size_t cost = 0;
         time_point last_progress;
-        // Progress report: due time while dirty; `cursor` = first block of the
-        // next window of a report under way; `next_report` = earliest start.
+        // Progress report: due time while dirty; `next_report` = earliest start.
         bool dirty = false;
-        bool changed_during = false;
-        uint32_t cursor = 0;
         time_point report_due;
         time_point next_report;
     };

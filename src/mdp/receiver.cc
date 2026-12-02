@@ -164,13 +164,22 @@ static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_pe
     auto now = std::chrono::steady_clock::now();
     std::vector<uint64_t> entries;
     std::vector<wire::entry_view> block_entries;
-    p.for_each_entry([&](const wire::entry_view& e) {
-        if (e.type == wire::entry_blocks) {
-            block_entries.push_back(e);
-        } else {
-            entries.push_back(e.word);
-        }
-    });
+    // A blocks entry is as long as the bitmap of our message it reports on; one for a
+    // message we know nothing about (settled meanwhile, never sent) cannot be sized and
+    // ends the walk, the entries after it are not read (the receiver sends the one-word
+    // entries first, and repeats what is still wanted).
+    auto walked = p.for_each_entry([&](uint64_t id) { return peer->block_count(id); },
+                                   [&](const wire::entry_view& e) {
+                                       if (e.type == wire::entry_blocks) {
+                                           block_entries.push_back(e);
+                                       } else {
+                                           entries.push_back(e.word);
+                                       }
+                                   });
+    if (walked != wire::walk::complete) {
+        add(peer->ctrs.confirmations_ignored);
+        add(inst.ctrs.confirmations_ignored);
+    }
     // Consumer side (the peer sent the data): its watermark
     {
         std::lock_guard<std::mutex> lock(peer->mtx);
@@ -211,7 +220,7 @@ static endpoint from_msghdr(const msghdr* hdr)
 
 void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
 {
-    wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32);
+    wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32, inst.cfg.block_size);
     count_rx(inst.ctrs, p.cls, p.why, datagram.size());
     SPDLOG_LOGGER_TRACE(inst.log, "[receiver] rx {} bytes class {} from {}", datagram.size(), (int)p.cls, to_string(addr));
     if (p.cls == pkt_class::other) {
