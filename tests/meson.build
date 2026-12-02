@@ -43,9 +43,9 @@ stats_exe = executable('test_stats', 'test_stats.cc',
 test('stats', stats_exe, timeout : 300,
     args : [meson.current_build_dir(), files('check_stats_output.py'), files('../docs/stats-schema.json')])
 
-# Log levels and sinks.
+# Log levels and per-instance loggers.
 logging_exe = executable('test_logging', 'test_logging.cc',
     include_directories : [inc, tests_inc],
     cpp_args : werror_args + trace_args,
     dependencies : external_deps + [mdp_dep])
-test('logging', logging_exe, timeout : 120, args : [meson.current_build_dir()])
+test('logging', logging_exe, timeout : 120)

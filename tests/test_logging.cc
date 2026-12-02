@@ -4,11 +4,12 @@
 
 #include "mdp/context.h"
 
+#include <spdlog/sinks/base_sink.h>
+#include <spdlog/spdlog.h>
+
 #include <chrono>
-#include <fstream>
 #include <mutex>
 #include <netinet/in.h>
-#include <sstream>
 #include <string>
 #include <sys/socket.h>
 #include <thread>
@@ -17,21 +18,44 @@
 
 using namespace std::chrono_literals;
 
-struct collected
+struct record
 {
-    std::mutex m;
-    std::vector<std::pair<mdp::log_level, std::string>> lines;
-    mdp::log_config config(mdp::log_level level)
-    {
-        mdp::log_config c;
-        c.level = level;
-        c.callback = [this](mdp::log_level l, const std::string& line) {
-            std::lock_guard<std::mutex> lock(m);
-            lines.emplace_back(l, line);
-        };
-        return c;
-    }
+    spdlog::level::level_enum level;
+    std::string logger;
+    std::string payload;
 };
+
+// Keeps every message it is given.
+class capture_sink : public spdlog::sinks::base_sink<std::mutex>
+{
+public:
+    std::vector<record> take()
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return records_;
+    }
+
+protected:
+    void sink_it_(const spdlog::details::log_msg& m) override
+    {
+        records_.push_back({ m.level,
+                             std::string(m.logger_name.data(), m.logger_name.size()),
+                             std::string(m.payload.data(), m.payload.size()) });
+    }
+    void flush_() override {}
+
+private:
+    std::vector<record> records_;
+};
+
+static mdp::log_config config_for(const std::shared_ptr<capture_sink>& sink, spdlog::level::level_enum level)
+{
+    mdp::log_config c;
+    c.level = level;
+    c.logger = std::make_shared<spdlog::logger>("application", sink);
+    c.logger->set_level(spdlog::level::trace);
+    return c;
+}
 
 // Runs an instance that is started, receives one datagram from a new peer and
 // is stopped.
@@ -62,26 +86,15 @@ static void run_instance(mdp::log_config log, mdp::endpoint* ep = nullptr)
     c.stop();
 }
 
-static std::vector<std::string> split(const std::string& line)
+int main()
 {
-    std::vector<std::string> w;
-    std::istringstream in(line);
-    std::string x;
-    for (int i = 0; i < 4 && (in >> x); i++) {
-        w.push_back(x);
-    }
-    std::getline(in, x);
-    w.push_back(x.empty() ? x : x.substr(1));
-    return w;
-}
-
-int main(int argc, char** argv)
-{
-    std::string dir = argc > 1 ? argv[1] : ".";
 
     // names
-    CHECK(mdp::parse_log_level("warn") == mdp::log_level::warn);
-    CHECK(std::string(mdp::to_string(mdp::log_level::trace)) == "trace");
+    CHECK(mdp::parse_log_level("warn") == spdlog::level::warn);
+    CHECK(mdp::parse_log_level("warning") == spdlog::level::warn);
+    CHECK(mdp::parse_log_level("off") == spdlog::level::off);
+    CHECK(mdp::parse_log_level("trace") == spdlog::level::trace);
+    CHECK(mdp::parse_log_level("critical") == spdlog::level::critical);
     bool threw = false;
     try {
         mdp::parse_log_level("loud");
@@ -90,24 +103,19 @@ int main(int argc, char** argv)
     }
     CHECK(threw);
 
-    // info: start-up lines and the new peer, in the documented format
+    // info: start-up lines and the new peer, written under the instance name
     {
-        collected got;
+        auto sink = std::make_shared<capture_sink>();
         mdp::endpoint ep;
-        run_instance(got.config(mdp::log_level::info), &ep);
-        CHECK(got.lines.size() >= 4);
+        run_instance(config_for(sink, spdlog::level::info), &ep);
+        auto lines = sink->take();
+        CHECK(lines.size() >= 4);
         bool new_peer = false;
-        for (auto& [level, line] : got.lines) {
-            CHECK(level == mdp::log_level::info);
-            auto w = split(line);
-            CHECK_EQ(w.size(), 5u);
-            // 2026-12-02T10:11:12.123456Z
-            CHECK_EQ(w[0].size(), 27u);
-            CHECK(w[0][4] == '-' && w[0][10] == 'T' && w[0][19] == '.' && w[0].back() == 'Z');
-            CHECK_EQ(w[1], "info");
-            CHECK_EQ(w[2], mdp::to_string(ep));
-            CHECK(w[3] == "context" || w[3] == "peers");
-            if (w[3] == "peers" && w[4].rfind("new peer 127.0.0.1:", 0) == 0) {
+        for (auto& r : lines) {
+            CHECK(r.level == spdlog::level::info);
+            CHECK_EQ(r.logger, mdp::to_string(ep));
+            CHECK(r.payload.rfind("[context] ", 0) == 0 || r.payload.rfind("[peers] ", 0) == 0);
+            if (r.payload.rfind("[peers] new peer 127.0.0.1:", 0) == 0) {
                 new_peer = true;
             }
         }
@@ -115,21 +123,22 @@ int main(int argc, char** argv)
     }
 
     // warn, error and off: the info lines are not written
-    for (auto level : { mdp::log_level::warn, mdp::log_level::error, mdp::log_level::off }) {
-        collected got;
-        run_instance(got.config(level));
-        CHECK(got.lines.empty());
+    for (auto level : { spdlog::level::warn, spdlog::level::err, spdlog::level::off }) {
+        auto sink = std::make_shared<capture_sink>();
+        run_instance(config_for(sink, level));
+        CHECK(sink->take().empty());
     }
 
     // debug and trace: the trace lines exist only in a build with trace
     {
-        collected dbg, trc;
-        run_instance(dbg.config(mdp::log_level::debug));
-        run_instance(trc.config(mdp::log_level::trace));
-        auto traced = [](collected& c) {
+        auto dbg = std::make_shared<capture_sink>();
+        auto trc = std::make_shared<capture_sink>();
+        run_instance(config_for(dbg, spdlog::level::debug));
+        run_instance(config_for(trc, spdlog::level::trace));
+        auto traced = [](const std::shared_ptr<capture_sink>& c) {
             size_t n = 0;
-            for (auto& [level, line] : c.lines) {
-                n += level == mdp::log_level::trace;
+            for (auto& r : c->take()) {
+                n += r.level == spdlog::level::trace;
             }
             return n;
         };
@@ -141,38 +150,50 @@ int main(int argc, char** argv)
         }
     }
 
-    // file sink: appended, one line per message
+    // two instances at once, one shared sink: lines carry distinct names, and
+    // the application's own logger is neither renamed nor registered
     {
-        std::string path = dir + "/mdp-test-" + std::to_string(getpid()) + ".log";
-        std::remove(path.c_str());
-        mdp::log_config lc;
-        lc.level = mdp::log_level::info;
-        lc.file = path;
-        run_instance(lc);
-        run_instance(lc);
-        std::ifstream in(path);
-        std::string line;
-        int n = 0;
-        while (std::getline(in, line)) {
-            CHECK_EQ(split(line).size(), 5u);
-            n++;
+        auto sink = std::make_shared<capture_sink>();
+        auto cfg = config_for(sink, spdlog::level::info);
+        mdp::endpoint e1, e2;
+        std::thread t1([&] { run_instance(cfg, &e1); });
+        std::thread t2([&] { run_instance(cfg, &e2); });
+        t1.join();
+        t2.join();
+        CHECK(mdp::to_string(e1) != mdp::to_string(e2));
+        size_t n1 = 0, n2 = 0;
+        for (auto& r : sink->take()) {
+            n1 += r.logger == mdp::to_string(e1);
+            n2 += r.logger == mdp::to_string(e2);
         }
-        CHECK(n >= 8);
-        std::remove(path.c_str());
-
-        lc.file = dir + "/no/such/dir/x.log";
-        mdp::config cfg;
-        cfg.listen = mdp::resolve("127.0.0.1", "0");
-        cfg.log = lc;
-        bool failed = false;
-        try {
-            mdp::context c(cfg);
-        } catch (const std::system_error&) {
-            failed = true;
-        }
-        CHECK(failed);
+        CHECK(n1 >= 4);
+        CHECK(n2 >= 4);
+        CHECK_EQ(cfg.logger->name(), std::string("application"));
+        CHECK(spdlog::get(mdp::to_string(e1)) == nullptr);
+        CHECK(spdlog::get("application") == nullptr);
+        CHECK(spdlog::default_logger()->name() == spdlog::default_logger_raw()->name());
     }
 
-    // errors are logged too
+    // without a logger the instance still starts and stops (stderr sink)
+    {
+        mdp::log_config lc;
+        lc.level = spdlog::level::off;
+        run_instance(lc);
+    }
+
+    // the sequence of levels for the scripted run: start-up and new peer, all info
+    {
+        auto sink = std::make_shared<capture_sink>();
+        run_instance(config_for(sink, spdlog::level::debug));
+        std::vector<spdlog::level::level_enum> levels;
+        for (auto& r : sink->take()) {
+            levels.push_back(r.level);
+        }
+        CHECK(levels.size() >= 4);
+        for (auto l : levels) {
+            CHECK(l == spdlog::level::info || l == spdlog::level::debug);
+        }
+    }
+
     return CHECK_RESULT();
 }

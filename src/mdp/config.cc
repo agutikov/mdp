@@ -13,6 +13,25 @@
 
 namespace mdp {
 
+bool trace_compiled()
+{
+#ifdef MDP_TRACE
+    return true;
+#else
+    return false;
+#endif
+}
+
+spdlog::level::level_enum parse_log_level(const std::string& name)
+{
+    auto level = spdlog::level::from_str(name);
+    // from_str() answers "off" for a name it does not know.
+    if (level == spdlog::level::off && name != "off") {
+        throw std::invalid_argument("unknown log level '" + name + "' (off|critical|error|warn|info|debug|trace)");
+    }
+    return level;
+}
+
 namespace {
 
 [[noreturn]] void bad(const std::string& key, const std::string& value, const std::string& why)
@@ -143,8 +162,7 @@ const key_entry* keys(size_t& n)
                   bad("log_level", v, e.what());
               }
           },
-          [](const config& c) { return std::string(to_string(c.log.level)); } },
-        { "log_file", [](config& c, const std::string& v) { c.log.file = v; }, [](const config& c) { return c.log.file; } },
+          [](const config& c) { return std::string(spdlog::level::to_string_view(c.log.level).data()); } },
         DURATION_KEY(peer_start_heartbeat_timeout),
         DURATION_KEY(peer_heartbeat_delay),
         DURATION_KEY(peer_heartbeat_timeout),

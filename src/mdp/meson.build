@@ -1,5 +1,5 @@
 
-lib_sources = files('context.cc', 'logger.cc', 'stats.cc', 'peer.cc', 'messaging.cc', 'config.cc', 'receiver.cc', 'sender.cc')
+lib_sources = files('context.cc', 'stats.cc', 'peer.cc', 'messaging.cc', 'config.cc', 'receiver.cc', 'sender.cc')
 
 
 mdp_lib = shared_library('mdp', lib_sources,
@@ -7,4 +7,4 @@ mdp_lib = shared_library('mdp', lib_sources,
                         cpp_args : werror_args + trace_args,
                         dependencies : external_deps)
 
-mdp_dep = declare_dependency(link_with: mdp_lib, include_directories: inc)
+mdp_dep = declare_dependency(link_with: mdp_lib, include_directories: inc, dependencies: [spdlog_dep])

@@ -32,7 +32,7 @@ static void round_trip()
     // Every key set to something else.
     std::string text = "# a comment\n"
                        "listen = 127.0.0.1:4242\n"
-                       "log_level=debug; log_file=/tmp/mdp.log\n"
+                       "log_level=debug\n"
                        "peer_start_heartbeat_timeout=45s\n"
                        "peer_heartbeat_delay=250ms\n"
                        "peer_heartbeat_timeout=7s\n"
@@ -50,8 +50,7 @@ static void round_trip()
                        "socket_send_buffer=1G\n";
     mdp::config c = mdp::config::from_string(text);
     CHECK_EQ(mdp::to_string(c.listen), std::string("127.0.0.1:4242"));
-    CHECK(c.log.level == mdp::log_level::debug);
-    CHECK_EQ(c.log.file, std::string("/tmp/mdp.log"));
+    CHECK(c.log.level == spdlog::level::debug);
     CHECK(c.peer_start_heartbeat_timeout == 45s);
     CHECK(c.peer_heartbeat_delay == 250ms);
     CHECK(c.peer_heartbeat_timeout == 7s);

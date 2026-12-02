@@ -37,7 +37,7 @@ static std::shared_ptr<mdp_peer> peer_for(mdp::context::impl& inst, const mdp::e
     bool created = false;
     auto peer = inst.peers.get_or_create_peer(addr, &created);
     if (created) {
-        MDP_LOG(inst.log, mdp::log_level::info, "peers", "new peer %s", mdp::to_string(addr).c_str());
+        SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", mdp::to_string(addr));
     }
     peer->last_rx_ns.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
     count_rx(peer->ctrs, kind.cls, kind.why, len);
@@ -149,8 +149,7 @@ void handle_rcvd_msg(mdp::context::impl& inst, const mmsghdr* msg, size_t length
     // Malformed datagrams are counted by reason and then handled as before.
     rx_kind kind = classify_rx(mdp_msg, length);
     count_rx(inst.ctrs, kind.cls, kind.why, length);
-    MDP_TRACE_LOG(
-        inst.log, "receiver", "rx %zu bytes class %d from %s", length, (int)kind.cls, mdp::to_string(peer_addr).c_str());
+    SPDLOG_LOGGER_TRACE(inst.log, "[receiver] rx {} bytes class {} from {}", length, (int)kind.cls, mdp::to_string(peer_addr));
 
     if ((mdp_msg->get_flags() & MDP_MSG_FLAG_SERVICE) == 0) {
         handle_data_msg(inst, mdp_msg, peer_addr, payload_iovec, kind, length);

@@ -56,18 +56,25 @@ any thread at any time, also after `stop()`.
 
 ## Logging
 
-`config::log` selects the level and the sink of one instance.
+Logging goes through [spdlog](https://github.com/gabime/spdlog); `config::log`
+holds a level and an optional logger.
 
-- Levels: `off`, `error`, `warn`, `info` (default), `debug`, `trace`.
-  A line is written when its level is at or below the configured one.
-- Line: `<UTC timestamp, microseconds> <level> <instance> <component> <message>`,
-  the instance being its local address and port.
-- Sink: `log.callback` if set (called from library threads, one call at a time
-  per instance), else `log.file` (appended to), else stderr. An unopenable file
-  makes the constructor throw.
+- Each instance writes to its own `spdlog::logger`, named by the local address
+  and port of the instance (`127.0.0.1:5000`). It is not registered with spdlog
+  and the spdlog default logger is never used or changed.
+- `log.logger` (optional) is a template: the instance logger is a clone of it,
+  sharing its sinks, flush policy and error handler, with its own name and the
+  level `log.level`. Several instances may be given the same logger, so one
+  file or one application sink collects all of them; spdlog's `_mt` sinks
+  serialize the calls. Without `log.logger` the sink is a colored stderr sink.
+- Levels are spdlog's: `trace`, `debug`, `info` (default), `warn`, `error`,
+  `critical`, `off`. `log_level` in the string form accepts these names (and
+  spdlog's other spellings, `warning`, `err`).
+- Every message starts with its component in brackets (`[context]`, `[peers]`,
+  `[sender]`, `[events]`); the line format is the sink's pattern.
 - `trace` lines (one per datagram and per `sendmmsg` call) exist only in a
-  library built with `meson setup build -Dmdp_trace=true`; in other builds
-  `trace` behaves as `debug` and `mdp::trace_compiled()` returns false, so the
-  hot paths carry no check for it.
+  library built with `meson setup build -Dmdp_trace=true`, which sets
+  `SPDLOG_ACTIVE_LEVEL` to trace for the library; otherwise they are compiled
+  out, `trace` behaves as `debug` and `mdp::trace_compiled()` returns false.
 - The library never prints anywhere else; `mdp_peer` takes the level from
   `MDP_LOG_LEVEL` and prints its once-a-second state from a snapshot.

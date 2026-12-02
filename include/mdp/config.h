@@ -11,8 +11,12 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <span>
 #include <string>
+
+#include <spdlog/common.h>
+#include <spdlog/logger.h>
 
 namespace mdp {
 
@@ -48,40 +52,28 @@ struct error
     std::string message;
 };
 
-// Severity of a log line; a line is written when its level is at or below the
-// configured one. `trace` lines exist only in a library built with
-// -Dmdp_trace=true (see trace_compiled()); without it `trace` behaves as
-// `debug`.
-enum class log_level
-{
-    off,
-    error,
-    warn,
-    info,
-    debug,
-    trace,
-};
-
-const char* to_string(log_level level);
-
-// Parses "off", "error", "warn", "info", "debug", "trace". Throws
-// std::invalid_argument for anything else.
-log_level parse_log_level(const std::string& name);
-
-// True when the library was built with -Dmdp_trace=true.
+// True when the library was built with -Dmdp_trace=true: only then are the
+// per-packet `trace` lines compiled in. Without it `trace` behaves as `debug`.
 bool trace_compiled();
 
-// Where the log of one instance goes. One line per call, no trailing newline:
-//   <UTC timestamp, microseconds> <level> <instance> <component> <message>
-// where <instance> is the local address and port of the instance.
-// Sink: `callback` if set; else `file` (appended to) if not empty; else stderr.
-// The callback is called from library threads, one call at a time per
-// instance; it must not call back into the context.
+// Parses a log level: "off", "error", "warn", "info", "debug", "trace" and the
+// other spellings of spdlog ("warning", "err", "critical"). Throws
+// std::invalid_argument for anything else.
+spdlog::level::level_enum parse_log_level(const std::string& name);
+
+// Logging goes through spdlog. Each instance writes to its own spdlog logger,
+// named by the local address and port of the instance (for example
+// "127.0.0.1:5000"); it is not registered with spdlog and the spdlog default
+// logger is never touched. The instance logger is a clone of `logger`: it
+// shares the sinks, flush policy and error handler of `logger`, and has its own
+// name and the level below. When `logger` is null the sink is a colored stderr
+// sink. Sinks are shared between instances freely; spdlog's multi-threaded
+// sinks serialize the calls. Every message starts with its component in
+// brackets, e.g. "[context] starting receiver thread".
 struct log_config
 {
-    log_level level = log_level::info;
-    std::string file;
-    std::function<void(log_level level, const std::string& line)> callback;
+    spdlog::level::level_enum level = spdlog::level::info;
+    std::shared_ptr<spdlog::logger> logger;
 };
 
 // What a packet filter does with one datagram.
@@ -110,14 +102,13 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
 // config::from_string): X(name, kind, default, status, description).
 //   kind:   endpoint ("ip:port", IPv4), duration ("<n>ms" or "<n>s"), size
 //           (bytes, optional K/M/G suffix of powers of 1024 on input), count,
-//           level (log_level name), text
+//           level (spdlog level name), text
 //   status: applied  - the value changes what the library does
 //           reserved - accepted and stored, not used yet
 // docs/config-keys.md is generated from this list.
 #define MDP_CONFIG_KEYS(X) \
     X(listen, endpoint, "0.0.0.0:0", applied, "Local IPv4 address and port to bind; port 0 lets the system choose") \
-    X(log_level, level, "info", applied, "Log level: off, error, warn, info, debug, trace") \
-    X(log_file, text, "", applied, "File the log is appended to; empty means standard error") \
+    X(log_level, level, "info", applied, "Log level: off, error, warn, info, debug, trace (also critical); trace lines exist only in a library built with mdp_trace=true") \
     X(peer_start_heartbeat_timeout, duration, "30s", reserved, "How long a newly connected peer may stay silent before it is considered lost") \
     X(peer_heartbeat_delay, duration, "100ms", applied, "Interval between service packets to a peer and base of the confirmation retransmission back-off") \
     X(peer_heartbeat_timeout, duration, "10s", reserved, "How long a known peer may stay silent before it is considered lost") \

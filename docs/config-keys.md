@@ -11,8 +11,7 @@ does; `reserved` means it is accepted and stored but not used yet.
 | Key | Type | Default | Status | Meaning |
 | --- | --- | --- | --- | --- |
 | `listen` | IPv4 `ip:port` | `0.0.0.0:0` | applied | Local IPv4 address and port to bind; port 0 lets the system choose |
-| `log_level` | log level | `info` | applied | Log level: off, error, warn, info, debug, trace |
-| `log_file` | text | (empty) | applied | File the log is appended to; empty means standard error |
+| `log_level` | log level | `info` | applied | Log level: off, error, warn, info, debug, trace (also critical); trace lines exist only in a library built with mdp_trace=true |
 | `peer_start_heartbeat_timeout` | duration, `<n>ms` or `<n>s` | `30s` | reserved | How long a newly connected peer may stay silent before it is considered lost |
 | `peer_heartbeat_delay` | duration, `<n>ms` or `<n>s` | `100ms` | applied | Interval between service packets to a peer and base of the confirmation retransmission back-off |
 | `peer_heartbeat_timeout` | duration, `<n>ms` or `<n>s` | `10s` | reserved | How long a known peer may stay silent before it is considered lost |

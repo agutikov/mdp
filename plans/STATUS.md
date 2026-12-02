@@ -23,3 +23,4 @@ P1-S3 done (`mdp::context` owns all state, no mutable globals: `tools/check_no_g
 Next: owner says "start P1" (P1-S0 first).
 P1-S4 done (counters/gauges per instance and peer: `stats_snapshot()`; log levels and sinks; JSON/CSV with `docs/stats-schema.json` generated and checked in the gate; F-011 filed).
 P1-S5 done (messaging API in `include/mdp/` and `docs/api.md`; synthetic traffic moved to `src/peer/`, gate steps `check_no_traffic_generation.sh`, `check_public_headers.sh`; `examples/` echo pair).
+P1-S5b done (logging through spdlog: hand-made logger removed, per-instance named `spdlog::logger`, `config::log{level, logger}`; trace compiled out via `SPDLOG_ACTIVE_LEVEL`; gate step `tools/check_no_custom_logger.sh`).

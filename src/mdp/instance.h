@@ -4,15 +4,17 @@
 
 #include "mdp/context.h"
 
-#include "logger.h"
 #include "peer.h"
 #include "receiver.h"
 #include "sender.h"
 #include "stat_counters.h"
 
+#include <spdlog/spdlog.h>
+
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -34,9 +36,9 @@ struct context::impl
     asio::io_context io;
     asio::ip::udp::socket sock;
 
-    logger log;
-    atomic_counters ctrs;       // the whole instance
-    atomic_io_counters io_ctrs; // socket calls
+    std::shared_ptr<spdlog::logger> log; // named by the local endpoint, not registered with spdlog
+    atomic_counters ctrs;                // the whole instance
+    atomic_io_counters io_ctrs;          // socket calls
 
     receiver_state rstate;
     sender_state sstate;

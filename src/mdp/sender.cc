@@ -221,19 +221,19 @@ static void sender_send_messages(mdp::context::impl& inst)
         int r = sendmmsg(inst.sock.native_handle(), sstate.messages + sstate.msg_sent, sstate.msg_count - sstate.msg_sent, 0);
         if (r <= 0) {
             int err = errno;
-            MDP_LOG(inst.log, mdp::log_level::debug, "sender", "sendmmsg(): r=%d, errno=%d (%s)", r, err, strerror(err));
+            SPDLOG_LOGGER_DEBUG(inst.log, "[sender] sendmmsg(): r={}, errno={} ({})", r, err, strerror(err));
 
             if (err == EAGAIN || err == EWOULDBLOCK || err == EINTR || err == ECONNREFUSED) {
                 continue;
             }
 
-            MDP_LOG(inst.log, mdp::log_level::error, "sender", "sendmmsg() failed, stopping the instance");
+            SPDLOG_LOGGER_ERROR(inst.log, "[sender] sendmmsg() failed, stopping the instance");
             inst.fail({ mdp::error_code::send_failed, err, "sendmmsg() failed: " + std::string(strerror(err)) });
             return;
         }
         add(inst.io_ctrs.sendmmsg_calls);
         add(inst.io_ctrs.sendmmsg_datagrams, r);
-        MDP_TRACE_LOG(inst.log, "sender", "sendmmsg() sent %d of %d", r, sstate.msg_count - sstate.msg_sent);
+        SPDLOG_LOGGER_TRACE(inst.log, "[sender] sendmmsg() sent {} of {}", r, sstate.msg_count - sstate.msg_sent);
 
         // Count the sent datagrams by class, for the instance and for the peer
         for (int i = sstate.msg_sent; i < sstate.msg_sent + r; i++) {

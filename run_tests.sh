@@ -16,6 +16,9 @@ tools/check_no_globals.sh
 step "no direct printing in the library"
 tools/check_no_stdio.sh
 
+step "no hand-made logging code in the library (spdlog only)"
+tools/check_no_custom_logger.sh
+
 step "no traffic generation in the library"
 tools/check_no_traffic_generation.sh
 

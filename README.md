@@ -19,7 +19,7 @@ This page describes what the code does today.
   `receive`, `poll_events`, `message_state`, and a configuration with a string
   and a dictionary form ([docs/config-keys.md](docs/config-keys.md)).
 - Counters and gauges per instance and per peer (`context::stats_snapshot()`),
-  JSON and CSV output, and log levels with a per-instance sink:
+  JSON and CSV output, and spdlog logging with a named logger per instance:
   [docs/statistics.md](docs/statistics.md).
 - Peers are identified by UDP address; they are created by `connect()` or on
   the first packet from them.
@@ -46,8 +46,10 @@ This page describes what the code does today.
 
 ## Build and run
 
-Requires Meson, Ninja, a C++20 compiler and the Asio headers
-(e.g. `apt install libasio-dev`).
+Requires Meson, Ninja, a C++20 compiler, the Asio headers
+(e.g. `apt install libasio-dev`) and spdlog with fmt (e.g.
+`apt install libspdlog-dev`). spdlog is part of the public headers
+(`mdp::config::log`), so programs that use the library need it too.
 
 ```
 meson setup build

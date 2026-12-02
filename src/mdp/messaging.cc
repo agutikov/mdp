@@ -116,7 +116,7 @@ peer_id context::connect(const endpoint& address)
     bool created = false;
     auto peer = impl_->peers.get_or_create_peer(address, &created);
     if (created) {
-        MDP_LOG(impl_->log, mdp::log_level::info, "peers", "new peer %s", to_string(address).c_str());
+        SPDLOG_LOGGER_INFO(impl_->log, "[peers] new peer {}", to_string(address));
     }
     peer->pinned.store(true, std::memory_order_relaxed);
     return peer->id;

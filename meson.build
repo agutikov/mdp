@@ -17,15 +17,26 @@ assert(cxx.has_header('asio.hpp'), 'Asio required, please install e.g. "apt inst
 #judy_lib_dep = declare_dependency(link_args: '-lJudy')
 #assert(cxx.has_header('Judy.h'), 'judy array headers required, please install e.g. "apt install libjudy-dev"')
 
-external_deps = [thread_dep]#, judy_lib_dep, boost_dep, boost_po_dep]
+# Logging goes through spdlog (which brings fmt); it is part of the public
+# headers (config::log), so every user of the library needs it too.
+spdlog_dep = dependency('spdlog', required : false)
+if not spdlog_dep.found()
+    error('spdlog required, please install e.g. "apt install libspdlog-dev"')
+endif
+
+external_deps = [thread_dep, spdlog_dep]#, judy_lib_dep, boost_dep, boost_po_dep]
 
 inc = include_directories('include')
 
 # Warnings are errors, tests and sources alike.
 werror_args = ['-Werror']
 
-# Trace log lines are compiled in only with -Dmdp_trace=true.
-trace_args = get_option('mdp_trace') ? ['-DMDP_TRACE'] : []
+# Trace log lines are compiled in only with -Dmdp_trace=true: spdlog removes
+# the call sites above SPDLOG_ACTIVE_LEVEL at compile time.
+trace_args = ['-DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG']
+if get_option('mdp_trace')
+    trace_args = ['-DMDP_TRACE', '-DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_TRACE']
+endif
 
 # Programs that use the library (mdp_peer, examples) are compiled against a
 # directory that holds nothing but copies of the public headers

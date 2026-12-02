@@ -60,7 +60,8 @@
  *   documentation).
  *
  * Logging and statistics
- *   config::log selects the level and the sink of the instance's log lines;
+ *   config::log selects the level and, optionally, the spdlog logger whose sinks the
+ *   instance's log lines go to (one named logger per instance);
  *   stats_snapshot() returns the counters and gauges (mdp/stats.h).
  */
 

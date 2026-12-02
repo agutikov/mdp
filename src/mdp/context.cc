@@ -2,6 +2,8 @@
 
 #include "instance.h"
 
+#include <spdlog/sinks/stdout_color_sinks.h>
+
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -53,13 +55,18 @@ int clamp_buffer(size_t n)
 
 } // namespace
 
-context::impl::impl(config c) : cfg(validated(c)), sock(io), log(cfg.log, ""), peers(cfg.peer_heartbeat_delay)
+context::impl::impl(config c) : cfg(validated(c)), sock(io), peers(cfg.peer_heartbeat_delay)
 {
     sock.open(cfg.listen.protocol());
     sock.bind(cfg.listen);
     sock.set_option(asio::ip::udp::socket::receive_buffer_size(clamp_buffer(cfg.socket_receive_buffer)));
     sock.set_option(asio::ip::udp::socket::send_buffer_size(clamp_buffer(cfg.socket_send_buffer)));
-    log.set_instance(to_string(sock.local_endpoint()));
+    auto base = cfg.log.logger;
+    if (!base) {
+        base = std::make_shared<spdlog::logger>("", std::make_shared<spdlog::sinks::stderr_color_sink_mt>());
+    }
+    log = base->clone(to_string(sock.local_endpoint()));
+    log->set_level(cfg.log.level);
 }
 
 void context::impl::push_event(event_type type, peer_id peer, msg_id id)
@@ -70,7 +77,7 @@ void context::impl::push_event(event_type type, peer_id peer, msg_id id)
             events.pop_front();
             if (!events_overflow_warned) {
                 events_overflow_warned = true;
-                MDP_LOG(log, mdp::log_level::warn, "events", "events are not polled fast enough: dropping the oldest");
+                SPDLOG_LOGGER_WARN(log, "[events] events are not polled fast enough: dropping the oldest");
             }
         }
         events.push_back({ type, peer, id });
@@ -84,11 +91,9 @@ void context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, st
         std::lock_guard<std::mutex> lock(rx_mutex);
         if (peer->delivery_queue_length.load(std::memory_order_relaxed) >= cfg.max_enqueued_messages) {
             if (!peer->rx_overflow_warned.exchange(true)) {
-                MDP_LOG(log,
-                        mdp::log_level::warn,
-                        "peers",
-                        "peer %s: received messages are not consumed fast enough: dropping",
-                        mdp::to_string(peer->addr).c_str());
+                SPDLOG_LOGGER_WARN(log,
+                                   "[peers] peer {}: received messages are not consumed fast enough: dropping",
+                                   mdp::to_string(peer->addr));
             }
             return;
         }
@@ -123,7 +128,7 @@ void context::impl::fail(error e)
         }
         first_error = e;
     }
-    MDP_LOG(log, mdp::log_level::error, "context", "%s", e.message.c_str());
+    SPDLOG_LOGGER_ERROR(log, "[context] {}", e.message);
     request_stop();
     if (cfg.on_error) {
         cfg.on_error(e);
@@ -144,17 +149,15 @@ void context::start()
         throw std::logic_error("mdp::context::start(): already started or stopped");
     }
 
-    MDP_LOG(impl_->log,
-            mdp::log_level::info,
-            "context",
-            "starting on %s, send/recv buffer %zu/%zuKiB",
-            to_string(impl_->cfg.listen).c_str(),
-            impl_->cfg.socket_send_buffer / 1024,
-            impl_->cfg.socket_receive_buffer / 1024);
-    MDP_LOG(impl_->log, mdp::log_level::info, "context", "starting receiver thread");
+    SPDLOG_LOGGER_INFO(impl_->log,
+                       "[context] starting on {}, send/recv buffer {}/{}KiB",
+                       to_string(impl_->cfg.listen),
+                       impl_->cfg.socket_send_buffer / 1024,
+                       impl_->cfg.socket_receive_buffer / 1024);
+    SPDLOG_LOGGER_INFO(impl_->log, "[context] starting receiver thread");
     impl_->receiver_thread = std::thread(receiver_thread_loop, std::ref(*impl_));
     try {
-        MDP_LOG(impl_->log, mdp::log_level::info, "context", "starting sender thread");
+        SPDLOG_LOGGER_INFO(impl_->log, "[context] starting sender thread");
         impl_->sender_thread = std::thread(sender_thread_loop, std::ref(*impl_));
     } catch (...) {
         impl_->request_stop();
