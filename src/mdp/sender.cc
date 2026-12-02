@@ -37,8 +37,9 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
     struct mmsghdr* msg = &(sstate.messages[slot]);
 
     // fill UDP destination address
-    // TODO: Lifetime of the peer and address
-    msg->msg_hdr.msg_name = (void*)addr.data(); // TODO: Lifetime
+    // The address belongs to a peer record; only the sender thread removes records
+    // (idle eviction), never while a batch is being built or sent.
+    msg->msg_hdr.msg_name = (void*)addr.data();
     msg->msg_hdr.msg_namelen = addr.size();
 
     mdp::wire::header h;

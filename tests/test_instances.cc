@@ -1,7 +1,8 @@
 // Two contexts in one process exchange packets over loopback.
 //
-// Loss-robust properties are asserted (the loopback of some hosts drops datagrams): something arrives, nothing arrives that was
-// not sent, and each side learns the other as a peer.
+// Every message sent reaches the other instance exactly once (the datagrams
+// the sender repeats are counted as duplicates), and each side learns the other
+// as a peer.
 #include "check.h"
 
 #include "load_generator.h"
@@ -72,14 +73,15 @@ int main()
     CHECK_EQ(generate_load(tx, tx.connect(rx.local_endpoint()), N, 1024, never), N);
 
     CHECK(wait_for([&] { return tx.stats_snapshot().counters.tx_packets >= static_cast<uint64_t>(N); }));
-    CHECK(wait_for([&] { return rx.stats_snapshot().counters.rx_data_packets > 0; }));
+    auto distinct = [](const mdp::counters& c) { return c.rx_data_packets - c.duplicates_dropped; };
+    CHECK(wait_for([&] { return distinct(rx.stats_snapshot().counters) == static_cast<uint64_t>(N); }));
     // Let in-flight datagrams land.
     std::this_thread::sleep_for(500ms);
 
     auto s = tx.stats_snapshot().counters;
     auto r = rx.stats_snapshot().counters;
-    CHECK(r.rx_data_packets > 0);
-    CHECK(r.rx_data_packets <= static_cast<uint64_t>(N));
+    CHECK_EQ(distinct(r), static_cast<uint64_t>(N));
+    CHECK(r.rx_data_packets >= static_cast<uint64_t>(N));
     CHECK(r.rx_data_bytes == r.rx_data_packets * 1044);
     CHECK(r.rx_packets >= r.rx_data_packets);
     CHECK(s.tx_packets >= static_cast<uint64_t>(N));

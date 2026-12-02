@@ -169,9 +169,10 @@ def selftest():
     assert a == b and 1000 < len(a) < 2000, len(a)
     assert a != decide_drops(43, 0.3, 5000)
 
-    # The host's loopback may itself lose datagrams (a netem qdisc on lo has
-    # been observed), so every hop is retried until a datagram with this
-    # round's sequence number arrives; what is asserted is that the shim
+    # Every hop is retried until a datagram with this round's sequence number
+    # arrives (a short socket timeout on a loaded host can expire before the
+    # forwarding thread is scheduled; this is the only reason for the retry,
+    # the loopback itself loses nothing); what is asserted is that the shim
     # forwarded every datagram it received, unchanged, and dropped none.
     target = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     target.bind(("127.0.0.1", 0))

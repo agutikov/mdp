@@ -4,8 +4,8 @@ Witnesses run against the original build (tag mdp-original) and print a few
 normalized lines that are compared with expected.txt by run_all.sh. Numbers
 that vary from run to run go to stderr; stdout carries only invariants.
 
-The host's loopback may lose datagrams on its own (a netem qdisc on lo has been
-observed), so raw sends are retried until the effect is seen.
+Raw sends are retried until the effect is seen: a witness must not depend on a
+single datagram being scheduled in time on a loaded host.
 """
 import os
 import re

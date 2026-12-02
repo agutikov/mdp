@@ -14,9 +14,9 @@ every datagram handed to sendmmsg and returned by recvmmsg (flags, id, size,
 FNV-1a hash of the payload): this is the "wire" record, without a packet
 capture (which would need privileges).
 
-A host loopback may lose datagrams (a netem qdisc has been observed on `lo`)
-and Y's socket buffer may overflow, so neither the count nor the identity of
-received messages is compared. Compared, per run and then across builds:
+The loopback loses nothing here (N messages of 1 KiB are far below Y's socket
+buffer, and no netem qdisc is attached to `lo`), so every message must arrive. Compared, per run and then across
+builds:
 
   exact (must be identical in every run of both builds)
     - X sent every id 1..N exactly once as data; all data payloads identical to
@@ -29,9 +29,7 @@ received messages is compared. Compared, per run and then across builds:
         X.ccmid == highest data id Y received      (X learned the confirmations)
         Y.pccmid == X.ccmid                        (Y learned X's watermark)
         X.pccmid == 0 and Y.ccmid == 0             (Y sent no data)
-  tolerance (loss-robust)
-    - lost data messages (sent - received) <= LOSS_TOLERANCE * N
-    - the highest received id >= N - LOSS_TOLERANCE * N
+    - every id 1..N arrived (lost == 0, highest received id == N)
 
 "Convergence" = the relations above hold on the values the peers print; the
 harness waits for it (confirmations are repeated with backoff by the library),
@@ -53,7 +51,6 @@ import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LOOP = "127.0.0.1"
-LOSS_TOLERANCE = 0.05
 GENERATOR_PAYLOAD = b"\xab" * 1024
 
 
@@ -196,10 +193,10 @@ def summarize(xrows, yrows, count, converged, maxrecv, xp, yp):
     if {(r[1], r[3], r[4], r[5]) for r in ys_data} - {(0, 1024, 1044, EXPECTED_HASH)}:
         problems.append("Y received payload differing from what X sent")
     lost = count - len(set(recv_ids))
-    if lost > LOSS_TOLERANCE * count:
-        problems.append("lost %d of %d (> %.0f%%)" % (lost, count, LOSS_TOLERANCE * 100))
-    if maxrecv < count - LOSS_TOLERANCE * count:
-        problems.append("highest received id %d far below N" % maxrecv)
+    if lost:
+        problems.append("lost %d of %d" % (lost, count))
+    if maxrecv != count:
+        problems.append("highest received id %d, not N" % maxrecv)
     xflags = {r[1] for r in xrows if r[0] == "S"}
     yflags = {r[1] for r in yrows if r[0] == "S"}
     if xflags != {0x00, 0x81}:

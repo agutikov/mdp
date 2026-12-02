@@ -1,13 +1,10 @@
 // Counters: each event is counted exactly once, and the counters of two
-// instances agree up to what the network lost.
+// instances agree: what one sent the other received (the loopback, with the
+// large socket buffers of the configuration, loses nothing; the counters are
+// read after stop(), when they no longer move).
 //
-// The host loopback may drop datagrams (a netem qdisc has been observed on
-// lo), so:
-//  - injected datagrams are sent again until the receiving instance has
-//    counted one more datagram; the count, not the send, is what is checked;
-//  - properties that tie two instances together are inequalities with a
-//    tolerance far above the loss rate, or identities that hold per instance
-//    (read after stop(), when the counters no longer move).
+// Each injected datagram is sent once; the receiving instance's count is what
+// is checked.
 #include "check.h"
 
 #include "load_generator.h"
@@ -51,8 +48,8 @@ static bool wait_for(F pred, std::chrono::milliseconds limit = 10s)
 
 using raw_socket = raw::socket_to;
 
-// Sends `p` until the instance has counted one more received datagram; returns
-// the counters before and after (after a short settling time).
+// Sends `p` once and waits until the instance has counted one more received
+// datagram; returns the counters before and after (after a short settling time).
 struct delta
 {
     mdp::counters before, after;
@@ -63,12 +60,8 @@ static delta inject(mdp::context& c, raw_socket& r, raw::bytes p)
 {
     delta d;
     d.before = c.stats_snapshot().counters;
-    bool seen = false;
-    for (int attempt = 0; attempt < 100 && !seen; attempt++) {
-        r.send(p);
-        seen = wait_for([&] { return c.stats_snapshot().counters.rx_packets > d.before.rx_packets; }, 200ms);
-    }
-    CHECK(seen);
+    r.send(p);
+    CHECK(wait_for([&] { return c.stats_snapshot().counters.rx_packets > d.before.rx_packets; }, 10s));
     std::this_thread::sleep_for(60ms); // the receiver thread finishes the datagram
     d.after = c.stats_snapshot().counters;
     return d;
@@ -242,7 +235,7 @@ static void two_instances()
 
     auto first_sends = [&](const mdp::stats& s) { return s.counters.messages_sent - s.counters.retransmissions_data; };
     CHECK(wait_for([&] { return first_sends(tx.stats_snapshot()) >= N; }));
-    CHECK(wait_for([&] { return rx.stats_snapshot().counters.rx_data_packets >= N * 9 / 10; }));
+    CHECK(wait_for([&] { return rx.stats_snapshot().counters.rx_data_packets >= N; }));
     // tx stops first: from then on rx receives nothing but what was in flight
     tx.stop();
     std::this_thread::sleep_for(300ms);
@@ -284,17 +277,11 @@ static void two_instances()
     }
     CHECK_EQ(t.counters.tx_packets, attributed);
 
-    // Conservation between the two: tx sent everything rx received (the rx
-    // side only hears from tx) and the difference is what the network lost.
-    // The loopback loses about 1 %; 10 % plus a few packets is the tolerance.
-    CHECK(r.counters.rx_packets <= t.counters.tx_packets);
-    uint64_t lost = t.counters.tx_packets - r.counters.rx_packets;
-    CHECK(lost <= t.counters.tx_packets / 10 + 3);
-    CHECK(r.counters.rx_data_packets <= sent);
-    CHECK(r.counters.rx_data_packets >= N * 9 / 10);
-    CHECK(t.counters.tx_bytes >= r.counters.rx_bytes);
-    uint64_t lost_bytes = t.counters.tx_bytes - r.counters.rx_bytes;
-    CHECK(lost_bytes >= lost * 28 && lost_bytes <= lost * DATAGRAM);
+    // Conservation between the two: the rx side only hears from tx, and tx
+    // sent and rx received the same datagrams, byte for byte.
+    CHECK_EQ(r.counters.rx_packets, t.counters.tx_packets);
+    CHECK_EQ(r.counters.rx_data_packets, sent);
+    CHECK_EQ(r.counters.rx_bytes, t.counters.tx_bytes);
 
     // Gauges
     CHECK_EQ(t.peer_count, t.peers.size());
