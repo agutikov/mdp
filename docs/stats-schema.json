@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP statistics snapshot (mdp::stats_to_json)",
   "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
-  "x-schema-version": 6,
+  "x-schema-version": 7,
   "x-csv-columns": [
     "schema",
     "t_ms",
@@ -52,6 +52,7 @@
     "messages_confirmed_delivered",
     "messages_timed_out",
     "messages_delivery_timed_out",
+    "messages_peer_restarted",
     "retransmissions_data",
     "confirmations_ignored",
     "window_anomalies",
@@ -65,6 +66,8 @@
     "filter_duplicated",
     "filter_delayed",
     "peers_evicted",
+    "peers_restarted",
+    "stale_incarnation",
     "reordered_seen",
     "pending_transmissions",
     "pending_confirmations",
@@ -91,7 +94,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 6,
+      "const": 7,
       "description": "Schema version"
     },
     "peer_count": {
@@ -163,6 +166,7 @@
         "messages_confirmed_delivered",
         "messages_timed_out",
         "messages_delivery_timed_out",
+        "messages_peer_restarted",
         "retransmissions_data",
         "confirmations_ignored",
         "window_anomalies",
@@ -176,6 +180,8 @@
         "filter_duplicated",
         "filter_delayed",
         "peers_evicted",
+        "peers_restarted",
+        "stale_incarnation",
         "reordered_seen"
       ],
       "properties": {
@@ -394,6 +400,11 @@
           "minimum": 0,
           "description": "Received-confirmed messages whose delivered-confirmation did not arrive in time"
         },
+        "messages_peer_restarted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages ended because the peer started a new run before confirming them (outcome unknown)"
+        },
         "retransmissions_data": {
           "type": "integer",
           "minimum": 0,
@@ -458,6 +469,16 @@
           "type": "integer",
           "minimum": 0,
           "description": "Idle peers removed from the peer table (instance only)"
+        },
+        "peers_restarted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Times a peer was recognised as a new run (a greater incarnation): its old state was dropped"
+        },
+        "stale_incarnation": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Confirmations dropped because they come from an older run of the peer or answer an older run of this instance"
         },
         "reordered_seen": {
           "type": "integer",

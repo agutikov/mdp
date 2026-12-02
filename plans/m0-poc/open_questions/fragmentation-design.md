@@ -16,7 +16,7 @@ the payload of a full datagram; a datagram is at most `H + p`. Receive buffers a
 the same for data and confirmations (the receiver does not know which a datagram
 is before reading it), so a confirmation also fits `H + p`.
 
-Message of `n` bytes (1 <= n <= `max_message_size` <= 8 * (p - 16) * p):
+Message of `n` bytes (1 <= n <= `max_message_size` <= 8 * (p - 24) * p):
 
 * `n <= p`: one datagram, flags 0, `size` = n, `block` = 0. **The S6 packet,
   unchanged.**
@@ -36,32 +36,33 @@ of another size fails the length check.
 
 Boundary arithmetic (`p` = 1024; 0 is not a message):
 
-| n | 0 | 1 | p-1 | p | p+1 | 2p | 2p+1 | k*p | max (n = 8 257 536) |
+| n | 0 | 1 | p-1 | p | p+1 | 2p | 2p+1 | k*p | max (n = 8 192 000) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| datagrams | none | 1 | 1 | 1 | 2 | 2 | 3 | k | 8 064 |
+| datagrams | none | 1 | 1 | 1 | 2 | 2 | 3 | k | 8 000 |
 | flag | - | no | no | no | yes | yes | yes | yes (k>=2) | yes |
 
 ## 2. Computed sizes
 
 The whole bitmap of an incomplete message is one confirmation entry (section 3).
-Datagram = header 20 + watermark word 8 + id word 8 + bitmap, so at most
-`p - 16` bitmap bytes = `8 * (p - 16)` blocks = `8 * (p - 16) * p` message bytes:
+Datagram = header 20 + watermark word 8 + incarnation word 8 + id word 8 + bitmap, so at most
+`p - 24` bitmap bytes = `8 * (p - 24)` blocks = `8 * (p - 24) * p` message bytes (P1a-A4 had `p - 16`
+before the incarnation word of Q-008 took 8 bytes):
 
 | block `p` | datagram | bitmap bytes | max blocks | max message |
 | --- | --- | --- | --- | --- |
-| 1 KiB | 1044 | 1008 | 8 064 | 8 257 536 (7.9 MiB) |
-| 4 KiB | 4116 | 4080 | 32 640 | 133 693 440 (127.5 MiB) |
-| 8 KiB | 8212 | 8176 | 65 408 | 535 822 336 (511 MiB) |
+| 1 KiB | 1044 | 1000 | 8 000 | 8 192 000 (7.8 MiB) |
+| 4 KiB | 4116 | 4072 | 32 576 | 133 431 296 (127.2 MiB) |
+| 8 KiB | 8212 | 8168 | 65 344 | 535 298 048 (510.5 MiB) |
 
 MTU: at least `20 + p + 28`; 1 KiB fits 1500, the others need 9000.
 
 Worked row, 4 MiB (4,194,304 bytes) at 1 KiB blocks: 4096 blocks, the last
 carries 1024 bytes (the size is a multiple of the block); bitmap = 64 words =
 512 bytes, entry = 1 + 64 = 65 words = 520 bytes, one datagram of
-20 + 8 + 520 = 548 bytes against 4.2 MB of data. At 5000 bytes: 5 blocks, the last
-has 904 bytes, bitmap 1 word, entry 2 words, datagram 20 + 8 + 16 = 44 bytes.
-The largest message at 1 KiB: 8064 blocks, 126 words, entry 127 words = 1016
-bytes, datagram exactly 20 + 1024 = 1044.
+20 + 16 + 520 = 556 bytes against 4.2 MB of data. At 5000 bytes: 5 blocks, the last
+has 904 bytes, bitmap 1 word, entry 2 words, datagram 20 + 16 + 16 = 52 bytes.
+The largest message at 1 KiB: 8000 blocks, 125 words, entry 126 words = 1008
+bytes, datagram exactly 20 + 16 + 1008 = 1044.
 
 ## 3. Confirmations of multi-block messages
 
@@ -168,7 +169,7 @@ is allocated before step 5:
    otherwise copied into place, bit set, `last_progress = now`; last block ->
    completion (below);
 5. unknown message, validated **before any allocation**:
-   `n <= max_message_size`, which is at most `8 * (p - 16) * p` so the block
+   `n <= max_message_size`, which is at most `8 * (p - 24) * p` so the block
    count is within the bitmap one datagram holds, else `blocks_oversized`; fewer than
    `max_incomplete_messages` incomplete messages (all peers); and `n +
    bitmap bytes` fits `max_reassembly_bytes` (all peers). Over a limit: the
@@ -189,13 +190,13 @@ Reassembly memory (`n + bitmap`, gauge `reassembly_bytes`) never exceeds
 before allocating.
 
 Limits (defaults): `max_message_size` 0 = the most the block size carries
-(8 * (p - 16) * p: 7.9 / 127.5 / 511 MiB; a lower value is configurable, a higher
+(8 * (p - 24) * p: 7.8 / 127.2 / 510.5 MiB; a lower value is configurable, a higher
 one refused); `max_reassembly_bytes` 0 = four times the message size limit in
 effect (an explicit value must be >= `max_message_size`: a configuration that
 could never accept a legal message is refused); `max_incomplete_messages` 1024;
 `reassembly_timeout` 30 s; `block_size` 1 KiB. There is no minimum packet size:
 the block size is fixed per instance, so the bitmap a peer can make us allocate is
-at most `p - 16` bytes per message.
+at most `p - 24` bytes per message.
 
 Garbage collection: a message with no new block for `reassembly_timeout` is
 released (counted `reassemblies_expired`); the timer restarts at every new

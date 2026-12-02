@@ -159,7 +159,7 @@ static void byte_limit()
     CHECK_EQ(s.gauges.reassembly_bytes, 3 * window_cost(N));
     CHECK_EQ(s.counters.blocks_dropped_limit, 3u);
     // the sender gives up on message 3 (its watermark passes it): the memory returns at once
-    inject(rx, r, raw::confirmation(3, {}));
+    inject(rx, r, raw::confirmation(3, {}, rx.incarnation()));
     CHECK(wait_for([&] { return rx.stats_snapshot().gauges.incomplete_messages == 0; }));
     CHECK_EQ(rx.stats_snapshot().gauges.reassembly_bytes, 0u);
     rx.stop();

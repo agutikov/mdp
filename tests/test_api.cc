@@ -119,8 +119,17 @@ static void blacklisting()
     b.blacklist(a.local_endpoint(), false);
     CHECK(!b.peer(ba)->blacklisted);
     CHECK(a.send(ab, bytes("accepted")).status == mdp::send_status::ok);
-    CHECK_EQ(b.receive(in, 10, 5s), 1u);
-    CHECK_EQ(text(in[0].payload), std::string("accepted"));
+    // a had no answer from b while it was blacklisted, so the first message waited with the second:
+    // both arrive once b answers (a message is not sent before the peer answered).
+    std::set<std::string> got;
+    for (int i = 0; i < 50 && got.size() < 2; i++) {
+        in.clear();
+        b.receive(in, 10, 100ms);
+        for (auto& m : in) {
+            got.insert(text(m.payload));
+        }
+    }
+    CHECK(got == (std::set<std::string>{ "dropped", "accepted" }));
 }
 
 static void send_errors_and_limits()

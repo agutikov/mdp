@@ -33,6 +33,20 @@ static std::span<const std::byte> text(const char* s)
     return { reinterpret_cast<const std::byte*>(s), std::strlen(s) };
 }
 
+static void incarnations()
+{
+    // 42 bits of milliseconds, 14 bits of process id; ordered by time first
+    CHECK_EQ(make_incarnation(1, 0), uint64_t{ 1 } << 14);
+    CHECK_EQ(make_incarnation(1, 0x4001), (uint64_t{ 1 } << 14) | 1u); // the pid is cut to 14 bits
+    CHECK(make_incarnation(5, 16383) < make_incarnation(6, 0));
+    CHECK(make_incarnation(5, 1) < make_incarnation(5, 2));
+    CHECK_EQ(make_incarnation(1'700'000'000'000, 4242), raw::peer_incarnation);
+    CHECK(make_incarnation(1'700'000'000'000, 1) <= incarnation_mask); // fits 56 bits until the year 2109
+    CHECK(next_incarnation(10, 5) == 10);
+    CHECK(next_incarnation(5, 5) > 5);
+    CHECK(next_incarnation(4, 5) > 5);
+}
+
 static void crc_and_integers()
 {
     CHECK_EQ(crc32(text("123456789")), 0xCBF43926u);
@@ -85,16 +99,27 @@ static void vectors()
     CHECK_EQ(p.h.flags, 0u);
     CHECK(p.payload.size() == 4 && std::memcmp(p.payload.data(), "abcd", 4) == 0);
 
-    // Heartbeat: watermark 7.
-    mdp::buffer hb7 = hex("81000000000000000000000800000000ab3a1ca30000000000000007");
+    // Heartbeat: watermark 7, the sender's incarnation (raw::peer_incarnation), answering no run.
+    mdp::buffer hb7 = hex("8100000000000000000000100000000017e653c200000000000000070062f3f95a001092");
     p = parse(hb7.cspan(), false, true, B);
     CHECK(p.cls == pkt_class::heartbeat);
     CHECK_EQ(p.watermark(), 7u);
     CHECK_EQ(count_entries(p), 0u);
     CHECK(same(raw::confirmation(7, {}).cspan(), hb7));
+    CHECK_EQ(p.incarnation(), raw::peer_incarnation);
+    CHECK_EQ(p.answers(), 0u);
+
+    // The same heartbeat answering the run 0x123456789abc of the receiver (the header id field).
+    mdp::buffer hb7a = hex("8100123456789abc0000001000000000c3fc361000000000000000070062f3f95a001092");
+    p = parse(hb7a.cspan(), false, true, B);
+    CHECK(p.cls == pkt_class::heartbeat);
+    CHECK_EQ(p.answers(), 0x123456789abcull);
+    CHECK_EQ(p.incarnation(), raw::peer_incarnation);
+    CHECK(same(raw::confirmation(7, {}, 0x123456789abcull).cspan(), hb7a));
 
     // Confirmation: watermark 5, received 10, delivered 11.
-    mdp::buffer conf = hex("81000000000000000000001800000000af89b3700000000000000005400000000000000a080000000000000b");
+    mdp::buffer conf =
+        hex("8100000000000000000000200000000071210d4f00000000000000050062f3f95a001092400000000000000a080000000000000b");
     p = parse(conf.cspan(), false, true, B);
     CHECK(p.cls == pkt_class::confirmation);
     CHECK_EQ(p.watermark(), 5u);
@@ -106,9 +131,9 @@ static void vectors()
     CHECK(same(raw::confirmation(5, { raw::received(10), raw::delivered(11) }).cspan(), conf));
 
     // encode_confirmation
-    mdp::buffer out(24);
+    mdp::buffer out(32);
     std::array<uint64_t, 2> e = { raw::received(10), raw::delivered(11) };
-    encode_confirmation(out.span(), 5, e);
+    encode_confirmation(out.span(), 5, raw::peer_incarnation, e);
     CHECK(same(conf.cspan().subspan(20), out));
 
     header back = decode_header(std::span<const std::byte, header_size>(data.data(), header_size));
@@ -177,6 +202,12 @@ static void validation()
     // confirmations
     CHECK(why(raw::datagram(0x81, 0, {})) == malformed_reason::confirmation_size);
     CHECK(why(raw::datagram(0x81, 0, raw::filled(12, 0).cspan())) == malformed_reason::confirmation_size);
+    CHECK(why(raw::datagram(0x81, 0, raw::words({ 7 }).cspan())) == malformed_reason::confirmation_size); // no incarnation word
+    // the incarnation word: not 0, 56 bits at most; the run answered (header id field) is any value
+    CHECK(why(raw::confirmation(0, {}, 0, 0)) == malformed_reason::flags);
+    CHECK(why(raw::confirmation(0, {}, 0, uint64_t{ 1 } << 56)) == malformed_reason::flags);
+    CHECK(why(raw::confirmation(0, {}, 0, incarnation_mask)) == malformed_reason::none);
+    CHECK(why(raw::confirmation(0, {}, incarnation_mask, 1)) == malformed_reason::none);
     CHECK(why(raw::confirmation(id_limit + 1, {})) == malformed_reason::id);
     CHECK(why(raw::confirmation(id_limit, {})) == malformed_reason::none);
     CHECK(why(raw::confirmation(raw::received(3), {})) == malformed_reason::flags); // flags on the watermark
@@ -194,6 +225,7 @@ static void validation()
 int main()
 {
     crc_and_integers();
+    incarnations();
     vectors();
     validation();
     return CHECK_RESULT();

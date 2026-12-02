@@ -101,17 +101,23 @@ void seal(std::span<std::byte, header_size> header_bytes, std::span<const std::b
     put_u32(header_bytes.subspan<16, 4>(), enabled ? checksum(header_bytes, payload) : 0);
 }
 
-void encode_confirmation(std::span<std::byte> out, uint64_t watermark, std::span<const uint64_t> entries)
+void encode_confirmation(std::span<std::byte> out, uint64_t watermark, uint64_t incarnation, std::span<const uint64_t> entries)
 {
     put_u64(out.subspan<0, 8>(), watermark);
+    put_u64(out.subspan<8, 8>(), incarnation);
     for (size_t i = 0; i < entries.size(); i++) {
-        put_u64(out.subspan(8 * (i + 1)).first<8>(), entries[i]);
+        put_u64(out.subspan(confirmation_prefix_bytes + 8 * i).first<8>(), entries[i]);
     }
 }
 
 uint64_t parsed::watermark() const
 {
     return get_u64(payload.first<8>());
+}
+
+uint64_t parsed::incarnation() const
+{
+    return get_u64(payload.subspan<8, 8>());
 }
 
 size_t parse_entry_word(std::span<const std::byte> payload, size_t offset, entry_view& out, malformed_reason& why)
@@ -215,7 +221,7 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
         r.cls = pkt_class::other;
         return r;
     }
-    if (r.h.size < 8 || r.h.size % 8 != 0 || r.h.size > block_size) {
+    if (r.h.size < confirmation_prefix_bytes || r.h.size % 8 != 0 || r.h.size > block_size) {
         return bad(malformed_reason::confirmation_size);
     }
     uint64_t w = r.watermark();
@@ -225,9 +231,13 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
     if (entry_id(w) > id_limit) {
         return bad(malformed_reason::id);
     }
+    uint64_t inc = r.incarnation();
+    if (inc == 0 || (inc & ~incarnation_mask) != 0) {
+        return bad(malformed_reason::flags);
+    }
     // Entries of one word are checked here; the first blocks entry has a bitmap whose
     // length is known only to the reader that knows the message (for_each_entry).
-    for (size_t off = 8; off < r.payload.size(); off += 8) {
+    for (size_t off = confirmation_prefix_bytes; off < r.payload.size(); off += 8) {
         entry_view v;
         malformed_reason why = malformed_reason::none;
         if (parse_entry_word(r.payload, off, v, why) == 0) {
@@ -237,7 +247,7 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
             break;
         }
     }
-    r.cls = r.h.size == 8 ? pkt_class::heartbeat : pkt_class::confirmation;
+    r.cls = r.h.size == confirmation_prefix_bytes ? pkt_class::heartbeat : pkt_class::confirmation;
     return r;
 }
 

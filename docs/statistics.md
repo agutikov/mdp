@@ -40,7 +40,7 @@ any thread at any time, also after `stop()`.
   `messages_confirmed_received` / `messages_confirmed_delivered` the first
   received / delivered confirmation of a message; `confirmations_ignored` entries
   for messages that were not waiting (repeats, late ones);
-  `filter_tx_dropped`, `filter_rx_dropped`, `filter_duplicated`, `filter_corrupted`, `filter_delayed` what a packet filter did; `peers_evicted` idle peers removed; `messages_delivery_timed_out` received messages whose delivered confirmation did
+  `filter_tx_dropped`, `filter_rx_dropped`, `filter_duplicated`, `filter_corrupted`, `filter_delayed` what a packet filter did; `peers_evicted` idle peers removed; `peers_restarted` peers recognised as a new run (a greater incarnation) and `messages_peer_restarted` the messages that ended because of it (outcome unknown); `stale_incarnation` confirmations dropped because they come from an older run of the peer or answer an older run of this instance; `messages_delivery_timed_out` received messages whose delivered confirmation did
   not come; `duplicates_dropped`, `stale_dropped`, `rx_queue_full`, `reordered_seen`
   on the receiving side; `window_anomalies` is expected to stay 0.
 - **Large messages.** A message larger than one datagram is sent as blocks;
@@ -96,6 +96,6 @@ holds a level and an optional logger.
   library built with `meson setup build -Dmdp_trace=true`, which sets
   `SPDLOG_ACTIVE_LEVEL` to trace for the library; otherwise they are compiled
   out, `trace` behaves as `debug` and `mdp::trace_compiled()` returns false.
-- At `warn`, a peer whose data is dropped as stale (ids at or below its watermark) is reported at the 1st, 16th, 256th ... drop: "dropped N stale datagrams from X: peer restarted?". A restarted peer reusing ids is not told apart from its old run (see `include/mdp/context.h`, "Peers"); `stale_dropped` counts every such drop.
+- At `warn`, a peer whose data is dropped as stale (ids at or below its watermark) is reported at the 1st, 16th, 256th ... drop: "dropped N stale datagrams from X": late retransmissions of messages the peer gave up, or a restarted peer whose clock stepped back so that its new run looks older; `stale_dropped` counts every such drop. A peer recognised as a new run is reported once ("started a new run"); confirmations of an older run of a peer are reported at the 1st, 16th, 256th ... drop ("of an older run"). See `include/mdp/context.h`, "Peers".
 - The library never prints anywhere else; `mdp_peer` takes the level from
   `MDP_LOG_LEVEL` and prints its once-a-second state from a snapshot.

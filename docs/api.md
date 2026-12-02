@@ -14,9 +14,10 @@ IPv6 listen address.
 | --- | --- |
 | `context`, `start`, `stop` (`stop(timeout)` drains), `stats_snapshot`, errors, logging | complete |
 | `connect`, `disconnect`, `blacklist`, `peers(active\|connected\|all)`, `peer` | complete; an unpinned, idle peer silent for `peer_heartbeat_timeout` is evicted and `config::on_peer_evicted` is called |
+| `incarnation`, `reset_peer`, `config::on_peer_restarted` | complete: a peer that starts again on the same address is recognised, see Peers |
 | `send`, `send_batch` | complete: one copy of the payload into library storage, one id per (message, peer) |
 | `receive` | complete; messages arrive from all peers in arrival order, each once |
-| `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout` are produced |
+| `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout`, `peer_restarted` are produced |
 | `message_state`, `message_states` | all states are reported |
 | `config::from_string`, `from_dict`, `to_string` | complete; two keys are still `reserved` (see config-keys.md) |
 | `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay, reorder and single-bit corruption on both directions, off by default |
@@ -24,8 +25,8 @@ IPv6 listen address.
 ## Behaviour of the data path
 
 A message may be up to `max_message_size` bytes: by default the most the block
-size carries, `8 * (block_size - 16) * block_size` (7.9 MiB with the default 1 KiB
-blocks, 127.5 MiB with 4 KiB, 511 MiB with 8 KiB; a lower value can be
+size carries, `8 * (block_size - 24) * block_size` (7.8 MiB with the default 1 KiB
+blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB; a lower value can be
 configured). One that does not fit a block (`block_size`: 1 KiB, 4 KiB or 8 KiB;
 a datagram is the 20-byte header plus at most one block, so the MTU must be at
 least `block_size + 48`: 1500 for 1 KiB, 9000 for 4 KiB and 8 KiB) is sent as
@@ -68,6 +69,31 @@ lists peers a datagram arrived from within `peer_heartbeat_timeout`;
 `peers(connected)` the pinned ones; `peers(all)` every record, blacklisted ones
 included. `blacklist(address)` makes the context drop the datagrams of that
 address without any reply and makes `send()` to it fail with `peer_blacklisted`.
+
+**A peer that starts again.** Every run of an instance has an incarnation
+(`context::incarnation()`: start time in milliseconds and process id, never 0,
+greater for a later start), announced in every confirmation, heartbeats included,
+together with the incarnation of the peer's run it answers. A peer record starts
+without data traffic: the instance announces its own incarnation, and messages
+wait (state `queued`) until the peer has answered it, which closes the window in
+which data of a new run could meet the old run's state. A message that waits as
+long as a sent one would need to run out of retransmissions ends as `timeout`.
+When a confirmation from an address carries a greater incarnation than the one
+known, the peer is a new run: what was received from the old run is forgotten,
+messages to it that were not yet confirmed end with event and state
+`peer_restarted` (the outcome is unknown: it may have had them), messages
+waiting for a delivered confirmation end with `delivery_timeout`,
+`peers_restarted` counts it, `config::on_peer_restarted` is called, and the record
+(peer id, pin, counters) and the ids to the peer continue: its next ids are those
+after the last one sent. Entries and watermark of a confirmation count only when
+it answers the instance's current run; one that answers another run, or none, is
+ignored (`stale_incarnation` when it names another), and one from an older run
+of the peer is dropped whole. `reset_peer(address)` does the same on purpose: it
+announces a new, greater incarnation to that peer, which then restarts its side.
+Limits: a datagram of the old run that is still on its way when the new run is
+recognised carries no incarnation (data datagrams have none) and is taken as the
+new run's; a restarted peer whose clock stepped back looks older and is not
+recognised until the old state is evicted (warned, `stale_incarnation`).
 
 ## Sending and receiving
 

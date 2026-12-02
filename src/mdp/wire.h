@@ -17,7 +17,9 @@
 // rest of the datagram: block_size bytes for every block but the last, which
 // carries the rest of the message; see blocks.h). A service datagram has the
 // service flag; the only service type is the confirmation: its payload is the
-// sender's watermark word followed by zero or more entries. An entry starts
+// sender's watermark word, the sender's incarnation word, then zero or more
+// entries; the id field of its header names the incarnation of the receiver's
+// run that the sender answers (0: it knows none). An entry starts
 // with a word that has its type in the top byte and a message id in the low 56
 // bits; the blocks entry continues with the bitmap of all blocks of the message
 // (ceil(blocks / 64) words), whose length the reader knows from the message.
@@ -49,6 +51,23 @@ constexpr uint8_t entry_delivered = 0x08;
 constexpr uint8_t entry_blocks = 0x20;
 
 constexpr uint64_t id_mask = (1ull << 56) - 1;
+
+// An incarnation names one run of an instance: 56 bits, never 0, ordered by
+// start time (milliseconds since the epoch in the high 42 bits), the low 14 bits
+// are the process id, which separates two runs started in the same millisecond.
+// It travels in the incarnation word of every confirmation and, as the run the
+// confirmation answers, in the id field of its header.
+constexpr uint64_t incarnation_mask = id_mask;
+constexpr unsigned incarnation_pid_bits = 14;
+constexpr uint64_t make_incarnation(uint64_t start_ms, uint64_t pid)
+{
+    return (start_ms << incarnation_pid_bits) | (pid & ((1ull << incarnation_pid_bits) - 1));
+}
+// An incarnation that is certainly greater than `than` (an explicit reset).
+constexpr uint64_t next_incarnation(uint64_t candidate, uint64_t than)
+{
+    return candidate > than ? candidate : than + (1ull << incarnation_pid_bits);
+}
 // Ids above this are not produced and not accepted (see the id space notes).
 constexpr uint64_t id_limit = 1ull << 53;
 
@@ -117,9 +136,13 @@ constexpr uint64_t entry_id(uint64_t word)
     return word & id_mask;
 }
 
-// Serializes a confirmation payload: watermark then entries (big-endian).
-// `out` must hold 8 * (1 + entries.size()) bytes.
-void encode_confirmation(std::span<std::byte> out, uint64_t watermark, std::span<const uint64_t> entries);
+// Serializes a confirmation payload: watermark, incarnation, then entries
+// (big-endian). `out` must hold 8 * (2 + entries.size()) bytes.
+void encode_confirmation(std::span<std::byte> out, uint64_t watermark, uint64_t incarnation, std::span<const uint64_t> entries);
+
+// Words of a confirmation before the entries: the watermark and the incarnation.
+constexpr size_t confirmation_prefix_words = 2;
+constexpr size_t confirmation_prefix_bytes = 8 * confirmation_prefix_words;
 
 // One entry of a confirmation. `word` is its first word (type and id). A
 // blocks entry also has the bitmap of all blocks of the message (bit i of byte
@@ -164,7 +187,7 @@ enum class walk
 // Result of parsing one received datagram. For a data datagram `payload` is the
 // message (a single-packet message) or the block (multipart; `h.size` is then
 // the size of the whole message); for a confirmation `payload` is the whole
-// confirmation payload (the watermark word and the entries).
+// confirmation payload (the watermark word, the incarnation word and the entries).
 struct parsed
 {
     pkt_class cls = pkt_class::malformed;
@@ -174,6 +197,9 @@ struct parsed
 
     // Confirmation only.
     uint64_t watermark() const;
+    // The sender's incarnation, and the incarnation of the receiver's run it answers (0: none).
+    uint64_t incarnation() const;
+    uint64_t answers() const { return h.id; }
     // Calls f(const entry_view&) for every entry, in order. The length of a
     // blocks entry depends on the message: blocks_of(id) is the number of
     // blocks of message `id` (0: not known). The walk stops at the first blocks
@@ -181,7 +207,7 @@ struct parsed
     template<class Blocks, class F>
     walk for_each_entry(Blocks&& blocks_of, F&& f) const
     {
-        size_t off = 8;
+        size_t off = confirmation_prefix_bytes;
         entry_view v;
         malformed_reason why;
         while (off < payload.size()) {
@@ -223,10 +249,10 @@ struct parsed
 // well formed when: it covers the header; the declared size fits in the bytes
 // received (not for a block, whose declared size is the whole message); the checksum matches (when `verify_checksum`); the
 // flags are a legal combination (data: none; service: the confirmation type only, no data flags); a data message has a size of
-// at least 1 and a message id in 1..id_limit; a confirmation payload is a multiple of 8 bytes, at least one word; its watermark
-// word has no flags and is at most id_limit; every entry is of one of the three entry types and has an id in 1..id_limit
-// (entries after the first blocks entry are read when its bitmap size is known: see for_each_entry). A service datagram of
-// another type is `other` (not inspected further).
+// at least 1 and a message id in 1..id_limit; a confirmation payload is a multiple of 8 bytes, at least two words; its
+// watermark word has no flags and is at most id_limit, its incarnation word is not 0 and has no bits above 56; every entry is
+// of one of the three entry types and has an id in 1..id_limit (entries after the first blocks entry are read when its bitmap
+// size is known: see for_each_entry). A service datagram of another type is `other` (not inspected further).
 parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_checksum, size_t block_size);
 
 } // namespace mdp::wire

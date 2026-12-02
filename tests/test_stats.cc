@@ -113,15 +113,16 @@ static void scripted_sequence()
     CHECK_EQ(d(&mdp::counters::duplicates_dropped), 1u);
 
     // 3. a heartbeat carrying the watermark 7
-    d = inject(b, r, raw::confirmation(7, {}).cspan());
-    expect(d, "heartbeat", 1, 28, &mdp::counters::rx_heartbeat_packets, &mdp::counters::rx_heartbeat_bytes);
+    d = inject(b, r, raw::confirmation(7, {}, b.incarnation()).cspan());
+    expect(d, "heartbeat", 1, 36, &mdp::counters::rx_heartbeat_packets, &mdp::counters::rx_heartbeat_bytes);
     CHECK_EQ(b.stats_snapshot().peers[0].pccmid, 7u);
 
     // 4. a confirmation: watermark 5 (the peer's watermark does not decrease:
     // it stays 7), received entries 10 and 11, delivered entry 12; this instance
     // sent no messages, so the entries are ignored
-    d = inject(b, r, raw::confirmation(5, { raw::received(10), raw::received(11), raw::delivered(12) }).cspan());
-    expect(d, "confirmation", 1, 52, &mdp::counters::rx_confirmation_packets, &mdp::counters::rx_confirmation_bytes);
+    d = inject(
+        b, r, raw::confirmation(5, { raw::received(10), raw::received(11), raw::delivered(12) }, b.incarnation()).cspan());
+    expect(d, "confirmation", 1, 60, &mdp::counters::rx_confirmation_packets, &mdp::counters::rx_confirmation_bytes);
     CHECK_EQ(d(&mdp::counters::messages_confirmed_received), 0u);
     CHECK_EQ(d(&mdp::counters::confirmations_ignored), 3u);
     {
@@ -170,7 +171,7 @@ static void scripted_sequence()
     CHECK_EQ(c.rx_confirmation_packets, 1u);
     CHECK_EQ(c.rx_other_packets, 1u);
     CHECK_EQ(c.rx_malformed_packets, 3u);
-    CHECK_EQ(c.rx_bytes, 120u * 2 + 28 + 52 + 20 + 1 + 70 + 32);
+    CHECK_EQ(c.rx_bytes, 120u * 2 + 36 + 60 + 20 + 1 + 70 + 32);
     CHECK_EQ(c.rx_packets,
              c.rx_data_packets + c.rx_confirmation_packets + c.rx_heartbeat_packets + c.rx_other_packets +
                  c.rx_malformed_packets);

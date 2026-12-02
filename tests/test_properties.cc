@@ -185,6 +185,9 @@ outcome run(uint64_t seed, const scenario& sc)
                     break;
                 case sender_window::event_kind::delivery_timeout:
                     break;
+                case sender_window::event_kind::peer_restarted:
+                    fail("peer_restarted in a run without restarts");
+                    break;
             }
         }
         out.ignored += a.ignored_entries;

@@ -50,6 +50,24 @@ void sender_window::abandon(msg_id id, actions& a)
     a.events.push_back({ event_kind::timeout, id });
 }
 
+sender_window::actions sender_window::abandon_all()
+{
+    actions a;
+    for (auto& [id, e] : pending_) {
+        a.events.push_back({ event_kind::peer_restarted, id });
+    }
+    for (const auto& [id, deadline] : awaiting_) {
+        a.events.push_back({ event_kind::delivery_timeout, id });
+    }
+    pending_.clear();
+    by_deadline_.clear();
+    block_deadlines_.clear();
+    emit_queue_.clear();
+    awaiting_.clear();
+    awaiting_by_deadline_.clear();
+    return a;
+}
+
 bool sender_window::block_wanted(msg_id id, uint32_t block) const
 {
     auto it = pending_.find(id);

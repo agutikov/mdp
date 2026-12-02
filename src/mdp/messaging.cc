@@ -48,6 +48,8 @@ const char* to_string(message_status status)
             return "delivered_by_peer";
         case message_status::timed_out:
             return "timed_out";
+        case message_status::peer_restarted:
+            return "peer_restarted";
     }
     return "?";
 }
@@ -148,6 +150,23 @@ void context::blacklist(const endpoint& address, bool blocked)
     peer->blacklisted.store(blocked, std::memory_order_relaxed);
 }
 
+bool context::reset_peer(const endpoint& address)
+{
+    auto peer = impl_->peers.get_peer_by_addr(address);
+    if (!peer) {
+        return false;
+    }
+    std::vector<sender_window::event> events;
+    peer->reset_run(mint_incarnation(), events);
+    impl_->publish_events(*peer, events);
+    if (impl_->cfg.on_peer_restarted) {
+        impl_->cfg.on_peer_restarted(peer->id, peer->addr);
+    }
+    SPDLOG_LOGGER_INFO(
+        impl_->log, "[peers] reset toward {}: new incarnation, {} message(s) ended", to_string(address), events.size());
+    return true;
+}
+
 std::vector<peer_info> context::peers(peer_selection which) const
 {
     std::vector<peer_info> r;
@@ -202,7 +221,13 @@ std::vector<sent_message> context::send_batch(std::span<const outgoing_message> 
 
 size_t context::receive(std::vector<received_message>& out, size_t max, std::chrono::milliseconds timeout)
 {
-    std::vector<std::pair<std::shared_ptr<mdp_peer>, msg_id>> taken;
+    struct taken_message
+    {
+        std::shared_ptr<mdp_peer> peer;
+        msg_id id;
+        uint64_t generation;
+    };
+    std::vector<taken_message> taken;
     {
         std::unique_lock<std::mutex> lock(impl_->rx_mutex);
         if (impl_->rx_queue.empty() && timeout.count() > 0) {
@@ -213,16 +238,19 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
             out.push_back({ e.peer->id, e.id, mdp::buffer(e.payload.cspan()) }); // API boundary: one copy
             add(e.peer->ctrs.messages_delivered);
             add(impl_->ctrs.messages_delivered);
-            taken.push_back({ std::move(e.peer), e.id });
+            taken.push_back({ std::move(e.peer), e.id, e.generation });
             impl_->rx_queue.pop_front();
         }
     }
     // The application has the messages: the senders are told (outside rx_mutex,
     // see the lock order in peer.h).
     auto now = std::chrono::steady_clock::now();
-    for (auto& [peer, id] : taken) {
+    for (auto& [peer, id, generation] : taken) {
         std::lock_guard<std::mutex> lock(peer->mtx);
-        peer->rwin.on_delivered(id, now);
+        // A message of an earlier run of the peer is not confirmed: its ids belong to that run.
+        if (generation == peer->generation) {
+            peer->rwin.on_delivered(id, now);
+        }
         // Only now is the message out of the delivery queue for eviction.
         peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
     }

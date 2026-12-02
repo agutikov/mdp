@@ -103,11 +103,11 @@ constexpr bool valid_block_size(size_t block)
 
 // The largest message a block size carries: the whole block bitmap of an
 // incomplete message is one confirmation entry that fits one datagram, so a
-// message has at most 8 * (block - 16) blocks (16 = the watermark word and the
-// entry's id word).
+// message has at most 8 * (block - 24) blocks (24 = the watermark word, the
+// incarnation word and the entry's id word).
 constexpr size_t max_blocks_for(size_t block)
 {
-    return 8 * (block - 16);
+    return 8 * (block - 24);
 }
 constexpr size_t max_message_size_for(size_t block)
 {
@@ -170,7 +170,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(delivery_timeout, duration, "60s", applied, "How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout") \
     X(checksum, text, "crc32", applied, "Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree") \
     X(block_size, size, "1024", applied, "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K); a message larger than a block is sent as blocks; both ends must use the same value") \
-    X(max_message_size, size, "0", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 16) * block_size (7.9 MiB for 1K, 127.5 MiB for 4K, 511 MiB for 8K); a lower value is allowed") \
+    X(max_message_size, size, "0", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 24) * block_size (7.8 MiB for 1K, 127.2 MiB for 4K, 510.5 MiB for 8K); a lower value is allowed") \
     X(max_enqueued_messages, count, "100000", applied, "Messages to one peer that are queued or sent and not yet confirmed as received; beyond it send() fails with queue_full") \
     X(max_enqueued_packets, count, "65536", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep)") \
     X(max_incomplete_messages, count, "1024", applied, "Messages being reassembled, all peers together; beyond it blocks of new messages are dropped unconfirmed and the sender retransmits") \
@@ -244,6 +244,13 @@ struct config
     // Called from a library thread, without library locks held, when an
     // unpinned, idle peer is evicted from the peer table (see context.h, "Peers").
     std::function<void(peer_id, const endpoint&)> on_peer_evicted;
+
+    // Called from a library thread, without library locks held, when a peer
+    // started a new run (it announced a greater incarnation, see context.h,
+    // "Peers") or after context::reset_peer(). The peer keeps its id; what the
+    // application kept per peer (expected sequence numbers, say) is stale.
+    // The messages that ended because of it are reported before the call.
+    std::function<void(peer_id, const endpoint&)> on_peer_restarted;
 
     // Optional packet filter hook, off when empty; see packet_filter.
     packet_filter filter;

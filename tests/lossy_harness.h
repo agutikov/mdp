@@ -187,6 +187,9 @@ inline outcome run(const test_case& c)
                     case mdp::event_type::delivery_timeout:
                         fresh = delivery_timeout_ev.insert(e.id).second;
                         break;
+                    case mdp::event_type::peer_restarted:
+                        fresh = false; // the pair does not restart in these runs
+                        break;
                 }
                 event_errors += fresh ? 0 : 1; // an event is produced once
             }
@@ -293,7 +296,8 @@ inline outcome run(const test_case& c)
     if (sa.counters.window_anomalies != 0 || sb.counters.window_anomalies != 0) {
         fail("window anomalies");
     }
-    if (c.loss > 0 && sa.counters.retransmissions_data == 0) {
+    // (with few messages the seeded drops may all fall on service datagrams, the hello among them)
+    if (c.loss > 0 && c.messages >= 500 && sa.counters.retransmissions_data == 0) {
         fail("loss without retransmissions");
     }
     if (c.duplicate > 0 && sb.counters.duplicates_dropped + sb.counters.stale_dropped == 0) {

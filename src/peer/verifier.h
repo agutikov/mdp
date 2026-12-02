@@ -74,6 +74,9 @@ public:
     // Checks one received message. `h` is valid for ok, control and duplicate.
     verdict check(mdp::peer_id from, std::span<const std::byte> in, payload::header& h);
 
+    // The peer started a new run: its next message may come from another source.
+    void forget_peer(mdp::peer_id from);
+
     verifier_totals totals() const;
     std::map<stream_key, stream_state> streams() const;
     // Every stream that announced its end has received everything (a message

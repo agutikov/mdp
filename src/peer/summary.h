@@ -55,6 +55,7 @@
     X(tx_delivered_confirmed, u, "Load messages the peer confirmed as delivered to its application") \
     X(tx_timed_out, u, "Messages given up by the library: outcome unknown") \
     X(tx_delivery_timed_out, u, "Messages received by the peer whose delivered confirmation did not arrive in time") \
+    X(tx_peer_restarted, u, "Messages ended because the peer started a new run before confirming them: outcome unknown") \
     X(send_queue_full_retries, u, "send() calls refused with queue_full and tried again") \
     X(late_sends, u, "Open loop: messages sent more than 1 ms after their intended time") \
     X(schedule_lag_max_us, d, "Open loop: largest delay of a message behind its intended send time, microseconds") \

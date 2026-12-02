@@ -143,6 +143,18 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b, tim
     return block_verdict::accepted;
 }
 
+void receiver_window::reset()
+{
+    while (!rasm_.empty()) {
+        drop(rasm_.begin());
+    }
+    pccmid_ = 0;
+    confirmed_.clear();
+    delivered_.clear();
+    by_due_.clear();
+    unsent_ = 0;
+}
+
 size_t receiver_window::expire(time_point now)
 {
     size_t n = 0;

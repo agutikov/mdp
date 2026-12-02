@@ -50,9 +50,11 @@ static void message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
 }
 
 // A message or block at or below the peer's watermark was dropped (under the
-// peer lock). Warns at the 1st, 16th, 256th ... drop: besides a late
-// retransmission of a message the sender gave up, the usual cause is a peer that
-// restarted and reuses ids, which the receiver cannot tell apart from the old one.
+// peer lock). Warns at the 1st, 16th, 256th ... drop: a restarted peer is
+// recognised by its incarnation, so what remains is a late retransmission of a
+// message the sender gave up, or a restarted peer whose clock stepped back and
+// whose new run therefore looks older (its confirmations are dropped, see
+// stale_incarnation).
 static void note_stale(context::impl& inst, mdp_peer& peer)
 {
     if (++peer.stale_seen < peer.stale_warn_at) {
@@ -60,9 +62,9 @@ static void note_stale(context::impl& inst, mdp_peer& peer)
     }
     peer.stale_warn_at *= 16;
     SPDLOG_LOGGER_WARN(inst.log,
-                       "[receiver] dropped {} stale datagrams from {} (ids at or below its watermark {}): peer restarted? "
-                       "A restarted peer is not told apart from its old run until the old state is evicted "
-                       "(peer_heartbeat_timeout); its messages are dropped unconfirmed meanwhile",
+                       "[receiver] dropped {} stale datagrams from {} (ids at or below its watermark {}): late "
+                       "retransmissions of messages it gave up, or a restarted peer whose clock stepped back "
+                       "(its new run looks older than the old one)",
                        peer.stale_seen,
                        to_string(peer.addr),
                        peer.rwin.pccmid());
@@ -159,9 +161,77 @@ static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>
     return true;
 }
 
+// Counts a confirmation of another run. One from an older run of the peer is also
+// warned about (1st, 16th, 256th ...): it means the peer's clock stepped back; one
+// that answers another run of this instance is what a peer still sends until it has
+// heard of this run, which is not worth a warning.
+static void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wire::parsed& p, bool older_run)
+{
+    add(peer.ctrs.stale_incarnation);
+    add(inst.ctrs.stale_incarnation);
+    if (!older_run) {
+        SPDLOG_LOGGER_DEBUG(inst.log,
+                            "[receiver] confirmation from {} answers run {} of this instance, which is run {}",
+                            to_string(peer.addr),
+                            p.answers(),
+                            inst.incarnation);
+        return;
+    }
+    std::lock_guard<std::mutex> lock(peer.mtx);
+    if (++peer.stale_inc_seen < peer.stale_inc_warn_at) {
+        return;
+    }
+    peer.stale_inc_warn_at *= 16;
+    SPDLOG_LOGGER_WARN(inst.log,
+                       "[receiver] dropped {} confirmations from {} of an older run: it announces incarnation {} and answers "
+                       "{}, we know its incarnation {} and announce {}. A peer whose clock stepped back looks older than its "
+                       "previous run: its confirmations are dropped until the old state is evicted (peer_heartbeat_timeout)",
+                       peer.stale_inc_seen,
+                       to_string(peer.addr),
+                       p.incarnation(),
+                       p.answers(),
+                       peer.peer_inc,
+                       peer.my_inc);
+}
+
 static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     auto now = std::chrono::steady_clock::now();
+    // Whose confirmation is it, and which run of ours does it answer? A greater incarnation is
+    // a new run of the peer; entries and the watermark count only when it answers our run.
+    mdp_peer::observation o;
+    std::vector<sender_window::event> ended;
+    {
+        std::lock_guard<std::mutex> lock(peer->mtx);
+        if (peer->evicted) {
+            return false;
+        }
+        o = peer->observe(p.incarnation(), p.answers(), ended);
+    }
+    if (o.restarted) {
+        add(peer->ctrs.peers_restarted);
+        add(inst.ctrs.peers_restarted);
+        SPDLOG_LOGGER_WARN(inst.log,
+                           "[peers] {} started a new run (incarnation {} -> {}): {} message(s) to it ended without an answer, "
+                           "what was received from its old run is forgotten",
+                           to_string(peer->addr),
+                           o.old_inc,
+                           p.incarnation(),
+                           ended.size());
+    }
+    if (!ended.empty()) {
+        inst.publish_events(*peer, ended);
+    }
+    if (o.restarted && inst.cfg.on_peer_restarted) {
+        inst.cfg.on_peer_restarted(peer->id, peer->addr);
+    }
+    if (o.stale || o.foreign) {
+        note_stale_incarnation(inst, *peer, p, o.stale);
+        return true;
+    }
+    if (!o.answered) {
+        return true; // the peer does not know this run of ours yet: a hello
+    }
     std::vector<uint64_t> entries;
     std::vector<wire::entry_view> block_entries;
     // A blocks entry is as long as the bitmap of our message it reports on; one for a

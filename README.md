@@ -37,7 +37,7 @@ This page describes what the code does today.
   with one bitmap of all blocks, retransmitted selectively and reassembled by
   the receiver within `max_incomplete_messages`, `max_reassembly_bytes` and
   `reassembly_timeout`. The bitmap fits one datagram, which bounds
-  `max_message_size`: 7.9, 127.5 or 511 MiB for the three block sizes
+  `max_message_size`: 7.8, 127.2 or 510.5 MiB for the three block sizes
   ([docs/protocol.md](docs/protocol.md)).
 - `mdp_peer` (`src/peer/`) is the load generator, receiver and verifier,
   written against the public headers: destinations with weights, message sizes
@@ -64,7 +64,7 @@ This page describes what the code does today.
 - `peer_start_heartbeat_timeout` and `max_confirmation_delay` are accepted and
   stored but not used ([docs/config-keys.md](docs/config-keys.md)).
 - `stop()` is immediate; `stop(timeout)` drains first (see `context.h`).
-- A restarted peer that reuses message ids is not told apart from the old one (no session ids): use a new address, or wait until the receiver evicted the old state (`peer_heartbeat_timeout`, `peers_evicted`). Meanwhile its messages are dropped unconfirmed (`stale_dropped`, warned in the log), and confirmations still repeated for the old run can be taken for its own: it may report messages confirmed that the receiver dropped.
+- A peer that starts again on the same address is recognised by its incarnation (start time and process id, announced in every confirmation): the old state is dropped at once, messages still unconfirmed to the old run end as `peer_restarted` (outcome unknown), ids to it continue, and nothing is sent to a peer before it has answered the instance's incarnation ([docs/protocol.md](docs/protocol.md)). A datagram of the old run that is still on its way when the new run is recognised carries no incarnation and is taken as the new run's. If the clock of a restarted peer stepped back so that its new run looks older, its confirmations are dropped (`stale_incarnation`, warned) until the old state is evicted.
 - IPv4 only.
 
 ## Build and run

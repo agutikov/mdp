@@ -38,16 +38,30 @@
  *   has been silent for config::peer_heartbeat_timeout and nothing is held for
  *   it or from it: no queued, unconfirmed or undelivered message, no
  *   confirmation still owed or waiting to be passed by a watermark. A datagram
- *   from an evicted peer creates it again with a new id. A peer that restarted
- *   on the same address and reuses message ids is not recognised as new (there
- *   are no session ids): until the receiver evicts the old state its messages
- *   are dropped without a confirmation (counted as stale_dropped, warned about
- *   at the 1st, 16th, 256th ... drop), and confirmation entries still repeated
- *   for the old run can be taken by the restarted sender for its own messages.
- *   Start the restarted peer on another address, or wait until the old one is
- *   evicted (on_peer_evicted, peers_evicted); pinning does not help. A peer
- *   id is valid until the peer is evicted. blacklist() makes the context ignore an address: its datagrams are
- *   dropped without a reply and send() to it fails.
+ *   from an evicted peer creates it again with a new id. A peer id is valid
+ *   until the peer is evicted. blacklist() makes the context ignore an address:
+ *   its datagrams are dropped without a reply and send() to it fails.
+ *
+ * Restarts
+ *   Every run of an instance has an incarnation (incarnation(): start time and
+ *   process id, greater for a later start) that every confirmation announces,
+ *   together with the incarnation of the peer's run it answers. Messages to a
+ *   peer wait in the queue until the peer has answered this instance's
+ *   incarnation (one that waits as long as a sent message would need to run
+ *   out of retransmissions ends as a timeout). A peer that starts again on the
+ *   same address announces a greater incarnation: it is recognised as a new
+ *   run at once, without waiting for eviction. What was received from the old
+ *   run is forgotten; messages to it that were not confirmed end with the
+ *   event and state peer_restarted (outcome unknown), those waiting for a
+ *   delivered confirmation with delivery_timeout; config::on_peer_restarted is
+ *   called; the peer keeps its id and pin and message ids to it continue.
+ *   Entries and the watermark of a confirmation count only when it answers
+ *   this instance's current run. reset_peer() starts a new run toward one peer
+ *   on purpose. Limits: data datagrams carry no incarnation, so one of the old
+ *   run that is still on its way when the new run is recognised is taken as the
+ *   new run's; a restarted peer whose clock stepped back looks older than its
+ *   old run, and its confirmations are dropped (stale_incarnation, warned)
+ *   until the old state is evicted.
  *
  * Sending and receiving
  *   send() / send_batch() copy the payload once into storage owned by the
@@ -126,6 +140,12 @@ public:
     // The bound local address (useful when config::listen has port 0).
     endpoint local_endpoint() const;
 
+    /// The incarnation of this run of the instance: 56 bits, never 0, greater
+    /// for a later start (milliseconds since the epoch in the high 42 bits, the
+    /// low 14 bits of the process id below). Every confirmation announces it;
+    /// a peer that sees a greater one from an address knows the old run is gone.
+    uint64_t incarnation() const;
+
     bool failed() const;
     std::optional<error> last_error() const;
 
@@ -148,6 +168,15 @@ public:
     /// Ignores (`blocked` true) or accepts again (false) the datagrams from
     /// `address`; creates the peer record if it does not exist.
     void blacklist(const endpoint& address, bool blocked = true);
+
+    /// Starts a new run toward the peer at `address`: this instance announces a
+    /// new, greater incarnation to it (the same application resetting the
+    /// counters of the pair). Every message still unconfirmed to that peer ends
+    /// as peer_restarted, what was received from it and not yet settled is
+    /// forgotten, and the peer does the same on its side when it sees the new
+    /// incarnation. Message ids to the peer continue. Returns false when there is
+    /// no peer at `address`.
+    bool reset_peer(const endpoint& address);
 
     std::vector<peer_info> peers(peer_selection which = peer_selection::all) const;
     std::optional<peer_info> peer(peer_id id) const;

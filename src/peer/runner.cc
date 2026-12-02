@@ -179,7 +179,7 @@ private:
     // counters (atomics: written by one thread, read by others)
     std::atomic<uint64_t> tx_msgs_{ 0 }, tx_bytes_{ 0 }, tx_conf_{ 0 }, tx_conf_bytes_{ 0 }, tx_delivered_{ 0 },
         tx_timed_out_{ 0 };
-    std::atomic<uint64_t> tx_delivery_timed_out_{ 0 }, queue_full_retries_{ 0 }, late_sends_{ 0 };
+    std::atomic<uint64_t> tx_delivery_timed_out_{ 0 }, tx_peer_restarted_{ 0 }, queue_full_retries_{ 0 }, late_sends_{ 0 };
     std::atomic<uint64_t> lag_max_ns_{ 0 };
     std::atomic<uint64_t> requests_sent_{ 0 }, responses_received_{ 0 }, requests_timed_out_{ 0 }, late_responses_{ 0 },
         responses_sent_{ 0 }, eos_sent_{ 0 };
@@ -315,6 +315,7 @@ void runner::setup()
         cfg_.filter = filter_->hook();
     }
     cfg_.on_error = [this](const mdp::error& e) { fail("library stopped: " + e.message); };
+    cfg_.on_peer_restarted = [this](mdp::peer_id peer, const mdp::endpoint&) { verifier_.forget_peer(peer); };
 }
 
 snap runner::take_snapshot()
@@ -413,8 +414,12 @@ void runner::handle_terminal(mdp::peer_id peer, const record& r, mdp::event_type
         }
         return;
     }
-    // timeout: the outcome is unknown
-    tx_timed_out_++;
+    // timeout or a restart of the peer: the outcome is unknown
+    if (type == mdp::event_type::peer_restarted) {
+        tx_peer_restarted_++;
+    } else {
+        tx_timed_out_++;
+    }
     if (r.k == payload::kind::data) {
         complete_one();
     } else if (r.k == payload::kind::request) {
@@ -826,6 +831,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.tx_delivered_confirmed = tx_delivered_;
     s.tx_timed_out = tx_timed_out_;
     s.tx_delivery_timed_out = tx_delivery_timed_out_;
+    s.tx_peer_restarted = tx_peer_restarted_;
     s.send_queue_full_retries = queue_full_retries_;
     s.late_sends = late_sends_;
     s.schedule_lag_max_us = static_cast<double>(lag_max_ns_) / 1e3;
@@ -848,7 +854,8 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.delivered_digest = hex64(vt.digest);
 
     bool expected_met = opt_.expect_sources == 0 || verifier_.complete(static_cast<uint64_t>(opt_.expect_sources));
-    s.verification_clean = verify_ && vt.mismatches == 0 && vt.duplicates == 0 && missing == 0 && tx_timed_out_ == 0;
+    s.verification_clean =
+        verify_ && vt.mismatches == 0 && vt.duplicates == 0 && missing == 0 && tx_timed_out_ == 0 && tx_peer_restarted_ == 0;
 
     // The window of the rates.
     snap a = w0_taken_ ? w0_ : start_snap_;
@@ -955,6 +962,9 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     }
     if (tx_timed_out_) {
         why.push_back(std::to_string(tx_timed_out_.load()) + " messages given up by the library (outcome unknown)");
+    }
+    if (tx_peer_restarted_) {
+        why.push_back(std::to_string(tx_peer_restarted_.load()) + " messages ended by a restart of the peer (outcome unknown)");
     }
     if (!expected_met) {
         why.push_back("fewer sources than expected announced their end");

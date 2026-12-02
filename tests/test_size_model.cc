@@ -1,6 +1,6 @@
 // The size model: block 1 / 4 / 8 KiB, packet = 20 + block, the whole bitmap of an incomplete
 // message is one confirmation entry that fits one datagram, so a message has at most
-// 8 * (block - 16) * block bytes.
+// 8 * (block - 24) * block bytes.
 //
 //   - sizes from 1 byte to the maximum of the block size (the boundaries of blocks, exactly at
 //     the maximum, one above it) through two real contexts: delivered bytes are identical at
@@ -8,7 +8,7 @@
 //   - on the wire: the confirmation of a message of the maximum size is exactly one datagram of
 //     20 + block bytes; a message above the maximum is refused before anything is allocated.
 //
-// `--heavy` also sends the maximum at 4 KiB (127.5 MiB) and 8 KiB (511 MiB).
+// `--heavy` also sends the maximum at 4 KiB (127.2 MiB) and 8 KiB (510.5 MiB).
 #include "blocks.h"
 #include "lossy_harness.h"
 #include "raw_packets.h"
@@ -94,7 +94,7 @@ std::vector<size_t> common_sizes()
     }
     v.push_back(100000);
     v.push_back(1 << 20);
-    v.push_back(mdp::max_message_size_for(1024)); // 7.9 MiB: the most 1 KiB blocks carry
+    v.push_back(mdp::max_message_size_for(1024)); // 7.8 MiB: the most 1 KiB blocks carry
     std::sort(v.begin(), v.end());
     v.erase(std::unique(v.begin(), v.end()), v.end());
     return v;
@@ -137,7 +137,7 @@ void send_limit(size_t block)
 }
 
 // The first block of a message of the maximum size: the confirmation that reports it is exactly
-// one datagram of 20 + block bytes (header, watermark, id word, bitmap of block - 16 bytes).
+// one datagram of 20 + block bytes (header, watermark, incarnation, id word, bitmap of block - 24 bytes).
 void bitmap_fits_one_datagram(size_t block)
 {
     const uint32_t max = static_cast<uint32_t>(mdp::max_message_size_for(block));
@@ -155,7 +155,7 @@ void bitmap_fits_one_datagram(size_t block)
     // the maximum is accepted
     r.send(first_block(1, max).cspan());
     CHECK(lossy::wait_for([&] { return rx.stats_snapshot().gauges.incomplete_messages == 1; }, 5s));
-    CHECK_EQ(rx.stats_snapshot().gauges.reassembly_bytes, size_t(max) + (block - 16));
+    CHECK_EQ(rx.stats_snapshot().gauges.reassembly_bytes, size_t(max) + (block - 24));
     size_t seen = 0;
     auto end = std::chrono::steady_clock::now() + 5s;
     while (seen == 0 && std::chrono::steady_clock::now() < end) {
@@ -176,7 +176,7 @@ void bitmap_fits_one_datagram(size_t block)
                                   [&](const mdp::wire::entry_view& e) {
                                       entries++;
                                       CHECK_EQ(e.id, 1u);
-                                      CHECK_EQ(e.bits.size(), block - 16);
+                                      CHECK_EQ(e.bits.size(), block - 24);
                                       CHECK(mdp::blocks::bit_get(e.bits, 0) && !mdp::blocks::bit_get(e.bits, 1) &&
                                             !mdp::blocks::bit_get(e.bits, blocks - 1));
                                   });

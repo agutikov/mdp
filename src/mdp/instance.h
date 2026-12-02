@@ -17,8 +17,16 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <unistd.h>
 
 namespace mdp {
+
+// The incarnation of a run that starts now: the time and the process id.
+inline uint64_t mint_incarnation()
+{
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
+    return wire::make_incarnation(static_cast<uint64_t>(ms.count()), static_cast<uint64_t>(::getpid()));
+}
 
 // A message waiting for receive().
 struct rx_entry
@@ -26,11 +34,15 @@ struct rx_entry
     std::shared_ptr<mdp_peer> peer;
     msg_id id;
     mdp::buffer payload;
+    uint64_t generation; // the run of the peer it came from (mdp_peer::generation)
 };
 
 struct context::impl
 {
     config cfg;
+
+    // The incarnation of this run of the instance (see wire.h), made when it was created.
+    const uint64_t incarnation;
 
     // Used for the socket handle only (address resolution is mdp::resolve()).
     asio::io_context io;

@@ -42,7 +42,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 6
+#define MDP_STATS_SCHEMA_VERSION 7
 
 // clang-format off
 
@@ -91,6 +91,7 @@
     X(messages_confirmed_delivered, "Delivered-to-application confirmations received for messages we sent") \
     X(messages_timed_out, "Messages abandoned after the retransmission limit") \
     X(messages_delivery_timed_out, "Received-confirmed messages whose delivered-confirmation did not arrive in time") \
+    X(messages_peer_restarted, "Messages ended because the peer started a new run before confirming them (outcome unknown)") \
     X(retransmissions_data, "Data message retransmissions") \
     X(confirmations_ignored, "Confirmation entries for messages that were not waiting for one") \
     X(window_anomalies, "Sender window misuse detected (non-monotone ids or watermark); nothing is claimed") \
@@ -104,6 +105,8 @@
     X(filter_duplicated, "Datagrams the packet filter duplicated (either direction)") \
     X(filter_delayed, "Datagrams the packet filter delayed (either direction, copies included)") \
     X(peers_evicted, "Idle peers removed from the peer table (instance only)") \
+    X(peers_restarted, "Times a peer was recognised as a new run (a greater incarnation): its old state was dropped") \
+    X(stale_incarnation, "Confirmations dropped because they come from an older run of the peer or answer an older run of this instance") \
     X(reordered_seen, "New data messages that arrived with an id below the highest seen")
 
 // Counters of the instance's socket calls: batch fill is datagrams / calls.

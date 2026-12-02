@@ -1,7 +1,8 @@
-// Reliable delivery through the public API, without a packet filter: messages
-// sent before the peer exists are retransmitted until it appears; messages to a
-// peer that never appears time out and release their state; every message the
-// application receives is held to the oracle.
+// Reliable delivery through the public API, without loss: messages wait until the
+// peer has answered; messages a live peer does not confirm are retransmitted until it
+// does or they time out and release their state; messages to a peer that never
+// answers wait and time out at the same time; every message the application
+// receives is held to the oracle. (A filter only mutes the data a receiver gets.)
 #include "check.h"
 
 #include "mdp/buffer.h"
@@ -36,12 +37,60 @@ static bool wait_for(F pred, std::chrono::milliseconds limit = 20s)
     return pred();
 }
 
-static void retransmit_until_the_peer_appears()
+// A filter that drops the data datagrams a receiver gets while `mute` is set (it still
+// answers with confirmations): a peer that is alive but confirms nothing.
+static mdp::config fast_config_muted(std::atomic<bool>& mute, const char* extra = "")
+{
+    mdp::config cfg = fast_config(extra);
+    cfg.filter = [&mute](mdp::filter_direction dir, const mdp::endpoint&, std::span<const std::byte> datagram) {
+        mdp::filter_verdict v;
+        v.drop = dir == mdp::filter_direction::rx && mute.load() && !datagram.empty() &&
+                 (static_cast<uint8_t>(datagram[0]) & 0x80) == 0;
+        return v;
+    };
+    return cfg;
+}
+
+// Nothing is sent to a peer before it has answered; what waits is delivered once it does.
+static void messages_wait_for_the_peer()
 {
     constexpr int N = 200;
     mdp::context a(fast_config());
-    mdp::context b(fast_config()); // bound, not started: nothing reads, nothing confirms
+    mdp::context b(fast_config()); // bound, not started: nothing reads, nothing answers
     a.start();
+    mdp::peer_id pb = a.connect(b.local_endpoint());
+    mdp::buffer p(300);
+    for (int i = 0; i < N; i++) {
+        CHECK(a.send(pb, p.cspan()).status == mdp::send_status::ok);
+    }
+    // the hello (a heartbeat with our incarnation) is repeated, data is not sent
+    CHECK(wait_for([&] { return a.stats_snapshot().counters.tx_heartbeat_packets >= 5; }));
+    CHECK_EQ(a.stats_snapshot().counters.tx_data_packets, 0u);
+    CHECK_EQ(a.stats_snapshot().gauges.pending_transmissions, 0u);
+    CHECK(a.message_state(pb, 1) == mdp::message_status::queued);
+
+    b.start();
+    std::vector<mdp::received_message> in;
+    size_t got = 0;
+    auto end = std::chrono::steady_clock::now() + 20s;
+    while (got < N && std::chrono::steady_clock::now() < end) {
+        in.clear();
+        b.receive(in, 64, 50ms);
+        got += in.size();
+    }
+    CHECK_EQ(got, static_cast<size_t>(N));
+    CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_confirmed_delivered >= N; }));
+    CHECK_EQ(a.stats_snapshot().counters.retransmissions_data, 0u);
+}
+
+static void retransmit_until_the_peer_confirms()
+{
+    constexpr int N = 200;
+    std::atomic<bool> mute{ true };
+    mdp::context a(fast_config());
+    mdp::context b(fast_config_muted(mute)); // alive, but drops the data it gets
+    a.start();
+    b.start();
     mdp::peer_id pb = a.connect(b.local_endpoint());
 
     oracle::reliable_channel orc;
@@ -58,7 +107,7 @@ static void retransmit_until_the_peer_appears()
     CHECK_EQ(a.stats_snapshot().gauges.pending_transmissions, static_cast<uint64_t>(N));
     CHECK(a.message_state(pb, 1) == mdp::message_status::sent);
 
-    b.start();
+    mute = false;
     std::vector<mdp::received_message> in;
     std::set<uint64_t> got;
     auto end = std::chrono::steady_clock::now() + 20s;
@@ -96,7 +145,6 @@ static void retransmit_until_the_peer_appears()
                t.gauges.pending_confirmations == 0 && t.gauges.delivery_queue_length == 0;
     }));
     CHECK_EQ(b.stats_snapshot().counters.messages_delivered, static_cast<uint64_t>(N));
-    CHECK(b.stats_snapshot().counters.duplicates_dropped + b.stats_snapshot().counters.stale_dropped > 0);
     CHECK_EQ(a.stats_snapshot().counters.window_anomalies, 0u);
     // the watermark reached the last id at both ends
     CHECK_EQ(a.stats_snapshot().peers[0].ccmid, static_cast<uint64_t>(N));
@@ -107,11 +155,38 @@ static void retransmit_until_the_peer_appears()
     }
 }
 
-static void timeout_releases_state()
+// A peer that never answers: the messages wait and then end like sent ones that were never confirmed,
+// at the same time, without having been sent.
+static void timeout_of_messages_to_a_silent_peer()
 {
     mdp::context a(fast_config("retransmission_retry_limit=2"));
     mdp::context b(fast_config()); // never started
     a.start();
+    mdp::peer_id pb = a.connect(b.local_endpoint());
+    mdp::buffer p(10);
+    for (int i = 0; i < 5; i++) {
+        CHECK(a.send(pb, p.cspan()).status == mdp::send_status::ok);
+    }
+    CHECK(a.message_state(pb, 1) == mdp::message_status::queued);
+    CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_timed_out == 5; })); // 20 + 40 + 80 ms
+    CHECK_EQ(a.stats_snapshot().counters.tx_data_packets, 0u);
+    for (uint64_t id = 1; id <= 5; id++) {
+        CHECK(a.message_state(pb, id) == mdp::message_status::timed_out);
+    }
+    CHECK_EQ(a.stats_snapshot().peers[0].ccmid, 5u);
+    std::vector<mdp::event> ev;
+    a.poll_events(ev, 100);
+    CHECK_EQ(ev.size(), 5u);
+    CHECK(a.send(pb, p.cspan()).status == mdp::send_status::ok); // the limit is free again
+}
+
+static void timeout_releases_state()
+{
+    std::atomic<bool> mute{ true };
+    mdp::context a(fast_config("retransmission_retry_limit=2"));
+    mdp::context b(fast_config_muted(mute)); // alive, confirms nothing
+    a.start();
+    b.start();
     mdp::peer_id pb = a.connect(b.local_endpoint());
     mdp::buffer p(10);
     for (int i = 0; i < 5; i++) {
@@ -138,10 +213,12 @@ static void timeout_releases_state()
 
 static void queue_limits()
 {
+    std::atomic<bool> mute{ true };
     mdp::config cfg = fast_config("max_enqueued_messages=4\nmax_enqueued_packets=2\n");
     mdp::context a(cfg);
-    mdp::context b(fast_config()); // never started
+    mdp::context b(fast_config_muted(mute)); // alive, confirms nothing
     a.start();
+    b.start();
     mdp::peer_id pb = a.connect(b.local_endpoint());
     mdp::buffer p(10);
     int ok = 0;
@@ -227,7 +304,9 @@ int main()
 {
     idle_peers_are_evicted();
     stop_drains();
-    retransmit_until_the_peer_appears();
+    messages_wait_for_the_peer();
+    retransmit_until_the_peer_confirms();
+    timeout_of_messages_to_a_silent_peer();
     timeout_releases_state();
     queue_limits();
     return CHECK_RESULT();

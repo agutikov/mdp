@@ -75,10 +75,24 @@ std::byte* sstate_prepare_block_msg(sender_state& sstate,
     return sstate_prepare_msg(sstate, peer.addr, total, len, mdp::wire::flag_multipart, msg_id, block, tag);
 }
 
-std::byte* sstate_prepare_service_msg(sender_state& sstate, const mdp::endpoint& addr, uint8_t type, uint32_t size, tx_tag tag)
+// `answers` is the incarnation of the receiver's run that the confirmation answers (header id field).
+std::byte* sstate_prepare_service_msg(sender_state& sstate,
+                                      const mdp::endpoint& addr,
+                                      uint8_t type,
+                                      uint32_t size,
+                                      tx_tag tag,
+                                      uint64_t answers)
 {
-    return sstate_prepare_msg(sstate, addr, size, size, mdp::wire::flag_service | type, 0, 0, tag);
+    return sstate_prepare_msg(sstate, addr, size, size, mdp::wire::flag_service | type, answers, 0, tag);
 }
+
+// What a confirmation of one peer carries besides its entries.
+struct confirmation_head
+{
+    uint64_t watermark;
+    uint64_t incarnation; // ours, toward this peer
+    uint64_t answers;     // the peer's run we know (0: none)
+};
 
 // Stores the checksum of every prepared datagram.
 static void sstate_seal(mdp::context::impl& inst)
@@ -99,7 +113,7 @@ static void sstate_seal(mdp::context::impl& inst)
 // and stops there.
 static void sstate_prepare_confirmations(sender_state& sstate,
                                          mdp_peer& peer,
-                                         uint64_t watermark,
+                                         const confirmation_head& head,
                                          std::vector<mdp::receiver_window::entry_out> entries)
 {
     std::stable_partition(entries.begin(), entries.end(), [](const auto& e) { return !e.bits; });
@@ -120,22 +134,31 @@ static void sstate_prepare_confirmations(sender_state& sstate,
         if (words.empty()) {
             return; // an entry larger than a datagram cannot be sent (poll() does not produce one)
         }
-        uint32_t size = static_cast<uint32_t>((words.size() + 1) * sizeof(uint64_t));
-        std::byte* out = sstate_prepare_service_msg(
-            sstate, peer.addr, mdp::wire::service_confirmation, size, tx_tag{ pkt_class::confirmation, &peer, repeats });
+        uint32_t size = static_cast<uint32_t>((words.size() + mdp::wire::confirmation_prefix_words) * sizeof(uint64_t));
+        std::byte* out = sstate_prepare_service_msg(sstate,
+                                                    peer.addr,
+                                                    mdp::wire::service_confirmation,
+                                                    size,
+                                                    tx_tag{ pkt_class::confirmation, &peer, repeats },
+                                                    head.answers);
         if (out == nullptr) {
             return;
         }
-        mdp::wire::encode_confirmation(std::span<std::byte>(out, size), watermark, words);
+        mdp::wire::encode_confirmation(std::span<std::byte>(out, size), head.watermark, head.incarnation, words);
     }
 }
 
-static void sstate_prepare_heartbeat(mdp::context::impl& inst, mdp_peer& peer, uint64_t watermark)
+static void sstate_prepare_heartbeat(mdp::context::impl& inst, mdp_peer& peer, const confirmation_head& head)
 {
-    std::byte* out = sstate_prepare_service_msg(
-        inst.sstate, peer.addr, mdp::wire::service_confirmation, sizeof(uint64_t), tx_tag{ pkt_class::heartbeat, &peer, 0 });
+    std::byte* out = sstate_prepare_service_msg(inst.sstate,
+                                                peer.addr,
+                                                mdp::wire::service_confirmation,
+                                                mdp::wire::confirmation_prefix_bytes,
+                                                tx_tag{ pkt_class::heartbeat, &peer, 0 },
+                                                head.answers);
     if (out != nullptr) {
-        mdp::wire::encode_confirmation(std::span<std::byte>(out, sizeof(uint64_t)), watermark, {});
+        mdp::wire::encode_confirmation(
+            std::span<std::byte>(out, mdp::wire::confirmation_prefix_bytes), head.watermark, head.incarnation, {});
     }
 }
 
@@ -144,10 +167,12 @@ static void sstate_prepare_heartbeat(mdp::context::impl& inst, mdp_peer& peer, u
 static void sender_prepare_service_messages(mdp::context::impl& inst, mdp_peer& peer, mdp::time_point now)
 {
     sender_state& sstate = inst.sstate;
-    uint64_t watermark;
+    // Taken before the incarnations are read: news that arrives meanwhile sets it again.
+    const bool hello = peer.hello_due.exchange(false, std::memory_order_relaxed);
+    confirmation_head head;
     {
         std::lock_guard<std::mutex> lock(peer.mtx);
-        watermark = peer.swin.watermark();
+        head = { peer.swin.watermark(), peer.my_inc, peer.peer_inc };
     }
     inst.note_anomalies(peer);
 
@@ -180,12 +205,18 @@ static void sender_prepare_service_messages(mdp::context::impl& inst, mdp_peer& 
             break;
         }
         any = true;
-        sstate_prepare_confirmations(sstate, peer, watermark, entries);
+        sstate_prepare_confirmations(sstate, peer, head, entries);
     }
     if (any) {
         peer.last_heartbeat_sent = now;
-    } else if (sstate.msg_count < sstate.messages_capacity && peer.last_heartbeat_sent + inst.cfg.peer_heartbeat_delay <= now) {
-        sstate_prepare_heartbeat(inst, peer, watermark);
+    } else if (sstate.msg_count >= sstate.messages_capacity) {
+        if (hello) {
+            peer.hello_due.store(true, std::memory_order_relaxed);
+        }
+    } else if (hello || peer.last_heartbeat_sent + inst.cfg.peer_heartbeat_delay <= now) {
+        // A heartbeat is also the hello: it announces our incarnation, and is repeated every
+        // delay until the peer has answered (and after, as a heartbeat).
+        sstate_prepare_heartbeat(inst, peer, head);
         peer.last_heartbeat_sent = now;
     }
 }

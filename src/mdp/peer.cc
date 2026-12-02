@@ -30,15 +30,74 @@ mdp::receiver_window::params receiver_params(const mdp::config& c, std::shared_p
     return p;
 }
 
+// What a message to a silent peer takes to run out of retransmissions: the sum of the waits.
+std::chrono::steady_clock::duration hold_limit_of(const mdp::config& c)
+{
+    std::chrono::milliseconds total{ 0 };
+    for (uint32_t k = 0; k <= c.retransmission_retry_limit; k++) {
+        total += mdp::backoff(c.packet_retransmission_timeout, k);
+    }
+    return total;
+}
+
 } // namespace
 
 mdp_peer::mdp_peer(mdp::peer_id id,
                    const mdp::endpoint& addr,
                    const mdp::config& cfg,
-                   std::shared_ptr<mdp::reassembly_budget> budget) :
+                   std::shared_ptr<mdp::reassembly_budget> budget,
+                   uint64_t incarnation) :
     id(id), addr(addr), created_ns(std::chrono::steady_clock::now().time_since_epoch().count()), swin(sender_params(cfg)),
-    rwin(receiver_params(cfg, std::move(budget)))
+    rwin(receiver_params(cfg, std::move(budget))), hold_limit(hold_limit_of(cfg)), my_inc(incarnation)
 {
+}
+
+void mdp_peer::drop_run_state(std::vector<sender_window::event>& events)
+{
+    generation++;
+    auto a = swin.abandon_all();
+    apply(a.events);
+    events.insert(events.end(), a.events.begin(), a.events.end());
+    backlog.clear();
+    rwin.reset();
+    max_id_seen = 0;
+    stale_seen = 0;
+    stale_warn_at = 1;
+    established = false;
+    hello_due.store(true, std::memory_order_relaxed);
+}
+
+mdp_peer::observation mdp_peer::observe(uint64_t author, uint64_t answers, std::vector<sender_window::event>& events)
+{
+    observation o;
+    o.old_inc = peer_inc;
+    if (peer_inc == 0) {
+        peer_inc = author;
+        hello_due.store(true, std::memory_order_relaxed);
+    } else if (author > peer_inc) {
+        drop_run_state(events);
+        peer_inc = author;
+        o.restarted = true;
+    } else if (author < peer_inc) {
+        o.stale = true;
+        return o;
+    }
+    if (answers == my_inc) {
+        established = true;
+        o.answered = true;
+    } else {
+        // The peer does not know our incarnation yet.
+        hello_due.store(true, std::memory_order_relaxed);
+        o.foreign = answers != 0;
+    }
+    return o;
+}
+
+void mdp_peer::reset_run(uint64_t candidate_incarnation, std::vector<sender_window::event>& events)
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    my_inc = mdp::wire::next_incarnation(candidate_incarnation, my_inc);
+    drop_run_state(events);
 }
 
 mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messages, size_t max_tracked, mdp::msg_id& id_out)
@@ -52,7 +111,7 @@ mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messa
         return enqueue_result::exhausted;
     }
     id_out = ++last_id;
-    out_queue.push_back({ id_out, std::move(payload) });
+    out_queue.push_back({ id_out, std::move(payload), std::chrono::steady_clock::now() });
     tracked.push_back(message_status::queued);
     while (tracked.size() > max_tracked) {
         tracked.pop_front();
@@ -84,6 +143,9 @@ void mdp_peer::apply(const std::vector<sender_window::event>& events)
             case sender_window::event_kind::timeout:
                 set_state(e.id, message_status::sent, message_status::timed_out);
                 break;
+            case sender_window::event_kind::peer_restarted:
+                set_state(e.id, message_status::sent, message_status::peer_restarted);
+                break;
             case sender_window::event_kind::delivery_timeout:
                 break;
         }
@@ -97,6 +159,18 @@ void mdp_peer::collect_tx(mdp::time_point now,
                           std::vector<sender_window::event>& events)
 {
     std::lock_guard<std::mutex> lock(mtx);
+    if (!established) {
+        // Data wait until the peer has answered our incarnation; a message that waits for as
+        // long as the retransmissions of a sent one would take ends like it.
+        while (!out_queue.empty() && out_queue.front().queued_at + hold_limit <= now) {
+            const mdp::msg_id id = out_queue.front().id;
+            out_queue.pop_front();
+            swin.skip(id);
+            set_state(id, message_status::queued, message_status::timed_out);
+            events.push_back({ sender_window::event_kind::timeout, id });
+        }
+        return;
+    }
     auto a = swin.poll(now);
     for (auto& t : a.retransmit) {
         backlog.push_back(std::move(t));
@@ -262,7 +336,7 @@ std::shared_ptr<mdp_peer> peer_table::get_or_create_peer(const mdp::endpoint& ad
         }
         return it->second;
     }
-    auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_, budget_);
+    auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_, budget_, incarnation_);
     peer_by_addr_.emplace(addr, peer);
     peer_by_id_.emplace(peer->id, peer);
     if (created) {

@@ -5,7 +5,7 @@ Single place for state. Rules files carry none of it.
 | Milestone | Phase | State |
 | --- | --- | --- |
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
-| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0, A1, A3, A4 done; order A5, A6, then A2 |
+| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0, A1, A3, A3b, A4 done; order A5, A6, then A2 |
 | M0 PoC | P2 metrics and correctness | planned, not started |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
@@ -37,5 +37,7 @@ P1a-A1 done (`mdp_peer` binds 0.0.0.0 and takes the first free port from `--port
 P1a-A3 done (F-012 confirmed by witness `tools/witnesses/F-012`: restarted sender on the same address is dropped as stale, and may be told its messages were confirmed; limitation stays per O-024; stale-drop warning added; options in `m0-poc/open_questions/session-restart.md`).
 
 P1a-A4 done (size model of [Q-007](decisions/Q-007-size-model.md): `block_size` 1/4/8 KiB, packet = 20 + block, last block not padded, one whole-message bitmap entry per incomplete message, `max_message_size` derived (7.9 / 127.5 / 511 MiB), `max_packet_size` and `min_packet_size` removed; wire changes in `m0-poc/p1-refactor/wire-changes.md`; `mdp_peer --block-size`; size grid in `tests/test_size_model.cc`).
+
+P1a-A3b done (F-012 fixed: incarnation of a run in every confirmation, [Q-008](decisions/Q-008-incarnation.md); restart recognised before eviction, pending messages end as `peer_restarted`, data waits for the peer's answer, `reset_peer`, `on_peer_restarted`; size model amended to `block - 24` = 7.8 / 127.2 / 510.5 MiB in Q-007; F-012 in regressions.md, corpus `tests/test_restart.cc`).
 
 Next: P1a-A5 ([p1a-refinements](m0-poc/p1a-refinements/README.md)), then A6, then A2, then P2 (planned).

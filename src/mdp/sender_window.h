@@ -75,6 +75,7 @@ public:
         delivered,        // delivered-confirmed
         timeout,          // abandoned after the retry limit (outcome unknown)
         delivery_timeout, // received, but no delivered-confirmation in time
+        peer_restarted,   // the peer started a new run: the outcome is unknown
     };
 
     struct event
@@ -100,6 +101,10 @@ public:
     // its blocks.
     void on_sent(msg_id id, payload_ptr payload, time_point now);
 
+    // Message `id` was given up before it was ever transmitted: the ids up to it
+    // are settled for the watermark (it never holds the watermark back).
+    void skip(msg_id id) { last_sent_ = std::max(last_sent_, id); }
+
     // Entry words of a confirmation (wire::make_entry): received, delivered.
     actions on_entries(std::span<const uint64_t> entries, time_point now);
 
@@ -121,6 +126,12 @@ public:
     // deadlines start now. A message with a due block whose retries are used up
     // is abandoned (event `timeout`, all its state erased) when that block is reached.
     actions take(time_point now, size_t max);
+
+    // The peer started a new run (or the state toward it is reset): every pending
+    // message ends with `peer_restarted` (its outcome is unknown), every message
+    // that waits for a delivered-confirmation with `delivery_timeout`; all
+    // deadlines are gone. Ids continue: the watermark becomes the last id sent.
+    actions abandon_all();
 
     // True while `block` of message `id` is waiting for a confirmation.
     bool block_wanted(msg_id id, uint32_t block) const;

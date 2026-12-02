@@ -87,7 +87,7 @@ public:
         uint32_t max_retries = 10;              // repeats of a delivered entry
         // Reassembly.
         size_t block_size = 1024; // payload of a full datagram
-        size_t max_message_size = 8 * (1024 - 16) * 1024;
+        size_t max_message_size = 8 * (1024 - 24) * 1024;
         std::chrono::milliseconds reassembly_timeout{ 30'000 };
         std::shared_ptr<reassembly_budget> budget; // null: a private one (64 MiB, 1024 messages)
     };
@@ -158,6 +158,11 @@ public:
     // The peer announced a watermark; older announcements (reordering) are
     // ignored. Incomplete messages up to it are released (the sender gave up).
     void on_watermark(uint64_t w);
+
+    // The peer started a new run: everything known about the old one is dropped
+    // (watermark, confirmed and delivered entries, partial reassemblies, whose
+    // memory returns to the budget).
+    void reset();
 
     // The application took message `id`: its delivered entry is due now.
     void on_delivered(msg_id id, time_point now);

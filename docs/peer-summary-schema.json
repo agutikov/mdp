@@ -34,6 +34,7 @@
     "tx_delivered_confirmed",
     "tx_timed_out",
     "tx_delivery_timed_out",
+    "tx_peer_restarted",
     "send_queue_full_retries",
     "late_sends",
     "schedule_lag_max_us",
@@ -134,6 +135,7 @@
     "tx_delivered_confirmed",
     "tx_timed_out",
     "tx_delivery_timed_out",
+    "tx_peer_restarted",
     "send_queue_full_retries",
     "late_sends",
     "schedule_lag_max_us",
@@ -333,6 +335,11 @@
     "tx_delivery_timed_out": {
       "type": "integer",
       "description": "Messages received by the peer whose delivered confirmation did not arrive in time",
+      "minimum": 0
+    },
+    "tx_peer_restarted": {
+      "type": "integer",
+      "description": "Messages ended because the peer started a new run before confirming them: outcome unknown",
       "minimum": 0
     },
     "send_queue_full_retries": {

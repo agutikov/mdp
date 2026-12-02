@@ -91,6 +91,12 @@ verdict verifier::check(mdp::peer_id from, std::span<const std::byte> in, payloa
     return verdict::ok;
 }
 
+void verifier::forget_peer(mdp::peer_id from)
+{
+    std::lock_guard<std::mutex> lock(m_);
+    peer_src_.erase(from);
+}
+
 verifier_totals verifier::totals() const
 {
     std::lock_guard<std::mutex> lock(m_);

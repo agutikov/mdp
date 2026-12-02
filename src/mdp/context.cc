@@ -11,6 +11,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <system_error>
+#include <unistd.h>
 
 namespace mdp {
 
@@ -77,8 +78,9 @@ int clamp_buffer(size_t n)
 } // namespace
 
 context::impl::impl(config c) :
-    cfg(validated(c)), sock(io), rstate(cfg), sstate(cfg),
-    budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)), peers(cfg, budget)
+    cfg(validated(c)), incarnation(mint_incarnation()), sock(io), rstate(cfg), sstate(cfg),
+    budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)),
+    peers(cfg, budget, incarnation)
 {
     sock.open(cfg.listen.protocol());
     sock.bind(cfg.listen);
@@ -131,7 +133,7 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
             }
             return false;
         }
-        rx_queue.push_back({ peer, id, std::move(payload) });
+        rx_queue.push_back({ peer, id, std::move(payload), peer->generation });
         peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
     }
     rx_cv.notify_one();
@@ -162,6 +164,11 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
                 add(peer.ctrs.messages_delivery_timed_out);
                 add(ctrs.messages_delivery_timed_out);
                 push_event(event_type::delivery_timeout, peer.id, e.id);
+                break;
+            case sender_window::event_kind::peer_restarted:
+                add(peer.ctrs.messages_peer_restarted);
+                add(ctrs.messages_peer_restarted);
+                push_event(event_type::peer_restarted, peer.id, e.id);
                 break;
         }
     }
@@ -307,6 +314,11 @@ bool context::stop(std::chrono::milliseconds drain_timeout)
 endpoint context::local_endpoint() const
 {
     return impl_->sock.local_endpoint();
+}
+
+uint64_t context::incarnation() const
+{
+    return impl_->incarnation;
 }
 
 bool context::failed() const

@@ -25,4 +25,15 @@ No version or magic field was added (Q-001: no protocol redesign).
 | Parsing needs the instance's block size (a block's payload length is checked against it; single packets and confirmations are at most `block` bytes) | `wire::parse(..., block_size)` |
 | Blocks entry (`0x20`): the `first_block \| count` word is gone; the entry is the id word and the bitmap of all blocks of the message from block 0, `ceil(blocks / 64)` words, which fits one datagram (`block - 16` bytes at most); multi-window reports are removed | `wire::parse_bitmap`, `wire::append_blocks_entry`, `receiver_window::poll` |
 | The entry's length is known to the reader from the message size, not from the entry; a blocks entry for an unknown message ends the reading of its datagram; writers put one-word entries first; several entries may share a datagram | `parsed::for_each_entry`, `sstate_prepare_confirmations` |
-| Largest message `8 * (block - 16) * block` (7.9 / 127.5 / 511 MiB); a size above it is refused before any allocation | `receiver_window::add_block`, `context` validation |
+| Largest message `8 * (block - 16) * block` (7.9 / 127.5 / 511 MiB; `block - 24` and 7.8 / 127.2 / 510.5 MiB since P1a-A3b); a size above it is refused before any allocation | `receiver_window::add_block`, `context` validation |
+
+## Made in P1a-A3b (incarnation, Q-008)
+
+| Change | Where |
+| --- | --- |
+| Confirmation payload: watermark word, **incarnation word** (the sender's run: start time in ms << 14 \| pid, 56 bits, never 0), entries; a heartbeat is the two words (16 bytes) | `wire::encode_confirmation`, `wire::parse` |
+| The id field of a confirmation's header (was 0) names the incarnation of the receiver's run that the confirmation answers, 0 when none is known | `sstate_prepare_service_msg`, `parsed::answers` |
+| Bitmap bytes of a blocks entry `block - 24`; largest message `8 * (block - 24) * block` | `max_blocks_for`, `msg_confirms_capacity` |
+| Watermark and entries count only when the confirmation answers the receiver's current run; a greater incarnation from an address is a new run (state dropped, pending messages end as `peer_restarted`, ids continue); a smaller one is dropped whole | `mdp_peer::observe`, `handle_confirm_msg` |
+| Data is sent to a peer only after it answered the sender's incarnation; a queued message that waits as long as a sent one needs to run out of retransmissions ends as `timeout` | `mdp_peer::collect_tx` |
+| A confirmation with an incarnation word of 0 or with bits above the 56th is malformed (`flags`); a confirmation shorter than two words is `confirmation_size` | `wire::parse` |

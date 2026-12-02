@@ -205,7 +205,7 @@ int main()
         mdp::context c(cfg);
         c.start();
         raw::socket_to peer(c.local_endpoint());
-        peer.send(raw::confirmation(100, {}).cspan());
+        peer.send(raw::confirmation(100, {}, c.incarnation()).cspan());
         std::this_thread::sleep_for(200ms);
         mdp::buffer payload = raw::filled(8, 7);
         for (uint64_t id = 1; id <= 20; id++) {
@@ -221,10 +221,41 @@ int main()
             if (r.level == spdlog::level::warn) {
                 warned++;
                 CHECK(r.payload.find("stale datagrams from 127.0.0.1:") != std::string::npos);
-                CHECK(r.payload.find("peer restarted?") != std::string::npos);
+                CHECK(r.payload.find("late retransmissions") != std::string::npos);
             }
         }
         CHECK_EQ(warned, size_t{ 2 });
+    }
+
+    // a peer that starts a new run (a greater incarnation): one warning; a confirmation of an older run
+    // of it: counted, warned at the 1st drop only
+    {
+        auto sink = std::make_shared<capture_sink>();
+        mdp::config cfg;
+        cfg.listen = mdp::resolve("127.0.0.1", "0");
+        cfg.log = config_for(sink, spdlog::level::warn);
+        mdp::context c(cfg);
+        c.start();
+        raw::socket_to peer(c.local_endpoint());
+        const uint64_t inc = raw::peer_incarnation;
+        peer.send(raw::confirmation(0, {}, 0, inc).cspan());
+        std::this_thread::sleep_for(100ms);
+        peer.send(raw::confirmation(0, {}, 0, inc + (uint64_t{ 1 } << mdp::wire::incarnation_pid_bits)).cspan());
+        peer.send(raw::confirmation(0, {}, 0, inc).cspan());
+        for (int i = 0; i < 100 && c.stats_snapshot().counters.stale_incarnation < 1; i++) {
+            std::this_thread::sleep_for(20ms);
+        }
+        c.stop();
+        CHECK_EQ(c.stats_snapshot().counters.peers_restarted, uint64_t{ 1 });
+        size_t restart_warnings = 0, older_warnings = 0;
+        for (auto& r : sink->take()) {
+            if (r.level == spdlog::level::warn) {
+                restart_warnings += r.payload.find("started a new run") != std::string::npos;
+                older_warnings += r.payload.find("of an older run") != std::string::npos;
+            }
+        }
+        CHECK_EQ(restart_warnings, size_t{ 1 });
+        CHECK_EQ(older_warnings, size_t{ 1 });
     }
 
     return CHECK_RESULT();

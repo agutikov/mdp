@@ -27,15 +27,17 @@ confirmation. That bounds the message size.
 - **Confirmation entry for incomplete messages:** id word, then the bitmap from
   block 0 over all `ceil(n / block)` blocks (no first/count words: both ends
   know `n` from the header). Overhead in the datagram: header 20 + watermark 8 +
-  id 8, so bitmap bytes = `block − 16`. Multi-window reports are removed; a
+  id 8, so bitmap bytes = `block − 16` (amended by P1a-A3b: the incarnation word
+  adds 8, so `block − 24`, see the table). Multi-window reports are removed; a
   datagram may carry several entries when they fit.
-- **`max_message_size` is derived** = `8 × (block − 16) × block`:
+- **`max_message_size` is derived** = `8 × (block − 24) × block` (as amended by
+  [P1a-A3b](a3b-incarnation.md), Q-008; A4 first built `block − 16`):
 
 | Block | Bitmap | Max blocks | Max message size |
 | --- | --- | --- | --- |
-| 1 KiB | 1008 B | 8 064 | 7.9 MiB |
-| 4 KiB | 4080 B | 32 640 | 127.5 MiB |
-| 8 KiB | 8176 B | 65 408 | 511 MiB |
+| 1 KiB | 1000 B | 8 000 | 7.8 MiB |
+| 4 KiB | 4072 B | 32 576 | 127.2 MiB |
+| 8 KiB | 8168 B | 65 344 | 510.5 MiB |
 
   (the owner's 8 / 128 / 512 MiB); a lower configured limit is allowed.
 - The last block is not padded: block size is a per-instance constant; the

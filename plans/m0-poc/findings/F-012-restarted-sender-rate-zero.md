@@ -4,7 +4,7 @@
 --dest 127.0.0.1:8881 --rate max --size 1KiB` a second time (after the first
 run ended) and the sending rate drops to 0.
 
-**Status:** confirmed by witness `tools/witnesses/F-012` (current build; run `ninja -C build` first). Disposition below.
+**Status:** fixed in P1a-A3b (incarnation in every confirmation, [Q-008](../../decisions/Q-008-incarnation.md)); regression row in [regressions.md](regressions.md). Witness `tools/witnesses/F-012` (current build; run `ninja -C build` first) now expects the fixed behaviour. History below.
 
 **Hypothesis (to confirm or refute by witness, not assumed).** The receiver
 still holds state for the old incarnation of 127.0.0.1:8882 (its watermark
@@ -61,3 +61,17 @@ README; options (a)/(b)/(c) with worked sequences in
 `../open_questions/session-restart.md`. Waiting for the owner: O-024, the
 incarnation id (proposed for M1), which is the only remedy for the false
 confirmation.
+
+## Fix (P1a-A3b)
+
+The owner ruled O-024: an incarnation (start time and pid) in every confirmation,
+a greater incarnation from an address is a new run even before eviction, no
+separate handshake. Built as [Q-008](../../decisions/Q-008-incarnation.md): the old
+state of the address is dropped on the first confirmation of the new run, pending
+messages to the old run end as `peer_restarted`, entries count only when they
+answer the receiver's current run (which closes the false confirmation), and data
+waits until the peer has answered the sender's incarnation. The witness output
+changed accordingly: the owner load sends 60000+ messages in 2 s, every one
+delivered and confirmed, no stale drop; a short run reports exactly what was
+delivered. Test corpus: `tests/test_restart.cc`.
+

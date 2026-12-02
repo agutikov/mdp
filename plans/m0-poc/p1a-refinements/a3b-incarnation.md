@@ -69,3 +69,47 @@ new counters, generated docs/schemas, tests:
 Gate + heavy green; F-012 moved to `regressions.md` in the fixing commit with
 its witness in the corpus; O-024 recorded as a decision (Q-…); the A4 size table
 and Q-007 amended consistently.
+
+## Result
+
+Decision: [Q-008](../../decisions/Q-008-incarnation.md). Refinements of the design above:
+
+- **Value** is 56 bits, not 64: `(ms << 14) | (pid & 0x3FFF)`. The run a confirmation
+  answers travels in the id field of its header (56 bits, unused before), which
+  answers the brief's open question without a second payload word, so the payload
+  grows by exactly one word and the size model is `block - 24`.
+- **Largest message** `8 * (block - 24) * block` = 8 192 000 / 133 431 296 /
+  535 298 048 bytes (7.8 / 127.2 / 510.5 MiB); A4's table, `docs/protocol.md`,
+  config docs, tests, Q-007 and the fragmentation note are amended.
+- **Restart in place**: the peer record, its id, pin and counters stay (the
+  application's peer id and `connect()` survive a restart); message ids to the peer
+  continue, so no id is ever reused toward a run that may have seen it; the new
+  per-peer callback `config::on_peer_restarted` tells the application that per-peer
+  state of its own is stale (`mdp_peer` forgets the source of the peer).
+  Messages the application still holds from the old run are not confirmed as
+  delivered to the new run (a run number travels with them).
+- **Messages wait for the answer.** The brief let data overtake the hello and be
+  "dropped as stale"; an id above the old watermark would instead be delivered into
+  the old state and again after the restart. So no data is sent to a peer before it
+  answered the instance's incarnation (hello = the heartbeat, immediately on a new
+  record and every `peer_heartbeat_delay`); a queued message that waits as long as a
+  sent one needs to run out of retransmissions ends as `timeout`, never sent.
+  Visible change: messages to a peer that has not answered stay `queued`, and no data
+  (so no retransmission) goes out to a silent address; tests that relied on
+  retransmission to a dead peer use a live peer that drops the data.
+- **A smaller incarnation** drops the whole datagram (`stale_incarnation`, warned);
+  a confirmation answering another run is not believed (counted, debug log only).
+- **Explicit reset** `context::reset_peer(endpoint)` is included (new, greater
+  incarnation for the pair; both sides drop the old run); `context::incarnation()`
+  exposes the instance's value.
+- New: event and state `peer_restarted`, counters `peers_restarted`,
+  `messages_peer_restarted`, `stale_incarnation` (stats schema 7), `mdp_peer`
+  summary field `tx_peer_restarted`.
+- F-012 moved to `regressions.md`; witness `tools/witnesses/F-012` now expects the
+  fixed behaviour (owner load: every message of the second run delivered and
+  confirmed, no stale drop); corpus: `tests/test_restart.cc`.
+- Open point of A4 (a blocks entry has no length field; the reader sizes it from the
+  message it sent): untouched. The incarnation work does not interact with it except
+  that the entries of a datagram that does not answer the reader's current run are
+  not read at all, so a blocks entry is only ever sized against the run it answers.
+

@@ -8,7 +8,8 @@
  * Messages are sent to peers with context::send() / send_batch(); each
  * (message, peer) pair gets its own id. A message is retransmitted until the
  * peer confirms it or the retry limit is reached; the peer's application gets
- * it at most once, and exactly once unless the sender reports a timeout. A
+ * it at most once, and exactly once unless the sender reports a timeout or a
+ * peer restart. A
  * message of up to config::max_message_size bytes is accepted; one that does not
  * fit a block (config::block_size) is sent as blocks and delivered whole.
  * What a message went through is reported by events (context::poll_events())
@@ -69,6 +70,7 @@ enum class event_type
     delivered_by_peer, // the peer's application consumed it
     timeout,           // given up after the retry limit: the outcome is unknown (the peer may have it)
     delivery_timeout,  // received by the peer, but no delivered confirmation arrived in time; it may still be delivered
+    peer_restarted,    // the peer started a new run before confirming the message: the outcome is unknown (it may have had it)
 };
 
 /** Something that happened to the message `id` sent to `peer`. */
@@ -88,6 +90,7 @@ enum class message_status
     received_by_peer,  // the peer confirmed receipt
     delivered_by_peer, // the peer's application consumed it
     timed_out,         // given up after the retry limit; the outcome is unknown
+    peer_restarted,    // the peer started a new run before confirming it; the outcome is unknown
 };
 
 const char* to_string(message_status status);

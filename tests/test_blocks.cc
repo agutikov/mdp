@@ -54,20 +54,21 @@ static void arithmetic()
             CHECK_EQ(blocks::is_multipart(sizes[i], p), sizes[i] > p);
         }
         // the size model: the whole bitmap is one confirmation entry that fits one datagram
-        CHECK_EQ(max_blocks_for(p), 8 * (p - 16));
-        CHECK_EQ(max_message_size_for(p), 8 * (p - 16) * p);
+        CHECK_EQ(max_blocks_for(p), 8 * (p - 24));
+        CHECK_EQ(max_message_size_for(p), 8 * (p - 24) * p);
         CHECK_EQ(blocks::block_count(max_message_size_for(p), p), max_blocks_for(p));
         CHECK_EQ(blocks::block_count(max_message_size_for(p) + 1, p), max_blocks_for(p) + 1);
-        CHECK_EQ(wire::window_bytes(max_blocks_for(p)), p - 16);
-        CHECK_EQ(wire::window_bytes(max_blocks_for(p) + 1), p - 8);
-        CHECK_EQ(20 + 8 + 8 + wire::window_bytes(max_blocks_for(p)), 20 + p); // header, watermark, id word, bitmap
+        CHECK_EQ(wire::window_bytes(max_blocks_for(p)), p - 24);
+        CHECK_EQ(wire::window_bytes(max_blocks_for(p) + 1), p - 16);
+        CHECK_EQ(20 + 8 + 8 + 8 + wire::window_bytes(max_blocks_for(p)),
+                 20 + p); // header, watermark, incarnation, id word, bitmap
         // the last block is the rest of the message, never padded
         CHECK_EQ(blocks::block_length(max_message_size_for(p), p, max_blocks_for(p) - 1), p);
         CHECK_EQ(blocks::block_length(max_message_size_for(p) - 1, p, max_blocks_for(p) - 1), p - 1);
     }
-    CHECK_EQ(max_message_size_for(1024), 8257536u); // 7.875 MiB
-    CHECK_EQ(max_message_size_for(4096), 133693440u);
-    CHECK_EQ(max_message_size_for(8192), 535822336u);
+    CHECK_EQ(max_message_size_for(1024), 8192000u); // 7.8 MiB
+    CHECK_EQ(max_message_size_for(4096), 133431296u);
+    CHECK_EQ(max_message_size_for(8192), 535298048u);
     CHECK(!valid_block_size(0) && !valid_block_size(512) && !valid_block_size(2048) && !valid_block_size(1500));
     CHECK_EQ(wire::window_bytes(2834), 360u);
     CHECK_EQ(wire::window_bytes(1), 8u);
@@ -138,10 +139,10 @@ static void wire_forms()
     CHECK(wire::parse(v.cspan(), false, true, 5).cls == wire::pkt_class::malformed);
     CHECK(wire::parse(v.cspan(), false, true, 3).cls == wire::pkt_class::malformed);
 
-    // A confirmation with a blocks entry (id 7: 4 blocks, bits 0,1,3: one bitmap word, no window words)
-    // and a received entry (9).
-    mdp::buffer c =
-        hex("8100000000000000000000200000000033768537000000000000000320000000000000070b000000000000004000000000000009");
+    // A confirmation with a blocks entry (id 7: 4 blocks, bits 0,1,3: one bitmap word) and a received
+    // entry (9); the sender's incarnation word follows the watermark.
+    mdp::buffer c = hex("8100000000000000000000280000000067abb53200000000000000030062f3f95a00109220000000000000070b000000000000"
+                        "004000000000000009");
     p = wire::parse(c.cspan(), false, true, 1024);
     CHECK(p.cls == wire::pkt_class::confirmation);
     size_t seen = 0;
@@ -171,8 +172,8 @@ static void wire_forms()
         std::vector<uint64_t> words;
         wire::append_blocks_entry(words, 7, bits.cspan());
         words.push_back(raw::received(9));
-        mdp::buffer payload(8 * (1 + words.size()));
-        wire::encode_confirmation(payload.span(), 3, words);
+        mdp::buffer payload(8 * (2 + words.size()));
+        wire::encode_confirmation(payload.span(), 3, raw::peer_incarnation, words);
         CHECK(same(raw::datagram(0x81, 0, payload.cspan()).cspan(), c.cspan()));
     }
 
@@ -186,8 +187,8 @@ static void wire_forms()
         std::vector<uint64_t> words;
         wire::append_blocks_entry(words, 9, bits.cspan());
         CHECK_EQ(words.size(), 1 + bits.size() / 8);
-        mdp::buffer payload(8 * (1 + words.size()));
-        wire::encode_confirmation(payload.span(), 0, words);
+        mdp::buffer payload(8 * (2 + words.size()));
+        wire::encode_confirmation(payload.span(), 0, raw::peer_incarnation, words);
         mdp::buffer dg = raw::datagram(0x81, 0, payload.cspan());
         auto q = wire::parse(dg.cspan(), false, true, 1024);
         CHECK(q.cls == wire::pkt_class::confirmation);
@@ -232,8 +233,8 @@ static void wire_forms()
 
     // malformed blocks entries (the walk reports them: the datagram itself is a confirmation)
     auto entry = [](std::vector<uint64_t> words) {
-        mdp::buffer payload(8 * (1 + words.size()));
-        wire::encode_confirmation(payload.span(), 0, words);
+        mdp::buffer payload(8 * (2 + words.size()));
+        wire::encode_confirmation(payload.span(), 0, raw::peer_incarnation, words);
         return raw::datagram(0x81, 0, payload.cspan());
     };
     const uint64_t head = wire::make_entry(wire::entry_blocks, 5);
@@ -440,12 +441,12 @@ static void report_whole_bitmap()
 }
 
 // The largest message of a block size: its whole bitmap is one entry of exactly the words of a
-// confirmation datagram (block / 8 - 1 after the watermark); a message with one more block is
+// confirmation datagram (block / 8 - 2 after the watermark and the incarnation); a message with one more block is
 // refused before anything is allocated, and an entry is never cut: with one word less it waits.
 static void bitmap_exactly_fits()
 {
     for (size_t block : { size_t(1024), size_t(4096), size_t(8192) }) {
-        const size_t capacity = block / 8 - 1; // words of entries in a confirmation datagram
+        const size_t capacity = block / 8 - 2; // words of entries in a confirmation datagram
         receiver_window::params p;
         p.block_size = block;
         p.max_message_size = max_message_size_for(block);
@@ -458,13 +459,13 @@ static void bitmap_exactly_fits()
         mdp::buffer first(block);
         std::memset(first.data(), 1, block);
         CHECK(r.add_block({ 1, n, 0, first.cspan() }, T(0), deliver) == bv::accepted);
-        CHECK_EQ(r.reassembly_bytes(), size_t(n) + block - 16);
+        CHECK_EQ(r.reassembly_bytes(), size_t(n) + block - 24);
         CHECK(r.poll(T(0), capacity - 1).empty());
         auto out = r.poll(T(0), capacity);
         CHECK_EQ(out.size(), 1u);
         CHECK_EQ(out[0].words(), capacity);
-        CHECK_EQ(out[0].bits->size(), block - 16);
-        CHECK_EQ(20 + 8 + out[0].words() * 8, 20 + block); // header, watermark, entry: one full datagram
+        CHECK_EQ(out[0].bits->size(), block - 24);
+        CHECK_EQ(20 + 8 + 8 + out[0].words() * 8, 20 + block); // header, watermark, incarnation, entry: one full datagram
         CHECK((present(out, 1) == std::set<uint32_t>{ 0 }));
         // one block more than the bitmap can say, and one byte more than the limit
         CHECK(r.add_block({ 2, n + 1, 0, first.cspan() }, T(1), deliver) == bv::oversized);
@@ -506,7 +507,7 @@ static void limits_and_expiry()
     // blocks of the messages that exist are still taken
     CHECK(add(r, 1, 1, 2) == bv::accepted);
     // a size above max_message_size is refused before the budget is asked, as is one whose bitmap
-    // would not fit one confirmation (more than 8 * (P - 16) blocks)
+    // would not fit one confirmation (more than 8 * (P - 24) blocks)
     CHECK(add(r, 5, 0, 3, (1u << 20) + 1) == bv::oversized);
     CHECK(add(r, 5, 0, 3, max_message_size_for(P) + 1) == bv::oversized);
     CHECK_EQ(budget->messages(), 3u);

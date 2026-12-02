@@ -75,17 +75,26 @@ constexpr uint64_t delivered(uint64_t id)
     return mdp::wire::make_entry(mdp::wire::entry_delivered, id);
 }
 
-// A confirmation datagram: watermark and entries.
-inline mdp::buffer confirmation(uint64_t watermark, std::initializer_list<uint64_t> entries)
+// The incarnation of the raw peer unless a test says otherwise.
+constexpr uint64_t peer_incarnation = mdp::wire::make_incarnation(1'700'000'000'000, 4242);
+
+// A confirmation datagram: watermark, the sender's incarnation and entries;
+// `answers` is the incarnation of the receiver's run it answers (0: none).
+inline mdp::buffer confirmation(uint64_t watermark,
+                                std::initializer_list<uint64_t> entries,
+                                uint64_t answers = 0,
+                                uint64_t incarnation = peer_incarnation)
 {
-    mdp::buffer b(8 * (1 + entries.size()));
+    mdp::buffer b(8 * (2 + entries.size()));
     size_t i = 0;
     mdp::wire::put_u64(std::span<std::byte, 8>(b.data(), 8), watermark);
+    mdp::wire::put_u64(std::span<std::byte, 8>(b.data() + 8, 8), incarnation);
+    i = 8;
     for (uint64_t e : entries) {
         i += 8;
         mdp::wire::put_u64(std::span<std::byte, 8>(b.data() + i, 8), e);
     }
-    return datagram(mdp::wire::flag_service | mdp::wire::service_confirmation, 0, b.cspan());
+    return datagram(mdp::wire::flag_service | mdp::wire::service_confirmation, answers, b.cspan());
 }
 
 // A UDP socket bound to a loopback port that sends to one destination.

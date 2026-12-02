@@ -7,7 +7,7 @@ is one protocol packet. All multi-byte fields are in network byte order.
 
 | Bytes | Field |
 | --- | --- |
-| 0-7 | flags (top byte) and message id (low 56 bits) |
+| 0-7 | flags (top byte) and message id (low 56 bits); in a confirmation, the incarnation of the receiver's run it answers (0: none) |
 | 8-11 | size: payload bytes that follow the header; for a block of a larger message, the size of the whole message |
 | 12-15 | block sequence number (0 in a single-packet message) |
 | 16-19 | CRC-32 of bytes 0-15 followed by the payload; 0 when `checksum=off` |
@@ -27,13 +27,13 @@ one datagram; that bounds the message size:
 
 | Block | Datagram | Bitmap of the largest message | Blocks | Largest message |
 | --- | --- | --- | --- | --- |
-| 1 KiB | 1044 | 1008 bytes | 8 064 | 8 257 536 bytes (7.9 MiB) |
-| 4 KiB | 4116 | 4080 bytes | 32 640 | 133 693 440 bytes (127.5 MiB) |
-| 8 KiB | 8212 | 8176 bytes | 65 408 | 535 822 336 bytes (511 MiB) |
+| 1 KiB | 1044 | 1000 bytes | 8 000 | 8 192 000 bytes (7.8 MiB) |
+| 4 KiB | 4116 | 4072 bytes | 32 576 | 133 431 296 bytes (127.2 MiB) |
+| 8 KiB | 8212 | 8168 bytes | 65 344 | 535 298 048 bytes (510.5 MiB) |
 
-The bitmap has `block - 16` bytes: the datagram is the 20-byte header, the
-8-byte watermark word, the 8-byte id word of the entry and the bitmap. The
-largest message is `8 * (block - 16) * block` bytes; `max_message_size` may be
+The bitmap has `block - 24` bytes: the datagram is the 20-byte header, the
+8-byte watermark word, the 8-byte incarnation word, the 8-byte id word of the
+entry and the bitmap. The largest message is `8 * (block - 24) * block` bytes; `max_message_size` may be
 set lower and defaults to it. The network MTU has to be at least
 `20 + block + 28` (IPv4 and UDP headers): 1 KiB blocks fit an MTU of 1500, 4 KiB
 and 8 KiB blocks need 9000. Both peers must use the same block size; the
@@ -56,8 +56,9 @@ protocol does not negotiate it, and a datagram longer than the receiver's
 - **Service**: flag `0x80`; the low four bits are the type. Type 1 is the
   confirmation; a service packet of another type is counted as `other` and
   ignored.
-- **Confirmation**: payload is a watermark word followed by entries (a
-  packet with only the watermark is a heartbeat). The watermark word is the
+- **Confirmation**: payload is a watermark word, an incarnation word, then
+  entries (a packet with only the two words is a heartbeat). The incarnation
+  word is the sender's incarnation (below). The watermark word is the
   sender's complete-confirmed id: every message to the receiver of the packet
   up to that id is settled. An entry starts with a word that has its type in the
   top byte and the message id in the low 56 bits: `0x40` the message (all of it,
@@ -74,6 +75,51 @@ protocol does not negotiate it, and a datagram longer than the receiver's
   still wanted is reported again). The sender ORs what it learns; a message is
   complete when all its blocks are confirmed or a `0x40` entry arrives.
 
+## Incarnations
+
+Every run of an instance has an incarnation: a 56-bit value, never 0, made of
+the start time in milliseconds since the epoch (high 42 bits) and the low 14
+bits of the process id, so that a later start is greater and two runs started in
+the same millisecond differ by the process. It is announced in the incarnation
+word of every confirmation, heartbeats included. The header of a confirmation
+also names, in its id field, the incarnation of the receiver's run that the
+sender answers: the one it knows for that address, or 0 when it knows none.
+
+A heartbeat is the hello: a peer record that exists announces the instance's
+incarnation at once and again every `peer_heartbeat_delay`, and replies at once
+to a confirmation that came from a run it did not know, or that did not answer its
+own incarnation.
+
+Rules of the receiver of a confirmation, per remote address:
+
+| Incarnation word | Rule |
+| --- | --- |
+| address not known yet, or no incarnation known | adopt it, nothing restarts |
+| equal to the known one | nothing |
+| greater | the peer started a new run: what was received from the old run (watermark, confirmed and delivered entries, incomplete messages) is dropped; messages to it that were pending end as `peer_restarted` (outcome unknown), those waiting for a delivered confirmation as `delivery_timeout`; message ids to it continue; the record, its id and its counters stay |
+| smaller | a late datagram of an older run, or a clock that stepped back: the datagram is dropped whole and counted (`stale_incarnation`, warned) |
+
+The watermark and the entries of a confirmation count only when its answered
+incarnation (header id field) is the receiver's current one, so entries that the
+peer still repeats for an earlier run of the receiver are never taken for the
+current run's messages. A confirmation that answers none, or another run, tells the
+receiver that the peer does not know its incarnation yet: nothing else of it counts.
+
+A message waits in the sender's queue until the peer has answered the sender's
+incarnation (a datagram with the sender's current incarnation in its header id
+field has arrived). Only then is data put on the wire, so data of a new run never
+meets the state of the old one at a receiver that has not yet recognised the new
+run. A queued message that has waited as long as a sent one needs to run out of
+retransmissions ends as `timeout`, never sent.
+
+Data datagrams carry no incarnation: a datagram of the old run that is still on its
+way when the new run is recognised is taken as the new run's. Where the clock of a
+restarted instance stepped back far enough that its new incarnation is smaller than
+the old run's, the new run is not recognised: its confirmations are dropped as of an
+older run, its data is dropped as stale, and what the receiver holds for the old run
+goes only by eviction (`peer_heartbeat_timeout`); nothing is claimed meanwhile, and
+the sender never takes the old run's repeated entries for its own.
+
 ## Reliability and the packet filter
 
 A data packet is retransmitted with exponential back-off until a received confirmation arrives; a received message is confirmed until the watermark passes it; a delivered confirmation is sent once the application took the message and repeated `delivered_repeats` times. `config::filter` (see `mdp/filter.h`) can drop, duplicate and delay datagrams in tests.
@@ -87,7 +133,9 @@ declared size exceeds the bytes received or the kernel truncated it
 (`checksum`); its flags are not one of the legal forms above, or a reserved
 field is set (`flags`); a data message has id 0 or above 2^53, or an entry or
 the watermark does (`id`); a data message is empty (`empty_message`); a
-confirmation payload is not a whole number of words (`confirmation_size`).
+confirmation payload is not a whole number of words, or is shorter than the
+watermark and incarnation words (`confirmation_size`); the incarnation word is 0 or has
+bits above the 56th (`flags`).
 A single-packet data message longer than `block_size` and a confirmation longer
 than `block_size` are dropped as `size_exceeds_datagram` and `confirmation_size`.
 A block datagram is also malformed (`block`) when the message it announces fits

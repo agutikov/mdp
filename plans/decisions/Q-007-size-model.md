@@ -7,9 +7,11 @@
   (`block_size`). `max_packet_size` and `min_packet_size` are removed.
 - The bitmap of an incomplete message (blocks `0 .. ceil(n / block) - 1`, no
   first/count words) is **one confirmation entry that must fit one datagram**:
-  bitmap bytes = `block - 16` (header 20, watermark word 8, id word 8).
-  Therefore `max_message_size = 8 * (block - 16) * block` = 7.9 / 127.5 / 511 MiB
-  (8 257 536 / 133 693 440 / 535 822 336 bytes); a lower value is configurable,
+  bitmap bytes = `block - 24` (header 20, watermark word 8, incarnation word 8,
+  id word 8; amended by [Q-008](Q-008-incarnation.md), it was `block - 16`
+  before the incarnation word).
+  Therefore `max_message_size = 8 * (block - 24) * block` = 7.8 / 127.2 / 510.5 MiB
+  (8 192 000 / 133 431 296 / 535 298 048 bytes); a lower value is configurable,
   and it is the default's upper bound.
 - The last block is not padded: the block size is a per-instance constant and
   the receiver derives the block count and the last block's length from the

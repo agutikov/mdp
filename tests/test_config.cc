@@ -172,12 +172,12 @@ static void derived_defaults()
     mdp::config c;
     CHECK_EQ(c.max_message_size, 0u);
     CHECK_EQ(c.max_reassembly_bytes, 0u);
-    CHECK_EQ(c.message_size_limit(), size_t(8) * 1008 * 1024);
+    CHECK_EQ(c.message_size_limit(), size_t(8) * 1000 * 1024);
     CHECK_EQ(c.reassembly_limit(), 4 * c.message_size_limit());
     c.block_size = 4096;
-    CHECK_EQ(c.message_size_limit(), size_t(8) * 4080 * 4096);
+    CHECK_EQ(c.message_size_limit(), size_t(8) * 4072 * 4096);
     c.block_size = 8192;
-    CHECK_EQ(c.message_size_limit(), size_t(8) * 8176 * 8192);
+    CHECK_EQ(c.message_size_limit(), size_t(8) * 8168 * 8192);
     c.max_message_size = 1000;
     CHECK_EQ(c.message_size_limit(), 1000u);
     CHECK_EQ(c.reassembly_limit(), 4000u);

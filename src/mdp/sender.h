@@ -92,7 +92,7 @@ struct sender_state
         payload_store(static_cast<size_t>(messages_capacity) * payload_max_size), iovecs(messages_capacity),
         tags(messages_capacity)
     {
-        msg_confirms_capacity = payload_max_size / sizeof(uint64_t) - 1;
+        msg_confirms_capacity = payload_max_size / sizeof(uint64_t) - mdp::wire::confirmation_prefix_words;
         for (int i = 0; i < messages_capacity; i++) {
             messages[i] = {};
             messages[i].msg_hdr.msg_iov = &iovecs[i].header_iovec;

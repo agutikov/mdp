@@ -30,7 +30,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     mdp_peer(mdp::peer_id id,
              const mdp::endpoint& addr,
              const mdp::config& cfg,
-             std::shared_ptr<mdp::reassembly_budget> budget);
+             std::shared_ptr<mdp::reassembly_budget> budget,
+             uint64_t incarnation);
 
     const mdp::peer_id id;
     const mdp::endpoint addr;
@@ -59,6 +60,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     {
         mdp::msg_id id;
         payload_ptr payload;
+        mdp::time_point queued_at;
     };
     uint64_t last_id = 0; // last id given by enqueue(); tests may set it
     std::deque<queued_message> out_queue;
@@ -121,6 +123,43 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     uint64_t stale_seen = 0;
     uint64_t stale_warn_at = 1;
 
+    // ---- incarnations (under mtx) ----------------------------------------------
+    //
+    // A run of this instance and a run of the peer each have an incarnation (see
+    // wire.h). `my_inc` is what we announce to this peer, `peer_inc` the run of the
+    // peer we know (0: none yet). We send data only when `established`: the peer
+    // answered our incarnation, so its state is that of our run. A greater
+    // incarnation from the peer is a new run of it: its old state is dropped here
+    // (restart_run), the record, its id and its counters stay.
+    // Messages wait in out_queue until the peer has answered; one that waits as long as a
+    // message would take to run out of retransmissions ends as a timeout (never sent).
+    const std::chrono::steady_clock::duration hold_limit;
+    uint64_t my_inc;
+    uint64_t peer_inc = 0;
+    bool established = false;
+    uint64_t generation = 0; // runs of the peer seen; a message queued for the application belongs to one
+    // A confirmation (hello, heartbeat) is due now: the peer does not know our incarnation yet, or we
+    // just learned its own (set by the receiver thread, read by the sender thread).
+    std::atomic<bool> hello_due{ true };
+    uint64_t stale_inc_seen = 0; // for the rate-limited warning
+    uint64_t stale_inc_warn_at = 1;
+
+    struct observation
+    {
+        bool restarted = false; // a greater incarnation: the old state was dropped (see `ended`)
+        bool stale = false;     // from an older run of the peer: nothing of the datagram counts
+        bool answered = false;  // answers our run: its watermark and entries count
+        bool foreign = false;   // answers another run of ours (not 0): nothing counts
+        uint64_t old_inc = 0;   // the peer's incarnation before this datagram
+    };
+    // Applies the incarnation word (`author`) and the run answered (`answers`) of a
+    // received confirmation (the caller holds mtx). Events (messages ended by a
+    // restart) are appended.
+    observation observe(uint64_t author, uint64_t answers, std::vector<mdp::sender_window::event>& events);
+
+    // Explicit reset toward this peer: a new, greater incarnation of ours, and the state of the old run dropped.
+    void reset_run(uint64_t candidate_incarnation, std::vector<mdp::sender_window::event>& events);
+
     // ---- service -------------------------------------------------------------
 
     std::chrono::steady_clock::time_point last_heartbeat_sent = std::chrono::steady_clock::now(); // sender thread only
@@ -133,6 +172,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
 private:
     void apply(const std::vector<mdp::sender_window::event>& events);
+    void drop_run_state(std::vector<mdp::sender_window::event>& events);
     void set_state(mdp::msg_id id, mdp::message_status from, mdp::message_status to);
 };
 
@@ -140,7 +180,8 @@ private:
 class peer_table
 {
 public:
-    peer_table(const mdp::config& cfg, std::shared_ptr<mdp::reassembly_budget> budget) : cfg_(cfg), budget_(std::move(budget))
+    peer_table(const mdp::config& cfg, std::shared_ptr<mdp::reassembly_budget> budget, uint64_t incarnation) :
+        cfg_(cfg), budget_(std::move(budget)), incarnation_(incarnation)
     {
     }
 
@@ -161,6 +202,7 @@ public:
 private:
     const mdp::config& cfg_;
     std::shared_ptr<mdp::reassembly_budget> budget_;
+    const uint64_t incarnation_;
     mdp::peer_id last_peer_id_ = 0;
     std::map<mdp::endpoint, std::shared_ptr<mdp_peer>> peer_by_addr_;
     std::map<mdp::peer_id, std::shared_ptr<mdp_peer>> peer_by_id_;
