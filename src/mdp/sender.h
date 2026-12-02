@@ -1,6 +1,6 @@
 #pragma once
 
-// Sender: packet preparation, sendmmsg loop, load generator.
+// Sender: packet preparation and the sendmmsg loop.
 
 #include "mdp/context.h"
 #include "protocol.h"
@@ -14,8 +14,8 @@
 
 struct mdp_peer;
 
-// Class, owning peer (null for generated load) and the number of
-// retransmitted confirmation entries of a prepared datagram.
+// Class, owning peer and the number of retransmitted confirmation entries of a
+// prepared datagram.
 struct tx_tag
 {
     pkt_class cls = pkt_class::data;
@@ -25,11 +25,7 @@ struct tx_tag
 
 struct sender_state
 {
-    int64_t last_id = 1;
-
     bool confirmations_overflow = false;
-
-    int64_t load_remaining = 0; // data messages the generator may still produce
 
     int messages_capacity = 1024;
     int msg_count = 0;

@@ -1,0 +1,113 @@
+#pragma once
+
+/**
+ * @file
+ * Types of the messaging API of mdp::context: sending, receiving, events,
+ * message states and peers.
+ *
+ * Messages are sent to peers with context::send() / send_batch(); each
+ * (message, peer) pair gets its own id. Data messages are not yet reliable:
+ * nothing is retransmitted, duplicates are not detected and a message must fit
+ * one packet (config::max_message_size, at most 1024 bytes). What a message
+ * went through is reported by events (context::poll_events()) and queried with
+ * context::message_state().
+ */
+
+#include "mdp/config.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace mdp {
+
+/** Result of handing one message to the library for one peer. */
+enum class send_status
+{
+    ok,                // queued; `id` is valid
+    queue_full,        // config::max_enqueued_messages messages already wait for this peer; try again later
+    message_too_large, // larger than config::max_message_size
+    empty_message,     // zero-length payloads are not supported
+    unknown_peer,      // no such peer id
+    peer_blacklisted,  // the peer is blacklisted (context::blacklist())
+    stopped,           // the context was stopped
+};
+
+const char* to_string(send_status status);
+
+/** One (message, peer) pair handed to send(); `id` is 0 unless `status` is ok. */
+struct sent_message
+{
+    peer_id peer = 0;
+    msg_id id = 0;
+    send_status status = send_status::ok;
+};
+
+/** One message for send_batch(): one payload for each of `peers`. */
+struct outgoing_message
+{
+    std::span<const peer_id> peers;
+    std::span<const std::byte> payload;
+};
+
+/** A message handed to the application by context::receive(). */
+struct received_message
+{
+    peer_id peer = 0;
+    msg_id id = 0; // the id the sender gave it
+    std::vector<std::byte> payload;
+};
+
+enum class event_type
+{
+    received_by_peer,  // the peer confirmed that the message reached it
+    delivered_by_peer, // the peer's application consumed it (not produced yet)
+    timeout,           // the message was given up after the retry limit (not produced yet)
+};
+
+/** Something that happened to the message `id` sent to `peer`. */
+struct event
+{
+    event_type type = event_type::received_by_peer;
+    peer_id peer = 0;
+    msg_id id = 0;
+};
+
+/** Where a message sent to a peer is. */
+enum class message_status
+{
+    unknown,           // never sent, or older than config::max_tracked_messages
+    queued,            // accepted by send(), not yet handed to the kernel
+    sent,              // handed to the kernel, not confirmed
+    received_by_peer,  // the peer confirmed receipt
+    delivered_by_peer, // the peer's application consumed it (not produced yet)
+    timed_out,         // given up (not produced yet)
+};
+
+const char* to_string(message_status status);
+
+struct message_info
+{
+    msg_id id = 0;
+    message_status status = message_status::unknown;
+};
+
+/** Which peers context::peers() lists. */
+enum class peer_selection
+{
+    active,    // a datagram arrived from the peer within config::peer_heartbeat_timeout
+    connected, // pinned by connect() and not disconnected
+    all,       // every peer in the table, blacklisted ones included
+};
+
+struct peer_info
+{
+    peer_id id = 0;
+    endpoint address;
+    bool connected = false; // pinned: never evicted
+    bool active = false;
+    bool blacklisted = false;
+};
+
+} // namespace mdp

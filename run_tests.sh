@@ -16,6 +16,12 @@ tools/check_no_globals.sh
 step "no direct printing in the library"
 tools/check_no_stdio.sh
 
+step "no traffic generation in the library"
+tools/check_no_traffic_generation.sh
+
+step "mdp_peer and the examples see only the public headers"
+tools/check_public_headers.sh
+
 step "format"
 if command -v clang-format >/dev/null; then
     find include src tests -type f \( -name '*.cc' -o -name '*.h' -o -name '*.hpp' \) \

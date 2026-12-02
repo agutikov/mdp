@@ -6,14 +6,15 @@ Scenario (loopback, 1:1): receiver Y listens; sender X sends exactly N data
 messages of 1024 bytes (the generator's default size) to Y, then only service
 packets. N is injected without touching product code: for the original build
 tap.c (LD_PRELOAD) writes the library's global `number_of_load_messages` at load
-time; the current build has no such global, so tests/helper_peer (same output as
-mdp_peer) sets `config::load_messages` from MDP_HELPER_LOAD_MESSAGES, and can
-create idle extra instances (MDP_HELPER_IDLE_INSTANCES). The same tap logs
+time; the current build has no such global and no traffic generation in the library:
+tests/helper_peer (same output as mdp_peer) sends MDP_HELPER_LOAD_MESSAGES
+messages of 1024 bytes through the public send(), and can create idle extra
+instances (MDP_HELPER_IDLE_INSTANCES). The same tap logs
 every datagram handed to sendmmsg and returned by recvmmsg (flags, id, size,
 FNV-1a hash of the payload): this is the "wire" record, without a packet
 capture (which would need privileges).
 
-The host loopback may lose datagrams (a netem qdisc has been observed on `lo`)
+A host loopback may lose datagrams (a netem qdisc has been observed on `lo`)
 and Y's socket buffer may overflow, so neither the count nor the identity of
 received messages is compared. Compared, per run and then across builds:
 

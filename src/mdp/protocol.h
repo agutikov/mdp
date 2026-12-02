@@ -1,15 +1,6 @@
 #pragma once
 
-// Protocol timings and buffer sizes.
-
-#include <chrono>
-
-using namespace std::chrono_literals;
-
-// Forget about peer after heartbeat timeout
-inline constexpr auto heartbeat_timeout = 10s;
-
-inline constexpr auto heartbeat_period = 100ms;
+// Protocol buffer sizes (timings are in the configuration).
 
 constexpr int CONFIRMATION_BATCH_SIZE = 1270;
 

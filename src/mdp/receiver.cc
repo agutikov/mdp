@@ -7,18 +7,6 @@
 #include <cstring>
 #include <string>
 
-void peer_copy_rcvd_data(std::shared_ptr<mdp_peer> peer, void* ptr, uint32_t size)
-{
-    std::vector<uint8_t> v(size);
-    memcpy(v.data(), ptr, v.size());
-
-    // peer->rcvd.push_back(std::move(v));
-
-    if (peer->rcvd.size() >= 1000000) {
-        peer->rcvd.clear();
-    }
-}
-
 // A datagram's class (see mdp/stats.h) from its header and length.
 rx_kind classify_rx(const mdp_msg_header* h, size_t len)
 {
@@ -51,6 +39,7 @@ static std::shared_ptr<mdp_peer> peer_for(mdp::context::impl& inst, const mdp::e
     if (created) {
         MDP_LOG(inst.log, mdp::log_level::info, "peers", "new peer %s", mdp::to_string(addr).c_str());
     }
+    peer->last_rx_ns.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
     count_rx(peer->ctrs, kind.cls, kind.why, len);
     return peer;
 }
@@ -64,7 +53,15 @@ void handle_data_msg(mdp::context::impl& inst,
 {
     auto peer = peer_for(inst, peer_addr, kind, len);
 
-    peer_copy_rcvd_data(peer, payload_iovec->iov_base, mdp_msg->msg_size_bytes);
+    if (peer->blacklisted.load(std::memory_order_relaxed)) {
+        return;
+    }
+
+    std::vector<std::byte> payload(mdp_msg->msg_size_bytes);
+    memcpy(payload.data(), payload_iovec->iov_base, payload.size());
+    if (kind.cls == pkt_class::data) {
+        inst.deliver(peer, mdp_msg->get_id(), std::move(payload));
+    }
 
     peer->push_confirmation(mdp_msg->flags_and_id);
 }
@@ -82,6 +79,9 @@ void peer_consume_confirmations(mdp::context::impl& inst,
             add(peer->ctrs.messages_confirmed_received);
             add(inst.ctrs.messages_confirmed_received);
             // TODO: confirm message delivery (delete transmission)
+            if (peer->mark_received(confirm_msg_id)) {
+                inst.push_event(mdp::event_type::received_by_peer, peer->id, confirm_msg_id);
+            }
 
             // update complete_confirmed_msg_id
             // TODO: stub implementation - correct is getting min id of pending data messages (no pending data messages
@@ -104,6 +104,9 @@ void handle_confirm_msg(mdp::context::impl& inst,
     int conf_number = mdp_msg->msg_size_bytes / sizeof(uint64_t) - 1;
 
     auto peer = peer_for(inst, peer_addr, kind, len);
+    if (peer->blacklisted.load(std::memory_order_relaxed)) {
+        return;
+    }
 
     if (conf_number > 0) {
         // Producer side (data message sender)

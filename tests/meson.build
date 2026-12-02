@@ -1,4 +1,4 @@
-tests_inc = include_directories('.')
+tests_inc = include_directories('.', '../src/peer')
 internal_inc = include_directories('../src/mdp')
 
 foreach t : ['smoke']
@@ -10,7 +10,7 @@ foreach t : ['smoke']
 endforeach
 
 # Tests of the library through its public header.
-foreach t : ['instances', 'lifecycle', 'stats_poll']
+foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc],
         cpp_args : werror_args,

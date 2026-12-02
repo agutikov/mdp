@@ -4,7 +4,8 @@
  *  - for the original build only (which has the global): sets
  *    `number_of_load_messages` of the library to $MDP_TAP_LOAD_MESSAGES at
  *    load time (fixed message count). Current builds do not set the variable;
- *    tests/helper_peer takes the count from its own environment,
+ *    tests/helper_peer takes the count from its own environment and sends it
+ *    through the public API,
  *  - logs every datagram passed to sendmmsg (after the call, only those the
  *    kernel accepted) and returned by recvmmsg to $MDP_TAP_OUT, one line each:
  *      S|R <flags-hex> <id> <msg_size_bytes> <wire-bytes> <fnv1a64-of-payload>

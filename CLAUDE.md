@@ -19,10 +19,12 @@ Rules, locations and commands only. No status, counts or measurements here
 
 | What | Where |
 | --- | --- |
-| Library public headers | `include/mdp/context.h`, `include/mdp/config.h`, `include/mdp/stats.h` |
+| Library public headers | `include/mdp/context.h`, `config.h`, `messages.h`, `stats.h` |
 | Stats schema (generated, never hand-edited) | `docs/stats-schema.json` ← `tools/gen_stats_schema.py` |
 | Library source | `src/mdp/` |
-| Benchmark / test peer | `src/peer/` → binary `mdp_peer` |
+| Config keys doc (generated, never hand-edited) | `docs/config-keys.md` ← `tools/gen_config_docs.py` |
+| Benchmark / test peer (owns all synthetic traffic) | `src/peer/` → binary `mdp_peer` |
+| Examples (public headers only) | `examples/` |
 | Owner's ideas (authoritative on intent, keep quotes) | `plans/ideas/` |
 | Legacy note still to be absorbed into plans | `peer.txt` (owner's protocol note, kept) |
 | Plan tree (milestone → phase → stage) | `plans/` — start at `plans/README.md` |

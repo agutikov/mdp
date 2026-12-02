@@ -3,6 +3,7 @@
 // Peers: per-peer state, pending confirmations, the peer table.
 
 #include "mdp/config.h"
+#include "mdp/messages.h"
 #include "protocol.h"
 #include "stat_counters.h"
 #include "wire.h"
@@ -10,7 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <list>
+#include <deque>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -37,15 +38,16 @@ struct mdp_confirmation
     int retransmit_count = 0;
     std::chrono::steady_clock::time_point next_restransmit;
 
-    mdp_confirmation(uint64_t flags_and_id) :
-        flags_and_id(flags_and_id), next_restransmit(std::chrono::steady_clock::now() + heartbeat_period * 2)
+    // `delay` is config::peer_heartbeat_delay.
+    mdp_confirmation(uint64_t flags_and_id, std::chrono::milliseconds delay) :
+        flags_and_id(flags_and_id), next_restransmit(std::chrono::steady_clock::now() + delay * 2)
     {
     }
 
-    void inc()
+    void inc(std::chrono::milliseconds delay)
     {
         retransmit_count++;
-        next_restransmit += (1 << retransmit_count) * heartbeat_period;
+        next_restransmit += (1 << retransmit_count) * delay;
     }
 
     bool need_to_send() const { return next_restransmit < std::chrono::steady_clock::now(); }
@@ -56,7 +58,42 @@ struct mdp_peer
     uint64_t id;
     mdp::endpoint addr;
 
+    // config::peer_heartbeat_delay, set when the peer is created.
+    std::chrono::milliseconds heartbeat_delay{ 100 };
+
+    // Pinned by connect(); blacklisted by blacklist(); time (steady clock,
+    // nanoseconds since its epoch) of the last datagram from the peer, 0 = none.
+    std::atomic<bool> pinned{ false };
+    std::atomic<bool> blacklisted{ false };
+    std::atomic<int64_t> last_rx_ns{ 0 };
+    std::atomic<bool> rx_overflow_warned{ false };
+
+    // Messages to send and the states of the sent ones, all under out_mutex.
+    // Message ids to this peer are consecutive from 1, so `tracked[i]` is the
+    // state of id `tracked_base + i`.
+    struct queued_message
+    {
+        mdp::msg_id id;
+        std::shared_ptr<const std::vector<std::byte>> payload;
+    };
+    std::mutex out_mutex;
     uint64_t last_sended_msg_id = 0;
+    std::deque<queued_message> out_queue;
+    std::deque<mdp::message_status> tracked;
+    uint64_t tracked_base = 1;
+
+    // Queues a message; false when `max_queue` messages already wait.
+    bool enqueue(std::shared_ptr<const std::vector<std::byte>> payload,
+                 size_t max_queue,
+                 size_t max_tracked,
+                 mdp::msg_id& id_out);
+    // Moves up to `n` queued messages to `out`.
+    void pop_queued(std::vector<queued_message>& out, size_t n);
+    void mark_sent(mdp::msg_id id);
+    // True when `id` was a sent message that was not yet known as received.
+    bool mark_received(mdp::msg_id id);
+    mdp::message_status state_of(mdp::msg_id id);
+    std::vector<mdp::message_info> states();
 
     // Written by the receiver thread, read by the sender thread and by
     // statistics snapshots: relaxed atomics (plain loads and stores, no ordering).
@@ -132,7 +169,7 @@ struct mdp_peer
     bool add_pending_confirmations(const std::vector<uint64_t>& cnfrmns)
     {
         for (auto flags_and_id : cnfrmns) {
-            confirmations.emplace(MDP_GET_ID(flags_and_id), flags_and_id);
+            confirmations.emplace(MDP_GET_ID(flags_and_id), mdp_confirmation(flags_and_id, heartbeat_delay));
         }
 
         pending_confirmations.store(confirmations.size(), std::memory_order_relaxed);
@@ -157,7 +194,7 @@ struct mdp_peer
             mdp_confirmation& c = p.second;
             if (c.need_to_send()) {
                 result.push_back(c.flags_and_id);
-                c.inc();
+                c.inc(heartbeat_delay);
             }
             if (result.size() >= CONFIRMATION_BATCH_SIZE) {
                 break;
@@ -166,9 +203,6 @@ struct mdp_peer
 
         return result;
     }
-
-    // list of received messages, sinle-packet messages goes directly here
-    std::list<std::vector<uint8_t>> rcvd;
 
     mdp_peer() { first_confirmations.push(std::vector<uint64_t>()); }
 
@@ -179,7 +213,11 @@ struct mdp_peer
 class peer_table
 {
 public:
+    explicit peer_table(std::chrono::milliseconds heartbeat_delay) : heartbeat_delay(heartbeat_delay) {}
+
     std::vector<std::shared_ptr<mdp_peer>> get_all_peers();
+
+    std::shared_ptr<mdp_peer> get_peer_by_id(mdp::peer_id id);
 
     std::shared_ptr<mdp_peer> get_peer_by_addr(const mdp::endpoint& addr);
 
@@ -191,7 +229,9 @@ public:
     size_t size();
 
 private:
+    std::chrono::milliseconds heartbeat_delay;
     std::atomic<uint64_t> last_peer_id{ 0 };
     std::map<mdp::endpoint, std::shared_ptr<mdp_peer>> peer_by_addr;
+    std::map<mdp::peer_id, std::shared_ptr<mdp_peer>> peer_by_id;
     std::mutex peer_mutex;
 };

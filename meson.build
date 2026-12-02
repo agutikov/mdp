@@ -27,7 +27,14 @@ werror_args = ['-Werror']
 # Trace log lines are compiled in only with -Dmdp_trace=true.
 trace_args = get_option('mdp_trace') ? ['-DMDP_TRACE'] : []
 
+# Programs that use the library (mdp_peer, examples) are compiled against a
+# directory that holds nothing but copies of the public headers
+# (build/include/mdp/*.h), to prove that they need nothing else.
+subdir('include/mdp')
+public_inc_args = ['-I' + meson.current_build_dir() / 'include']
+
 subdir('src/mdp')
 subdir('src/peer')
+subdir('examples')
 
 subdir('tests')

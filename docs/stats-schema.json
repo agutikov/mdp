@@ -272,7 +272,7 @@
         "messages_delivered": {
           "type": "integer",
           "minimum": 0,
-          "description": "Messages delivered to the application (no delivery queue yet)"
+          "description": "Messages handed to the application by receive()"
         },
         "messages_confirmed_received": {
           "type": "integer",
@@ -371,7 +371,7 @@
         "delivery_queue_length": {
           "type": "integer",
           "minimum": 0,
-          "description": "Messages waiting for the application (no delivery queue yet)"
+          "description": "Received messages waiting for receive()"
         }
       }
     },

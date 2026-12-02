@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <string>
 #include <sys/socket.h>
 
 namespace mdp {
@@ -21,23 +22,94 @@ endpoint resolve(const std::string& host, const std::string& service)
 }
 
 namespace {
-constexpr int socket_buffer_size = 16 * 1024 * 1024;
+
+// Largest payload of one packet; larger messages need fragmentation.
+constexpr size_t single_packet_payload = 1024;
+
+const config& validated(const config& c)
+{
+    if (c.filter) {
+        throw std::invalid_argument("mdp::config::filter: packet filters are not implemented");
+    }
+    if (!c.listen.address().is_v4()) {
+        throw std::invalid_argument("mdp::config::listen: only IPv4 is supported");
+    }
+    if (c.max_message_size == 0 || c.max_message_size > single_packet_payload) {
+        throw std::invalid_argument("mdp::config::max_message_size: must be 1.." + std::to_string(single_packet_payload));
+    }
+    if (c.max_enqueued_messages == 0 || c.max_tracked_messages == 0 || c.max_pending_events == 0) {
+        throw std::invalid_argument("mdp::config: queue limits must be at least 1");
+    }
+    if (c.peer_heartbeat_delay.count() <= 0) {
+        throw std::invalid_argument("mdp::config::peer_heartbeat_delay: must be positive");
+    }
+    return c;
+}
+
+int clamp_buffer(size_t n)
+{
+    return static_cast<int>(std::min<size_t>(n, 1u << 30));
+}
 
 } // namespace
 
-context::impl::impl(config c) : cfg(std::move(c)), sock(io), log(cfg.log, "")
+context::impl::impl(config c) : cfg(validated(c)), sock(io), log(cfg.log, ""), peers(cfg.peer_heartbeat_delay)
 {
     sock.open(cfg.listen.protocol());
     sock.bind(cfg.listen);
-    sock.set_option(asio::ip::udp::socket::receive_buffer_size(socket_buffer_size));
-    sock.set_option(asio::ip::udp::socket::send_buffer_size(socket_buffer_size));
-    sstate.load_remaining = cfg.load_messages;
+    sock.set_option(asio::ip::udp::socket::receive_buffer_size(clamp_buffer(cfg.socket_receive_buffer)));
+    sock.set_option(asio::ip::udp::socket::send_buffer_size(clamp_buffer(cfg.socket_send_buffer)));
     log.set_instance(to_string(sock.local_endpoint()));
+}
+
+void context::impl::push_event(event_type type, peer_id peer, msg_id id)
+{
+    {
+        std::lock_guard<std::mutex> lock(event_mutex);
+        if (events.size() >= cfg.max_pending_events) {
+            events.pop_front();
+            if (!events_overflow_warned) {
+                events_overflow_warned = true;
+                MDP_LOG(log, mdp::log_level::warn, "events", "events are not polled fast enough: dropping the oldest");
+            }
+        }
+        events.push_back({ type, peer, id });
+    }
+    event_cv.notify_all();
+}
+
+void context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, std::vector<std::byte> payload)
+{
+    {
+        std::lock_guard<std::mutex> lock(rx_mutex);
+        if (peer->delivery_queue_length.load(std::memory_order_relaxed) >= cfg.max_enqueued_messages) {
+            if (!peer->rx_overflow_warned.exchange(true)) {
+                MDP_LOG(log,
+                        mdp::log_level::warn,
+                        "peers",
+                        "peer %s: received messages are not consumed fast enough: dropping",
+                        mdp::to_string(peer->addr).c_str());
+            }
+            return;
+        }
+        rx_queue.push_back({ peer, id, std::move(payload) });
+        peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
+    }
+    rx_cv.notify_one();
 }
 
 void context::impl::request_stop()
 {
     stop_flag.store(true, std::memory_order_release);
+    // Wake the threads blocked in receive() and poll_events().
+    {
+        std::lock_guard<std::mutex> lock(rx_mutex);
+    }
+    {
+        std::lock_guard<std::mutex> lock(event_mutex);
+    }
+    rx_cv.notify_all();
+    event_cv.notify_all();
     // Wakes the receiver thread out of its blocking recvmmsg().
     ::shutdown(sock.native_handle(), SHUT_RDWR);
 }
@@ -75,9 +147,10 @@ void context::start()
     MDP_LOG(impl_->log,
             mdp::log_level::info,
             "context",
-            "starting on %s, send/recv buffer %iKiB",
+            "starting on %s, send/recv buffer %zu/%zuKiB",
             to_string(impl_->cfg.listen).c_str(),
-            socket_buffer_size / 1024);
+            impl_->cfg.socket_send_buffer / 1024,
+            impl_->cfg.socket_receive_buffer / 1024);
     MDP_LOG(impl_->log, mdp::log_level::info, "context", "starting receiver thread");
     impl_->receiver_thread = std::thread(receiver_thread_loop, std::ref(*impl_));
     try {

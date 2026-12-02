@@ -11,10 +11,20 @@
 #include "stat_counters.h"
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <thread>
 
 namespace mdp {
+
+// A message waiting for receive().
+struct rx_entry
+{
+    std::shared_ptr<mdp_peer> peer;
+    msg_id id;
+    std::vector<std::byte> payload;
+};
 
 struct context::impl
 {
@@ -32,6 +42,15 @@ struct context::impl
     sender_state sstate;
     peer_table peers;
 
+    // Messages waiting for receive(), and events waiting for poll_events().
+    std::mutex rx_mutex;
+    std::condition_variable rx_cv;
+    std::deque<rx_entry> rx_queue;
+    std::mutex event_mutex;
+    std::condition_variable event_cv;
+    std::deque<event> events;
+    bool events_overflow_warned = false;
+
     std::atomic<bool> stop_flag{ false };
 
     std::mutex lifecycle_mutex; // start()/stop()
@@ -46,6 +65,12 @@ struct context::impl
     explicit impl(config c);
 
     bool stopping() const { return stop_flag.load(std::memory_order_acquire); }
+
+    // Appends to the events queue (dropping the oldest beyond the limit).
+    void push_event(event_type type, peer_id peer, msg_id id);
+
+    // Queues a received message for receive(); drops it when the peer's queue is full.
+    void deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, std::vector<std::byte> payload);
 
     // Unblocks the receiver thread and makes both loops exit.
     void request_stop();

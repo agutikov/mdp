@@ -31,11 +31,13 @@ any thread at any time, also after `stop()`.
   its flags, so a malformed datagram is not dropped yet.
 - **Per peer.** A peer's counters count the datagrams attributed to it. The sum
   over peers can be below the instance total (see `include/mdp/stats.h`).
-- **Not produced yet** and reading 0: `messages_delivered`,
-  `messages_confirmed_delivered`, `messages_timed_out`, `retransmissions_data`,
-  `duplicates_dropped`, `reordered_seen`, `pending_transmissions`,
-  `incomplete_messages`, `delivery_queue_length`. A duplicate datagram counts
-  as one more received datagram.
+- **Delivery.** `messages_delivered` counts the messages `receive()` returned;
+  `delivery_queue_length` is the received messages still waiting for it.
+- **Not produced yet** and reading 0: `messages_confirmed_delivered`,
+  `messages_timed_out`, `retransmissions_data`, `duplicates_dropped`,
+  `reordered_seen`, `pending_transmissions`, `incomplete_messages`. A duplicate
+  datagram counts as one more received datagram and, as long as there is no
+  duplicate detection, as one more message for the application.
 - Socket batching: `recvmmsg_datagrams / recvmmsg_calls` and
   `sendmmsg_datagrams / sendmmsg_calls` are the mean batch fill.
 

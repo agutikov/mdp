@@ -24,8 +24,8 @@
  * Per-peer counters count the datagrams attributed to that peer: the received
  * ones that were dispatched to a handler that identifies the peer, and the sent
  * ones that were addressed to a known peer. The sum over peers can be smaller
- * than the instance total: `rx_other`, a datagram too short to have a header
- * and the generated load carry no peer.
+ * than the instance total: `rx_other` and a datagram too short to have a header
+ * carry no peer.
  *
  * Counters whose events do not exist yet read 0.
  *
@@ -76,7 +76,7 @@
     X(malformed_checksum, "Malformed: checksum mismatch (not checked yet)") \
     X(messages_sent, "Data messages handed to the kernel") \
     X(messages_received, "Data messages received, packet level (duplicates included)") \
-    X(messages_delivered, "Messages delivered to the application (no delivery queue yet)") \
+    X(messages_delivered, "Messages handed to the application by receive()") \
     X(messages_confirmed_received, "Confirmation entries received for messages we sent") \
     X(messages_confirmed_delivered, "Delivered-to-application confirmations received (not produced yet)") \
     X(messages_timed_out, "Messages abandoned after the retransmission limit (no data retransmission yet)") \
@@ -97,7 +97,7 @@
     X(pending_transmissions, "Sent messages waiting for confirmation (no data retransmission yet)") \
     X(pending_confirmations, "Confirmations produced and not yet trimmed by the peer's watermark") \
     X(incomplete_messages, "Messages being reassembled (single-packet messages only)") \
-    X(delivery_queue_length, "Messages waiting for the application (no delivery queue yet)")
+    X(delivery_queue_length, "Received messages waiting for receive()")
 
 // Peer-only gauges.
 #define MDP_PEER_GAUGES(X) \

@@ -1,0 +1,321 @@
+// The messaging API: peers and pinning, send / send_batch, receive, events,
+// message states, errors and threads.
+#include "check.h"
+
+#include "mdp/context.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstring>
+#include <memory>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace std::chrono_literals;
+
+static mdp::config loopback_config()
+{
+    mdp::config cfg;
+    cfg.listen = mdp::resolve("127.0.0.1", "0");
+    return cfg;
+}
+
+static std::vector<std::byte> bytes(const std::string& s)
+{
+    std::vector<std::byte> v(s.size());
+    std::memcpy(v.data(), s.data(), s.size());
+    return v;
+}
+
+static std::string text(const std::vector<std::byte>& v)
+{
+    return std::string(reinterpret_cast<const char*>(v.data()), v.size());
+}
+
+template<class F>
+static bool wait_for(F pred, std::chrono::milliseconds limit = 10s)
+{
+    auto end = std::chrono::steady_clock::now() + limit;
+    while (std::chrono::steady_clock::now() < end) {
+        if (pred()) {
+            return true;
+        }
+        std::this_thread::sleep_for(5ms);
+    }
+    return pred();
+}
+
+// Pinning: connect() pins, disconnect() unpins, nothing is evicted (eviction is
+// not implemented, the eviction callback is never called).
+static void peers_and_pinning()
+{
+    std::atomic<int> evictions{ 0 };
+    mdp::config cfg = loopback_config();
+    cfg.on_peer_evicted = [&](mdp::peer_id, const mdp::endpoint&) { evictions++; };
+    mdp::context c(cfg);
+    c.start();
+    mdp::context other(loopback_config());
+
+    CHECK(c.peers().empty());
+    mdp::peer_id a = c.connect(other.local_endpoint());
+    CHECK_EQ(c.connect(other.local_endpoint()), a); // same address, same peer
+    mdp::endpoint e2(asio::ip::make_address_v4("127.0.0.1"), 9);
+    mdp::peer_id b = c.connect(e2);
+    CHECK(a != b);
+    CHECK_EQ(c.peer_count(), 2u);
+    CHECK_EQ(c.peers(mdp::peer_selection::connected).size(), 2u);
+    CHECK_EQ(c.peers(mdp::peer_selection::active).size(), 0u); // nothing heard from them
+
+    auto info = c.peer(a);
+    CHECK(info && info->address == other.local_endpoint() && info->connected && !info->blacklisted);
+    CHECK(!c.peer(9999).has_value());
+
+    CHECK(c.disconnect(a));
+    CHECK(!c.disconnect(9999));
+    CHECK_EQ(c.peers(mdp::peer_selection::connected).size(), 1u);
+    CHECK_EQ(c.peers(mdp::peer_selection::all).size(), 2u);
+    CHECK(!c.peer(a)->connected);
+    // an unpinned peer keeps its record and its id for now
+    CHECK_EQ(c.connect(other.local_endpoint()), a);
+    CHECK(c.peer(a)->connected);
+
+    // A peer that talks to us becomes active, is not pinned.
+    other.start();
+    mdp::peer_id from_c = other.connect(c.local_endpoint());
+    CHECK(other.send(from_c, bytes("hi")).status == mdp::send_status::ok);
+    CHECK(wait_for([&] { return c.peers(mdp::peer_selection::active).size() == 1; }));
+    CHECK_EQ(c.peers(mdp::peer_selection::all).size(), 2u);
+    CHECK_EQ(c.peers(mdp::peer_selection::active)[0].id, a);
+
+    // A datagram from an unknown address creates an unpinned peer.
+    mdp::context stranger(loopback_config());
+    stranger.start();
+    stranger.send(stranger.connect(c.local_endpoint()), bytes("hello"));
+    CHECK(wait_for([&] { return c.peer_count() == 3; }));
+    CHECK_EQ(c.peers(mdp::peer_selection::connected).size(), 2u);
+
+    CHECK_EQ(evictions.load(), 0);
+}
+
+static void blacklisting()
+{
+    mdp::context a(loopback_config());
+    mdp::context b(loopback_config());
+    a.start();
+    b.start();
+    mdp::peer_id ab = a.connect(b.local_endpoint());
+    mdp::peer_id ba = b.connect(a.local_endpoint());
+
+    b.blacklist(a.local_endpoint());
+    CHECK(b.peer(ba)->blacklisted);
+    CHECK(b.send(ba, bytes("x")).status == mdp::send_status::peer_blacklisted);
+    CHECK(a.send(ab, bytes("dropped")).status == mdp::send_status::ok);
+    std::this_thread::sleep_for(300ms);
+    std::vector<mdp::received_message> in;
+    CHECK_EQ(b.receive(in, 10), 0u);
+
+    b.blacklist(a.local_endpoint(), false);
+    CHECK(!b.peer(ba)->blacklisted);
+    CHECK(a.send(ab, bytes("accepted")).status == mdp::send_status::ok);
+    CHECK_EQ(b.receive(in, 10, 5s), 1u);
+    CHECK_EQ(text(in[0].payload), std::string("accepted"));
+}
+
+static void send_errors_and_limits()
+{
+    mdp::config cfg = loopback_config();
+    cfg.max_enqueued_messages = 3;
+    mdp::context c(cfg); // not started: messages stay queued
+    mdp::context other(loopback_config());
+    mdp::peer_id p = c.connect(other.local_endpoint());
+
+    CHECK(c.send(12345, bytes("x")).status == mdp::send_status::unknown_peer);
+    CHECK(c.send(p, {}).status == mdp::send_status::empty_message);
+    CHECK(c.send(p, std::vector<std::byte>(1025)).status == mdp::send_status::message_too_large);
+    CHECK(c.send(p, std::vector<std::byte>(1024)).status == mdp::send_status::ok);
+
+    auto r2 = c.send(p, bytes("b"));
+    auto r3 = c.send(p, bytes("c"));
+    CHECK_EQ(r2.id, 2u);
+    CHECK_EQ(r3.id, 3u);
+    auto full = c.send(p, bytes("d"));
+    CHECK(full.status == mdp::send_status::queue_full);
+    CHECK_EQ(full.id, 0u);
+    CHECK(c.message_state(p, 1) == mdp::message_status::queued);
+    CHECK(c.message_state(p, 4) == mdp::message_status::unknown);
+    CHECK(c.message_state(999, 1) == mdp::message_status::unknown);
+
+    // A failed send does not take an id: the next one that fits gets 4.
+    c.start();
+    CHECK(wait_for([&] { return c.message_state(p, 3) != mdp::message_status::queued; }));
+    CHECK(c.send(p, bytes("e")).id == 4u);
+
+    c.stop();
+    CHECK(c.send(p, bytes("f")).status == mdp::send_status::stopped);
+    std::vector<mdp::received_message> in;
+    std::vector<mdp::event> ev;
+    c.receive(in, 1, 5s); // returns at once: stopped
+    c.poll_events(ev, 1, 5s);
+}
+
+// One message to N peers: N independent ids and N independent events.
+static void one_message_to_many()
+{
+    constexpr int N = 3;
+    mdp::context tx(loopback_config());
+    std::vector<std::unique_ptr<mdp::context>> rx;
+    std::vector<mdp::peer_id> ids;
+    for (int i = 0; i < N; i++) {
+        rx.push_back(std::make_unique<mdp::context>(loopback_config()));
+        rx.back()->start();
+        ids.push_back(tx.connect(rx.back()->local_endpoint()));
+    }
+    tx.start();
+
+    // Peer 0 already has one message, so its next id is 2 while the others' is 1.
+    CHECK_EQ(tx.send(ids[0], bytes("first")).id, 1u);
+    auto res = tx.send(ids, bytes("to all"));
+    CHECK_EQ(res.size(), size_t(N));
+    CHECK_EQ(res[0].id, 2u);
+    CHECK_EQ(res[1].id, 1u);
+    CHECK_EQ(res[2].id, 1u);
+    for (int i = 0; i < N; i++) {
+        CHECK(res[i].status == mdp::send_status::ok);
+        CHECK_EQ(res[i].peer, ids[i]);
+    }
+
+    // send_batch: two messages, each to its own set, results message by message.
+    std::vector<mdp::peer_id> p01{ ids[0], ids[1] };
+    std::vector<mdp::peer_id> p2{ ids[2] };
+    auto m1 = bytes("batch one");
+    auto m2 = bytes("batch two");
+    std::vector<mdp::outgoing_message> batch{ { p01, m1 }, { p2, m2 } };
+    auto bres = tx.send_batch(batch);
+    CHECK_EQ(bres.size(), 3u);
+    CHECK_EQ(bres[0].id, 3u);
+    CHECK_EQ(bres[1].id, 2u);
+    CHECK_EQ(bres[2].id, 2u);
+
+    // Events: one received_by_peer per (peer, id), 7 in all.
+    std::set<std::pair<mdp::peer_id, mdp::msg_id>> seen;
+    std::vector<mdp::event> ev;
+    CHECK(wait_for([&] {
+        tx.poll_events(ev, 100, 50ms);
+        return ev.size() >= 7;
+    }));
+    for (auto& e : ev) {
+        CHECK(e.type == mdp::event_type::received_by_peer);
+        CHECK(seen.insert({ e.peer, e.id }).second); // no event twice
+    }
+    CHECK_EQ(seen.size(), 7u);
+    for (int i = 0; i < N; i++) {
+        CHECK(tx.message_state(ids[i], 1) == mdp::message_status::received_by_peer);
+    }
+    auto all0 = tx.message_states(ids[0]);
+    CHECK_EQ(all0.size(), 3u);
+    std::vector<mdp::msg_id> q{ 3, 4, 1 };
+    auto st = tx.message_states(ids[0], q);
+    CHECK(st[0] == mdp::message_status::received_by_peer);
+    CHECK(st[1] == mdp::message_status::unknown);
+    CHECK(st[2] == mdp::message_status::received_by_peer);
+
+    // Each receiver got its own messages with the sender's ids.
+    std::vector<mdp::received_message> in;
+    CHECK(wait_for([&] {
+        rx[0]->receive(in, 10);
+        return in.size() >= 3;
+    }));
+    CHECK_EQ(in.size(), 3u);
+    CHECK_EQ(text(in[0].payload), std::string("first"));
+    CHECK_EQ(in[0].id, 1u);
+    CHECK_EQ(text(in[1].payload), std::string("to all"));
+    CHECK_EQ(in[1].id, 2u);
+    CHECK_EQ(text(in[2].payload), std::string("batch one"));
+    CHECK_EQ(in[2].id, 3u);
+    std::vector<mdp::received_message> in2;
+    CHECK(wait_for([&] {
+        rx[2]->receive(in2, 10);
+        return in2.size() >= 2;
+    }));
+    CHECK_EQ(text(in2[1].payload), std::string("batch two"));
+    CHECK_EQ(in2[1].id, 2u);
+    CHECK(rx[2]->stats_snapshot().counters.messages_delivered == 2u);
+    CHECK_EQ(rx[2]->stats_snapshot().gauges.delivery_queue_length, 0u);
+}
+
+// An echo through the public API: the reply goes to the id the message came from.
+static void echo()
+{
+    mdp::context server(loopback_config());
+    mdp::context client(loopback_config());
+    server.start();
+    client.start();
+    mdp::peer_id to_server = client.connect(server.local_endpoint());
+
+    for (int i = 0; i < 20; i++) {
+        std::string body = "ping " + std::to_string(i);
+        auto sent = client.send(to_server, bytes(body));
+        CHECK(sent.status == mdp::send_status::ok);
+        std::vector<mdp::received_message> in;
+        CHECK_EQ(server.receive(in, 1, 5s), 1u);
+        if (in.empty()) {
+            return;
+        }
+        CHECK_EQ(in[0].id, sent.id);
+        CHECK(server.send(in[0].peer, in[0].payload).status == mdp::send_status::ok);
+        std::vector<mdp::received_message> back;
+        CHECK_EQ(client.receive(back, 1, 5s), 1u);
+        if (back.empty()) {
+            return;
+        }
+        CHECK_EQ(back[0].peer, to_server);
+        CHECK_EQ(text(back[0].payload), body);
+    }
+}
+
+// Several threads send to one peer at once: ids are unique and consecutive.
+static void concurrent_senders()
+{
+    mdp::context tx(loopback_config());
+    mdp::context rx(loopback_config());
+    rx.start();
+    tx.start();
+    mdp::peer_id p = tx.connect(rx.local_endpoint());
+    constexpr int T = 4, K = 500;
+    std::vector<std::vector<mdp::msg_id>> got(T);
+    std::vector<std::thread> threads;
+    for (int t = 0; t < T; t++) {
+        threads.emplace_back([&, t] {
+            for (int i = 0; i < K; i++) {
+                auto r = tx.send(p, bytes("m"));
+                CHECK(r.status == mdp::send_status::ok);
+                got[t].push_back(r.id);
+            }
+            std::vector<mdp::event> ev;
+            tx.poll_events(ev, 10);
+        });
+    }
+    for (auto& t : threads) {
+        t.join();
+    }
+    std::set<mdp::msg_id> all;
+    for (auto& v : got) {
+        all.insert(v.begin(), v.end());
+    }
+    CHECK_EQ(all.size(), size_t(T * K));
+    CHECK_EQ(*all.begin(), 1u);
+    CHECK_EQ(*all.rbegin(), mdp::msg_id(T * K));
+}
+
+int main()
+{
+    peers_and_pinning();
+    blacklisting();
+    send_errors_and_limits();
+    one_message_to_many();
+    echo();
+    concurrent_senders();
+    return CHECK_RESULT();
+}

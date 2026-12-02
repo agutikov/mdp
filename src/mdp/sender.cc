@@ -2,11 +2,14 @@
 
 #include "instance.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <thread>
+
+using namespace std::chrono_literals;
 
 void* sstate_prepare_msg(sender_state& sstate, const mdp::endpoint& addr, uint32_t size, uint64_t flags_and_id, tx_tag tag)
 {
@@ -44,10 +47,9 @@ void* sstate_prepare_msg(sender_state& sstate, const mdp::endpoint& addr, uint32
     return iov->payload_iovec.iov_base;
 }
 
-void* sstate_prepare_data_msg(sender_state& sstate, const mdp::endpoint& addr, uint32_t size, int64_t msg_id)
+void* sstate_prepare_data_msg(sender_state& sstate, mdp_peer& peer, uint32_t size, uint64_t msg_id)
 {
-    // TODO: msg_id >>>>> peer->last_sended_msg_id
-    return sstate_prepare_msg(sstate, addr, size, msg_id, tx_tag{ pkt_class::data, nullptr, 0 });
+    return sstate_prepare_msg(sstate, peer.addr, size, msg_id, tx_tag{ pkt_class::data, &peer, 0 });
 }
 
 void* sstate_prepare_service_msg(sender_state& sstate, const mdp::endpoint& addr, uint8_t flags, uint32_t size, tx_tag tag)
@@ -139,7 +141,7 @@ bool sstate_prepare_peer_confirm_msgs(mdp::context::impl& inst, std::shared_ptr<
 bool sstate_prepare_peer_heartbeat_msg(mdp::context::impl& inst, std::shared_ptr<mdp_peer> peer)
 {
     sender_state& sstate = inst.sstate;
-    if (peer->last_heartbeat_sent + heartbeat_period > std::chrono::steady_clock::now()) {
+    if (peer->last_heartbeat_sent + inst.cfg.peer_heartbeat_delay > std::chrono::steady_clock::now()) {
         return false;
     }
 
@@ -169,23 +171,35 @@ static void sender_prepare_service_messages(mdp::context::impl& inst)
     auto all_peers = inst.peers.get_all_peers();
 
     for (auto peer : all_peers) {
+        if (peer->blacklisted.load(std::memory_order_relaxed)) {
+            continue;
+        }
         sstate_prepare_peer_confirms(inst, peer);
     }
 }
 
-static void sender_generate_load(mdp::context::impl& inst)
+// Moves messages queued by send() into the datagram batch, a few per peer per
+// round.
+static void sender_prepare_data_messages(mdp::context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
-    int64_t& number_of_load_messages = sstate.load_remaining;
-    for (int count = 0; sstate.msg_count < sstate.messages_capacity && number_of_load_messages > 0 && count < 32;
-         number_of_load_messages--, count++) {
-        // TODO: Nobody waits for confirmation, because peer not created yet, because data msgs generated inside sender thread
-        void* data = sstate_prepare_data_msg(
-            sstate, *inst.cfg.load_target, sstate.payload_max_size, sstate.last_id++); // peer->last_sended_msg_id
-        if (data) {
-            memset(data, 0xAB, sstate.payload_max_size);
-        } else {
+    std::vector<mdp_peer::queued_message> batch;
+    for (auto& peer : inst.peers.get_all_peers()) {
+        if (peer->blacklisted.load(std::memory_order_relaxed)) {
+            continue;
+        }
+        int room = sstate.messages_capacity - sstate.msg_count;
+        if (room <= 0) {
             break;
+        }
+        batch.clear();
+        peer->pop_queued(batch, std::min(room, 32));
+        for (auto& m : batch) {
+            void* data = sstate_prepare_data_msg(sstate, *peer, static_cast<uint32_t>(m.payload->size()), m.id);
+            if (data) {
+                memcpy(data, m.payload->data(), m.payload->size());
+            }
+            peer->mark_sent(m.id);
         }
     }
 }
@@ -257,10 +271,8 @@ static void sender_thread_task(mdp::context::impl& inst)
         return;
     }
 
-    // Next - put generated payload into packets buffer
-    if (inst.cfg.load_target) {
-        sender_generate_load(inst);
-    }
+    // Next - put the messages queued by send() into packets buffer
+    sender_prepare_data_messages(inst);
 
     sender_send_messages(inst);
 

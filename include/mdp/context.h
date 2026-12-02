@@ -29,18 +29,52 @@
  *   reports it through failed() / last_error(). stop() and the destructor
  *   still work (and join) after a failure.
  *
+ * Peers
+ *   A peer is a remote UDP address (IPv4 only). Peers are created by
+ *   connect() and by the first datagram from an unknown address. connect()
+ *   pins the peer: a pinned peer is never evicted. Peers that are not pinned
+ *   are eviction candidates when idle; eviction is not implemented yet, so
+ *   every peer stays in the table. A peer id is valid for the life of the
+ *   context. blacklist() makes the context ignore an address: its datagrams are
+ *   dropped without a reply and send() to it fails.
+ *
+ * Sending and receiving
+ *   send() / send_batch() copy the payload once into storage owned by the
+ *   library and return at once; the sender thread transmits it. A message sent
+ *   to several peers gets an independent id and independent events per peer.
+ *   Ids to one peer are 1, 2, 3, ... in the order of the calls. receive()
+ *   returns the messages that arrived (from all peers, in arrival order);
+ *   poll_events() returns what happened to the messages that were sent.
+ *   Both have a polling form (timeout 0) and a blocking form that waits up to
+ *   a timeout. Events and received messages are handed over only by these
+ *   calls, never by a callback; the queues are bounded (config.h:
+ *   max_enqueued_messages, max_pending_events).
+ *   Delivery is not yet reliable: data is sent once, so a message the network
+ *   loses is never received and never produces an event.
+ *
+ * Threads
+ *   Every member function may be called from any thread at any time. Calls
+ *   that touch the same peer or queue are serialised by simple mutexes. The
+ *   library never calls back into the application from a thread that holds one
+ *   of these mutexes; config callbacks run on library threads (see their
+ *   documentation).
+ *
  * Logging and statistics
  *   config::log selects the level and the sink of the instance's log lines;
  *   stats_snapshot() returns the counters and gauges (mdp/stats.h).
  */
 
 #include "mdp/config.h"
+#include "mdp/messages.h"
 #include "mdp/stats.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace mdp {
 
@@ -67,6 +101,67 @@ public:
     stats stats_snapshot() const;
 
     size_t peer_count() const;
+
+    /// @name Peers
+    /// @{
+
+    /// Adds the peer at `address` if needed and pins it. Returns its id.
+    peer_id connect(const endpoint& address);
+
+    /// Unpins a peer so that it may be evicted when idle (see "Peers"). Returns
+    /// false for an unknown id. Queued messages are still sent.
+    bool disconnect(peer_id peer);
+
+    /// Ignores (`blocked` true) or accepts again (false) the datagrams from
+    /// `address`; creates the peer record if it does not exist.
+    void blacklist(const endpoint& address, bool blocked = true);
+
+    std::vector<peer_info> peers(peer_selection which = peer_selection::all) const;
+    std::optional<peer_info> peer(peer_id id) const;
+    /// @}
+
+    /// @name Sending
+    /// @{
+
+    /// Queues `payload` for one peer. `status` of the result tells whether it
+    /// was accepted; if so `id` is the message id.
+    sent_message send(peer_id peer, std::span<const std::byte> payload);
+
+    /// Queues `payload` for each of `peers` (copied once). One result per peer,
+    /// in order; each is independent (one peer can be full while another accepts).
+    std::vector<sent_message> send(std::span<const peer_id> peers, std::span<const std::byte> payload);
+
+    /// Queues several messages, each to its own set of peers. One result per
+    /// (message, peer), message by message.
+    std::vector<sent_message> send_batch(std::span<const outgoing_message> messages);
+    /// @}
+
+    /// @name Receiving
+    /// @{
+
+    /// Appends up to `max` received messages to `out`; waits up to `timeout`
+    /// for the first one when none is queued (0 = do not wait). Returns the
+    /// number appended; returns early when the context is stopped.
+    size_t receive(std::vector<received_message>& out,
+                   size_t max,
+                   std::chrono::milliseconds timeout = std::chrono::milliseconds(0));
+    /// @}
+
+    /// @name Events and message states
+    /// @{
+
+    /// Appends up to `max` events to `out`, oldest first; waits as receive().
+    size_t poll_events(std::vector<event>& out, size_t max, std::chrono::milliseconds timeout = std::chrono::milliseconds(0));
+
+    /// State of one message; `unknown` for an unknown peer or id.
+    message_status message_state(peer_id peer, msg_id id) const;
+
+    /// States of the listed ids, in order.
+    std::vector<message_status> message_states(peer_id peer, std::span<const msg_id> ids) const;
+
+    /// States of all messages still tracked for the peer, by id.
+    std::vector<message_info> message_states(peer_id peer) const;
+    /// @}
 
     struct impl;
 

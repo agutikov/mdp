@@ -1,12 +1,13 @@
 // Two contexts in one process exchange packets over loopback.
 //
-// The host loopback may drop datagrams, so only loss-robust properties are
-// asserted: something arrives, nothing arrives that was not sent, and each
-// side learns the other as a peer.
+// Loss-robust properties are asserted (the loopback of some hosts drops datagrams): something arrives, nothing arrives that was
+// not sent, and each side learns the other as a peer.
 #include "check.h"
 
+#include "load_generator.h"
 #include "mdp/context.h"
 
+#include <atomic>
 #include <chrono>
 #include <thread>
 
@@ -63,12 +64,12 @@ int main()
     mdp::config bcfg = loopback_config();
     // The active pair: tx generates N data messages towards rx.
     mdp::context rx(bcfg);
-    acfg.load_target = rx.local_endpoint();
-    acfg.load_messages = N;
     mdp::context tx(acfg);
 
     rx.start();
     tx.start();
+    std::atomic<bool> never{ false };
+    CHECK_EQ(generate_load(tx, tx.connect(rx.local_endpoint()), N, 1024, never), N);
 
     CHECK(wait_for([&] { return tx.stats_snapshot().counters.tx_packets >= static_cast<uint64_t>(N); }));
     CHECK(wait_for([&] { return rx.stats_snapshot().counters.rx_data_packets > 0; }));

@@ -1,0 +1,250 @@
+// The messaging API of mdp::context: peers, send, receive, events, states.
+
+#include "mdp/context.h"
+
+#include "instance.h"
+
+#include <algorithm>
+#include <cstring>
+#include <stdexcept>
+
+namespace mdp {
+
+const char* to_string(send_status status)
+{
+    switch (status) {
+        case send_status::ok:
+            return "ok";
+        case send_status::queue_full:
+            return "queue_full";
+        case send_status::message_too_large:
+            return "message_too_large";
+        case send_status::empty_message:
+            return "empty_message";
+        case send_status::unknown_peer:
+            return "unknown_peer";
+        case send_status::peer_blacklisted:
+            return "peer_blacklisted";
+        case send_status::stopped:
+            return "stopped";
+    }
+    return "?";
+}
+
+const char* to_string(message_status status)
+{
+    switch (status) {
+        case message_status::unknown:
+            return "unknown";
+        case message_status::queued:
+            return "queued";
+        case message_status::sent:
+            return "sent";
+        case message_status::received_by_peer:
+            return "received_by_peer";
+        case message_status::delivered_by_peer:
+            return "delivered_by_peer";
+        case message_status::timed_out:
+            return "timed_out";
+    }
+    return "?";
+}
+
+namespace {
+
+using payload_ptr = std::shared_ptr<const std::vector<std::byte>>;
+
+// Queues one message; `copy` is made on first use, so that a message for several
+// peers is copied once.
+sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte> payload, payload_ptr& copy)
+{
+    sent_message r;
+    r.peer = id;
+    if (in.stopping()) {
+        r.status = send_status::stopped;
+        return r;
+    }
+    if (payload.empty()) {
+        r.status = send_status::empty_message;
+        return r;
+    }
+    if (payload.size() > in.cfg.max_message_size) {
+        r.status = send_status::message_too_large;
+        return r;
+    }
+    auto peer = in.peers.get_peer_by_id(id);
+    if (!peer) {
+        r.status = send_status::unknown_peer;
+        return r;
+    }
+    if (peer->blacklisted.load(std::memory_order_relaxed)) {
+        r.status = send_status::peer_blacklisted;
+        return r;
+    }
+    if (!copy) {
+        copy = std::make_shared<const std::vector<std::byte>>(payload.begin(), payload.end());
+    }
+    if (!peer->enqueue(copy, in.cfg.max_enqueued_messages, in.cfg.max_tracked_messages, r.id)) {
+        r.status = send_status::queue_full;
+        r.id = 0;
+    }
+    return r;
+}
+
+peer_info info_of(const context::impl& in, mdp_peer& p)
+{
+    peer_info i;
+    i.id = p.id;
+    i.address = p.addr;
+    i.connected = p.pinned.load(std::memory_order_relaxed);
+    i.blacklisted = p.blacklisted.load(std::memory_order_relaxed);
+    int64_t last = p.last_rx_ns.load(std::memory_order_relaxed);
+    if (last != 0) {
+        auto age = std::chrono::steady_clock::now().time_since_epoch() - std::chrono::steady_clock::duration(last);
+        i.active = age <= in.cfg.peer_heartbeat_timeout;
+    }
+    return i;
+}
+
+} // namespace
+
+peer_id context::connect(const endpoint& address)
+{
+    if (!address.address().is_v4()) {
+        throw std::invalid_argument("mdp::context::connect(): only IPv4 is supported");
+    }
+    bool created = false;
+    auto peer = impl_->peers.get_or_create_peer(address, &created);
+    if (created) {
+        MDP_LOG(impl_->log, mdp::log_level::info, "peers", "new peer %s", to_string(address).c_str());
+    }
+    peer->pinned.store(true, std::memory_order_relaxed);
+    return peer->id;
+}
+
+bool context::disconnect(peer_id id)
+{
+    auto peer = impl_->peers.get_peer_by_id(id);
+    if (!peer) {
+        return false;
+    }
+    peer->pinned.store(false, std::memory_order_relaxed);
+    return true;
+}
+
+void context::blacklist(const endpoint& address, bool blocked)
+{
+    auto peer = impl_->peers.get_or_create_peer(address);
+    peer->blacklisted.store(blocked, std::memory_order_relaxed);
+}
+
+std::vector<peer_info> context::peers(peer_selection which) const
+{
+    std::vector<peer_info> r;
+    for (auto& p : impl_->peers.get_all_peers()) {
+        peer_info i = info_of(*impl_, *p);
+        if (which == peer_selection::all || (which == peer_selection::connected && i.connected) ||
+            (which == peer_selection::active && i.active)) {
+            r.push_back(i);
+        }
+    }
+    std::sort(r.begin(), r.end(), [](const peer_info& a, const peer_info& b) { return a.id < b.id; });
+    return r;
+}
+
+std::optional<peer_info> context::peer(peer_id id) const
+{
+    auto p = impl_->peers.get_peer_by_id(id);
+    if (!p) {
+        return std::nullopt;
+    }
+    return info_of(*impl_, *p);
+}
+
+sent_message context::send(peer_id peer, std::span<const std::byte> payload)
+{
+    payload_ptr copy;
+    return queue_one(*impl_, peer, payload, copy);
+}
+
+std::vector<sent_message> context::send(std::span<const peer_id> peers, std::span<const std::byte> payload)
+{
+    payload_ptr copy;
+    std::vector<sent_message> r;
+    r.reserve(peers.size());
+    for (peer_id id : peers) {
+        r.push_back(queue_one(*impl_, id, payload, copy));
+    }
+    return r;
+}
+
+std::vector<sent_message> context::send_batch(std::span<const outgoing_message> messages)
+{
+    std::vector<sent_message> r;
+    for (const auto& m : messages) {
+        payload_ptr copy;
+        for (peer_id id : m.peers) {
+            r.push_back(queue_one(*impl_, id, m.payload, copy));
+        }
+    }
+    return r;
+}
+
+size_t context::receive(std::vector<received_message>& out, size_t max, std::chrono::milliseconds timeout)
+{
+    std::unique_lock<std::mutex> lock(impl_->rx_mutex);
+    if (impl_->rx_queue.empty() && timeout.count() > 0) {
+        impl_->rx_cv.wait_for(lock, timeout, [&] { return !impl_->rx_queue.empty() || impl_->stopping(); });
+    }
+    size_t n = 0;
+    while (n < max && !impl_->rx_queue.empty()) {
+        rx_entry& e = impl_->rx_queue.front();
+        out.push_back({ e.peer->id, e.id, std::move(e.payload) });
+        e.peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
+        add(e.peer->ctrs.messages_delivered);
+        add(impl_->ctrs.messages_delivered);
+        impl_->rx_queue.pop_front();
+        n++;
+    }
+    return n;
+}
+
+size_t context::poll_events(std::vector<event>& out, size_t max, std::chrono::milliseconds timeout)
+{
+    std::unique_lock<std::mutex> lock(impl_->event_mutex);
+    if (impl_->events.empty() && timeout.count() > 0) {
+        impl_->event_cv.wait_for(lock, timeout, [&] { return !impl_->events.empty() || impl_->stopping(); });
+    }
+    size_t n = 0;
+    while (n < max && !impl_->events.empty()) {
+        out.push_back(impl_->events.front());
+        impl_->events.pop_front();
+        n++;
+    }
+    return n;
+}
+
+message_status context::message_state(peer_id peer, msg_id id) const
+{
+    auto p = impl_->peers.get_peer_by_id(peer);
+    return p ? p->state_of(id) : message_status::unknown;
+}
+
+std::vector<message_status> context::message_states(peer_id peer, std::span<const msg_id> ids) const
+{
+    std::vector<message_status> r;
+    r.reserve(ids.size());
+    auto p = impl_->peers.get_peer_by_id(peer);
+    for (msg_id id : ids) {
+        r.push_back(p ? p->state_of(id) : message_status::unknown);
+    }
+    return r;
+}
+
+std::vector<message_info> context::message_states(peer_id peer) const
+{
+    auto p = impl_->peers.get_peer_by_id(peer);
+    return p ? p->states() : std::vector<message_info>{};
+}
+
+} // namespace mdp

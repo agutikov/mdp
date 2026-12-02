@@ -3,6 +3,7 @@
 // between two snapshots and that the output functions work on a running instance.
 #include "check.h"
 
+#include "load_generator.h"
 #include "mdp/context.h"
 
 #include <atomic>
@@ -41,11 +42,11 @@ int main()
     constexpr int64_t N = 30000;
     mdp::context rx(loopback_config());
     mdp::config cfg = loopback_config();
-    cfg.load_target = rx.local_endpoint();
-    cfg.load_messages = N;
     mdp::context tx(cfg);
     rx.start();
     tx.start();
+    std::atomic<bool> never{ false };
+    CHECK_EQ(generate_load(tx, tx.connect(rx.local_endpoint()), N, 1024, never), N);
 
     // Data flows one way, confirmations and heartbeats the other: all four
     // library threads are busy while two threads per instance poll.

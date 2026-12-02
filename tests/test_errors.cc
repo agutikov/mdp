@@ -4,6 +4,7 @@
 // library as well (the executable exports them).
 #include "check.h"
 
+#include "load_generator.h"
 #include "mdp/context.h"
 
 #include <atomic>
@@ -63,15 +64,16 @@ static void expect_failure(std::atomic<bool>& flag, mdp::error_code code, bool w
         handler_calls++;
     };
     mdp::context idle_target(cfg);
-    if (with_load) {
-        cfg.load_target = idle_target.local_endpoint();
-        cfg.load_messages = 100;
-    }
     mdp::context c(cfg);
     CHECK(!c.failed());
     c.start();
     // sender: needs something to send (load); receiver: fails on its next call
     flag = true;
+    if (with_load) {
+        std::atomic<bool> never{ false };
+        // The send path fails while the load is still being queued.
+        generate_load(c, c.connect(idle_target.local_endpoint()), 100, 1024, never);
+    }
     if (!with_load) {
         // The receiver thread is blocked inside the real recvmmsg(); a datagram
         // brings it back to the next (failing) call.

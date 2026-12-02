@@ -7,30 +7,39 @@ This page describes what the code does today.
 
 ## What exists
 
-- A C++20 library (`src/mdp/`, headers `include/mdp/context.h`,
-  `include/mdp/config.h` and `include/mdp/stats.h`). One `mdp::context` is one instance: it owns a UDP
+- A C++20 library (`src/mdp/`, public headers in `include/mdp/`, described in
+  [docs/api.md](docs/api.md); IPv4 only). One `mdp::context` is one instance: it owns a UDP
   socket, one receiver thread (`recvmmsg`), one sender thread (`sendmmsg`), the
   peer table and the counters. A process can hold several contexts on
   different ports; the library has no mutable global state. Failures in the
   library threads are reported to the owner of the context (`config::on_error`,
   `context::last_error()`), never by ending the process.
+- Messaging API on the context: `connect`/`disconnect`/`blacklist`/`peers`,
+  `send`/`send_batch` (one message to one or many peers, an id per peer),
+  `receive`, `poll_events`, `message_state`, and a configuration with a string
+  and a dictionary form ([docs/config-keys.md](docs/config-keys.md)).
 - Counters and gauges per instance and per peer (`context::stats_snapshot()`),
   JSON and CSV output, and log levels with a per-instance sink:
   [docs/statistics.md](docs/statistics.md).
-- Peers are identified by UDP address and created on the first packet from
-  them.
+- Peers are identified by UDP address; they are created by `connect()` or on
+  the first packet from them.
 - Each message carries a 64-bit id with flags (service, delivered, multipart,
   cancelled) in the top byte, a size, a block sequence number and a CRC field.
 - Receiving peers batch confirmations; confirmations are retransmitted with
   exponential back-off until the sender's watermark
   (`complete_confirmed_msg_id`) passes them.
 - `mdp_peer` (`src/peer/`) is a demo executable. With a peer address it
-  generates load; without one it only receives. It prints packet and byte rates
-  and per-peer watermarks once a second, from a statistics snapshot.
+  generates load through the public `send()` (the library generates no
+  traffic); without one it only receives. It prints packet and byte rates and
+  per-peer watermarks once a second, from a statistics snapshot.
+- `examples/` holds an echo server and client written against the public
+  headers only.
 
 ## What does not work yet
 
-- Data messages are not retransmitted and are not queued for the application.
+- Data messages are not retransmitted, duplicates are not detected, and
+  `delivered_by_peer` / `timeout` events are not produced (see
+  [docs/api.md](docs/api.md)).
 - Messages larger than one packet are not supported.
 - The CRC field is not computed or checked; header fields are host-endian.
 - `stop()` is immediate: nothing is drained.
@@ -50,10 +59,13 @@ build/src/peer/mdp_peer 127.0.0.1 9001 127.0.0.1 9000     # sender to it
 ```cpp
 #include "mdp/context.h"
 
-mdp::config cfg;
+mdp::config cfg;         // or mdp::config::from_string("listen=127.0.0.1:9000")
 cfg.listen = mdp::resolve("127.0.0.1", "9000");
 mdp::context ctx(cfg);   // binds; throws std::system_error on failure
 ctx.start();             // two threads
+mdp::peer_id peer = ctx.connect(mdp::resolve("127.0.0.1", "9001"));
+std::vector<std::byte> payload(100);
+auto sent = ctx.send(peer, payload);   // sent.id, sent.status
 // ...
 ctx.stop();              // joins; the destructor does the same
 ```

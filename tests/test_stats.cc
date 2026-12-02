@@ -10,9 +10,11 @@
 //    (read after stop(), when the counters no longer move).
 #include "check.h"
 
+#include "load_generator.h"
 #include "mdp/context.h"
 
 #include <arpa/inet.h>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -243,7 +245,8 @@ static void scripted_sequence()
     CHECK_EQ(c.malformed_checksum, 0u);
     CHECK_EQ(c.messages_received, 2u);
 
-    // Counters of events that do not exist yet read 0
+    // Counters of events that do not exist yet read 0; the received data
+    // messages wait in the delivery queue (nobody called receive())
     CHECK_EQ(c.messages_delivered, 0u);
     CHECK_EQ(c.messages_confirmed_delivered, 0u);
     CHECK_EQ(c.messages_timed_out, 0u);
@@ -252,7 +255,7 @@ static void scripted_sequence()
     CHECK_EQ(c.reordered_seen, 0u);
     CHECK_EQ(s.gauges.pending_transmissions, 0u);
     CHECK_EQ(s.gauges.incomplete_messages, 0u);
-    CHECK_EQ(s.gauges.delivery_queue_length, 0u);
+    CHECK_EQ(s.gauges.delivery_queue_length, 2u);
 
     // Sent side: nothing but confirmations and heartbeats, exact after stop()
     CHECK_EQ(c.tx_data_packets, 0u);
@@ -287,11 +290,11 @@ static void two_instances()
 
     mdp::context rx(loopback_config());
     mdp::config acfg = loopback_config();
-    acfg.load_target = rx.local_endpoint();
-    acfg.load_messages = N;
     mdp::context tx(acfg);
     rx.start();
     tx.start();
+    std::atomic<bool> never{ false };
+    CHECK_EQ(generate_load(tx, tx.connect(rx.local_endpoint()), static_cast<int64_t>(N), 1024, never), static_cast<int64_t>(N));
 
     CHECK(wait_for([&] { return tx.stats_snapshot().counters.tx_data_packets >= N; }));
     CHECK(wait_for([&] { return rx.stats_snapshot().counters.rx_data_packets >= N * 9 / 10; }));
@@ -327,12 +330,12 @@ static void two_instances()
     CHECK_EQ(r.peers.size(), 1u);
     CHECK_EQ(r.counters.rx_packets, r.peers[0].counters.rx_packets);
     CHECK_EQ(r.counters.rx_data_packets, r.peers[0].counters.rx_data_packets);
-    // everything the sender sent to a known peer is attributed to it
+    // everything the sender sent is attributed to a peer
     uint64_t attributed = 0;
     for (const auto& p : t.peers) {
         attributed += p.counters.tx_packets;
     }
-    CHECK_EQ(t.counters.tx_packets, attributed + t.counters.tx_data_packets);
+    CHECK_EQ(t.counters.tx_packets, attributed);
 
     // Conservation between the two: tx sent everything rx received (the rx
     // side only hears from tx) and the difference is what the network lost.

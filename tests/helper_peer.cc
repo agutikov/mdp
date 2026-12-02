@@ -1,14 +1,16 @@
 // Test-only variant of the mdp_peer executable used by the invariance harness.
 //
-// Same arguments and the same printed output as mdp_peer. Differences, all
-// driven by environment variables so that no library API is added for tests:
-//   MDP_HELPER_LOAD_MESSAGES  config::load_messages of the sending instance
+// Same arguments and the same printed output as mdp_peer, driven by environment
+// variables so that nothing test-specific lives in the library or in mdp_peer:
+//   MDP_HELPER_LOAD_MESSAGES  number of messages the generator sends
 //   MDP_HELPER_IDLE_INSTANCES number of extra idle contexts (started, bound to
 //                             an ephemeral loopback port, no traffic) living in
 //                             the same process
+#include "load_generator.h"
 #include "mdp/context.h"
 #include "state_printer.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -28,11 +30,9 @@ int main(int argc, const char* argv[])
     try {
         mdp::config cfg;
         cfg.listen = mdp::resolve(argv[1], argv[2]);
-        if (argc == 5) {
-            cfg.load_target = mdp::resolve(argv[3], argv[4]);
-        }
+        int64_t count = 1'000'000'000;
         if (const char* n = getenv("MDP_HELPER_LOAD_MESSAGES")) {
-            cfg.load_messages = strtoll(n, nullptr, 10);
+            count = strtoll(n, nullptr, 10);
         }
 
         std::vector<std::unique_ptr<mdp::context>> idle;
@@ -49,10 +49,24 @@ int main(int argc, const char* argv[])
         mdp::context ctx(cfg);
         ctx.start();
 
+        std::atomic<bool> stop{ false };
+        std::thread drain([&] { drain_received(ctx, stop); });
+        std::thread load;
+        if (argc == 5) {
+            mdp::peer_id target = ctx.connect(mdp::resolve(argv[3], argv[4]));
+            load = std::thread([&, target] { generate_load(ctx, target, count, 1024, stop); });
+        }
+
         state_printer printer;
         while (!ctx.failed()) {
             printer.print(ctx.stats_snapshot());
             std::this_thread::sleep_for(1s);
+        }
+        stop = true;
+        ctx.stop();
+        drain.join();
+        if (load.joinable()) {
+            load.join();
         }
         fprintf(stderr, "helper_peer: %s\n", ctx.last_error()->message.c_str());
         return 1;
