@@ -189,8 +189,11 @@ state stays `received_by_peer`. A delivered entry arriving later is ignored.
 
 * **Limits.** `max_enqueued_messages` bounds queued plus transmitted-unconfirmed
   messages to one peer (`send()` returns `queue_full`); `max_enqueued_packets`
-  bounds the transmitted-unconfirmed packets (the sender holds back queued
-  messages meanwhile). `max_rx_queue` bounds the instance's delivery queue; a
+  bounds the *id span* `last_sent - watermark` (the sender holds back queued
+  messages while the span is full; this, not the count of unconfirmed messages,
+  is what bounds the receiver's `pending_conf`: one stuck message keeps the
+  watermark back, so without the span rule newer ids would pile up at the
+  receiver without limit; found by the property test). `max_rx_queue` bounds the instance's delivery queue; a
   full queue drops the packet unconfirmed (`rx_queue_full`) so the sender
   retransmits. The receiver's `pending_conf` is bounded by the sender's window
   plus reordering; test-asserted; the 1,000,000 hard limit remains as a guard

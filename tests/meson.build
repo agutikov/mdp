@@ -51,7 +51,7 @@ logging_exe = executable('test_logging', 'test_logging.cc',
 test('logging', logging_exe, timeout : 120)
 
 # Wire format on fixed byte vectors, parsing rules, buffer class.
-foreach t : ['wire', 'buffer', 'malformed']
+foreach t : ['wire', 'buffer', 'malformed', 'windows', 'properties']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc, internal_inc],
         cpp_args : werror_args,
