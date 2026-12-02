@@ -51,9 +51,19 @@ This page describes what the code does today.
 
 - There is no flow or congestion control: a message is sent as fast as the
   sender thread's per-round budget allows, and the sender holds every
-  unconfirmed message in memory (bounded by `max_enqueued_messages`, not by bytes).
+  unconfirmed message in memory (bounded by `max_enqueued_messages`, not by
+  bytes). A few percent of blocks are sent again without loss when the
+  retransmission timeout is short against the round trip.
+- An incomplete message that the receiver releases after `reassembly_timeout`
+  ends as `timeout` at the sender (not delivered); the library warns at start
+  when the timeout is short ([docs/protocol.md](docs/protocol.md)).
+- The delivered confirmation is repeated a fixed number of times, so the
+  `delivered_by_peer` event is best effort ([docs/api.md](docs/api.md)).
+- `peer_start_heartbeat_timeout` and `max_confirmation_delay` are accepted and
+  stored but not used ([docs/config-keys.md](docs/config-keys.md)).
 - `stop()` is immediate; `stop(timeout)` drains first (see `context.h`).
 - A restarted peer that reuses message ids is not told apart from the old one (no session ids): pin it or use a new address.
+- IPv4 only.
 
 ## Build and run
 
@@ -84,9 +94,14 @@ auto sent = ctx.send(peer, payload.cspan());// sent.id, sent.status
 ctx.stop();              // joins; the destructor does the same
 ```
 
-## Protocol notes
+## Documentation and tests
 
-`peer.txt` holds the original design notes for the confirmation scheme.
+[docs/README.md](docs/README.md) lists the pages in reading order.
+`./run_tests.sh` is the check that every statement above is held to: build,
+format, unit, property, integration and peer scenario tests, ASan/UBSan and TSan
+builds, the generators of `docs/config-keys.md`, `docs/stats-schema.json` and
+`docs/peer-summary.md`. `meson test -C build --suite heavy` runs the long
+sweeps. `peer.txt` holds the original design notes for the confirmation scheme.
 
 ## License
 

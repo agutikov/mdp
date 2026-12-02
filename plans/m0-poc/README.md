@@ -52,6 +52,21 @@ the owner's word.
    owner-visible disposition.
 7. Open items moved to [../roadmap.md](../roadmap.md) (M1 and later).
 
+## Open items (moved up from closed phases)
+
+From P1 (closed, report [p1-refactor/report.md](p1-refactor/report.md)):
+
+- Findings F-012, F-013 (owner reports) and F-014 (found in P1-S9): phase
+  [P1a](p1a-refinements/README.md) (A3, A2, and the peer fix).
+- Limitations filed as work items in [open_questions/](open_questions/README.md):
+  `reassembly-release`, `no-flow-control`, `sender-memory-bytes`,
+  `reserved-config-keys`, `delivered-best-effort`, `session-restart`,
+  `one-way-same-host`, `sender-idle-wait` (F-008, a P5 candidate).
+- Reference numbers of the original were re-taken without netem
+  ([findings/reference-original-numbers.md](findings/reference-original-numbers.md));
+  both builds are `buildtype=debug`, which P1a-A2 examines.
+- Owner-ledger defaults taken during P1: O-025 .. O-031.
+
 ## Findings and open questions
 
 - [findings/](findings/) — audit results of the original code (F-NNN).

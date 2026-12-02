@@ -38,3 +38,15 @@ that belong after M0 (proposals, not commitments):
 | Active-peers change feed ("get active peers change after the last call"), active-peers statistics | M2 (WP7) | P1-S5 offers `peers(filter)` and per-peer stats only |
 | IPv4/IPv6 initialization | M2 | O-011 |
 | Huge object/file transfer patterns (writes with offset; sequence of appends); userspace block device (memory, file) and flat filesystem (memory, directory) benchmarks | M6 (comparative and application benchmarks) | O-012 |
+
+## Open items moved up from P1 (closed)
+
+| Item | Placed in | Note |
+| --- | --- | --- |
+| Flow and congestion control; spurious block retransmissions at 0 % loss | M2 (WP3) | open question `no-flow-control`; P4 measures the cost |
+| Sender memory limit in bytes | M2 | `sender-memory-bytes` |
+| Re-request of blocks the sender counts as confirmed after the receiver released a partial message | M1 (spec and simulator) | `reassembly-release` |
+| Session / incarnation id for restarted peers | M1 proposal, M2 implementation | F-012, O-024 |
+| Implement or drop `peer_start_heartbeat_timeout`, `max_confirmation_delay` | P1a / M1 | `reserved-config-keys` |
+| Wake-up instead of the 1 ms idle sleep of the sender | P5 candidate | F-008 |
+

@@ -4,8 +4,8 @@ Single place for state. Rules files carry none of it.
 
 | Milestone | Phase | State |
 | --- | --- | --- |
-| M0 PoC | P1 refactor + instrumentation | planned, not started |
-| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | planned, not started; runs after P1-S9, before P2 |
+| M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
+| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | planned, not started; runs after P1-S9, before P2 (owner says start) |
 | M0 PoC | P2 metrics and correctness | planned, not started |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
@@ -21,7 +21,6 @@ P1-S1 done (findings F-001..F-010 have dispositions with witnesses in `tools/wit
 P1-S2 done (`src/mdp/mdp.cc` split into units; `tools/invariance/run.py` compares the original and refactored peers; `-Werror` covers `src/`).
 P1-S3 done (`mdp::context` owns all state, no mutable globals: `tools/check_no_globals.sh`; errors reported to the owner; invariance holds with a second idle instance).
 
-Next: owner says "start P1" (P1-S0 first).
 P1-S4 done (counters/gauges per instance and peer: `stats_snapshot()`; log levels and sinks; JSON/CSV with `docs/stats-schema.json` generated and checked in the gate; F-011 filed).
 P1-S5 done (messaging API in `include/mdp/` and `docs/api.md`; synthetic traffic moved to `src/peer/`, gate steps `check_no_traffic_generation.sh`, `check_public_headers.sh`; `examples/` echo pair).
 P1-S5b done (logging through spdlog: hand-made logger removed, per-instance named `spdlog::logger`, `config::log{level, logger}`; trace compiled out via `SPDLOG_ACTIVE_LEVEL`; gate step `tools/check_no_custom_logger.sh`).
@@ -29,3 +28,6 @@ P1-S6 done (reliable delivery: retransmission with back-off, received/delivered 
 P1-S6b done (raw bytes in mdp::buffer and spans, no std::vector of bytes: public `received_message::payload` is `mdp::buffer`; gate step `tools/check_no_byte_vectors.sh`; buffer unit tests extended).
 P1-S7 done (messages up to `max_message_size` as blocks: block-window confirmations, selective per-block retransmission, per-round budget with control first, reassembly limited by `max_incomplete_messages`/`max_reassembly_bytes`/`reassembly_timeout` and validated before allocation; size x loss x packet-size grid, flood and invariance tests; F-004 implemented).
 P1-S8 done (`mdp_peer` rewritten on the public API: `--dest` with weights, size mixes, `--profile iops|bulk`, open-loop deadline schedule and closed loop, uni/bi/reqresp, payload verification with drain and exit status, JSON/CSV summary with generated schema, CPU pinning via new `receiver_cpu`/`sender_cpu` keys, seeded bit-flip corruption in `loss_filter`; scenario table, size classes and failure demonstrations in `tests/peer/`).
+P1-S9 done (P1 closed: report with real runs in `m0-poc/p1-refactor/report.md`; reference numbers of the original re-taken without netem; F-014 filed; cross-instance counter test and invariance harness now exact; `docs/README.md` index; open items moved to `m0-poc/open_questions/` and the owner ledger O-025..O-031).
+
+Next: P1a (planned, [p1a-refinements](m0-poc/p1a-refinements/README.md)) when the owner says start, then P2 (planned).

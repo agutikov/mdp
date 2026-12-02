@@ -18,8 +18,10 @@ filter dropped datagrams: yes
 retransmitted_bytes_share below a tenth of the retransmitted block share: yes
 ```
 
-stderr of the same run: `blocks_sent 7230 blocks_retransmitted 669 real share
-0.0847 reported share 0.001146`.
+stderr of the same run (the retransmitted count varies by a few between runs):
+`blocks_sent 7230 blocks_retransmitted 673 real share 0.0852 reported share
+0.001146`. `blocks_sent` equals the number of first transmissions because the
+datagrams the filter drops are not counted and the retransmissions replace them.
 
 **Status: confirmed (wrong answer in a reported metric; the library counters
 are right).** Found while taking the report examples in P1-S9; not fixed there

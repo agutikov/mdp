@@ -68,3 +68,23 @@ S9 report. Nothing else.
 ## Open items on this phase
 
 [../open_questions/](../open_questions/).
+
+## Exit criteria: status at close (P1-S9)
+
+Report: [report.md](report.md). Gate and heavy suite are re-run by
+`./run_tests.sh` and `meson test -C build --suite heavy`.
+
+| # | Criterion | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | `./run_tests.sh` passes: state-machine unit tests, in-process loopback integration, ASan+UBSan, TSan, format, release voice | met | `run_tests.sh`; `tests/test_windows.cc`, `test_blocks.cc`, `test_wire.cc`, `test_reliable.cc`, `test_instances.cc` |
+| 2 | Reliable delivery under seeded loss, duplication, reordering: exactly once, verified, drained, memory bounded | met | `tests/test_lossy.cc` (matrix; 100k messages in `--suite heavy`), `test_properties.cc`, `test_large.cc`, `test_overflow.cc`, `test_reassembly.cc` (flood stays at the bound), report section 3(a), 3(c) |
+| 3 | Invariance: original vs refactored; instance count, harness threads, shuffled/duplicated input leave the delivered set unchanged | met | `tools/invariance/run.py` (gate step; now requires every message to arrive), `tests/test_large_invariance.cc`, property tests |
+| 4 | `mdp_peer` runs every P3 scenario shape from flags, writes CSV/JSON | met | `tests/peer/run_peer_tests.py` (1:1 uni/bi/reqresp, 4:1, 1:4, 2:2, iops/bulk, faults), report 3(d), 3(e) |
+| 5 | F-001..F-010 each carry a disposition | met | `../findings/README.md`, report section 4 (F-011 and F-014 also; F-012, F-013 filed by the owner for P1a) |
+| 6 | Report with runnable commands and outputs | met | [report.md](report.md) |
+
+Stage promises against what was delivered: S0..S8 delivered what their briefs
+list; deviations are recorded in the stage files (S4's logging replaced by S5b;
+S6b added; `peer_start_heartbeat_timeout` and `max_confirmation_delay` stayed
+reserved). Open at close: [../open_questions/](../open_questions/README.md),
+F-012, F-013, F-014; phase [P1a](../p1a-refinements/README.md) follows.
