@@ -55,7 +55,12 @@ static mdp::config fast_config_muted(std::atomic<bool>& mute, const char* extra 
 static void messages_wait_for_the_peer()
 {
     constexpr int N = 200;
-    mdp::context a(fast_config());
+    // A retransmission timeout long against any confirmation delay (sanitizer builds
+    // included), so that "nothing retransmitted" below does not depend on speed; data sent
+    // before the peer answered is caught by tx_data_packets staying 0.
+    mdp::config ca = fast_config();
+    ca.packet_retransmission_timeout = std::chrono::seconds(2);
+    mdp::context a(ca);
     mdp::context b(fast_config()); // bound, not started: nothing reads, nothing answers
     a.start();
     mdp::peer_id pb = a.connect(b.local_endpoint());
