@@ -62,6 +62,7 @@ std::string stats_csv_writer::header()
     MDP_GAUGES(X)
     MDP_PEER_GAUGES(X)
     MDP_IO_COUNTERS(X)
+    MDP_SOCKET_SIZES(X)
 #undef X
     return h;
 }
@@ -84,6 +85,9 @@ void stats_csv_writer::write(const stats& s)
 #define X(name, desc) row += "," + std::to_string(s.io.name);
     MDP_IO_COUNTERS(X)
 #undef X
+#define X(name, desc) row += "," + std::to_string(s.socket.name);
+    MDP_SOCKET_SIZES(X)
+#undef X
     st_->out << row << '\n';
 
     for (const auto& p : s.peers) {
@@ -95,6 +99,7 @@ void stats_csv_writer::write(const stats& s)
 #undef X
 #define X(name, desc) row += ",";
         MDP_IO_COUNTERS(X)
+        MDP_SOCKET_SIZES(X)
 #undef X
         st_->out << row << '\n';
     }

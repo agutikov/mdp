@@ -87,7 +87,8 @@ def check_stats(schema, doc, csv_path, exact_rows=True):
         if not body:
             errors.append("no CSV rows")
         peer_gauges = [n for n in cols if n in ("ccmid", "pccmid")]
-        io_cols = [n for n in cols if n.startswith(("recvmmsg_", "sendmmsg_"))]
+        # instance only: io counters and socket sizes
+        io_cols = [n for n in cols if n.startswith(("recvmmsg_", "sendmmsg_", "socket_"))]
         last_t = -1
         counter_cols = list(schema["$defs"]["counters"]["properties"]) + io_cols
         last_counters = {}

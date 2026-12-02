@@ -42,7 +42,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 7
+#define MDP_STATS_SCHEMA_VERSION 8
 
 // clang-format off
 
@@ -117,6 +117,12 @@
     X(sendmmsg_datagrams, "Datagrams sent by sendmmsg()")
 
 // Gauges kept for every peer, summed for the instance.
+// Sizes the kernel gave the instance's socket, read back after setting them
+// (instance only, fixed after construction): X(name, description).
+#define MDP_SOCKET_SIZES(X) \
+    X(socket_receive_buffer, "Receive buffer size in bytes the kernel accepted for the socket (SO_RCVBUF read back; Linux caps the request at net.core.rmem_max)") \
+    X(socket_send_buffer, "Send buffer size in bytes the kernel accepted for the socket (SO_SNDBUF read back; Linux caps the request at net.core.wmem_max)")
+
 #define MDP_GAUGES(X) \
     X(pending_transmissions, "Sent messages waiting for a received-confirmation") \
     X(pending_confirmations, "Confirmation entries we owe the peer: not yet passed by its watermark, or delivered entries still repeated") \
@@ -147,6 +153,13 @@ struct io_counters
 #undef X
 };
 
+struct socket_sizes
+{
+#define X(name, desc) uint64_t name = 0;
+    MDP_SOCKET_SIZES(X)
+#undef X
+};
+
 struct gauges
 {
 #define X(name, desc) uint64_t name = 0;
@@ -170,6 +183,7 @@ struct stats
     uint32_t schema = MDP_STATS_SCHEMA_VERSION;
     mdp::counters counters; // the instance, all peers and unattributed datagrams
     mdp::io_counters io;
+    mdp::socket_sizes socket;
     mdp::gauges gauges; // sums over the peers
     uint64_t peer_count = 0;
     std::vector<peer_stats> peers; // in order of creation
@@ -181,7 +195,7 @@ std::string stats_to_json(const stats& s);
 // CSV time series. The first write() emits the header line. Each write()
 // emits one row with scope "instance" and one row per peer with scope "peer".
 // Columns (stable order): schema, t_ms, scope, peer, address, the counters,
-// the gauges, the peer gauges, the io counters; cells that do not apply to a
+// the gauges, the peer gauges, the io counters, the socket sizes; cells that do not apply to a
 // row are empty. t_ms is the time since the writer was created.
 class stats_csv_writer
 {

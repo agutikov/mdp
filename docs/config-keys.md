@@ -32,7 +32,7 @@ does; `reserved` means it is accepted and stored but not used yet.
 | `max_rx_queue` | integer | `100000` | applied | Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits |
 | `max_tracked_messages` | integer | `100000` | applied | Messages per peer whose state message_state() can report; older ones read as unknown |
 | `max_pending_events` | integer | `100000` | applied | Events waiting for poll_events(); beyond it the oldest are dropped |
-| `socket_receive_buffer` | bytes, optional `K`/`M`/`G` suffix | `16777216` | applied | Kernel receive buffer of the UDP socket in bytes (the kernel may cap it) |
-| `socket_send_buffer` | bytes, optional `K`/`M`/`G` suffix | `16777216` | applied | Kernel send buffer of the UDP socket in bytes (the kernel may cap it) |
+| `socket_receive_buffer` | bytes, optional `K`/`M`/`G` suffix | `16777216` | applied | Kernel receive buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.rmem_max), which is warned at start and shown in the statistics (socket_receive_buffer) |
+| `socket_send_buffer` | bytes, optional `K`/`M`/`G` suffix | `16777216` | applied | Kernel send buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.wmem_max), which is warned at start and shown in the statistics (socket_send_buffer) |
 | `receiver_cpu` | CPU number or `any` | `any` | applied | CPU the receiver thread is pinned to (any: not pinned); start() fails if the CPU is not allowed |
 | `sender_cpu` | CPU number or `any` | `any` | applied | CPU the sender thread is pinned to (any: not pinned); start() fails if the CPU is not allowed |

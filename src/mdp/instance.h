@@ -51,6 +51,7 @@ struct context::impl
     std::shared_ptr<spdlog::logger> log; // named by the local endpoint, not registered with spdlog
     atomic_counters ctrs;                // the whole instance
     atomic_io_counters io_ctrs;          // socket calls
+    mdp::socket_sizes socket_sizes;      // what the kernel gave the socket (set before start, then read only)
 
     receiver_state rstate;
     sender_state sstate;

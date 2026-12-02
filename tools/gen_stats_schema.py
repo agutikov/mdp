@@ -42,6 +42,7 @@ def build():
     version = int(re.search(r"#define MDP_STATS_SCHEMA_VERSION\s+(\d+)", text).group(1))
     counters = fields(text, "MDP_COUNTERS")
     io = fields(text, "MDP_IO_COUNTERS")
+    sock = fields(text, "MDP_SOCKET_SIZES")
     gauges = fields(text, "MDP_GAUGES")
     peer_gauges = fields(text, "MDP_PEER_GAUGES")
 
@@ -55,7 +56,7 @@ def build():
         peer_props[n] = uint(d)
 
     columns = (["schema", "t_ms", "scope", "peer", "address"] + [n for n, _ in counters] + [n for n, _ in gauges]
-               + [n for n, _ in peer_gauges] + [n for n, _ in io])
+               + [n for n, _ in peer_gauges] + [n for n, _ in io] + [n for n, _ in sock])
 
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -64,19 +65,21 @@ def build():
         "x-schema-version": version,
         "x-csv-columns": columns,
         "x-csv-notes": "One row with scope 'instance' (peer and address empty, peer gauges empty) and one row "
-                       "per peer with scope 'peer' (io counters empty) per write; t_ms is the time since the writer "
+                       "per peer with scope 'peer' (io counters and socket sizes empty) per write; t_ms is the time since the writer "
                        "was created.",
         **obj({
             "schema": {"const": version, "description": "Schema version"},
             "peer_count": uint("Number of peers"),
             "counters": {"$ref": "#/$defs/counters"},
             "io": {"$ref": "#/$defs/io"},
+            "socket": {"$ref": "#/$defs/socket"},
             "gauges": {"$ref": "#/$defs/gauges"},
             "peers": {"type": "array", "items": {"$ref": "#/$defs/peer"}},
         }),
         "$defs": {
             "counters": obj({n: uint(d) for n, d in counters}),
             "io": obj({n: uint(d) for n, d in io}),
+            "socket": obj({n: uint(d) for n, d in sock}),
             "gauges": obj({n: uint(d) for n, d in gauges}),
             "peer": obj(peer_props),
         },

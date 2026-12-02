@@ -60,6 +60,14 @@ any thread at any time, also after `stop()`.
   exceeds `max_reassembly_bytes`.
 - Socket batching: `recvmmsg_datagrams / recvmmsg_calls` and
   `sendmmsg_datagrams / sendmmsg_calls` are the mean batch fill.
+- **Socket sizes** (`socket`, instance only): `socket_receive_buffer` and
+  `socket_send_buffer`, the sizes the kernel accepted for the configuration keys
+  of the same names, read back after setting them. Linux caps a request at
+  `net.core.rmem_max` / `net.core.wmem_max` without an error (and keeps as much
+  again for its bookkeeping, which `getsockopt()` shows doubled); when it accepted
+  less than the configuration asked, the instance logs a warning at construction. A full receive
+  buffer drops datagrams in the kernel, where no counter of the instance sees
+  them (the host's `Udp: RcvbufErrors` in `/proc/net/snmp` does).
 
 ## Machine-readable output
 

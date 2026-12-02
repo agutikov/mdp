@@ -59,12 +59,17 @@ class Peer:
         listen = "%s:0" % LOCAL if listen is None else listen  # "": no --listen
         self.args = [PEER] + (["--listen", listen] if listen else []) + ["--json", self.json, "--csv", self.csv, "--summary-csv", self.scsv] + COMMON + args
         self.p = subprocess.Popen(self.args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        # log lines may come before the listening line (e.g. a socket buffer the kernel capped)
+        early = ""
         line = self.p.stdout.readline()
+        while line.startswith("[") and "listening on" not in line:
+            early += line
+            line = self.p.stdout.readline()
         m = re.search(r"listening on (\S+):(\d+)", line)
         self.port = int(m.group(2)) if m else None
         self.first = line
         self.summary = None
-        self.out = ""
+        self.out = early
 
     def dest(self):
         return "%s:%d" % (LOCAL, self.port)
@@ -76,7 +81,7 @@ class Peer:
             self.p.kill()
             out, _ = self.p.communicate()
             check(False, "%s timed out" % self.base)
-        self.out = self.first + (out or "")
+        self.out = self.out + self.first + (out or "")
         self.rc = self.p.returncode
         if os.path.exists(self.json):
             self.summary = json.load(open(self.json))

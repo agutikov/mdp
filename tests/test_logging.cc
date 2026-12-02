@@ -9,6 +9,7 @@
 #include <spdlog/spdlog.h>
 
 #include <chrono>
+#include <fstream>
 #include <mutex>
 #include <netinet/in.h>
 #include <string>
@@ -58,12 +59,25 @@ static mdp::log_config config_for(const std::shared_ptr<capture_sink>& sink, spd
     return c;
 }
 
+// Socket buffers every Linux host accepts (the stock net.core.rmem_max is 208 KiB):
+// the instance warns when the kernel accepts less than configured.
+constexpr size_t small_buffer = 128 * 1024;
+
+static uint64_t sysctl_value(const char* path)
+{
+    std::ifstream f(path);
+    uint64_t v = 0;
+    f >> v;
+    return v;
+}
+
 // Runs an instance that is started, receives one datagram from a new peer and
 // is stopped.
 static void run_instance(mdp::log_config log, mdp::endpoint* ep = nullptr)
 {
     mdp::config cfg;
     cfg.listen = mdp::resolve("127.0.0.1", "0");
+    cfg.socket_receive_buffer = cfg.socket_send_buffer = small_buffer;
     cfg.log = std::move(log);
     mdp::context c(cfg);
     if (ep) {
@@ -201,6 +215,7 @@ int main()
         auto sink = std::make_shared<capture_sink>();
         mdp::config cfg;
         cfg.listen = mdp::resolve("127.0.0.1", "0");
+        cfg.socket_receive_buffer = cfg.socket_send_buffer = small_buffer;
         cfg.log = config_for(sink, spdlog::level::warn);
         mdp::context c(cfg);
         c.start();
@@ -233,6 +248,7 @@ int main()
         auto sink = std::make_shared<capture_sink>();
         mdp::config cfg;
         cfg.listen = mdp::resolve("127.0.0.1", "0");
+        cfg.socket_receive_buffer = cfg.socket_send_buffer = small_buffer;
         cfg.log = config_for(sink, spdlog::level::warn);
         mdp::context c(cfg);
         c.start();
@@ -256,6 +272,58 @@ int main()
         }
         CHECK_EQ(restart_warnings, size_t{ 1 });
         CHECK_EQ(older_warnings, size_t{ 1 });
+    }
+
+    // socket buffers: what the kernel accepted is in the statistics; less than
+    // configured is warned once per buffer at construction, as much is not
+    {
+        const uint64_t rmem_max = sysctl_value("/proc/sys/net/core/rmem_max");
+        const uint64_t wmem_max = sysctl_value("/proc/sys/net/core/wmem_max");
+        const size_t big = size_t{ 1 } << 30; // the largest size the library asks for
+        auto socket_warnings = [](capture_sink& sink) {
+            std::vector<std::string> w;
+            for (auto& r : sink.take()) {
+                if (r.payload.rfind("[socket] ", 0) == 0) {
+                    CHECK(r.level == spdlog::level::warn);
+                    w.push_back(r.payload);
+                }
+            }
+            return w;
+        };
+        {
+            auto sink = std::make_shared<capture_sink>();
+            mdp::config cfg;
+            cfg.listen = mdp::resolve("127.0.0.1", "0");
+            cfg.socket_receive_buffer = cfg.socket_send_buffer = big;
+            cfg.log = config_for(sink, spdlog::level::warn);
+            mdp::context c(cfg);
+            auto st = c.stats_snapshot();
+            auto w = socket_warnings(*sink);
+            if (rmem_max > 0 && rmem_max < big && wmem_max > 0 && wmem_max < big) {
+                // Linux: the request is capped at the sysctl
+                CHECK_EQ(st.socket.socket_receive_buffer, rmem_max);
+                CHECK_EQ(st.socket.socket_send_buffer, wmem_max);
+                CHECK_EQ(w.size(), size_t{ 2 });
+                CHECK(w.size() == 2 && w[0].find("receive buffer: 1073741824 bytes configured, the kernel accepted " +
+                                                 std::to_string(rmem_max)) != std::string::npos);
+                CHECK(w.size() == 2 && w[1].find("send buffer: 1073741824 bytes configured, the kernel accepted " +
+                                                 std::to_string(wmem_max)) != std::string::npos);
+            }
+        }
+        {
+            auto sink = std::make_shared<capture_sink>();
+            mdp::config cfg;
+            cfg.listen = mdp::resolve("127.0.0.1", "0");
+            cfg.socket_receive_buffer = cfg.socket_send_buffer = small_buffer;
+            cfg.log = config_for(sink, spdlog::level::warn);
+            mdp::context c(cfg);
+            auto st = c.stats_snapshot();
+            if (rmem_max >= small_buffer && wmem_max >= small_buffer) {
+                CHECK_EQ(st.socket.socket_receive_buffer, uint64_t{ small_buffer });
+                CHECK_EQ(st.socket.socket_send_buffer, uint64_t{ small_buffer });
+                CHECK(socket_warnings(*sink).empty());
+            }
+        }
     }
 
     return CHECK_RESULT();

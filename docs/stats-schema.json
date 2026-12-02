@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP statistics snapshot (mdp::stats_to_json)",
   "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
-  "x-schema-version": 7,
+  "x-schema-version": 8,
   "x-csv-columns": [
     "schema",
     "t_ms",
@@ -79,9 +79,11 @@
     "recvmmsg_calls",
     "recvmmsg_datagrams",
     "sendmmsg_calls",
-    "sendmmsg_datagrams"
+    "sendmmsg_datagrams",
+    "socket_receive_buffer",
+    "socket_send_buffer"
   ],
-  "x-csv-notes": "One row with scope 'instance' (peer and address empty, peer gauges empty) and one row per peer with scope 'peer' (io counters empty) per write; t_ms is the time since the writer was created.",
+  "x-csv-notes": "One row with scope 'instance' (peer and address empty, peer gauges empty) and one row per peer with scope 'peer' (io counters and socket sizes empty) per write; t_ms is the time since the writer was created.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -89,12 +91,13 @@
     "peer_count",
     "counters",
     "io",
+    "socket",
     "gauges",
     "peers"
   ],
   "properties": {
     "schema": {
-      "const": 7,
+      "const": 8,
       "description": "Schema version"
     },
     "peer_count": {
@@ -107,6 +110,9 @@
     },
     "io": {
       "$ref": "#/$defs/io"
+    },
+    "socket": {
+      "$ref": "#/$defs/socket"
     },
     "gauges": {
       "$ref": "#/$defs/gauges"
@@ -516,6 +522,26 @@
           "type": "integer",
           "minimum": 0,
           "description": "Datagrams sent by sendmmsg()"
+        }
+      }
+    },
+    "socket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "socket_receive_buffer",
+        "socket_send_buffer"
+      ],
+      "properties": {
+        "socket_receive_buffer": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Receive buffer size in bytes the kernel accepted for the socket (SO_RCVBUF read back; Linux caps the request at net.core.rmem_max)"
+        },
+        "socket_send_buffer": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Send buffer size in bytes the kernel accepted for the socket (SO_SNDBUF read back; Linux caps the request at net.core.wmem_max)"
         }
       }
     },

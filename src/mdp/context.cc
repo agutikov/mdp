@@ -86,6 +86,17 @@ context::impl::impl(config c) :
     sock.bind(cfg.listen);
     sock.set_option(asio::ip::udp::socket::receive_buffer_size(clamp_buffer(cfg.socket_receive_buffer)));
     sock.set_option(asio::ip::udp::socket::send_buffer_size(clamp_buffer(cfg.socket_send_buffer)));
+    {
+        // Read back what the kernel accepted: Linux caps a request at net.core.rmem_max /
+        // wmem_max without an error. (getsockopt() reports twice the accepted size on Linux;
+        // Asio's get_option() halves it back.)
+        asio::ip::udp::socket::receive_buffer_size rb;
+        sock.get_option(rb);
+        socket_sizes.socket_receive_buffer = static_cast<uint64_t>(rb.value());
+        asio::ip::udp::socket::send_buffer_size sb;
+        sock.get_option(sb);
+        socket_sizes.socket_send_buffer = static_cast<uint64_t>(sb.value());
+    }
     if (cfg.filter) {
         // The receiver thread releases datagrams the filter held back: it must wake up.
         timeval tv{ 0, 1000 };
@@ -97,6 +108,23 @@ context::impl::impl(config c) :
     }
     log = base->clone(to_string(sock.local_endpoint()));
     log->set_level(cfg.log.level);
+    if (auto want = static_cast<uint64_t>(clamp_buffer(cfg.socket_receive_buffer)), got = socket_sizes.socket_receive_buffer;
+        got < want) {
+        SPDLOG_LOGGER_WARN(log,
+                           "[socket] receive buffer: {} bytes configured, the kernel accepted {} (capped by "
+                           "net.core.rmem_max); datagrams that do not fit are dropped by the kernel, unseen by the "
+                           "statistics",
+                           want,
+                           got);
+    }
+    if (auto want = static_cast<uint64_t>(clamp_buffer(cfg.socket_send_buffer)), got = socket_sizes.socket_send_buffer;
+        got < want) {
+        SPDLOG_LOGGER_WARN(log,
+                           "[socket] send buffer: {} bytes configured, the kernel accepted {} (capped by "
+                           "net.core.wmem_max)",
+                           want,
+                           got);
+    }
     if (cfg.reassembly_timeout < 64 * cfg.packet_retransmission_timeout) {
         SPDLOG_LOGGER_WARN(log,
                            "[context] reassembly_timeout ({}ms) is below 64 times packet_retransmission_timeout ({}ms): "
@@ -254,10 +282,10 @@ void context::start()
     }
 
     SPDLOG_LOGGER_INFO(impl_->log,
-                       "[context] starting on {}, send/recv buffer {}/{}KiB",
+                       "[context] starting on {}, send/recv buffer {}/{}KiB (accepted by the kernel)",
                        to_string(impl_->cfg.listen),
-                       impl_->cfg.socket_send_buffer / 1024,
-                       impl_->cfg.socket_receive_buffer / 1024);
+                       impl_->socket_sizes.socket_send_buffer / 1024,
+                       impl_->socket_sizes.socket_receive_buffer / 1024);
     SPDLOG_LOGGER_INFO(impl_->log, "[context] starting receiver thread");
     impl_->receiver_thread = std::thread(receiver_thread_loop, std::ref(*impl_));
     try {
@@ -338,6 +366,7 @@ stats context::stats_snapshot() const
     stats s;
     s.counters = impl_->ctrs.load();
     s.io = impl_->io_ctrs.load();
+    s.socket = impl_->socket_sizes;
     for (auto& peer : impl_->peers.get_all_peers()) {
         s.peers.push_back(peer->stats_snapshot());
         const peer_stats& p = s.peers.back();
