@@ -11,6 +11,8 @@
 5. Syscall batch fill from library counters (datagrams per `sendmmsg`/`recvmmsg`); derived metrics: messages/s/core, cycles/message, cycles/byte, instructions/message.
 6. Output merged into the run summary (P2-S6 schema).
 
+**Catalogue.** The metrics of `docs/metrics/08-resources.md`, `09-cpu-efficiency.md` and `10-kernel.md` that are `not available` or `partly` (rss, allocations, utilisation per thread over time, cycles and instructions, socket drops, context switches) are exported here: each gets a run check in `tests/metrics/metric_checks.py` in place of its predicate, and its page's Status changes.
+
 ## Files in scope
 
 `tools/collect/`, `src/mdp/` (allocation counter hook), `tests/collect/`.

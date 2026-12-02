@@ -43,4 +43,4 @@ removing the second confirmation also removes the sender's awaiting records
 (two tree nodes per message for up to 60 s) and 8 bytes per message on the wire.
 
 **Applies to.** P5 (W-4), P2-S2 (no stamp for the removed event), the docs and
-the statistics schema when built.
+the statistics schema when built. The metric catalogue (P2-S1, `docs/metrics/02-goodput.md`) defines `messages_confirmed_received` and `messages_delivered_by_peer` on the current names; when this is built the second is removed, the first is renamed `delivered`, and the catalogue is rewritten with it.

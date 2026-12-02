@@ -30,3 +30,5 @@ compute the share from `blocks_retransmitted`) and moves the row to
 `regressions.md` with the witness turned into a check in `tests/peer/`.
 Kind: bug. Until fixed, a number from this field is not quoted from runs with
 `--drop-rate`, `--dup-rate` or `--corrupt-rate`.
+
+**Definition settled in P2-S1** (`docs/metrics/07-protocol-overhead.md`, `retransmitted_share`): retransmitted bytes over datagram bytes sent, both counted where the library decides to send, before any packet filter; filter duplicates are copies, not retransmissions (O-039). The check `predicate_retransmitted_share` in `tests/metrics/metric_checks.py` takes the numbers of this witness as its violating example; the fix is in P2-S3.
