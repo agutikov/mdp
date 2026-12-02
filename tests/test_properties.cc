@@ -14,9 +14,14 @@
 //   5. invariance: the set of delivered messages does not change when the
 //      arrival order of a fixed packet set is shuffled, when every packet is
 //      duplicated, or when the sequences run on 1 or on 4 threads
+//   6. with messages of several blocks (some scenarios): the bytes delivered
+//      are the bytes sent (the oracle compares hashes), the memory held for
+//      reassembly never exceeds the configured limit, and after quiescence
+//      nothing is held
 // and every run is held to the oracle (tests/oracle/oracle.h).
 #include "check.h"
 
+#include "blocks.h"
 #include "oracle/oracle.h"
 #include "receiver_window.h"
 #include "sender_window.h"
@@ -24,6 +29,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <map>
 #include <memory>
@@ -53,6 +59,13 @@ struct scenario
     int rto = 10;
     int delay = 5;
     int wm_period = 10;
+    // Messages of several blocks: payload of a datagram (0: single-packet only), the
+    // largest message, the room for blocks per tick, the reassembly limits.
+    uint32_t block_payload = 0;
+    size_t max_size = 200;
+    int take_room = 3;
+    size_t max_incomplete = 1024;
+    size_t max_reassembly = 64u << 20;
 };
 
 struct packet
@@ -60,12 +73,16 @@ struct packet
     enum kind_t
     {
         data,
+        block_data,
         watermark,
         confirmation,
     } kind;
     msg_id id = 0;
     uint64_t w = 0;
     std::vector<uint64_t> entries;
+    uint32_t total = 0; // block_data: size of the message
+    uint32_t block = 0;
+    std::vector<receiver_window::entry_out> blocks = {}; // confirmation: blocks entries
 };
 
 struct outcome
@@ -75,7 +92,8 @@ struct outcome
     std::vector<std::string> problems;
     uint64_t ticks = 0;
     uint64_t retransmissions = 0, duplicates = 0, stale = 0, queue_full = 0, ignored = 0;
-    size_t max_confirmed = 0;
+    uint64_t block_retransmissions = 0, blocks_dropped_limit = 0, duplicate_blocks = 0;
+    size_t max_confirmed = 0, max_reassembly = 0;
 };
 
 time_point T(int64_t t)
@@ -83,9 +101,9 @@ time_point T(int64_t t)
     return time_point{} + ms(t);
 }
 
-std::shared_ptr<const buffer> payload_of(msg_id id)
+std::shared_ptr<const buffer> payload_of(msg_id id, size_t max_size = 200)
 {
-    buffer b(oracle::pattern_size(id, 200));
+    buffer b(oracle::pattern_size(id, max_size));
     oracle::fill_pattern(id, b.span());
     return std::make_shared<const buffer>(std::move(b));
 }
@@ -103,10 +121,18 @@ outcome run(uint64_t seed, const scenario& sc)
     sparams.retransmission_timeout = ms(sc.rto);
     sparams.max_retries = sc.max_retries;
     sparams.delivery_timeout = ms(3000);
+    if (sc.block_payload) {
+        sparams.block_payload = sc.block_payload;
+    }
     sender_window S(sparams);
     receiver_window::params rparams;
     rparams.delay = ms(sc.delay);
     rparams.max_retries = 8;
+    rparams.max_message_size = 1u << 20;
+    rparams.min_packet_size = 64;
+    rparams.reassembly_timeout = ms(100000000); // expiry is tested apart: a released message cannot complete
+    auto budget = std::make_shared<reassembly_budget>(sc.max_reassembly, sc.max_incomplete);
+    rparams.budget = budget;
     receiver_window R(rparams);
 
     std::multimap<int64_t, packet> net;
@@ -183,8 +209,49 @@ outcome run(uint64_t seed, const scenario& sc)
                     } else if (rxq.size() >= sc.rx_queue) {
                         out.queue_full++; // dropped unconfirmed
                     } else {
-                        rxq.push_back({ p.id, payload_of(p.id) });
+                        rxq.push_back({ p.id, payload_of(p.id, sc.max_size) });
                         R.accept(p.id, T(now));
+                    }
+                    break;
+                }
+                case packet::block_data: {
+                    auto whole = payload_of(p.id, sc.max_size);
+                    buffer d(sc.block_payload);
+                    std::memset(d.data(), 0, d.size());
+                    std::memcpy(d.data(),
+                                whole->data() + blocks::block_offset(p.block, sc.block_payload),
+                                blocks::block_length(whole->size(), sc.block_payload, p.block));
+                    auto v = R.add_block({ p.id, p.total, p.block, d.cspan() }, T(now), [&](buffer& b) {
+                        if (rxq.size() >= sc.rx_queue) {
+                            return false;
+                        }
+                        rxq.push_back({ p.id, std::make_shared<const buffer>(std::move(b)) });
+                        return true;
+                    });
+                    using bv = receiver_window::block_verdict;
+                    switch (v) {
+                        case bv::accepted:
+                        case bv::completed:
+                            break;
+                        case bv::duplicate_block:
+                            out.duplicate_blocks++;
+                            break;
+                        case bv::duplicate_message:
+                            out.duplicates++;
+                            break;
+                        case bv::stale:
+                            out.stale++;
+                            break;
+                        case bv::limit:
+                            out.blocks_dropped_limit++;
+                            break;
+                        case bv::queue_full:
+                            out.queue_full++;
+                            break;
+                        case bv::oversized:
+                        case bv::mismatch:
+                            fail("block refused as invalid: " + std::to_string(p.id) + "/" + std::to_string(p.block));
+                            break;
                     }
                     break;
                 }
@@ -193,6 +260,9 @@ outcome run(uint64_t seed, const scenario& sc)
                     break;
                 case packet::confirmation:
                     sender_events(S.on_entries(p.entries, T(now)));
+                    for (auto& e : p.blocks) {
+                        sender_events(S.on_block_entry(wire::entry_id(e.word), e.first, e.count, e.bits->cspan(), T(now)));
+                    }
                     break;
             }
         }
@@ -213,11 +283,13 @@ outcome run(uint64_t seed, const scenario& sc)
         // sender
         if (!sending_done && S.last_sent() - S.watermark() < sc.window && uniform(0, 999) < sc.send_permille) {
             next_id++;
-            auto pl = payload_of(next_id);
+            auto pl = payload_of(next_id, sc.max_size);
             orc.sent(0, next_id, pl->cspan());
             unconfirmed.insert(next_id);
             S.on_sent(next_id, pl, T(now));
-            send({ packet::data, next_id, 0, {} });
+            if (!S.is_multipart(pl->size())) {
+                send({ packet::data, next_id, 0, {} });
+            }
             sending_done = next_id >= static_cast<msg_id>(sc.total);
         }
         auto a = S.poll(T(now));
@@ -226,6 +298,18 @@ outcome run(uint64_t seed, const scenario& sc)
             send({ packet::data, t.id, 0, {} });
         }
         sender_events(a);
+        if (sc.block_payload) {
+            auto t = S.take(T(now), static_cast<size_t>(uniform(1, sc.take_room)));
+            for (auto& x : t.retransmit) {
+                out.block_retransmissions += x.attempt > 0;
+                out.retransmissions += x.attempt > 0;
+                packet bp{ packet::block_data, x.id, 0, {} };
+                bp.total = static_cast<uint32_t>(x.payload->size());
+                bp.block = x.block;
+                send(std::move(bp));
+            }
+            sender_events(t);
+        }
         if (now % sc.wm_period == 0) {
             uint64_t w = S.watermark();
             if (w < last_w) {
@@ -242,9 +326,20 @@ outcome run(uint64_t seed, const scenario& sc)
         if (!entries.empty()) {
             packet p{ packet::confirmation, 0, 0, {} };
             for (auto& e : entries) {
-                p.entries.push_back(e.word);
+                if (e.bits) {
+                    p.blocks.push_back(e);
+                } else {
+                    p.entries.push_back(e.word);
+                }
             }
             send(std::move(p));
+        }
+        // invariant 6: the reassembly memory is within the limit at all times
+        out.max_reassembly = std::max(out.max_reassembly, budget->bytes());
+        if (budget->bytes() > sc.max_reassembly || budget->messages() > sc.max_incomplete ||
+            R.reassembly_bytes() != budget->bytes()) {
+            fail("reassembly memory " + std::to_string(budget->bytes()) + " above the limit " +
+                 std::to_string(sc.max_reassembly));
         }
         // invariants 3
         if (S.pending() > sc.window || S.last_sent() - S.watermark() > sc.window) {
@@ -313,7 +408,108 @@ std::vector<scenario> scenarios()
     giveup.max_retries = 2;
     giveup.total = 200;
     v.push_back(giveup);
+    // messages of several blocks (datagram payload 64: up to 6 blocks)
+    scenario multi = base;
+    multi.block_payload = 64;
+    multi.max_size = 64 * 6;
+    v.push_back(multi);
+    scenario multi_clean = multi;
+    multi_clean.loss = 0;
+    multi_clean.dup = 0;
+    multi_clean.max_delay = 0;
+    v.push_back(multi_clean);
+    scenario multi_heavy = multi;
+    multi_heavy.loss = 0.5;
+    multi_heavy.dup = 0.3;
+    multi_heavy.max_delay = 30;
+    multi_heavy.take_room = 8;
+    v.push_back(multi_heavy);
+    scenario multi_limits = multi; // room for two messages being reassembled
+    multi_limits.max_incomplete = 2;
+    multi_limits.max_reassembly = 2 * (64 * 6 + 8);
+    multi_limits.window = 16;
+    v.push_back(multi_limits);
+    scenario multi_tiny = multi; // the delivery queue refuses completions
+    multi_tiny.rx_queue = 1;
+    multi_tiny.window = 4;
+    multi_tiny.consume_permille = 100;
+    v.push_back(multi_tiny);
+    scenario multi_giveup = multi; // given up, then the receiver's state is released by the watermark
+    multi_giveup.loss = 0.6;
+    multi_giveup.max_retries = 2;
+    multi_giveup.total = 200;
+    v.push_back(multi_giveup);
     return v;
+}
+
+// 6. invariance of reassembly: the blocks of a fixed set of messages in any order, with duplicates,
+// deliver the same bytes.
+void blocks_invariance(uint64_t seed)
+{
+    std::mt19937_64 rng(seed);
+    constexpr uint32_t p = 64;
+    std::map<msg_id, std::shared_ptr<const buffer>> messages;
+    int n = 1 + static_cast<int>(rng() % 12);
+    for (int i = 0; i < n; i++) {
+        msg_id id = 1 + rng() % 100;
+        auto m = payload_of(id, 64 * 7);
+        if (m->size() > p) {
+            messages.emplace(id, m);
+        }
+    }
+    struct blk
+    {
+        msg_id id;
+        uint32_t b;
+    };
+    std::vector<blk> all;
+    for (auto& [id, m] : messages) {
+        for (uint64_t b = 0; b < blocks::block_count(m->size(), p); b++) {
+            all.push_back({ id, static_cast<uint32_t>(b) });
+        }
+    }
+    std::map<msg_id, uint64_t> reference;
+    for (int variant = 0; variant < 5; variant++) {
+        std::vector<blk> order = all;
+        if (variant >= 1) {
+            std::shuffle(order.begin(), order.end(), rng);
+        }
+        if (variant >= 3) { // every block twice
+            auto twice = order;
+            twice.insert(twice.end(), order.begin(), order.end());
+            if (variant == 4) {
+                std::shuffle(twice.begin(), twice.end(), rng);
+            }
+            order = twice;
+        }
+        receiver_window::params rp;
+        rp.max_message_size = 1u << 20;
+        rp.budget = std::make_shared<reassembly_budget>(size_t(1) << 20, 1000);
+        receiver_window R(rp);
+        std::map<msg_id, uint64_t> got;
+        for (auto& x : order) {
+            auto& m = messages.at(x.id);
+            buffer d(p);
+            std::memset(d.data(), 0, p);
+            std::memcpy(d.data(), m->data() + blocks::block_offset(x.b, p), blocks::block_length(m->size(), p, x.b));
+            R.add_block({ x.id, static_cast<uint32_t>(m->size()), x.b, d.cspan() }, T(1), [&](buffer& b) {
+                CHECK(got.emplace(x.id, oracle::fnv(b.cspan())).second); // once
+                return true;
+            });
+        }
+        if (variant == 0) {
+            reference = got;
+            for (auto& [id, m] : messages) {
+                CHECK(got.count(id) && got.at(id) == oracle::fnv(m->cspan()));
+            }
+        }
+        if (got != reference) {
+            std::fprintf(stderr, "block invariance failed, seed %llu variant %d\n", (unsigned long long)seed, variant);
+            CHECK(false);
+        }
+        CHECK_EQ(R.incomplete(), 0u);
+        CHECK_EQ(rp.budget->bytes(), 0u);
+    }
 }
 
 // 5. invariance of the receiver window under shuffling and duplication of a fixed packet set
@@ -430,7 +626,9 @@ int main(int argc, char** argv)
 
     auto one = run_all(seeds, scs, 1);
     auto four = run_all(seeds, scs, 4);
-    size_t total_retx = 0, total_dup = 0, total_stale = 0, total_full = 0;
+    size_t total_retx = 0, total_dup = 0, total_stale = 0, total_full = 0, total_block_retx = 0, total_limit = 0,
+           total_dup_blocks = 0;
+    size_t max_reassembly = 0;
     for (size_t i = 0; i < one.size(); i++) {
         const auto& r = one[i];
         if (!r.out.problems.empty()) {
@@ -450,12 +648,17 @@ int main(int argc, char** argv)
             CHECK(false);
         }
         total_retx += r.out.retransmissions;
+        total_block_retx += r.out.block_retransmissions;
+        total_limit += r.out.blocks_dropped_limit;
+        total_dup_blocks += r.out.duplicate_blocks;
+        max_reassembly = std::max(max_reassembly, r.out.max_reassembly);
         total_dup += r.out.duplicates;
         total_stale += r.out.stale;
         total_full += r.out.queue_full;
     }
     for (uint64_t s : seeds) {
         receiver_invariance(s);
+        blocks_invariance(s);
     }
     std::printf("%zu runs: retransmissions %zu, duplicates dropped %zu, stale %zu, rx queue full %zu\n",
                 one.size(),
@@ -463,6 +666,12 @@ int main(int argc, char** argv)
                 total_dup,
                 total_stale,
                 total_full);
+    std::printf("blocks: retransmitted %zu, duplicates %zu, dropped at the limit %zu, most reassembly memory %zu bytes\n",
+                total_block_retx,
+                total_dup_blocks,
+                total_limit,
+                max_reassembly);
     CHECK(total_retx > 0 && total_dup > 0 && total_full > 0);
+    CHECK(total_block_retx > 0 && total_dup_blocks > 0 && total_limit > 0 && max_reassembly > 0);
     return CHECK_RESULT();
 }

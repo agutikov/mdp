@@ -38,6 +38,11 @@ struct test_case
     int sender_threads = 1;
     int consumer_threads = 1;
     uint64_t seed = 1;
+    // Messages of exactly this size (0: sizes between 9 and max_size, a function of the tag).
+    size_t fixed_size = 0;
+    uint32_t delivered_repeats = 20;
+    // Configuration of both contexts in addition to the common one ("key=value" lines).
+    std::string config;
 };
 
 template<class F>
@@ -54,9 +59,9 @@ inline bool wait_for(F pred, std::chrono::milliseconds limit)
 }
 
 // Payload: the sender's tag (8 bytes) followed by a pattern of the tag.
-inline mdp::buffer make_payload(uint64_t tag, size_t max_size)
+inline mdp::buffer make_payload(uint64_t tag, size_t max_size, size_t fixed_size = 0)
 {
-    size_t n = 8 + oracle::pattern_size(tag, max_size - 8);
+    size_t n = fixed_size ? fixed_size : 8 + oracle::pattern_size(tag, max_size - 8);
     mdp::buffer b(n);
     for (int i = 0; i < 8; i++) {
         b.data()[i] = static_cast<std::byte>(tag >> (8 * i));
@@ -65,8 +70,11 @@ inline mdp::buffer make_payload(uint64_t tag, size_t max_size)
     return b;
 }
 
-inline bool payload_ok(std::span<const std::byte> p, size_t max_size)
+inline bool payload_ok(std::span<const std::byte> p, size_t max_size, size_t fixed_size = 0)
 {
+    if (fixed_size && p.size() != fixed_size) {
+        return false;
+    }
     if (p.size() < 9) {
         return false;
     }
@@ -76,7 +84,7 @@ inline bool payload_ok(std::span<const std::byte> p, size_t max_size)
     }
     mdp::buffer expect(p.size() - 8);
     oracle::fill_pattern(tag, expect.span());
-    return p.size() == 8 + oracle::pattern_size(tag, max_size - 8) &&
+    return (fixed_size || p.size() == 8 + oracle::pattern_size(tag, max_size - 8)) &&
            std::memcmp(p.data() + 8, expect.data(), expect.size()) == 0;
 }
 
@@ -85,12 +93,12 @@ inline mdp::config node_config(const test_case& c, uint64_t seed_offset, mdp::lo
     mdp::config cfg = mdp::config::from_string("packet_retransmission_timeout=10ms\n"
                                                "peer_heartbeat_delay=5ms\n"
                                                "retransmission_retry_limit=80\n"
-                                               "delivered_repeats=20\n"
                                                "delivery_timeout=60s\n"
-                                               "log_level=warn\n");
+                                               "log_level=warn\n" +
+                                               c.config);
+    cfg.delivered_repeats = c.delivered_repeats;
     cfg.listen = mdp::resolve("127.0.0.1", "0");
     cfg.max_rx_queue = rx_queue;
-    (void)c;
     (void)seed_offset;
     cfg.filter = filter.hook();
     return cfg;
@@ -142,7 +150,7 @@ inline outcome run(const test_case& c)
                 in.clear();
                 b.receive(in, 32, 20ms);
                 for (auto& m : in) {
-                    if (!payload_ok(m.payload.cspan(), c.max_size)) {
+                    if (!payload_ok(m.payload.cspan(), c.max_size, c.fixed_size)) {
                         payload_errors++;
                     }
                     orc.received(0, m.id, m.payload.cspan());
@@ -196,7 +204,7 @@ inline outcome run(const test_case& c)
                 if (tag > c.messages) {
                     return;
                 }
-                mdp::buffer p = make_payload(static_cast<uint64_t>(tag), c.max_size);
+                mdp::buffer p = make_payload(static_cast<uint64_t>(tag), c.max_size, c.fixed_size);
                 for (;;) {
                     // the oracle must know the id of a message before it can arrive
                     mdp::sent_message r = a.send(pb, p.cspan());

@@ -10,7 +10,7 @@ foreach t : ['smoke']
 endforeach
 
 # Tests of the library through its public header.
-foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'reliable', 'lossy']
+foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'reliable', 'lossy', 'large', 'large_invariance']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc],
         cpp_args : werror_args,
@@ -51,13 +51,21 @@ logging_exe = executable('test_logging', 'test_logging.cc',
 test('logging', logging_exe, timeout : 120)
 
 # Wire format on fixed byte vectors, parsing rules, buffer class.
-foreach t : ['wire', 'buffer', 'malformed', 'windows', 'blocks', 'properties']
+foreach t : ['wire', 'buffer', 'malformed', 'windows', 'blocks', 'properties', 'reassembly']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc, internal_inc],
         cpp_args : werror_args,
         dependencies : external_deps + [mdp_dep])
     test(t, exe, timeout : (t == 'properties' ? 600 : 60)) # the property runs are slow under TSan
 endforeach
+
+# The full size x loss x datagram size grid of messages larger than one packet:
+#   meson test -C build --suite heavy
+test('large_heavy', executable('test_large_heavy', 'test_large.cc',
+        include_directories : [inc, tests_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep]),
+    args : ['--heavy'], timeout : 3600, suite : ['heavy'])
 
 # The full loss/duplication/reordering matrix with 100k messages per case:
 #   meson test -C build --suite heavy
