@@ -60,12 +60,15 @@ address without any reply and makes `send()` to it fail with `peer_blacklisted`.
 
 ## Sending and receiving
 
-`send(peer, payload)` copies the payload and returns `{peer, id, status}`; the
+`send(peer, payload)` takes `std::span<const std::byte>` and copies the payload and returns `{peer, id, status}`; the
 sender thread transmits it later. Ids to one peer are 1, 2, 3, ... in the order
 of the calls (calls from several threads are serialised per peer). A message to
 several peers (`send(span<peer_id>, payload)`, `send_batch`) is copied once and
 gets an independent id and independent events per peer. `status` is `queue_full`
 when the peer's limits are reached: try again later.
+
+A received message's `payload` is an `mdp::buffer` (`include/mdp/buffer.h`): owning, move-only,
+`size()`, `data()`, `cspan()`/`span()` views; raw bytes are never `std::vector`.
 
 `receive(out, max, timeout)` and `poll_events(out, max, timeout)` append to a
 vector; with timeout 0 they only look, otherwise they wait for the first item.

@@ -6,9 +6,11 @@
 //   echo_client <server ip> <server port> <count>
 #include "mdp/context.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -30,18 +32,17 @@ int main(int argc, char* argv[])
         int echoed = 0;
         for (int i = 0; i < count; i++) {
             std::string body = "message " + std::to_string(i);
-            std::vector<std::byte> payload(body.size());
-            std::memcpy(payload.data(), body.data(), body.size());
+            mdp::buffer payload(std::as_bytes(std::span<const char>(body)));
 
             bool ok = false;
             for (int attempt = 0; attempt < 5 && !ok; attempt++) {
-                if (ctx.send(server, payload).status != mdp::send_status::ok) {
+                if (ctx.send(server, payload.cspan()).status != mdp::send_status::ok) {
                     break;
                 }
                 std::vector<mdp::received_message> in;
                 ctx.receive(in, 16, std::chrono::milliseconds(200));
                 for (const auto& m : in) {
-                    ok = ok || (m.payload == payload); // anything else is an old duplicate
+                    ok = ok || (std::ranges::equal(m.payload.cspan(), payload.cspan())); // anything else is an old duplicate
                 }
             }
             if (!ok) {

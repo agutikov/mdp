@@ -46,6 +46,42 @@ int main()
     mdp::buffer zero{ std::span<const std::byte>() };
     CHECK(zero.empty());
 
+    // Sized buffer: capacity equals size, bytes are writable through the span view.
+    mdp::buffer sized(size_t{ 8 });
+    CHECK_EQ(sized.size(), 8u);
+    CHECK_EQ(sized.capacity(), 8u);
+    CHECK_EQ(sized.span().size(), 8u);
+    for (size_t i = 0; i < sized.size(); i++) {
+        sized.span()[i] = std::byte(i);
+    }
+    CHECK(sized.cspan().data() == sized.data());
+    CHECK(sized.cspan()[7] == std::byte{ 7 });
+
+    // Shrink and grow back within capacity keeps the bytes; beyond capacity fails.
+    CHECK(sized.resize(0));
+    CHECK(sized.empty());
+    CHECK_EQ(sized.capacity(), 8u);
+    CHECK(sized.resize(8));
+    CHECK(sized.cspan()[7] == std::byte{ 7 });
+    CHECK(!sized.resize(9));
+    CHECK_EQ(sized.size(), 8u);
+
+    // Zero-size: no storage, empty views, resize only to zero.
+    mdp::buffer none(size_t{ 0 });
+    CHECK(none.empty());
+    CHECK(none.data() == nullptr);
+    CHECK(none.span().empty());
+    CHECK(none.resize(0));
+    CHECK(!none.resize(1));
+
+    // Moved-from buffers are empty and reusable.
+    mdp::buffer src2{ std::span<const std::byte>(src) };
+    mdp::buffer dst{ std::move(src2) };
+    CHECK(src2.empty() && src2.capacity() == 0); // NOLINT
+    src2 = mdp::buffer(size_t{ 3 });
+    CHECK_EQ(src2.size(), 3u);
+    CHECK_EQ(dst.size(), 4u);
+
     auto shared = std::make_shared<const mdp::buffer>(std::span<const std::byte>(src));
     auto other = shared;
     CHECK_EQ(other->size(), 4u);

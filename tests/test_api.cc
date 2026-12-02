@@ -9,6 +9,7 @@
 #include <cstring>
 #include <memory>
 #include <set>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -22,14 +23,13 @@ static mdp::config loopback_config()
     return cfg;
 }
 
-static std::vector<std::byte> bytes(const std::string& s)
+// A view of the characters of `s`; valid while `s` lives (a temporary lasts for the call).
+static std::span<const std::byte> bytes(const std::string& s)
 {
-    std::vector<std::byte> v(s.size());
-    std::memcpy(v.data(), s.data(), s.size());
-    return v;
+    return std::as_bytes(std::span<const char>(s));
 }
 
-static std::string text(const std::vector<std::byte>& v)
+static std::string text(const mdp::buffer& v)
 {
     return std::string(reinterpret_cast<const char*>(v.data()), v.size());
 }
@@ -133,8 +133,8 @@ static void send_errors_and_limits()
 
     CHECK(c.send(12345, bytes("x")).status == mdp::send_status::unknown_peer);
     CHECK(c.send(p, {}).status == mdp::send_status::empty_message);
-    CHECK(c.send(p, std::vector<std::byte>(1025)).status == mdp::send_status::message_too_large);
-    CHECK(c.send(p, std::vector<std::byte>(1024)).status == mdp::send_status::ok);
+    CHECK(c.send(p, mdp::buffer(1025).cspan()).status == mdp::send_status::message_too_large);
+    CHECK(c.send(p, mdp::buffer(1024).cspan()).status == mdp::send_status::ok);
 
     auto r2 = c.send(p, bytes("b"));
     auto r3 = c.send(p, bytes("c"));
@@ -190,8 +190,10 @@ static void one_message_to_many()
     // send_batch: two messages, each to its own set, results message by message.
     std::vector<mdp::peer_id> p01{ ids[0], ids[1] };
     std::vector<mdp::peer_id> p2{ ids[2] };
-    auto m1 = bytes("batch one");
-    auto m2 = bytes("batch two");
+    const std::string s1 = "batch one";
+    auto m1 = bytes(s1);
+    const std::string s2 = "batch two";
+    auto m2 = bytes(s2);
     std::vector<mdp::outgoing_message> batch{ { p01, m1 }, { p2, m2 } };
     auto bres = tx.send_batch(batch);
     CHECK_EQ(bres.size(), 3u);
@@ -265,7 +267,7 @@ static void echo()
             return;
         }
         CHECK_EQ(in[0].id, sent.id);
-        CHECK(server.send(in[0].peer, in[0].payload).status == mdp::send_status::ok);
+        CHECK(server.send(in[0].peer, in[0].payload.cspan()).status == mdp::send_status::ok);
         std::vector<mdp::received_message> back;
         CHECK_EQ(client.receive(back, 1, 5s), 1u);
         if (back.empty()) {

@@ -32,7 +32,7 @@ int main(int argc, char* argv[])
             ctx.receive(batch, 64, std::chrono::milliseconds(100));
             for (const auto& m : batch) {
                 // The message came from m.peer; the reply goes to the same peer.
-                ctx.send(m.peer, m.payload);
+                ctx.send(m.peer, m.payload.cspan());
                 echoed++;
             }
         }

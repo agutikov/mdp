@@ -22,6 +22,9 @@ tools/check_no_custom_logger.sh
 step "no traffic generation in the library"
 tools/check_no_traffic_generation.sh
 
+step "no std::vector of raw bytes (mdp::buffer / spans)"
+tools/check_no_byte_vectors.sh
+
 step "mdp_peer and the examples see only the public headers"
 tools/check_public_headers.sh
 

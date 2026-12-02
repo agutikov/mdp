@@ -66,7 +66,7 @@ static void retransmit_until_the_peer_appears()
         in.clear();
         b.receive(in, 64, 50ms);
         for (auto& m : in) {
-            orc.received(0, m.id, std::span<const std::byte>(m.payload));
+            orc.received(0, m.id, m.payload.cspan());
             got.insert(m.id);
         }
     }

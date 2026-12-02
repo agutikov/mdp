@@ -142,10 +142,10 @@ inline outcome run(const test_case& c)
                 in.clear();
                 b.receive(in, 32, 20ms);
                 for (auto& m : in) {
-                    if (!payload_ok(m.payload, c.max_size)) {
+                    if (!payload_ok(m.payload.cspan(), c.max_size)) {
                         payload_errors++;
                     }
-                    orc.received(0, m.id, m.payload);
+                    orc.received(0, m.id, m.payload.cspan());
                     if (c.consumer_delay_us) {
                         std::this_thread::sleep_for(std::chrono::microseconds(c.consumer_delay_us));
                     }

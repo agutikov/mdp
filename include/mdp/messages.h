@@ -14,6 +14,7 @@
  * and queried with context::message_state().
  */
 
+#include "mdp/buffer.h"
 #include "mdp/config.h"
 
 #include <cstddef>
@@ -58,7 +59,7 @@ struct received_message
 {
     peer_id peer = 0;
     msg_id id = 0; // the id the sender gave it
-    std::vector<std::byte> payload;
+    mdp::buffer payload;
 };
 
 enum class event_type

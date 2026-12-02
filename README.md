@@ -68,8 +68,8 @@ cfg.listen = mdp::resolve("127.0.0.1", "9000");
 mdp::context ctx(cfg);   // binds; throws std::system_error on failure
 ctx.start();             // two threads
 mdp::peer_id peer = ctx.connect(mdp::resolve("127.0.0.1", "9001"));
-std::vector<std::byte> payload(100);
-auto sent = ctx.send(peer, payload);   // sent.id, sent.status
+mdp::buffer payload(100);               // raw bytes: mdp::buffer or a span
+auto sent = ctx.send(peer, payload.cspan());// sent.id, sent.status
 // ...
 ctx.stop();              // joins; the destructor does the same
 ```

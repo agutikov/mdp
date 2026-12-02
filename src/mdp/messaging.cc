@@ -210,9 +210,7 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
         }
         while (taken.size() < max && !impl_->rx_queue.empty()) {
             rx_entry& e = impl_->rx_queue.front();
-            out.push_back({ e.peer->id,
-                            e.id,
-                            std::vector<std::byte>(e.payload.cspan().begin(), e.payload.cspan().end()) }); // API boundary
+            out.push_back({ e.peer->id, e.id, mdp::buffer(e.payload.cspan()) }); // API boundary: one copy
             add(e.peer->ctrs.messages_delivered);
             add(impl_->ctrs.messages_delivered);
             taken.push_back({ std::move(e.peer), e.id });

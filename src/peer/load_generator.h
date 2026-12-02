@@ -5,6 +5,7 @@
 
 #include "mdp/context.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -18,11 +19,12 @@
 // the context is stopped.
 inline int64_t generate_load(mdp::context& ctx, mdp::peer_id target, int64_t count, size_t size, const std::atomic<bool>& stop)
 {
-    std::vector<std::byte> payload(size, std::byte{ 0xAB });
+    mdp::buffer payload(size);
+    std::fill(payload.span().begin(), payload.span().end(), std::byte{ 0xAB });
     std::vector<mdp::event> events;
     int64_t accepted = 0;
     while (accepted < count && !stop.load(std::memory_order_relaxed)) {
-        mdp::sent_message r = ctx.send(target, payload);
+        mdp::sent_message r = ctx.send(target, payload.cspan());
         if (r.status == mdp::send_status::ok) {
             accepted++;
         } else if (r.status == mdp::send_status::queue_full) {
