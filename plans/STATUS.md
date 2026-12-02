@@ -5,7 +5,7 @@ Single place for state. Rules files carry none of it.
 | Milestone | Phase | State |
 | --- | --- | --- |
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
-| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0, A1 done; order A3, A4, A5, A6, then A2 |
+| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0, A1, A3 done; order A4, A5, A6, then A2 |
 | M0 PoC | P2 metrics and correctness | planned, not started |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
@@ -34,4 +34,6 @@ P1a-A0 done (CLI11 for `mdp_peer`, Glaze for the statistics and summary JSON, pr
 
 P1a-A1 done (`mdp_peer` binds 0.0.0.0 and takes the first free port from `--port-base`, `--dest PORT`).
 
-Next: P1a-A3 (P1a, planned, [p1a-refinements](m0-poc/p1a-refinements/README.md)) then the rest of P1a, then P2 (planned).
+P1a-A3 done (F-012 confirmed by witness `tools/witnesses/F-012`: restarted sender on the same address is dropped as stale, and may be told its messages were confirmed; limitation stays per O-024; stale-drop warning added; options in `m0-poc/open_questions/session-restart.md`).
+
+Next: P1a-A4 (P1a, planned, [p1a-refinements](m0-poc/p1a-refinements/README.md)) then the rest of P1a, then P2 (planned).

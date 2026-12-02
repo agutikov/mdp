@@ -38,9 +38,14 @@
  *   has been silent for config::peer_heartbeat_timeout and nothing is held for
  *   it or from it: no queued, unconfirmed or undelivered message, no
  *   confirmation still owed or waiting to be passed by a watermark. A datagram
- *   from an evicted peer creates it again with a new id; a peer that restarted
- *   and reuses message ids is not recognised as new (there are no session
- *   ids), so a restarted peer should be pinned or given a new address. A peer
+ *   from an evicted peer creates it again with a new id. A peer that restarted
+ *   on the same address and reuses message ids is not recognised as new (there
+ *   are no session ids): until the receiver evicts the old state its messages
+ *   are dropped without a confirmation (counted as stale_dropped, warned about
+ *   at the 1st, 16th, 256th ... drop), and confirmation entries still repeated
+ *   for the old run can be taken by the restarted sender for its own messages.
+ *   Start the restarted peer on another address, or wait until the old one is
+ *   evicted (on_peer_evicted, peers_evicted); pinning does not help. A peer
  *   id is valid until the peer is evicted. blacklist() makes the context ignore an address: its datagrams are
  *   dropped without a reply and send() to it fails.
  *

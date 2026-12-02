@@ -49,6 +49,25 @@ static void message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
     }
 }
 
+// A message or block at or below the peer's watermark was dropped (under the
+// peer lock). Warns at the 1st, 16th, 256th ... drop: besides a late
+// retransmission of a message the sender gave up, the usual cause is a peer that
+// restarted and reuses ids, which the receiver cannot tell apart from the old one.
+static void note_stale(context::impl& inst, mdp_peer& peer)
+{
+    if (++peer.stale_seen < peer.stale_warn_at) {
+        return;
+    }
+    peer.stale_warn_at *= 16;
+    SPDLOG_LOGGER_WARN(inst.log,
+                       "[receiver] dropped {} stale datagrams from {} (ids at or below its watermark {}): peer restarted? "
+                       "A restarted peer is not told apart from its old run until the old state is evicted "
+                       "(peer_heartbeat_timeout); its messages are dropped unconfirmed meanwhile",
+                       peer.stale_seen,
+                       to_string(peer.addr),
+                       peer.rwin.pccmid());
+}
+
 // A block of a message larger than one datagram. Returns false when the peer
 // was evicted meanwhile.
 static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
@@ -84,6 +103,7 @@ static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer
             break;
         case bv::stale:
             count(&atomic_counters::stale_dropped);
+            note_stale(inst, *peer);
             break;
         case bv::oversized:
             count(&atomic_counters::blocks_oversized);
@@ -117,6 +137,7 @@ static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>
         case receiver_window::verdict::stale:
             add(peer->ctrs.stale_dropped);
             add(inst.ctrs.stale_dropped);
+            note_stale(inst, *peer);
             return true;
         case receiver_window::verdict::duplicate:
             // The sender sent it again: our confirmation probably got lost.

@@ -62,7 +62,7 @@ This page describes what the code does today.
 - `peer_start_heartbeat_timeout` and `max_confirmation_delay` are accepted and
   stored but not used ([docs/config-keys.md](docs/config-keys.md)).
 - `stop()` is immediate; `stop(timeout)` drains first (see `context.h`).
-- A restarted peer that reuses message ids is not told apart from the old one (no session ids): pin it or use a new address.
+- A restarted peer that reuses message ids is not told apart from the old one (no session ids): use a new address, or wait until the receiver evicted the old state (`peer_heartbeat_timeout`, `peers_evicted`). Meanwhile its messages are dropped unconfirmed (`stale_dropped`, warned in the log), and confirmations still repeated for the old run can be taken for its own: it may report messages confirmed that the receiver dropped.
 - IPv4 only.
 
 ## Build and run

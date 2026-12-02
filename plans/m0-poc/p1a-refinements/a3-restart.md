@@ -24,3 +24,16 @@ something else, and propose the fix without changing the protocol unasked.
 
 Witness green/red as designed; F-012 disposition; if a fix is applied: regression
 test in the corpus, wire change listed.
+
+## Result
+
+- Witness `tools/witnesses/F-012` (current build): owner load gives rate 0 (B
+  sends its first window, nothing confirmed, receiver counts `stale_dropped`);
+  another port and a run after eviction work; a short B run on A's address is
+  reported confirmed and delivered although the receiver delivered none.
+- Cause: no incarnation in ids (O-004), not an id-span limit, queue or socket
+  state. Disposition: limitation stays (O-024 default); incarnation id (b) is
+  the only remedy for the false confirmation and awaits the owner.
+- Added: rate-limited warning on stale drops, test in `tests/test_logging.cc`,
+  docs in `include/mdp/context.h`, README, `docs/statistics.md`; design with
+  worked sequences in `../open_questions/session-restart.md`.

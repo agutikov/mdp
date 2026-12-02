@@ -4,7 +4,7 @@
 --dest 127.0.0.1:8881 --rate max --size 1KiB` a second time (after the first
 run ended) and the sending rate drops to 0.
 
-**Status:** confirmed by witness `tools/witnesses/F-012` (current build; run `ninja -C build` first). Cause and disposition: P1a-A3 (below, once filed).
+**Status:** confirmed by witness `tools/witnesses/F-012` (current build; run `ninja -C build` first). Disposition below.
 
 **Hypothesis (to confirm or refute by witness, not assumed).** The receiver
 still holds state for the old incarnation of 127.0.0.1:8882 (its watermark
@@ -48,3 +48,16 @@ does), and B's sender window accepts them as confirmations of its own ids 1..N.
 B then reports messages confirmed and delivered that the receiver dropped. This
 is a wrong answer (delivery claimed, not made) that only a session/incarnation
 identity removes.
+
+## Disposition (P1a-A3)
+
+Not a plain bug: the cause is the documented missing session identity. Under
+the default of ledger O-024 the limitation stays; no protocol change in M0.
+Done: witness; a rate-limited warning (1st, 16th, 256th ... stale drop per
+peer: "dropped N stale datagrams from X: peer restarted?", `tests/test_logging.cc`);
+the limitation, the false-confirmation effect and the remedies (new address,
+or wait for eviction; pinning does not help) in `include/mdp/context.h` and the
+README; options (a)/(b)/(c) with worked sequences in
+`../open_questions/session-restart.md`. Waiting for the owner: O-024, the
+incarnation id (proposed for M1), which is the only remedy for the false
+confirmation.

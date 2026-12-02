@@ -115,6 +115,9 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     mdp::receiver_window rwin;
     uint64_t max_id_seen = 0;
+    // Stale data from this peer, for the rate-limited warning (under mtx).
+    uint64_t stale_seen = 0;
+    uint64_t stale_warn_at = 1;
 
     // ---- service -------------------------------------------------------------
 

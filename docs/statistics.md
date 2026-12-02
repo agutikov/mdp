@@ -96,5 +96,6 @@ holds a level and an optional logger.
   library built with `meson setup build -Dmdp_trace=true`, which sets
   `SPDLOG_ACTIVE_LEVEL` to trace for the library; otherwise they are compiled
   out, `trace` behaves as `debug` and `mdp::trace_compiled()` returns false.
+- At `warn`, a peer whose data is dropped as stale (ids at or below its watermark) is reported at the 1st, 16th, 256th ... drop: "dropped N stale datagrams from X: peer restarted?". A restarted peer reusing ids is not told apart from its old run (see `include/mdp/context.h`, "Peers"); `stale_dropped` counts every such drop.
 - The library never prints anywhere else; `mdp_peer` takes the level from
   `MDP_LOG_LEVEL` and prints its once-a-second state from a snapshot.

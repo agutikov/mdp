@@ -195,5 +195,37 @@ int main()
         }
     }
 
+    // stale data from one peer (ids at or below its watermark): counted every time,
+    // warned at the 1st and the 16th drop only
+    {
+        auto sink = std::make_shared<capture_sink>();
+        mdp::config cfg;
+        cfg.listen = mdp::resolve("127.0.0.1", "0");
+        cfg.log = config_for(sink, spdlog::level::warn);
+        mdp::context c(cfg);
+        c.start();
+        raw::socket_to peer(c.local_endpoint());
+        peer.send(raw::confirmation(100, {}).cspan());
+        std::this_thread::sleep_for(200ms);
+        mdp::buffer payload = raw::filled(8, 7);
+        for (uint64_t id = 1; id <= 20; id++) {
+            peer.send(raw::datagram(0, id, payload.cspan()).cspan());
+        }
+        for (int i = 0; i < 100 && c.stats_snapshot().counters.stale_dropped < 20; i++) {
+            std::this_thread::sleep_for(20ms);
+        }
+        CHECK_EQ(c.stats_snapshot().counters.stale_dropped, uint64_t{ 20 });
+        c.stop();
+        size_t warned = 0;
+        for (auto& r : sink->take()) {
+            if (r.level == spdlog::level::warn) {
+                warned++;
+                CHECK(r.payload.find("stale datagrams from 127.0.0.1:") != std::string::npos);
+                CHECK(r.payload.find("peer restarted?") != std::string::npos);
+            }
+        }
+        CHECK_EQ(warned, size_t{ 2 });
+    }
+
     return CHECK_RESULT();
 }

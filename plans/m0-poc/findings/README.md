@@ -19,6 +19,6 @@ is not a requirement; the stage briefs say what is built.
 | [F-009](F-009-wire-format.md) | Host-endian header, unused CRC, no version | design limit | confirmed (`tools/witnesses/F-009`) |
 | [F-010](F-010-confirmation-queue.md) | Confirmation bookkeeping quirks | design limit | refuted: duplicate confirmed again, queue never empty (probe `tools/witnesses/F-010`) |
 | [F-011](F-011-zero-size-memcpy.md) | Zero-size data message calls `memcpy(nullptr, ..., 0)` | bug | fixed in P1-S6, regression ([regressions.md](regressions.md)); witness `tools/witnesses/F-011` |
-| [F-012](F-012-restarted-sender-rate-zero.md) | Second sender run against the same receiver drops to rate 0 | bug (suspected) | confirmed (`tools/witnesses/F-012`); cause is the missing session identity; disposition P1a-A3 |
+| [F-012](F-012-restarted-sender-rate-zero.md) | Second sender run against the same receiver drops to rate 0 | bug (suspected) | confirmed (`tools/witnesses/F-012`); cause is the missing session identity; limitation stays documented, warning added (P1a-A3), incarnation id awaits O-024 |
 | [F-013](F-013-throughput-regression-vs-original.md) | Current build far below the original in packets/s | performance (suspected) | suspected, owner-reported |
 | [F-014](F-014-retransmitted-share.md) | `retransmitted_bytes_share` of `mdp_peer` reads near zero under its own drop filter | bug | confirmed (`tools/witnesses/F-014`), open: fix in the peer (P1a) |
