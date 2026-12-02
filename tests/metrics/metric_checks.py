@@ -27,7 +27,7 @@ TICK_S = 0.01  # clock tick resolution of the per-thread CPU times
 CHECKS = {}  # id -> (function, kind)  kind: "run" or "predicate"
 
 # Checks that are meson tests of their own: id -> test name in tests/meson.build.
-EXTERNAL = {"percentile_reference": "metrics_histogram"}
+EXTERNAL = {"percentile_reference": "metrics_histogram", "histogram_concurrent": "timing", "off_mode_no_allocation": "timing_alloc"}
 
 
 class NotApplicable(Exception):
@@ -196,6 +196,8 @@ def exactly_once(run):
 # ---- latency and tail latency -------------------------------------------------
 
 KINDS = ("confirm", "oneway", "rtt")
+INTENDED = ("confirm_intended", "rtt_intended")  # measured from the intended send time (open loop)
+ALL_KINDS = KINDS + INTENDED
 
 
 @check("latency_histogram_consistent")
@@ -211,9 +213,9 @@ def latency_histogram_consistent(run):
             bad.append("%s: rtt_count %d != responses_received %d" % (w, s["rtt_count"], s["responses_received"]))
         if s["oneway_count"] + s["rtt_count"] != s["rx_verified"]:
             bad.append("%s: oneway_count + rtt_count %d != rx_verified %d" % (w, s["oneway_count"] + s["rtt_count"], s["rx_verified"]))
-        for k in KINDS:
+        for k in ALL_KINDS:
             if s[k + "_count"] == 0:
-                if any(s[k + "_us_" + q] != 0 for q in ("mean", "p50", "p90", "p99", "p999", "max")):
+                if any(s[k + "_us_" + q] != 0 for q in ("mean", "p50", "p90", "p95", "p99", "p999", "max")):
                     bad.append("%s: %s has no samples but a non-zero value" % (w, k))
                 continue
             if s[k + "_us_max"] > s["run_s"] * 1e6:
@@ -225,16 +227,16 @@ def latency_histogram_consistent(run):
 
 @check("percentiles_monotone")
 def percentiles_monotone(run):
-    """p50 <= p90 <= p99 <= p99.9 <= max for every latency kind."""
+    """p50 <= p90 <= p95 <= p99 <= p99.9 <= max for every latency kind of the peer."""
     bad = []
     seen = False
     for p in run["peers"]:
         s = S(p)
-        for k in KINDS:
+        for k in ALL_KINDS:
             if s[k + "_count"] == 0:
                 continue
             seen = True
-            q = [s[k + "_us_" + n] for n in ("p50", "p90", "p99", "p999", "max")]
+            q = [s[k + "_us_" + n] for n in ("p50", "p90", "p95", "p99", "p999", "max")]
             if any(a > b for a, b in zip(q, q[1:])):
                 bad.append("%s: %s percentiles not monotone: %s" % (p["name"], k, q))
     need(seen, "no latency samples")
@@ -259,6 +261,105 @@ def schedule_lag_consistent(run):
         if s["mode"] == "closed_loop" and (s["late_sends"] or s["schedule_lag_max_us"]):
             bad.append("%s: closed loop reports a schedule lag" % w)
     need(seen, "no sender")
+    return bad
+
+
+@check("intended_latency_not_below")
+def intended_latency_not_below(run):
+    """Open loop: every message has an intended send time, and the latency from it is never below the latency from the build time; a closed loop has none."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s = S(p)
+        w = p["name"]
+        if s["mode"] == "receive_only":
+            continue
+        for plain, intended in (("confirm", "confirm_intended"), ("rtt", "rtt_intended")):
+            n_plain, n = s[plain + "_count"], s[intended + "_count"]
+            if s["mode"] != "open_loop":
+                seen = True
+                if n != 0:
+                    bad.append("%s: %s has %d samples in a closed loop" % (w, intended, n))
+                continue
+            if n_plain == 0:
+                continue
+            seen = True
+            # Every message of an open loop has an intended time; a late response (for a request no longer open) has none.
+            want = n_plain - (s["late_responses"] if plain == "rtt" else 0)
+            if n != want:
+                bad.append("%s: %s_count %d, %d expected" % (w, intended, n, want))
+                continue
+            if want != n_plain:
+                continue  # the two histograms hold different samples: only the counts are comparable
+            if s[intended + "_us_mean"] < s[plain + "_us_mean"] * (1 - 1e-9):
+                bad.append("%s: %s_us_mean %.3f below %s_us_mean %.3f" % (w, intended, s[intended + "_us_mean"], plain, s[plain + "_us_mean"]))
+            for q in ("p50", "p90", "p95", "p99", "p999", "max"):
+                if s[intended + "_us_" + q] < s[plain + "_us_" + q]:
+                    bad.append("%s: %s_us_%s %.3f below %s_us_%s %.3f" % (w, intended, q, s[intended + "_us_" + q], plain, q, s[plain + "_us_" + q]))
+    need(seen, "no sender")
+    return bad
+
+
+@check("library_latency_consistent")
+def library_latency_consistent(run):
+    """The library's own timing: samples are counted like the events they time (the second confirmation is not timed), confirm = queue_wait + network for every message, the instance is the sum of its peers, percentiles are ordered, and the trace counts the outcomes; off, everything is zero."""
+    bad = []
+    seen = False
+    lib_kinds = ("queue_wait", "confirm", "network", "receive_wait")
+    qs = ("p50_ns", "p95_ns", "p99_ns", "p999_ns", "max_ns")
+    for p in run["peers"]:
+        st, c, s = p["s"]["stats"], C(p), S(p)
+        w = p["name"]
+        tr = st["trace"]
+        if not st["latency_histograms"]:
+            for scope, lat in [("instance", st["latency"])] + [("peer " + e["address"], e["latency"]) for e in st["peers"]]:
+                if any(v != 0 for k in lib_kinds for v in lat[k].values()):
+                    bad.append("%s %s: timing off but a latency summary is not zero" % (w, scope))
+        else:
+            seen = True
+            for scope, lat, ctr in [("instance", st["latency"], c)] + [("peer " + e["address"], e["latency"], e["counters"]) for e in st["peers"]]:
+                who = "%s %s" % (w, scope)
+                if lat["confirm"]["count"] != ctr["messages_confirmed_received"]:
+                    bad.append("%s: confirm count %d != messages_confirmed_received %d" % (who, lat["confirm"]["count"], ctr["messages_confirmed_received"]))
+                if lat["queue_wait"]["count"] != lat["confirm"]["count"] or lat["network"]["count"] != lat["confirm"]["count"]:
+                    bad.append("%s: confirm, queue_wait and network count different samples" % who)
+                if lat["confirm"]["sum_ns"] != lat["queue_wait"]["sum_ns"] + lat["network"]["sum_ns"]:
+                    bad.append("%s: confirm sum %d != queue_wait sum %d + network sum %d" %
+                               (who, lat["confirm"]["sum_ns"], lat["queue_wait"]["sum_ns"], lat["network"]["sum_ns"]))
+                for part in ("queue_wait", "network"):
+                    if any(lat["confirm"][q] < lat[part][q] for q in qs):
+                        bad.append("%s: confirm percentiles below those of %s" % (who, part))
+                if lat["receive_wait"]["count"] != ctr["messages_delivered"]:
+                    bad.append("%s: receive_wait count %d != messages_delivered %d" % (who, lat["receive_wait"]["count"], ctr["messages_delivered"]))
+                for k in lib_kinds:
+                    x = lat[k]
+                    row = [x[q] for q in qs]
+                    if any(a > b for a, b in zip(row, row[1:])):
+                        bad.append("%s: %s percentiles not ordered: %s" % (who, k, row))
+                    if x["count"] == 0 and any(x[f] != 0 for f in x):
+                        bad.append("%s: %s has no samples but a non-zero value" % (who, k))
+                    if x["count"] and x["sum_ns"] < x["max_ns"]:
+                        bad.append("%s: %s sum below its maximum" % (who, k))
+                    if x["max_ns"] > s["run_s"] * 1e9:
+                        bad.append("%s: %s max %d ns exceeds the run" % (who, k, x["max_ns"]))
+            if s["tx_confirmed"] > st["latency"]["confirm"]["count"]:
+                bad.append("%s: the peer saw %d confirmations, the library timed %d" % (w, s["tx_confirmed"], st["latency"]["confirm"]["count"]))
+            if c["peers_evicted"] == 0:
+                for k in lib_kinds:
+                    for f in ("count", "sum_ns"):
+                        total = sum(e["latency"][k][f] for e in st["peers"])
+                        if total != st["latency"][k][f]:
+                            bad.append("%s: %s %s over the peers %d != instance %d" % (w, k, f, total, st["latency"][k][f]))
+        outcomes = c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + c["messages_delivered"]
+        if tr["capacity"] == 0:
+            if tr["records"] or tr["overwritten"]:
+                bad.append("%s: no trace but %d records" % (w, tr["records"]))
+        else:
+            if tr["records"] != outcomes:
+                bad.append("%s: trace records %d != outcomes %d (confirmed, timed out, restarted, received)" % (w, tr["records"], outcomes))
+            if tr["overwritten"] != max(0, tr["records"] - tr["capacity"]):
+                bad.append("%s: trace overwritten %d, records %d, capacity %d" % (w, tr["overwritten"], tr["records"], tr["capacity"]))
+    need(seen, "library timing off in every peer")
     return bad
 
 
@@ -703,18 +804,6 @@ def predicate_request_recovery_time(burst_end_s, last_affected_completion_s, rou
     return bad
 
 
-@check("predicate_latency_from_intended_time", "predicate")
-def predicate_latency_from_intended_time(corrected_s, uncorrected_s):
-    """Latency from the intended send time is never below the latency from the actual send time."""
-    return [] if corrected_s >= uncorrected_s else ["corrected %.6f s below uncorrected %.6f s" % (corrected_s, uncorrected_s)]
-
-
-@check("predicate_delivery_after_confirmation", "predicate")
-def predicate_delivery_after_confirmation(delivery_s, confirmation_s):
-    """The delivery confirmation of a message comes no sooner than its confirmation of receipt."""
-    return [] if delivery_s >= confirmation_s >= 0 else ["delivery %.6f s, confirmation %.6f s" % (delivery_s, confirmation_s)]
-
-
 @check("predicate_efficiency_figures", "predicate")
 def predicate_efficiency_figures(cycles, instructions, messages, payload_bytes):
     """Cycles and instructions per message and per byte come from one counter pair: the per-byte figure times the bytes is the per-message figure times the messages."""
@@ -744,8 +833,6 @@ def predicate_cases():
         ("predicate_recovery_time_bounds", (1.0, 1.25, 0.2, 10, 3), (1.0, 1.05, 0.2, 10, 3)),
         ("predicate_retransmission_latency_bound", ([0.2, 0.4], 0.2, 10), ([0.05, 0.4], 0.2, 10)),
         ("predicate_request_recovery_time", (2.0, 2.01, 0.0005), (2.0, 1.9, 0.0005)),
-        ("predicate_latency_from_intended_time", (0.003, 0.001), (0.0005, 0.001)),
-        ("predicate_delivery_after_confirmation", (0.002, 0.001), (0.0005, 0.001)),
         ("predicate_efficiency_figures", (5e6, 9e6, 1000, 4_096_000), (5e6, 9e6, 0, 4_096_000)),
         ("predicate_unavailable_is_not_zero", (None, False), (0, False)),
     ]

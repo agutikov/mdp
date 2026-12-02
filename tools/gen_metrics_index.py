@@ -43,7 +43,7 @@ EXTRA = {
     "open_loop", "closed_loop", "receive_only", "rx_verified", "tx_confirmed", "goodput", "wire_rate", "datagram_header_size",
     "stats_snapshot", "stats_csv_writer", "mdp_peer", "loss_filter", "recvmmsg", "sendmmsg", "perf_event_paranoid",
     "proc", "nstat", "pidstat", "hdr_histogram", "udp_shim", "tc_netem", "mallinfo2", "getrusage", "block_size",
-    "sources", "max_incomplete_messages", "send_ts", "complete_confirmed_msg_id", "peers_complete_confirmed_msg_id",
+    "latency", "trace", "latency_histograms", "message_trace", "sources", "max_incomplete_messages", "send_ts", "complete_confirmed_msg_id", "peers_complete_confirmed_msg_id",
 }
 
 
@@ -58,7 +58,8 @@ def load(path, name):
 def known_names():
     names = set(EXTRA)
     text = open(STATS_H).read()
-    for macro in ("MDP_COUNTERS", "MDP_IO_COUNTERS", "MDP_SOCKET_SIZES", "MDP_GAUGES", "MDP_PEER_GAUGES"):
+    for macro in ("MDP_COUNTERS", "MDP_IO_COUNTERS", "MDP_SOCKET_SIZES", "MDP_GAUGES", "MDP_PEER_GAUGES", "MDP_LATENCY_KINDS",
+                  "MDP_LATENCY_FIELDS", "MDP_TRACE_FIELDS"):
         m = re.search(r"#define %s\(X\)((?:[^\n]*\\\n)*[^\n]*)" % macro, text)
         names |= set(re.findall(r"X\((\w+),", m.group(1)))
     peer = load(os.path.join(ROOT, "tools", "gen_peer_schema.py"), "gen_peer_schema")
@@ -107,12 +108,19 @@ def parse(path, errors):
     return title, summary, metrics, text
 
 
+EXTERNAL_DOCS = {
+    "percentile_reference": "The percentile estimate of the log-linear histogram is within its stated bound of an exact sorted reference (seeded random, two-cluster, heavy-tailed data).",
+    "histogram_concurrent": "The concurrent histogram, written by several threads and read meanwhile, equals the single-writer histogram of the same samples; the library's timing summaries and trace hold their identities, off included.",
+    "off_mode_no_allocation": "Recording a sample or a trace record allocates nothing, and the library's timing sites make exactly the allocations they make with the timing off.",
+}
+
+
 def check_id_docs(mc):
     out = {}
     for cid, (fn, kind) in mc.CHECKS.items():
         out[cid] = ((fn.__doc__ or "").strip().split("\n")[0], kind)
     for cid, test in mc.EXTERNAL.items():
-        out[cid] = ("Held by the meson test `%s` (tests/metrics/test_histogram_reference.cc)." % test, "test")
+        out[cid] = (EXTERNAL_DOCS[cid] + " Held by the meson test `%s`." % test, "test")
     return out
 
 
@@ -231,7 +239,7 @@ def render(checks, page_rows, metric_rows):
     o.append("The checks live in `tests/metrics/` and run in the test suite: `metrics_runs` applies each to fresh")
     o.append("loopback runs of `mdp_peer`, `metrics_selftest` breaks a counter of a recorded run in the way a defect")
     o.append("would and demands that the check notices, `metrics_histogram` holds the percentile estimate against an")
-    o.append("exact reference. A check marked *predicate* is a function of numbers for a metric that is not exported yet;")
+    o.append("exact reference, `timing` and `timing_alloc` hold the library's timing. A check marked *predicate* is a function of numbers for a metric that is not exported yet;")
     o.append("the self-test gives it an example that satisfies the definition and one that violates it.\n")
     o.append("| Check | Holds | Kind | Metrics |")
     o.append("| --- | --- | --- | --- |")

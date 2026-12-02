@@ -14,8 +14,8 @@ all pages share (windows, clocks, notation, the three places a number can come f
 | 00 | [Conventions](00-conventions.md) | 0 | What every page of the catalogue assumes: where a number comes from, the window rates are taken over, the clock, the notation, and what the status of a metric means. |
 | 01 | [Throughput](01-throughput.md) | 6 | Rates on the wire and of messages, over the window: what moves, whether or not it was useful. |
 | 02 | [Goodput](02-goodput.md) | 5 | Unique application messages and payload bytes the receiving application got, verified, over the window; anything weaker is a wire rate. |
-| 03 | [Latency](03-latency.md) | 6 | How long a message takes: one-way, until its confirmation, until its delivery confirmation, and the round trip of a request, with the clock and the effect of a stall stated for each. |
-| 04 | [Tail latency](04-tail-latency.md) | 5 | The percentiles of each latency kind: p50, p90, p99, p99.9 and the maximum, and how far the estimate can be from the true percentile. |
+| 03 | [Latency](03-latency.md) | 7 | How long a message takes: one-way, until its confirmation, until its delivery confirmation, and the round trip of a request, with the clock and the effect of a stall stated for each. |
+| 04 | [Tail latency](04-tail-latency.md) | 5 | The percentiles of each latency kind: p50, p90, p95, p99, p99.9 and the maximum, and how far the estimate can be from the true percentile. |
 | 05 | [Reliability](05-reliability.md) | 8 | What was lost, retransmitted, duplicated, reordered or left undelivered, in datagrams and in messages. |
 | 06 | [Recovery](06-recovery.md) | 5 | How long a loss takes to repair and how many tries it needs: retransmission latency, retry count, recovery time after a burst of loss or an outage. |
 | 07 | [Protocol overhead](07-protocol-overhead.md) | 5 | The bytes on the wire that are not first transmissions of the application's payload: headers, confirmations, heartbeats and retransmissions. |
@@ -41,16 +41,17 @@ all pages share (windows, clocks, notation, the three places a number can come f
 | [`messages_confirmed_received`](02-goodput.md#messages_confirmed_received) | 02 | messages | library (instance and peer); peer (`tx_confirmed`, load messages only) | available | `delivered_le_sent`, `message_conservation` |
 | [`messages_delivered_by_peer`](02-goodput.md#messages_delivered_by_peer) | 02 | messages | library (instance and peer) | available | `delivered_le_sent` |
 | [`confirmation_time`](03-latency.md#confirmation_time) | 03 | microseconds | peer (sender) | available | `latency_histogram_consistent`, `percentiles_monotone` |
-| [`delivery_confirmation_time`](03-latency.md#delivery_confirmation_time) | 03 | microseconds | library (stamps at the send call and at the event) | not available | `predicate_delivery_after_confirmation` |
+| [`delivery_confirmation_time`](03-latency.md#delivery_confirmation_time) | 03 | nanoseconds | library (stamps at the send call, the first transmission and the handling of the confirmation) | available | `library_latency_consistent`, `off_mode_no_allocation` |
 | [`oneway_time`](03-latency.md#oneway_time) | 03 | microseconds | peer (receiver) | available | `latency_histogram_consistent`, `percentiles_monotone` |
 | [`rtt`](03-latency.md#rtt) (headline) | 03 | microseconds | peer (requester) | available | `latency_histogram_consistent`, `percentiles_monotone` |
-| [`latency_from_intended_time`](03-latency.md#latency_from_intended_time) | 03 | microseconds | peer (sender) | not available | `predicate_latency_from_intended_time` |
+| [`latency_from_intended_time`](03-latency.md#latency_from_intended_time) | 03 | microseconds | peer (sender) | available | `intended_latency_not_below`, `percentiles_monotone`, `latency_histogram_consistent` |
 | [`schedule_lag`](03-latency.md#schedule_lag) | 03 | messages; microseconds | peer (sender) | available | `schedule_lag_consistent` |
-| [`percentile_estimate`](04-tail-latency.md#percentile_estimate) | 04 | nanoseconds (the summary shows microseconds) | peer | available | `percentile_reference` |
-| [`tail_rtt`](04-tail-latency.md#tail_rtt) (headline) | 04 | microseconds | peer (requester) | partly | `percentiles_monotone`, `percentile_reference` |
-| [`tail_confirmation_time`](04-tail-latency.md#tail_confirmation_time) | 04 | microseconds | peer (sender) | partly | `percentiles_monotone`, `percentile_reference` |
-| [`tail_oneway_time`](04-tail-latency.md#tail_oneway_time) | 04 | microseconds | peer (receiver) | partly | `percentiles_monotone`, `percentile_reference` |
-| [`tail_library_latency`](04-tail-latency.md#tail_library_latency) | 04 | microseconds | library | not available | `predicate_delivery_after_confirmation` |
+| [`message_trace`](03-latency.md#message_trace) | 03 | records | library | available | `library_latency_consistent`, `off_mode_no_allocation` |
+| [`percentile_estimate`](04-tail-latency.md#percentile_estimate) | 04 | nanoseconds (the summary shows microseconds) | library (`mdp/histogram.h`) and peer | available | `percentile_reference` |
+| [`tail_rtt`](04-tail-latency.md#tail_rtt) (headline) | 04 | microseconds | peer (requester) | available | `percentiles_monotone`, `percentile_reference` |
+| [`tail_confirmation_time`](04-tail-latency.md#tail_confirmation_time) | 04 | microseconds | peer (sender) | available | `percentiles_monotone`, `percentile_reference` |
+| [`tail_oneway_time`](04-tail-latency.md#tail_oneway_time) | 04 | microseconds | peer (receiver) | available | `percentiles_monotone`, `percentile_reference` |
+| [`tail_library_latency`](04-tail-latency.md#tail_library_latency) | 04 | nanoseconds | library | available | `library_latency_consistent`, `percentile_reference`, `histogram_concurrent` |
 | [`datagrams_lost`](05-reliability.md#datagrams_lost) | 05 | datagrams | library (all instances of the run); `filter_tx_dropped`, `filter_rx_dropped` for injected loss | available | `wire_conservation`, `packet_classes_sum` |
 | [`datagrams_retransmitted`](05-reliability.md#datagrams_retransmitted) | 05 | datagrams | library | available | `retransmission_counters_ordered` |
 | [`datagrams_duplicated`](05-reliability.md#datagrams_duplicated) | 05 | datagrams | library | available | `receive_side_counters_bounded` |
@@ -102,7 +103,7 @@ The metrics of the request/response workload (4 KiB requests, many open at once)
 
 - [`requests_per_s`](02-goodput.md#requests_per_s): available
 - [`rtt`](03-latency.md#rtt): available
-- [`tail_rtt`](04-tail-latency.md#tail_rtt): partly
+- [`tail_rtt`](04-tail-latency.md#tail_rtt): available
 - [`request_recovery_time`](06-recovery.md#request_recovery_time): not available
 - [`retransmitted_share`](07-protocol-overhead.md#retransmitted_share): partly
 - [`cpu_per_request`](09-cpu-efficiency.md#cpu_per_request): partly
@@ -114,12 +115,6 @@ Defined, not exported yet (the library or `mdp_peer` has no counter for it, or n
 
 - `tx_bytes_per_s` (partly): a summary field; the rate is computed from two samples of the CSV time series
 - `rx_bytes_per_s` (partly): a summary field; the rate is computed from two samples of the CSV time series
-- `delivery_confirmation_time` (not available): a stamp at the send call and at the delivery event in the library, and a histogram of their difference
-- `latency_from_intended_time` (not available): the intended time carried with the message and a second histogram; today only the build time is stamped
-- `tail_rtt` (partly): the 95th percentile (the summary has p50, p90, p99, p99.9 and the maximum)
-- `tail_confirmation_time` (partly): the 95th percentile
-- `tail_oneway_time` (partly): the 95th percentile
-- `tail_library_latency` (not available): the library keeps no timestamps and no histograms; only the peer measures time
 - `datagrams_reordered` (partly): the distance (the id gap at arrival) as a distribution
 - `retransmission_latency` (not available): the library keeps no transmission time per datagram and no histogram of the gap to the retransmission
 - `retry_count` (partly): the distribution; only the total number of retransmissions is exported
@@ -145,7 +140,7 @@ Defined, not exported yet (the library or `mdp_peer` has no counter for it, or n
 The checks live in `tests/metrics/` and run in the test suite: `metrics_runs` applies each to fresh
 loopback runs of `mdp_peer`, `metrics_selftest` breaks a counter of a recorded run in the way a defect
 would and demands that the check notices, `metrics_histogram` holds the percentile estimate against an
-exact reference. A check marked *predicate* is a function of numbers for a metric that is not exported yet;
+exact reference, `timing` and `timing_alloc` hold the library's timing. A check marked *predicate* is a function of numbers for a metric that is not exported yet;
 the self-test gives it an example that satisfies the definition and one that violates it.
 
 | Check | Holds | Kind | Metrics |
@@ -160,16 +155,18 @@ the self-test gives it an example that satisfies the definition and one that vio
 | `gauges_sum_over_peers` | The instance gauges are the sums over its peers. | run | `queue_peak`, `pending_transmissions`, `pending_confirmations`, `incomplete_messages`, `reassembly_bytes`, `delivery_queue_length` |
 | `given_up_is_not_clean` | A message the library gave up has an unknown outcome: the run is not clean and its exit status is not 0. | run | `messages_given_up` |
 | `goodput_label_conditions` | A rate is labelled goodput exactly when it counts verified messages at the receiver of a clean, drained run. | run | `goodput_messages_per_s`, `goodput_payload_bytes_per_s`, `requests_per_s` |
-| `latency_histogram_consistent` | Latency samples are counted like the events they time, and no latency exceeds the run. | run | `confirmation_time`, `oneway_time`, `rtt` |
+| `histogram_concurrent` | The concurrent histogram, written by several threads and read meanwhile, equals the single-writer histogram of the same samples; the library's timing summaries and trace hold their identities, off included. Held by the meson test `timing`. | test | `tail_library_latency` |
+| `intended_latency_not_below` | Open loop: every message has an intended send time, and the latency from it is never below the latency from the build time; a closed loop has none. | run | `latency_from_intended_time` |
+| `latency_histogram_consistent` | Latency samples are counted like the events they time, and no latency exceeds the run. | run | `confirmation_time`, `oneway_time`, `rtt`, `latency_from_intended_time` |
+| `library_latency_consistent` | The library's own timing: samples are counted like the events they time (the second confirmation is not timed), confirm = queue_wait + network for every message, the instance is the sum of its peers, percentiles are ordered, and the trace counts the outcomes; off, everything is zero. | run | `delivery_confirmation_time`, `message_trace`, `tail_library_latency` |
 | `message_conservation` | After the drain every message sent is confirmed, given up, or ended by a restart; nothing is outstanding. | run | `requests_per_s`, `messages_confirmed_received`, `messages_given_up`, `pending_transmissions` |
+| `off_mode_no_allocation` | Recording a sample or a trace record allocates nothing, and the library's timing sites make exactly the allocations they make with the timing off. Held by the meson test `timing_alloc`. | test | `delivery_confirmation_time`, `message_trace` |
 | `overhead_decomposition` | tx_bytes is payload plus headers plus service bytes; every share is in [0, 1] and they sum to 1. | run | `header_overhead`, `confirmation_overhead`, `heartbeat_overhead`, `protocol_overhead` |
 | `packet_classes_sum` | Every datagram sent or received is in exactly one class, in packets and in bytes. | run | `tx_packets_per_s`, `rx_packets_per_s`, `tx_bytes_per_s`, `rx_bytes_per_s`, `datagrams_lost`, `datagrams_malformed` |
 | `payload_bytes_identity` | Known answer: with no retransmission and no fault, the payload bytes on the wire are the payload bytes the application sent. | run | `header_overhead`, `protocol_overhead` |
-| `percentile_reference` | Held by the meson test `metrics_histogram` (tests/metrics/test_histogram_reference.cc). | test | `percentile_estimate`, `tail_rtt`, `tail_confirmation_time`, `tail_oneway_time` |
-| `percentiles_monotone` | p50 <= p90 <= p99 <= p99.9 <= max for every latency kind. | run | `confirmation_time`, `oneway_time`, `rtt`, `tail_rtt`, `tail_confirmation_time`, `tail_oneway_time` |
-| `predicate_delivery_after_confirmation` | The delivery confirmation of a message comes no sooner than its confirmation of receipt. | predicate | `delivery_confirmation_time`, `tail_library_latency` |
+| `percentile_reference` | The percentile estimate of the log-linear histogram is within its stated bound of an exact sorted reference (seeded random, two-cluster, heavy-tailed data). Held by the meson test `metrics_histogram`. | test | `percentile_estimate`, `tail_rtt`, `tail_confirmation_time`, `tail_oneway_time`, `tail_library_latency` |
+| `percentiles_monotone` | p50 <= p90 <= p95 <= p99 <= p99.9 <= max for every latency kind of the peer. | run | `confirmation_time`, `oneway_time`, `rtt`, `latency_from_intended_time`, `tail_rtt`, `tail_confirmation_time`, `tail_oneway_time` |
 | `predicate_efficiency_figures` | Cycles and instructions per message and per byte come from one counter pair: the per-byte figure times the bytes is the per-message figure times the messages. | predicate | `messages_per_s_per_core`, `cycles_per_message` |
-| `predicate_latency_from_intended_time` | Latency from the intended send time is never below the latency from the actual send time. | predicate | `latency_from_intended_time` |
 | `predicate_recovery_time_bounds` | Recovery time (first lost datagram to last gap closed) is zero without a loss, otherwise at least one retransmission timeout and within the run. | predicate | `recovery_time` |
 | `predicate_request_recovery_time` | A request hit by a loss burst completes after the burst ended, and the recovery time is not negative. | predicate | `request_recovery_time` |
 | `predicate_retransmission_latency_bound` | A retransmission goes out no sooner than one timeout after the transmission it replaces. | predicate | `retransmission_latency` |

@@ -21,7 +21,8 @@ import metric_checks as mc  # noqa: E402
 
 LOCAL = "127.0.0.1"
 COMMON = ["--log-level", "warn", "--stats-interval", "50ms", "--linger", "200ms", "--drain-timeout", "30s"]
-FAST = "packet_retransmission_timeout=20ms,peer_heartbeat_delay=10ms,retransmission_retry_limit=60"
+FAST = ("packet_retransmission_timeout=20ms,peer_heartbeat_delay=10ms,retransmission_retry_limit=60,"
+        "latency_histograms=true,message_trace_capacity=32")
 BLOCK = 1024
 
 
@@ -77,6 +78,8 @@ def scenarios(peer):
     yield scenario(peer, "reqresp_4k", ["--pattern", "reqresp", "--size", "4KiB", "--count", "600", "--outstanding", "16"],
                    fixed_size=4096)
     yield scenario(peer, "open_loop", ["--size", "512", "--rate", "1000msg/s", "--duration", "0.4s"], fixed_size=512)
+    yield scenario(peer, "open_loop_reqresp", ["--pattern", "reqresp", "--size", "512", "--rate", "1000msg/s", "--duration", "0.4s"],
+                   fixed_size=512)
     yield scenario(peer, "drop_4k", ["--size", "4KiB", "--count", "400", "--outstanding", "16", "--drop-rate", "0.05",
                                       "--seed", "7"], faults=True, fixed_size=4096)
     yield scenario(peer, "large_drop", ["--size", "256KiB", "--count", "6", "--outstanding", "2", "--drop-rate", "0.03",

@@ -47,6 +47,22 @@ def set_(d, key, value):
     d[key] = value
 
 
+def lib(run, name="sender"):
+    return peer(run, name)["s"]["stats"]
+
+
+def bump_in(d, path, by=1):
+    for k in path[:-1]:
+        d = d[k]
+    d[path[-1]] += by
+
+
+def instance_not_sum_of_peers(run):
+    # a sum that keeps confirm = queue_wait + network at the instance, but is not the sum of the peers
+    bump_in(lib(run), ("latency", "queue_wait", "sum_ns"), 1000)
+    bump_in(lib(run), ("latency", "confirm", "sum_ns"), 1000)
+
+
 def break_series(run):
     rows = [r for r in peer(run, "receiver")["series"] if r["scope"] == "instance"]
     rows[2]["tx_packets"] = "0"
@@ -72,6 +88,20 @@ MUTATIONS = {
     "percentiles_monotone": ("reqresp_4k", [("p50 above p99", lambda r: swap(summ(r, "sender"), "rtt_us_p50", "rtt_us_p99"))]),
     "schedule_lag_consistent": ("open_loop", [("late sends without a lag", lambda r: (set_(summ(r, "sender"), "late_sends", 5), set_(summ(r, "sender"), "schedule_lag_max_us", 10))),
                                               ("more late sends than sends", lambda r: set_(summ(r, "sender"), "late_sends", 10**9))]),
+    "intended_latency_not_below": ("open_loop_reqresp", [
+        ("intended confirmation maximum below the plain one", lambda r: set_(summ(r), "confirm_intended_us_max", 0.0)),
+        ("a request without an intended time", lambda r: bump(summ(r), "rtt_intended_count", -1)),
+        ("intended latency in a closed loop", lambda r: set_(summ(r), "mode", "closed_loop"))]),
+    "library_latency_consistent": ("uni_4k", [
+        ("a confirmed message not timed", lambda r: bump_in(lib(r), ("latency", "confirm", "count"), -1)),
+        ("confirm is not queue_wait plus network", lambda r: bump_in(lib(r), ("latency", "confirm", "sum_ns"), 5000)),
+        ("confirm percentiles below those of the network part", lambda r: set_(lib(r)["latency"]["confirm"], "p50_ns", 0)),
+        ("percentiles not ordered", lambda r: swap(lib(r)["latency"]["confirm"], "p50_ns", "p99_ns")),
+        ("a received message not timed", lambda r: bump_in(lib(r, "receiver"), ("latency", "receive_wait", "count"), -1)),
+        ("the instance is not the sum of its peers", instance_not_sum_of_peers),
+        ("timing off, a summary not zero", lambda r: set_(lib(r), "latency_histograms", False)),
+        ("the trace misses an outcome", lambda r: bump_in(lib(r), ("trace", "records"), -1)),
+        ("overwritten records miscounted", lambda r: bump_in(lib(r), ("trace", "overwritten"), 1))]),
     "wire_conservation": ("uni_4k", [("more data datagrams received than sent", lambda r: bump(counters(r, "receiver"), "rx_data_packets")),
                                      ("a data datagram lost without faults", lambda r: bump(counters(r), "tx_data_packets"))]),
     "retransmission_counters_ordered": ("uni_4k", [("more retransmissions than data datagrams", lambda r: set_(counters(r), "retransmissions_data", counters(r)["tx_data_packets"] + 1))]),
