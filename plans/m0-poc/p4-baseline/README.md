@@ -12,7 +12,7 @@ as such, Q-003), `unoptimized` (end of P1), `tcp-framed`, `udp-mmsg`, iperf2.
 | --- | --- | --- |
 | S1 Environment characterization | Machine, governor, cores/SMT/NUMA, NIC, loopback and veth limits with `iperf2`/`udp_mmsg` (the ceiling any MDP number is read against), noise floor of repeated runs. | `results/env.md`, noise bound used by later stages |
 | S2 Raw baselines | TCP (buffer sizes), UDP (iperf2), raw `sendmmsg/recvmmsg`, framed TCP with batching: throughput and CPU vs message size. | Ceiling curves |
-| S3 MDP vs message size and MTU | Throughput (msg/s, packets/s, goodput), CPU/message, efficiency vs 64 B … 4 MiB and MTU 576/1500/9000/65536. Crossover points with framed TCP. | Curves + crossover table |
+| S3 MDP vs message size and MTU | Two separate result sets. **Small (`iops`)**: msg/s and packets/s, CPU/message, latency tail vs 64 B … 1 KiB and MTU. **Large (`bulk`)**: goodput GB/s, CPU/byte, message completion time vs 1 MiB … 64 MiB and MTU 576/1500/9000/65536, with socket buffer sweep (128 KiB … 16 MiB). Crossover points with framed TCP in each class, and the message size where MDP changes from packet-rate-bound to bandwidth-bound. | Two curve sets + crossover table |
 | S4 Loss and RTT | Goodput and tail latency vs loss 0 … 90 % and RTT 0.1 … 50 ms; TCP under identical netem; MDP retransmission/confirmation overhead. | Resilience curves; where MDP wins/loses vs TCP |
 | S5 Latency–throughput | Offered load 10 % … overload, open-loop; p50…p99.9; saturation behaviour (queue growth, stalls, fairness). | Load curves |
 | S6 Scalability | Peers 1…64 and topologies 1:1, N:1, 1:N, N:N; cores 1…unrestricted; per-peer fairness; peer-table and confirmation-state growth. | Scaling curves, bottleneck candidates |

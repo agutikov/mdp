@@ -44,3 +44,5 @@ collection are P2.
 
 Schema `--check`, gate, TSan run of two instances polling snapshots while
 under traffic.
+
+> Superseded in part: item 2 (logging) is replaced by spdlog in [S5b](s5b-spdlog.md) (Q-005); the stage is kept as the record of what S4 built.
