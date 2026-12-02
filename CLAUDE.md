@@ -22,6 +22,7 @@ Rules, locations and commands only. No status, counts or measurements here
 | Library public headers | `include/mdp/context.h`, `config.h`, `messages.h`, `stats.h` |
 | Stats schema (generated, never hand-edited) | `docs/stats-schema.json` ← `tools/gen_stats_schema.py` |
 | Library source | `src/mdp/` |
+| Peer summary schema and field table (generated, never hand-edited) | `docs/peer-summary-schema.json`, `docs/peer-summary.md` ← `tools/gen_peer_schema.py` |
 | Config keys doc (generated, never hand-edited) | `docs/config-keys.md` ← `tools/gen_config_docs.py` |
 | Benchmark / test peer (owns all synthetic traffic) | `src/peer/` → binary `mdp_peer` |
 | Examples (public headers only) | `examples/` |
@@ -39,7 +40,7 @@ Rules, locations and commands only. No status, counts or measurements here
 ```
 meson setup build            # first time; C++20, needs Asio headers (libasio-dev) and spdlog (libspdlog-dev)
 ninja -C build               # build
-build/src/peer/mdp_peer <listen_addr> <listen_port> [<peer_addr> <peer_port>]
+build/src/peer/mdp_peer --help   # flags; docs/peer.md
 ./run_tests.sh               # the gate: build, format, tests, ASan/UBSan, TSan, release voice, generators
 tools/build_original.sh      # builds the mdp-original tag in build/original; prints its mdp_peer path
 ```

@@ -1,0 +1,167 @@
+# mdp_peer
+
+`mdp_peer` (`src/peer/`) is the load generator, receiver and verifier built on
+the public API only. One executable plays every role: flags and a library
+configuration string select the traffic, nothing else is needed. The command
+line is not a stable interface. `mdp_peer --help` lists every flag.
+
+```
+# receiver: waits for one source to finish, then reports
+mdp_peer --listen 127.0.0.1:9000 --expect-sources 1
+# sender: 10000 messages of 64 B to it
+mdp_peer --listen 127.0.0.1:9001 --dest 127.0.0.1:9000 --count 10000
+# bulk: 1 MiB messages, 4 in flight, for 10 s
+mdp_peer --profile bulk --dest 127.0.0.1:9000 --duration 10s
+```
+
+## Roles and patterns
+
+A peer without `--dest` only receives; with one or more `--dest addr:port[@weight]`
+it also generates (messages are spread over the destinations by weight,
+deterministically). `--pattern`:
+
+| Pattern | Meaning |
+| --- | --- |
+| `uni` | the peers with a destination send, the others receive |
+| `bi` | every peer has a destination and both send and receive (needs `--dest`) |
+| `reqresp` | messages are requests; every peer that receives one answers it with a message of the same size; the requester measures the round trip time and keeps `--outstanding` requests open |
+
+## Load
+
+- `--size`: `N` (fixed), `a,b,c` (one of the listed, equal chance), `min-max`
+  (uniform), `a:w1,b:w2` (weighted mix). Suffixes `B`, `KiB`, `MiB`, `GiB`. The
+  smallest message is 56 bytes (the test header, below). The sequence of sizes
+  and destinations depends only on `--seed`. The sender raises its own
+  `max_message_size` (and `max_reassembly_bytes`) to the largest size unless
+  `--config` sets them; a receiver needs the same `--config` for sizes above
+  the default 16 MiB.
+- `--rate`: `Nmsg/s`, `Nbps` (payload bits per second; `k`, `M`, `G` allowed),
+  `N%` of `--reference` (a rate), or `max` (the default).
+  A finite rate is **open loop**: message *n* has the intended send time
+  `start + n / rate`, a late message is sent at once without shifting the
+  schedule (no sleep per message; the generator sleeps until a deadline only).
+  `schedule_lag_max_us` and `late_sends` in the summary say how far behind it
+  was. `max` is **closed loop**: at most `--outstanding` messages in flight (a
+  message is done when the peer confirmed it; in `reqresp` when its response
+  arrived).
+- `--duration`, `--count`: generation stops at whichever comes first (a sender
+  with neither runs 10 s). `--warmup` leaves the first part of the generation
+  out of the rates (it needs a longer `--duration`).
+- `--profile` only sets defaults; every flag overrides them.
+
+| | `iops` | `bulk` |
+| --- | --- | --- |
+| messages | `--size 64` | `--size 1MiB` |
+| closed loop | `--outstanding 4096` | `--outstanding 4` |
+| statistics samples | every 100 ms | every 1 s |
+| primary metric | `messages_per_s` (msg/s) | `payload_gbytes_per_s` (GB/s, 10^9 bytes) |
+| also reported | GB/s, Gbit/s, packets/s, CPU per message, latency percentiles | msg/s, CPU per byte, completion time (`oneway_*`, `confirm_*`), `retransmitted_bytes_share`, `reassembly_bytes_peak` |
+
+Both profiles report both classes of numbers in every run; the profile names the
+one that is primary.
+
+## Verification
+
+On by default (`--no-verify` turns it off). Every message carries the test
+header below and a deterministic fill; the receiver checks the size, the
+checksum and the fill, and per source number the sequence: **duplicates**,
+**missing** sequence numbers and a **mismatch** count for anything that is not
+what a peer sends. When a sender ends it sends an end-of-stream marker with the
+number of messages it sent to that destination, so a receiver can also see
+missing messages at the end of a stream. A message that arrives damaged cannot
+be attributed to a stream and counts as one missing message of any stream when
+a receiver decides that the streams are complete.
+
+### The test payload
+
+This is the layout of the peer's own test messages, not of the protocol.
+Integers are little endian.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 8 | magic `MDPEPER1` |
+| 8 | 4 | kind: 1 data, 2 request, 3 response, 4 end of stream |
+| 12 | 4 | `src`: source number of the sender (`--id`, default the listening port) |
+| 16 | 8 | `seq`: 1, 2, 3 ... per (sender, receiver, stream); responses have their own count; 0 for the end marker |
+| 24 | 8 | `send_ts`: steady clock, nanoseconds, when the message was built |
+| 32 | 8 | `ref_seq`: response: the request's `seq`; end marker: number of messages sent |
+| 40 | 8 | `ref_ts`: response: the request's `send_ts` |
+| 48 | 4 | total size of the payload |
+| 52 | 4 | CRC-32 of the whole payload with this field read as zero (0 when verification is off) |
+| 56 | n - 56 | fill: 64-bit words of a hash of (`src`, `seq`, kind, word number) |
+
+`send_ts` is meaningful across processes on one host only (one steady clock):
+`oneway_*` and `rtt_*` are valid there and nowhere else.
+
+## Draining, exit status
+
+When generation ends the peer sends the end markers and **drains**: it waits
+until every message it sent was confirmed or given up (and in `reqresp` answered),
+every response it owes was sent, and, with `--expect-sources N`, until `N`
+sources announced their end and everything they announced has arrived, for at
+most `--drain-timeout` (30 s). It then keeps answering for `--linger` (500 ms)
+so that its last confirmations reach the other side, stops the library with
+a drain, and writes the summary. A receiver without `--expect-sources` runs
+until `--duration` or SIGINT/SIGTERM.
+
+The exit status is 0 only if the drain completed and verification found nothing:
+no mismatch, no duplicate, no missing message, no message given up by the library
+(its outcome would be unknown), no library failure, and the expected sources
+ended. 1 otherwise (the summary's `failure` says why), 2 for a usage or setup
+error.
+
+## What the numbers mean
+
+- **Window.** Rates are computed over the window from the end of the warm-up to
+  the end of the generation (`window_basis` `duration`), or, for runs limited
+  by `--count` and for pure receivers, to the last completion (`count`,
+  `receive`).
+- **Goodput.** `primary_label` is `goodput` only when the rate counts messages
+  received and verified (`rate_source` `rx_verified`), verification was on, the
+  run was clean and the drain completed; otherwise it is `wire rate` (a sender
+  alone counts what the peer confirmed, which it did not verify itself).
+- **CPU.** `cpu_ns_per_msg` and `cpu_ns_per_byte` are the CPU time of the whole
+  process (user plus system, `getrusage`) over the window divided by the
+  messages (bytes) sent plus received in it. `cpu_*_thread_s` come from
+  `/proc/self/task/*/stat` (clock tick resolution). No further measurement
+  method is defined yet: these are counts, not a benchmark result.
+- **Latency.** `confirm_*` is the time from `send()` to the received
+  confirmation (the sender's view, per message); `oneway_*` the time from
+  building a message to receiving it (same host); `rtt_*` the round trip of a
+  request. Percentiles are log-linear histogram buckets (about 12% resolution).
+- `retransmitted_bytes_share`: datagram bytes sent beyond the first
+  transmission of every message, over all datagram bytes sent
+  (filter-made duplicates count as retransmissions). `reassembly_bytes_peak`
+  is the highest `reassembly_bytes` gauge in samples taken every 20 ms.
+
+## CPU placement
+
+`--cpu-sender` and `--cpu-receiver` set the library keys `sender_cpu` and
+`receiver_cpu`; `--cpu-app` pins the peer's own threads (the main thread, the
+generator, the receiving and the event thread) to a list such as `2` or `2-3`.
+Threads are named `mdp-send`, `mdp-recv`, `peer-gen`, `peer-rx`, `peer-evt`.
+
+## Faults
+
+`--drop-rate`, `--dup-rate`, `--reorder-rate`, `--corrupt-rate` and `--seed` install
+a seeded `mdp::loss_filter` on what this peer **sends**. `--corrupt-rate`
+flips one payload bit of a datagram of at least `--corrupt-min-size` bytes: with
+the library's `checksum=crc32` the receiver drops it and the sender retransmits;
+with `checksum=off` the damaged payload reaches the application and the
+verification reports a mismatch. With the checksum off a corrupted confirmation
+datagram can be believed, so set `--corrupt-min-size` above the size of a
+confirmation when corrupting. These are tests without privileges; `tc netem` is
+the way to test a real network.
+
+## Output
+
+- Standard output: the state line once a second (packet and byte rates, peer
+  watermarks) and a summary at the end; `--quiet` prints neither.
+- `--csv PATH`: the library statistics as a time series, one row per
+  `--stats-interval` and a last one at the end (format and columns:
+  [statistics.md](statistics.md)).
+- `--json PATH`: the summary, one JSON object: the fields in
+  [peer-summary.md](peer-summary.md), a `sources` array and the final library
+  statistics under `stats`. `--summary-csv PATH`: the flat fields as one CSV row.
+  The schema is [peer-summary-schema.json](peer-summary-schema.json), versioned
+  by `schema`.

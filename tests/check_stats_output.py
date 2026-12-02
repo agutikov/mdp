@@ -54,18 +54,25 @@ def check(value, schema, root, path, errors):
                 check(v, props[k], root, "%s.%s" % (path, k), errors)
 
 
-def main():
-    schema_path, json_path, csv_path = sys.argv[1:4]
-    schema = json.load(open(schema_path))
-    errors = []
+def check_stats(schema, doc, csv_path, exact_rows=True):
+    """Errors of a stats document and a CSV time series against the stats schema.
 
-    doc = json.load(open(json_path))
+    The document must come from a stopped instance (the packet identities are exact).
+    With exact_rows the CSV must hold exactly two writes of the final peers; otherwise
+    any number of writes (the peer table may grow between them) is accepted."""
+    errors = []
     check(doc, schema, schema, "$", errors)
     if doc["peer_count"] != len(doc["peers"]):
         errors.append("peer_count differs from the number of peers")
     c = doc["counters"]
     if c["rx_packets"] != sum(c["rx_%s_packets" % k] for k in ("data", "confirmation", "heartbeat", "other", "malformed")):
         errors.append("rx_packets is not the sum of the classes (instance stopped, must be exact)")
+    if c["tx_packets"] != sum(c["tx_%s_packets" % k] for k in ("data", "confirmation", "heartbeat")):
+        errors.append("tx_packets is not the sum of the classes (instance stopped, must be exact)")
+    if c["tx_bytes"] != sum(c["tx_%s_bytes" % k] for k in ("data", "confirmation", "heartbeat")):
+        errors.append("tx_bytes is not the sum of the classes")
+    if c["rx_bytes"] != sum(c["rx_%s_bytes" % k] for k in ("data", "confirmation", "heartbeat", "other", "malformed")):
+        errors.append("rx_bytes is not the sum of the classes")
 
     cols = schema["x-csv-columns"]
     with open(csv_path, newline="") as f:
@@ -75,11 +82,15 @@ def main():
     else:
         body = rows[1:]
         npeers = len(doc["peers"])
-        if len(body) != 2 * (1 + npeers):
+        if exact_rows and len(body) != 2 * (1 + npeers):
             errors.append("expected %d rows, got %d" % (2 * (1 + npeers), len(body)))
+        if not body:
+            errors.append("no CSV rows")
         peer_gauges = [n for n in cols if n in ("ccmid", "pccmid")]
         io_cols = [n for n in cols if n.startswith(("recvmmsg_", "sendmmsg_"))]
         last_t = -1
+        counter_cols = list(schema["$defs"]["counters"]["properties"]) + io_cols
+        last_counters = {}
         for i, row in enumerate(body):
             if len(row) != len(cols):
                 errors.append("row %d has %d cells" % (i, len(row)))
@@ -98,6 +109,12 @@ def main():
             else:
                 errors.append("row %d: scope %r" % (i, r["scope"]))
                 continue
+            if r["scope"] == "instance":
+                for name in counter_cols:
+                    v = int(r[name])
+                    if v < last_counters.get(name, 0):
+                        errors.append("row %d: counter %s went down" % (i, name))
+                    last_counters[name] = v
             for name in cols[5:]:
                 if name in skip:
                     if r[name] != "":
@@ -107,9 +124,16 @@ def main():
                         int(r[name])
                     except ValueError:
                         errors.append("row %d: %s is not an integer: %r" % (i, name, r[name]))
+    return errors
+
+
+def main():
+    schema_path, json_path, csv_path = sys.argv[1:4]
+    errors = check_stats(json.load(open(schema_path)), json.load(open(json_path)), csv_path)
     for e in errors:
         print("check_stats_output: " + e, file=sys.stderr)
     return 1 if errors else 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

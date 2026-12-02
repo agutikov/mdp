@@ -1,6 +1,6 @@
 #pragma once
 
-// Synthetic traffic of mdp_peer: everything the library is given goes through
+// Synthetic traffic of the test programs (helper_peer, tests): everything the library is given goes through
 // the public API (mdp/context.h); the library itself generates nothing.
 
 #include "mdp/context.h"

@@ -74,3 +74,16 @@ test('lossy_heavy', executable('test_lossy_heavy', 'test_lossy.cc',
         cpp_args : werror_args,
         dependencies : external_deps + [mdp_dep]),
     args : ['--heavy'], timeout : 3600, suite : ['heavy'])
+
+# mdp_peer: its pieces, and its scenarios on loopback (run_peer_tests.py runs
+# processes and checks their JSON and CSV against the generated schemas).
+peer_units = executable('test_peer_units', 'peer/test_peer_units.cc',
+    include_directories : [inc, tests_inc],
+    cpp_args : werror_args,
+    link_with : [peer_core],
+    dependencies : external_deps + [mdp_dep])
+test('peer_units', peer_units, timeout : 60)
+test('peer', find_program('python3'), timeout : 900,
+    args : [files('peer/run_peer_tests.py'), mdp_peer_exe,
+            files('../docs/peer-summary-schema.json'), files('../docs/stats-schema.json')],
+    depends : [mdp_peer_exe])

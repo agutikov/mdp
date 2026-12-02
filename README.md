@@ -37,10 +37,13 @@ This page describes what the code does today.
   bytes by default), confirmed block by block with a bitmap, retransmitted
   selectively and reassembled by the receiver within `max_incomplete_messages`,
   `max_reassembly_bytes` and `reassembly_timeout` ([docs/protocol.md](docs/protocol.md)).
-- `mdp_peer` (`src/peer/`) is a demo executable. With a peer address it
-  generates load through the public `send()` (the library generates no
-  traffic); without one it only receives. It prints packet and byte rates and
-  per-peer watermarks once a second, from a statistics snapshot.
+- `mdp_peer` (`src/peer/`) is the load generator, receiver and verifier,
+  written against the public headers: destinations with weights, message sizes
+  (fixed, list, range, weighted mix), open-loop (deadline schedule) or closed-loop
+  rate, `iops` and `bulk` profiles, uni-, bi-directional and request-response
+  patterns, payload verification (duplicates, missing, damaged), seeded faults,
+  CPU pinning, a drain phase and a JSON/CSV summary with a versioned schema
+  ([docs/peer.md](docs/peer.md)).
 - `examples/` holds an echo server and client written against the public
   headers only.
 
@@ -62,8 +65,9 @@ Requires Meson, Ninja, a C++20 compiler, the Asio headers
 ```
 meson setup build
 ninja -C build
-build/src/peer/mdp_peer 127.0.0.1 9000                    # receiver
-build/src/peer/mdp_peer 127.0.0.1 9001 127.0.0.1 9000     # sender to it
+build/src/peer/mdp_peer --listen 127.0.0.1:9000 --expect-sources 1              # receiver
+build/src/peer/mdp_peer --listen 127.0.0.1:9001 --dest 127.0.0.1:9000 --count 100000   # sender to it
+build/src/peer/mdp_peer --help
 ```
 
 ```cpp

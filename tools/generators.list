@@ -1,3 +1,4 @@
 # One generator command per line; run_tests.sh runs each with --check.
 tools/gen_stats_schema.py
 tools/gen_config_docs.py
+tools/gen_peer_schema.py

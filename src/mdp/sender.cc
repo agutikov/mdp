@@ -341,6 +341,10 @@ static void sender_send_messages(mdp::context::impl& inst, std::chrono::steady_c
             if (err == EAGAIN || err == EWOULDBLOCK || err == EINTR || err == ECONNREFUSED) {
                 continue;
             }
+            // stop() shuts the socket down to wake the receiver: a send that races it fails with EPIPE; that is not a failure.
+            if (inst.stopping()) {
+                return;
+            }
 
             SPDLOG_LOGGER_ERROR(inst.log, "[sender] sendmmsg() failed, stopping the instance");
             inst.fail({ mdp::error_code::send_failed, err, "sendmmsg() failed: " + std::string(strerror(err)) });

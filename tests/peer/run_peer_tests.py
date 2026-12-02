@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""run_peer_tests.py MDP_PEER PEER_SCHEMA STATS_SCHEMA [--only NAME]
+
+Runs mdp_peer processes on loopback and checks what they report: the scenario
+table (1:1 uni, 1:1 bi, 1:1 reqresp, 4:1, 1:4, 2:2), faults, the size classes of
+both profiles, pacing, seeds, corrupted payloads with and without a checksum,
+affinity, and the command line errors. Every run's JSON summary is checked
+against the generated schema, its embedded statistics and the CSV time series
+against the statistics schema (conservation of the packet classes), and the
+one-row summary CSV against the JSON.
+"""
+import csv
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+import check_stats_output  # noqa: E402
+
+PEER, PEER_SCHEMA_PATH, STATS_SCHEMA_PATH = sys.argv[1:4]
+ONLY = sys.argv[5] if len(sys.argv) > 5 and sys.argv[4] == "--only" else None
+PEER_SCHEMA = json.load(open(PEER_SCHEMA_PATH))
+STATS_SCHEMA = json.load(open(STATS_SCHEMA_PATH))
+WORK = tempfile.mkdtemp(prefix="mdp_peer_test_")
+LOCAL = "127.0.0.1"
+COMMON = ["--log-level", "warn", "--stats-interval", "20ms", "--linger", "150ms", "--drain-timeout", "20s"]
+FAST = "packet_retransmission_timeout=20ms,peer_heartbeat_delay=10ms,retransmission_retry_limit=60"
+failures = []
+counter = [0]
+
+
+def check(cond, what):
+    if not cond:
+        failures.append(what)
+        print("  FAILED: " + what)
+
+
+def free_port():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind((LOCAL, 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class Peer:
+    """One mdp_peer process; waits for its first output line (the context is up)."""
+
+    def __init__(self, name, args, listen=None):
+        counter[0] += 1
+        self.base = os.path.join(WORK, "%03d_%s" % (counter[0], name))
+        self.json, self.csv, self.scsv = self.base + ".json", self.base + ".csv", self.base + ".summary.csv"
+        listen = listen or "%s:0" % LOCAL
+        self.args = [PEER, "--listen", listen, "--json", self.json, "--csv", self.csv, "--summary-csv", self.scsv] + COMMON + args
+        self.p = subprocess.Popen(self.args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        line = self.p.stdout.readline()
+        m = re.search(r"listening on (\S+):(\d+)", line)
+        self.port = int(m.group(2)) if m else None
+        self.first = line
+        self.summary = None
+        self.out = ""
+
+    def dest(self):
+        return "%s:%d" % (LOCAL, self.port)
+
+    def wait(self, timeout=90):
+        try:
+            out, _ = self.p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            out, _ = self.p.communicate()
+            check(False, "%s timed out" % self.base)
+        self.out = self.first + (out or "")
+        self.rc = self.p.returncode
+        if os.path.exists(self.json):
+            self.summary = json.load(open(self.json))
+        return self
+
+
+def run_peer(name, args, **kw):
+    p = Peer(name, args, **kw)
+    return p.wait()
+
+
+def validate(p, label):
+    """Schema, statistics conservation, CSV."""
+    s = p.summary
+    if s is None:
+        check(False, "%s: no summary written (exit %s)\n%s" % (label, getattr(p, "rc", "?"), p.out[-2000:]))
+        return
+    errors = []
+    check_stats_output.check(s, PEER_SCHEMA, PEER_SCHEMA, "$", errors)
+    errors += check_stats_output.check_stats(STATS_SCHEMA, s["stats"], p.csv, exact_rows=False)
+    for e in errors:
+        check(False, "%s: %s" % (label, e))
+    # the one-row CSV carries the flat fields of the JSON
+    with open(p.scsv, newline="") as f:
+        rows = list(csv.reader(f))
+    check(rows[0] == PEER_SCHEMA["x-csv-columns"], "%s: summary CSV header" % label)
+    row = dict(zip(rows[0], rows[1]))
+    for k in PEER_SCHEMA["x-csv-columns"]:
+        v = s[k]
+        text = ("true" if v else "false") if isinstance(v, bool) else str(v)
+        if isinstance(v, float):
+            check(abs(float(row[k]) - v) <= 1e-6 * max(1, abs(v)), "%s: summary CSV %s" % (label, k))
+        else:
+            check(row[k] == text, "%s: summary CSV %s: %r vs %r" % (label, k, row[k], text))
+    st = s["stats"]["counters"]
+    # what the application saw matches what the library says (receivers)
+    check(st["messages_delivered"] >= s["rx_verified"], "%s: delivered below verified" % label)
+    check(s["schema"] == PEER_SCHEMA["x-schema-version"], "%s: schema version" % label)
+
+
+def clean(p, label):
+    validate(p, label)
+    check(p.rc == 0, "%s: exit status %s: %s" % (label, p.rc, p.summary and p.summary["failure"]))
+    if p.summary:
+        s = p.summary
+        check(s["drain_completed"], "%s: drain" % label)
+        check(s["rx_mismatches"] == 0 and s["rx_duplicates"] == 0 and s["rx_missing"] == 0, "%s: verification" % label)
+        check(s["tx_timed_out"] == 0, "%s: timeouts" % label)
+
+
+def receiver(name, expect, extra=None):
+    return Peer(name, ["--expect-sources", str(expect), "--duration", "60s"] + (extra or []))
+
+
+def scenario(fn):
+    fn.is_scenario = True
+    return fn
+
+
+@scenario
+def uni_1_1():
+    r = receiver("uni_r", 1)
+    s = run_peer("uni_s", ["--dest", r.dest(), "--count", "400", "--size", "64,1KiB,1400", "--seed", "5"])
+    r.wait()
+    clean(s, "uni sender")
+    clean(r, "uni receiver")
+    S, R = s.summary, r.summary
+    check(S["tx_messages"] == 400 and S["tx_confirmed"] == 400, "uni: sender counts")
+    check(R["rx_verified"] == 400, "uni: receiver verified")
+    check(R["rx_sources"] == 1 and R["rx_sources_ended"] == 1, "uni: sources")
+    src = R["sources"][0]
+    check(src["src"] == S["source_id"] and src["received"] == 400 and src["announced"] == 400 and src["ended"], "uni: source row")
+    check(src["digest"] == R["delivered_digest"], "uni: digest")
+    check(R["primary_label"] == "goodput" and S["primary_label"] == "wire rate", "uni: labels")
+    check(R["rate_source"] == "rx_verified" and S["rate_source"] == "tx_confirmed", "uni: rate source")
+    check(R["verification_clean"], "uni: clean")
+    check(R["oneway_count"] == 400 and S["confirm_count"] == 400, "uni: latency samples")
+
+
+@scenario
+def bi_1_1():
+    pa, pb = free_port(), free_port()
+    a = Peer("bi_a", ["--pattern", "bi", "--dest", "%s:%d" % (LOCAL, pb), "--count", "300", "--expect-sources", "1"], listen="%s:%d" % (LOCAL, pa))
+    b = Peer("bi_b", ["--pattern", "bi", "--dest", "%s:%d" % (LOCAL, pa), "--count", "300", "--expect-sources", "1"], listen="%s:%d" % (LOCAL, pb))
+    a.wait()
+    b.wait()
+    for p, n in ((a, "a"), (b, "b")):
+        clean(p, "bi " + n)
+        if p.summary:
+            check(p.summary["tx_messages"] == 300 and p.summary["rx_verified"] == 300, "bi %s: counts" % n)
+            check(p.summary["role"] == "both" and p.summary["pattern"] == "bi", "bi %s: role" % n)
+
+
+@scenario
+def reqresp_1_1():
+    r = receiver("rr_r", 1, ["--pattern", "reqresp"])
+    s = run_peer("rr_s", ["--pattern", "reqresp", "--dest", r.dest(), "--count", "300", "--size", "100-3000", "--outstanding", "8"])
+    r.wait()
+    clean(s, "reqresp requester")
+    clean(r, "reqresp responder")
+    S, R = s.summary, r.summary
+    check(S["requests_sent"] == 300 and S["responses_received"] == 300, "reqresp: requester counts")
+    check(S["rtt_count"] == 300 and S["rtt_us_p50"] > 0 and S["rtt_us_p99"] >= S["rtt_us_p50"], "reqresp: rtt")
+    check(S["requests_timed_out"] == 0 and S["late_responses"] == 0, "reqresp: no late")
+    check(R["responses_sent"] == 300 and R["rx_verified"] == 300, "reqresp: responder counts")
+    check(S["rx_verified"] == 300 and {x["stream"] for x in S["sources"]} == {"response"}, "reqresp: responses are their own stream")
+
+
+@scenario
+def many_to_one():
+    r = receiver("n1_r", 4)
+    senders = [Peer("n1_s%d" % i, ["--dest", r.dest(), "--count", "100", "--id", str(11 + i)]) for i in range(4)]
+    for s in senders:
+        s.wait()
+        clean(s, "4:1 sender")
+    r.wait()
+    clean(r, "4:1 receiver")
+    R = r.summary
+    check(R["rx_verified"] == 400 and R["rx_sources"] == 4 and R["rx_sources_ended"] == 4, "4:1: receiver counts")
+    check(sorted(x["src"] for x in R["sources"]) == [11, 12, 13, 14] and all(x["received"] == 100 for x in R["sources"]), "4:1: per source")
+
+
+@scenario
+def one_to_many():
+    rs = [receiver("1n_r%d" % i, 1) for i in range(4)]
+    weights = [1, 1, 2, 4]
+    args = []
+    for r, w in zip(rs, weights):
+        args += ["--dest", "%s@%d" % (r.dest(), w)]
+    s = run_peer("1n_s", args + ["--count", "800"])
+    clean(s, "1:4 sender")
+    for r, w in zip(rs, weights):
+        r.wait()
+        clean(r, "1:4 receiver")
+        check(r.summary["rx_verified"] == 100 * w, "1:4: weight %d got %s" % (w, r.summary["rx_verified"]))
+    check(s.summary["tx_messages"] == 800 and s.summary["destinations"].count("@") == 4, "1:4: sender")
+
+
+@scenario
+def two_to_two():
+    rs = [receiver("22_r%d" % i, 2) for i in range(2)]
+    ss = [Peer("22_s%d" % i, ["--dest", rs[0].dest(), "--dest", rs[1].dest(), "--count", "200", "--id", str(21 + i)]) for i in range(2)]
+    for s in ss:
+        s.wait()
+        clean(s, "2:2 sender")
+    for r in rs:
+        r.wait()
+        clean(r, "2:2 receiver")
+        check(r.summary["rx_verified"] == 200 and r.summary["rx_sources"] == 2, "2:2: receiver counts")
+        check(all(x["received"] == 100 for x in r.summary["sources"]), "2:2: per source")
+
+
+@scenario
+def faults():
+    cfg = ["--config", FAST, "--drop-rate", "0.1", "--dup-rate", "0.1", "--reorder-rate", "0.1", "--seed", "3"]
+    r = receiver("f_r", 1, cfg + ["--linger", "600ms"])
+    s = run_peer("f_s", cfg + ["--dest", r.dest(), "--count", "500", "--size", "64-3000", "--linger", "600ms"])
+    r.wait()
+    clean(s, "faults sender")
+    clean(r, "faults receiver")
+    check(r.summary["rx_verified"] == 500 and r.summary["rx_duplicates"] == 0, "faults: all delivered once")
+    cs, cr = s.summary["stats"]["counters"], r.summary["stats"]["counters"]
+    check(cs["filter_tx_dropped"] > 0 and cs["filter_duplicated"] > 0 and cs["filter_delayed"] > 0, "faults: the filter acted")
+    check(cs["retransmissions_data"] > 0 or cs["blocks_retransmitted"] > 0, "faults: data was retransmitted")
+    check(cr["duplicates_dropped"] + cr["blocks_duplicate"] > 0, "faults: the receiver dropped duplicates")
+
+
+@scenario
+def seeds():
+    digests = []
+    for seed, extra in (("7", []), ("7", []), ("8", []), ("7", ["--drop-rate", "0.05", "--config", FAST]), ("7", ["--drop-rate", "0.05", "--config", FAST])):
+        r = receiver("seed_r", 1, extra + ["--linger", "400ms"])
+        s = run_peer("seed_s", extra + ["--dest", r.dest(), "--count", "300", "--size", "64-4000", "--seed", seed, "--id", "5", "--linger", "400ms"])
+        r.wait()
+        clean(s, "seed sender")
+        clean(r, "seed receiver")
+        digests.append((r.summary["delivered_digest"], s.summary["tx_payload_bytes"]))
+    check(digests[0] == digests[1], "seed: the same seed delivers the same set")
+    check(digests[0][0] != digests[2][0], "seed: another seed delivers another set")
+    check(digests[3] == digests[4], "seed: the same seed and faults deliver the same set")
+    check(digests[3] == digests[0], "seed: faults do not change the delivered set")
+
+
+def size_run(name, profile, size, count, unit, metric):
+    r = receiver(name + "_r", 1, ["--profile", profile])
+    s = run_peer(name + "_s", ["--profile", profile, "--dest", r.dest(), "--count", str(count), "--size", size])
+    r.wait()
+    clean(s, name + " sender")
+    clean(r, name + " receiver")
+    for who, p in (("sender", s), ("receiver", r)):
+        P = p.summary
+        check(P["profile"] == profile and P["primary_metric"] == metric and P["primary_unit"] == unit, "%s %s: primary metric" % (name, who))
+        want = P["msgs_per_s"] if profile == "iops" else P["payload_gbytes_per_s"]
+        check(P["primary_value"] == want and want > 0, "%s %s: primary value %s" % (name, who, P["primary_value"]))
+        # the other class's numbers are there too
+        check(P["msgs_per_s"] > 0 and P["payload_gbytes_per_s"] > 0 and P["payload_gbit_per_s"] > 0, "%s %s: both classes reported" % (name, who))
+        check(abs(P["payload_gbit_per_s"] - 8 * P["payload_gbytes_per_s"]) < 1e-6 * max(1, P["payload_gbit_per_s"]), "%s %s: Gbit/s" % (name, who))
+        check(P["cpu_ns_per_msg"] > 0 and P["cpu_ns_per_byte"] > 0 and P["cpu_user_s"] + P["cpu_system_s"] > 0, "%s %s: cpu" % (name, who))
+    R = r.summary
+    check(R["primary_label"] == "goodput" and R["rate_source"] == "rx_verified", "%s: goodput label" % name)
+    check(R["rx_verified"] == count and R["rx_verified_bytes"] == count * int(re.sub(r"\D", "", size)) * {"": 1, "KiB": 1024, "MiB": 1048576}[re.sub(r"\d", "", size)], "%s: bytes" % name)
+    check(R["oneway_count"] == count and s.summary["confirm_count"] == count, "%s: completion time samples" % name)
+    check(0 <= s.summary["retransmitted_bytes_share"] < 0.5, "%s: retransmitted share" % name)
+    check(R["reassembly_bytes_peak"] >= 0, "%s: reassembly memory" % name)
+
+
+@scenario
+def sizes_iops():
+    size_run("iops64", "iops", "64", 3000, "msg/s", "messages_per_s")
+    size_run("iops1k", "iops", "1KiB", 3000, "msg/s", "messages_per_s")
+
+
+@scenario
+def sizes_bulk():
+    size_run("bulk1m", "bulk", "1MiB", 8, "GB/s", "payload_gbytes_per_s")
+    size_run("bulk4m", "bulk", "4MiB", 4, "GB/s", "payload_gbytes_per_s")
+
+
+@scenario
+def weighted_mix():
+    r = receiver("mix_r", 1)
+    s = run_peer("mix_s", ["--dest", r.dest(), "--count", "1000", "--size", "64:90,1KiB:10", "--seed", "2"])
+    r.wait()
+    clean(r, "mix receiver")
+    mean = r.summary["rx_verified_bytes"] / 1000
+    check(130 <= mean <= 190, "mix: mean size %s (expected about 160)" % mean)
+    check(s.summary["size_spec"] == "64:90,1KiB:10", "mix: spec echoed")
+
+
+@scenario
+def pacing():
+    for rate, extra in (("1000msg/s", []), ("800kbps", ["--size", "100"]), ("50%", ["--reference", "2000msg/s"])):
+        r = receiver("rate_r", 1)
+        s = run_peer("rate_s", ["--dest", r.dest(), "--rate", rate, "--duration", "500ms"] + extra)
+        r.wait()
+        clean(s, "rate %s sender" % rate)
+        clean(r, "rate %s receiver" % rate)
+        S = s.summary
+        check(S["mode"] == "open_loop", "rate %s: open loop" % rate)
+        check(400 <= S["tx_messages"] <= 500, "rate %s: %s messages in 0.5 s (expected 500)" % (rate, S["tx_messages"]))
+        check(S["window_basis"] == "duration" and 0.4 <= S["window_s"] <= 0.7, "rate %s: window %s" % (rate, S["window_s"]))
+        check(S["schedule_lag_max_us"] >= 0 and S["late_sends"] <= S["tx_messages"], "rate %s: lag fields" % rate)
+    c = run_peer("closed", ["--dest", "%s:9" % LOCAL, "--count", "1", "--drain-timeout", "300ms", "--config", "retransmission_retry_limit=1,packet_retransmission_timeout=20ms"])
+    check(c.rc == 1 and c.summary and not c.summary["drain_completed"] or (c.summary and c.summary["tx_timed_out"] > 0), "no receiver: the run fails")
+
+
+@scenario
+def warmup():
+    r = receiver("warm_r", 1)
+    s = run_peer("warm_s", ["--dest", r.dest(), "--duration", "1s", "--warmup", "500ms", "--rate", "1000msg/s"])
+    r.wait()
+    clean(s, "warmup sender")
+    check(0.35 <= s.summary["window_s"] <= 0.7 and 0.45 <= s.summary["warmup_s"] <= 0.7, "warmup: window %s warmup %s" % (s.summary["window_s"], s.summary["warmup_s"]))
+
+
+@scenario
+def corruption():
+    # 1400-byte messages: one datagram each, larger than any confirmation.
+    base = ["--size", "1400", "--count", "60", "--seed", "3", "--corrupt-rate", "0.3", "--corrupt-min-size", "1400"]
+    # checksum off: the damaged payload reaches the application and verification finds it
+    r = receiver("c_off_r", 1, ["--config", "checksum=off," + FAST])
+    s = run_peer("c_off_s", base + ["--dest", r.dest(), "--config", "checksum=off," + FAST])
+    r.wait()
+    validate(r, "corrupt off receiver")
+    validate(s, "corrupt off sender")
+    R = r.summary
+    check(s.summary["stats"]["counters"]["filter_corrupted"] > 0, "corrupt off: the filter corrupted datagrams")
+    check(R["rx_mismatches"] > 0 and R["rx_mismatch_checksum"] > 0, "corrupt off: verification detected %s" % R["rx_mismatches"])
+    check(R["stats"]["counters"]["malformed_checksum"] == 0, "corrupt off: the library did not drop them")
+    check(r.rc == 1 and not R["verification_clean"] and "failed verification" in R["failure"], "corrupt off: exit status and reason")
+    check(R["rx_verified"] + R["rx_mismatches"] == 60, "corrupt off: every message arrived once, some damaged")
+    # crc32: the damaged datagram is dropped by the library and sent again
+    r = receiver("c_crc_r", 1, ["--config", FAST])
+    s = run_peer("c_crc_s", base + ["--dest", r.dest(), "--config", FAST])
+    r.wait()
+    clean(s, "corrupt crc sender")
+    clean(r, "corrupt crc receiver")
+    R, S = r.summary, s.summary
+    check(S["stats"]["counters"]["filter_corrupted"] > 0, "corrupt crc: the filter corrupted datagrams")
+    check(R["stats"]["counters"]["malformed_checksum"] == S["stats"]["counters"]["filter_corrupted"], "corrupt crc: every damaged datagram was dropped by the checksum")
+    check(S["stats"]["counters"]["retransmissions_data"] > 0, "corrupt crc: retransmitted")
+    check(R["rx_verified"] == 60 and R["rx_mismatches"] == 0 and r.rc == 0, "corrupt crc: all 60 delivered intact")
+    check(S["retransmitted_bytes_share"] > 0, "corrupt crc: retransmitted share reported")
+
+
+def task_info(pid):
+    out = {}
+    for tid in os.listdir("/proc/%d/task" % pid):
+        try:
+            stat = open("/proc/%d/task/%s/stat" % (pid, tid)).read()
+            status = open("/proc/%d/task/%s/status" % (pid, tid)).read()
+        except OSError:
+            continue
+        comm = stat[stat.index("(") + 1 : stat.rindex(")")]
+        if int(tid) == pid:
+            comm = "main"  # sanitizer runtimes add threads that carry the process name too
+        fields = stat[stat.rindex(")") + 2 :].split()
+        processor = int(fields[36])  # field 39 of the line
+        allowed = re.search(r"Cpus_allowed_list:\s*(\S+)", status).group(1)
+        out.setdefault(comm, []).append((allowed, processor))
+    return out
+
+
+@scenario
+def affinity():
+    cpus = sorted(os.sched_getaffinity(0))
+    a, b, c = cpus[0], cpus[1 % len(cpus)], cpus[2 % len(cpus)]
+    r = receiver("aff_r", 1)
+    s = Peer("aff_s", ["--dest", r.dest(), "--rate", "1000msg/s", "--duration", "2500ms", "--cpu-sender", str(a), "--cpu-receiver", str(b), "--cpu-app", str(c)])
+    time.sleep(1.2)
+    tasks = task_info(s.p.pid)
+    s.wait()
+    r.wait()
+    clean(s, "affinity sender")
+    want = {"mdp-send": a, "mdp-recv": b, "peer-gen": c, "peer-rx": c, "peer-evt": c, "main": c}
+    for comm, cpu in want.items():
+        threads = tasks.get(comm, [])
+        check(len(threads) >= 1, "affinity: no thread named %s in %s" % (comm, sorted(tasks)))
+        for allowed, processor in threads:
+            check(allowed == str(cpu), "affinity: %s allowed on %s, expected %s" % (comm, allowed, cpu))
+            check(processor == cpu, "affinity: %s last ran on %s, expected %s" % (comm, processor, cpu))
+    check(s.summary["cpu_threads_known"] and s.summary["cpu_send_thread_s"] >= 0 and s.summary["cpu_app_threads_s"] >= 0 and s.summary["cpu_user_s"] + s.summary["cpu_system_s"] > 0, "affinity: per-thread cpu reported")
+    bad = run_peer("aff_bad", ["--cpu-sender", "60000"])
+    check(bad.rc == 2 and "cpu" in bad.out.lower(), "affinity: a CPU that does not exist is refused: %r" % bad.out[-200:])
+
+
+@scenario
+def command_line():
+    def refused(args, what):
+        p = subprocess.run([PEER] + args, capture_output=True, text=True, timeout=30)
+        check(p.returncode == 2 and p.stderr.strip() != "", "refused (%s): exit %s %r" % (what, p.returncode, p.stderr[-120:]))
+
+    refused(["--size", "10"], "size below the test header")
+    refused(["--size", "64:x"], "bad weight")
+    refused(["--rate", "50%", "--dest", "127.0.0.1:9"], "percentage without reference")
+    refused(["--pattern", "bi"], "bi without a destination")
+    refused(["--profile", "fast"], "unknown profile")
+    refused(["--rate", "fast"], "bad rate")
+    refused(["--nonsense"], "unknown flag")
+    refused(["--dest", "nowhere"], "bad destination")
+    refused(["--config", "no_such_key=1"], "unknown library key")
+    refused(["--size", "32MiB", "--config", "max_message_size=1M", "--dest", "127.0.0.1:9"], "size above max_message_size")
+    p = subprocess.run([PEER, "--help"], capture_output=True, text=True, timeout=30)
+    check(p.returncode == 0 and "--profile" in p.stdout, "--help")
+
+
+def main():
+    names = [n for n, f in globals().items() if getattr(f, "is_scenario", False)]
+    for n in names:
+        if ONLY and n != ONLY:
+            continue
+        before = len(failures)
+        t = time.time()
+        print("== %s" % n, flush=True)
+        try:
+            globals()[n]()
+        except Exception as e:  # a crash of a scenario is a failure, not a hang
+            import traceback
+
+            traceback.print_exc()
+            check(False, "%s raised %r" % (n, e))
+        print("   %s (%.1fs)" % ("ok" if len(failures) == before else "FAILED", time.time() - t), flush=True)
+    if failures:
+        print("\n%d checks failed (outputs in %s)" % (len(failures), WORK))
+        return 1
+    print("\nall peer scenarios passed")
+    return 0
+
+
+sys.exit(main())
