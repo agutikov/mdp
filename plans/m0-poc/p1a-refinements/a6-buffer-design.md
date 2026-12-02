@@ -40,6 +40,47 @@ model, and so M0 does not paint itself into a corner.
    as part of the payload with optional alignment padding, groups of messages
    as a later protocol feature), marked as a proposal.
 
+## Alignment: what page-aligned payload buys (to be settled with evidence)
+
+Hypotheses to confirm or refute in the note (each with a probe where cheap):
+
+1. **Direct I/O without a user-space copy.** A datagram is scattered by the
+   kernel into `[header iov][payload iov]`; if the payload iov is a pool block
+   with the alignment the target device wants, `pwrite(O_DIRECT)`/`pwritev`
+   can use that very block: one kernel→user copy, none in the library. Probe:
+   read `logical_block_size` and `dma_alignment` of the owner's SSD from sysfs and
+   test `pwritev(O_DIRECT)` with 1 KiB iovecs at 1 KiB alignment versus 4 KiB
+   blocks at 4 KiB alignment (small program under `tools/`, evidence only).
+   Probably many devices only need sector alignment (512 B), so sub-page blocks
+   in an iovec **list** may suffice and strict page alignment is needed only for
+   4Kn devices.
+2. **Page-sized payload needs jumbo frames.** 4/8 KiB payload + headers fits one
+   packet only at MTU 9000; at 1500 a 4 KiB aligned block would be IP-fragmented
+   (loss amplification, reassembly limits) — avoid; use 1 KiB blocks + iovec lists.
+3. **A block cannot be placed by index before it arrives.** `recvmmsg` posts
+   buffers first; which block arrives is unknown. So either blocks land in pool
+   buffers and are handed over as a list, or each block carries its destination
+   (application header with LBA/offset in a third iovec) and is processed as an
+   independent message. The second removes reassembly entirely for storage-style
+   workloads (4 KiB write = one single-packet message, unordered, independent
+   reliability).
+4. **GSO/GRO conflicts with "pure data" layout.** UDP GSO needs interleaved
+   `hdr,data,hdr,data` iovecs cut at `gso_size`; GRO delivers segments
+   concatenated with their headers in between. So pure contiguous payload and
+   segmentation offload exclude each other on the receive side (one copy or an
+   iovec list to separate them). Decide which one M3 prefers.
+5. **TX zero-copy (`MSG_ZEROCOPY`) is not worth it at 1–8 KiB** per send (page
+   pinning and completion cost); it can pay with GSO aggregating many segments.
+6. **AF_XDP/DPDK (out of M0)**: chunks are page-ish; header before an aligned
+   payload in the same chunk would be the layout there. Note only.
+
+Third iovec (application header): benefit = self-describing blocks (offset
+inside the message or LBA), enabling unordered direct processing; cost = repeated
+header bytes per datagram and a per-context fixed size. Multi-message commands
+(header message + data message) are only needed for objects larger than the
+reasonable single-packet size and need ordered groups from the protocol; they
+are not needed for block-style traffic.
+
 ## Exit criteria
 
 `../open_questions/buffer-layout.md` with diagrams as source + rendered files
