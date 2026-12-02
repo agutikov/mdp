@@ -219,6 +219,13 @@ static void filter_rx(mdp::context::impl& inst, const endpoint& addr, std::span<
         add(inst.ctrs.filter_rx_dropped);
         return;
     }
+    buffer changed;
+    if (v.corrupt_bit >= 0 && static_cast<uint64_t>(v.corrupt_bit) < datagram.size() * 8) {
+        changed = buffer(datagram);
+        changed.data()[v.corrupt_bit / 8] ^= std::byte(1u << (v.corrupt_bit % 8));
+        datagram = changed.cspan();
+        add(inst.ctrs.filter_corrupted);
+    }
     auto& held = inst.rstate.held;
     constexpr size_t max_held = 100'000;
     auto later = [&](std::chrono::microseconds d) {

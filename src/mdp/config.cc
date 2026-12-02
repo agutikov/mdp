@@ -131,6 +131,18 @@ endpoint parse_endpoint(const std::string& key, const std::string& text)
     return endpoint(addr, static_cast<uint16_t>(port));
 }
 
+int parse_cpu(const std::string& key, const std::string& text)
+{
+    if (text == "any") {
+        return -1;
+    }
+    uint64_t n = parse_count(key, text);
+    if (n > 65535) {
+        bad(key, text, "expected a CPU number or 'any'");
+    }
+    return static_cast<int>(n);
+}
+
 // One key: how to set it from text and how to print it.
 struct key_entry
 {
@@ -147,6 +159,11 @@ struct key_entry
     { #field,                                                                                                                  \
       [](config& c, const std::string& v) { c.field = parse_size(#field, v); },                                                \
       [](const config& c) { return std::to_string(c.field); } }
+
+#define CPU_KEY(field)                                                                                                         \
+    { #field,                                                                                                                  \
+      [](config& c, const std::string& v) { c.field = parse_cpu(#field, v); },                                                 \
+      [](const config& c) { return c.field < 0 ? std::string("any") : std::to_string(c.field); } }
 
 const key_entry* keys(size_t& n)
 {
@@ -212,6 +229,8 @@ const key_entry* keys(size_t& n)
         SIZE_KEY(max_pending_events),
         SIZE_KEY(socket_receive_buffer),
         SIZE_KEY(socket_send_buffer),
+        CPU_KEY(receiver_cpu),
+        CPU_KEY(sender_cpu),
     };
     n = sizeof(table) / sizeof(table[0]);
     return table;

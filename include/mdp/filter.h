@@ -36,6 +36,16 @@ struct loss_filter_config
     double rx_reorder = 0;
     std::chrono::microseconds max_reorder_delay{ 5000 };
 
+    // Probability that one random bit of a datagram's payload part (after the
+    // header) is flipped; see filter_verdict::corrupt_bit. Only datagrams of at
+    // least corrupt_min_size bytes are candidates (confirmations are short, so
+    // a size above them keeps the corruption on data; with checksum=off a
+    // flipped confirmation can be believed). No random number is drawn while
+    // the probability is 0, so the other verdicts of a seed do not depend on it.
+    double tx_corrupt = 0;
+    double rx_corrupt = 0;
+    size_t corrupt_min_size = 0;
+
     // Added to every datagram.
     std::chrono::microseconds delay{ 0 };
 
@@ -50,6 +60,7 @@ struct loss_filter_counts
     uint64_t dropped = 0;
     uint64_t duplicated = 0;
     uint64_t delayed = 0;
+    uint64_t corrupted = 0;
 };
 
 class loss_filter

@@ -42,7 +42,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 5
+#define MDP_STATS_SCHEMA_VERSION 6
 
 // clang-format off
 
@@ -100,6 +100,7 @@
     X(rx_queue_full, "Data messages dropped unconfirmed because the delivery queue was full") \
     X(filter_tx_dropped, "Datagrams the packet filter dropped on the way out") \
     X(filter_rx_dropped, "Datagrams the packet filter dropped on the way in") \
+    X(filter_corrupted, "Datagrams the packet filter changed by one bit (either direction)") \
     X(filter_duplicated, "Datagrams the packet filter duplicated (either direction)") \
     X(filter_delayed, "Datagrams the packet filter delayed (either direction, copies included)") \
     X(peers_evicted, "Idle peers removed from the peer table (instance only)") \

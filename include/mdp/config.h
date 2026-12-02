@@ -87,10 +87,20 @@ enum class checksum_mode
     off,
 };
 
+// Size of the header every datagram starts with (see docs/protocol.md).
+inline constexpr size_t datagram_header_size = 20;
+
 // What a packet filter does with one datagram.
 struct filter_verdict
 {
     bool drop = false;
+    // Flip this bit of the datagram, counted from the first bit of its first
+    // byte (bit i is bit i % 8 of byte i / 8); negative: none, beyond the
+    // datagram: none. The flip is made in a copy (the message the library keeps
+    // for retransmission is not changed) after the checksum was computed, so
+    // with `checksum=crc32` the receiver drops the datagram and with
+    // `checksum=off` it delivers the changed bytes.
+    int64_t corrupt_bit = -1;
     bool duplicate = false;
     std::chrono::microseconds delay{ 0 };
     std::chrono::microseconds duplicate_delay{ 0 }; // delay of the second copy
@@ -119,7 +129,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
 // config::from_string): X(name, kind, default, status, description).
 //   kind:   endpoint ("ip:port", IPv4), duration ("<n>ms" or "<n>s"), size
 //           (bytes, optional K/M/G suffix of powers of 1024 on input), count,
-//           level (spdlog level name), text
+//           level (spdlog level name), cpu (a CPU number or "any"), text
 //   status: applied  - the value changes what the library does
 //           reserved - accepted and stored, not used yet
 // docs/config-keys.md is generated from this list.
@@ -148,7 +158,9 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(max_tracked_messages, count, "100000", applied, "Messages per peer whose state message_state() can report; older ones read as unknown") \
     X(max_pending_events, count, "100000", applied, "Events waiting for poll_events(); beyond it the oldest are dropped") \
     X(socket_receive_buffer, size, "16777216", applied, "Kernel receive buffer of the UDP socket in bytes (the kernel may cap it)") \
-    X(socket_send_buffer, size, "16777216", applied, "Kernel send buffer of the UDP socket in bytes (the kernel may cap it)")
+    X(socket_send_buffer, size, "16777216", applied, "Kernel send buffer of the UDP socket in bytes (the kernel may cap it)") \
+    X(receiver_cpu, cpu, "any", applied, "CPU the receiver thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
+    X(sender_cpu, cpu, "any", applied, "CPU the sender thread is pinned to (any: not pinned); start() fails if the CPU is not allowed")
 
 // clang-format on
 
@@ -189,6 +201,12 @@ struct config
     // Socket buffers, in bytes.
     size_t socket_receive_buffer = 16 * 1024 * 1024;
     size_t socket_send_buffer = 16 * 1024 * 1024;
+
+    // CPU the receiver and the sender thread are pinned to (sched affinity of
+    // the thread); -1: not pinned. The threads are named "mdp-recv" and
+    // "mdp-send".
+    int receiver_cpu = -1;
+    int sender_cpu = -1;
 
     // Called at most once, from a library thread, when the instance fails by
     // itself (see context.h, "Errors"). Must not call stop() or destroy the

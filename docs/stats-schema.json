@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP statistics snapshot (mdp::stats_to_json)",
   "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
-  "x-schema-version": 5,
+  "x-schema-version": 6,
   "x-csv-columns": [
     "schema",
     "t_ms",
@@ -61,6 +61,7 @@
     "rx_queue_full",
     "filter_tx_dropped",
     "filter_rx_dropped",
+    "filter_corrupted",
     "filter_duplicated",
     "filter_delayed",
     "peers_evicted",
@@ -90,7 +91,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 5,
+      "const": 6,
       "description": "Schema version"
     },
     "peer_count": {
@@ -171,6 +172,7 @@
         "rx_queue_full",
         "filter_tx_dropped",
         "filter_rx_dropped",
+        "filter_corrupted",
         "filter_duplicated",
         "filter_delayed",
         "peers_evicted",
@@ -436,6 +438,11 @@
           "type": "integer",
           "minimum": 0,
           "description": "Datagrams the packet filter dropped on the way in"
+        },
+        "filter_corrupted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Datagrams the packet filter changed by one bit (either direction)"
         },
         "filter_duplicated": {
           "type": "integer",

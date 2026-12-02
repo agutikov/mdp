@@ -23,6 +23,7 @@
 // bitmap of the blocks present.
 
 #include "mdp/buffer.h"
+#include "mdp/config.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -32,7 +33,7 @@
 
 namespace mdp::wire {
 
-constexpr size_t header_size = 20;
+constexpr size_t header_size = datagram_header_size;
 
 constexpr uint8_t flag_service = 0x80;
 constexpr uint8_t flag_multipart = 0x20;

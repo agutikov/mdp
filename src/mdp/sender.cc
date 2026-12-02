@@ -264,6 +264,21 @@ static void sender_build_batch(mdp::context::impl& inst, std::chrono::steady_clo
                 add(tag.peer->ctrs.filter_tx_dropped);
                 continue;
             }
+            if (v.corrupt_bit >= 0 && static_cast<uint64_t>(v.corrupt_bit) < datagram.size() * 8) {
+                // The datagram stays in the slot untouched (the message is kept for retransmission): a changed copy goes out.
+                mdp::buffer changed(datagram);
+                changed.data()[v.corrupt_bit / 8] ^= std::byte(1u << (v.corrupt_bit % 8));
+                add(inst.ctrs.filter_corrupted);
+                if (v.duplicate) {
+                    add(inst.ctrs.filter_duplicated);
+                    tx_tag copy = tag;
+                    copy.retransmission = false;
+                    copy.retransmitted_entries = 0;
+                    hold(inst, *tag.peer, copy, changed.cspan(), now + v.duplicate_delay);
+                }
+                hold(inst, *tag.peer, tag, changed.cspan(), now + v.delay);
+                continue;
+            }
             if (v.duplicate) {
                 add(inst.ctrs.filter_duplicated);
                 tx_tag copy = tag; // counted as a datagram sent, not as a retransmission

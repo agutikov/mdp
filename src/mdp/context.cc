@@ -5,9 +5,12 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 
 #include <algorithm>
+#include <pthread.h>
+#include <sched.h>
 #include <stdexcept>
 #include <string>
 #include <sys/socket.h>
+#include <system_error>
 
 namespace mdp {
 
@@ -212,6 +215,26 @@ context::~context()
     stop();
 }
 
+// Names a library thread and pins it to `cpu` (-1: not pinned).
+static void place_thread(std::thread& t, const char* name, int cpu)
+{
+    pthread_setname_np(t.native_handle(), name);
+    if (cpu < 0) {
+        return;
+    }
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (cpu >= CPU_SETSIZE) {
+        throw std::system_error(EINVAL, std::generic_category(), "cpu " + std::to_string(cpu) + " for " + name);
+    }
+    CPU_SET(cpu, &set);
+    int err = pthread_setaffinity_np(t.native_handle(), sizeof(set), &set);
+    if (err != 0) {
+        throw std::system_error(
+            err, std::generic_category(), "pinning " + std::string(name) + " to cpu " + std::to_string(cpu));
+    }
+}
+
 void context::start()
 {
     std::lock_guard<std::mutex> lock(impl_->lifecycle_mutex);
@@ -227,11 +250,16 @@ void context::start()
     SPDLOG_LOGGER_INFO(impl_->log, "[context] starting receiver thread");
     impl_->receiver_thread = std::thread(receiver_thread_loop, std::ref(*impl_));
     try {
+        place_thread(impl_->receiver_thread, "mdp-recv", impl_->cfg.receiver_cpu);
         SPDLOG_LOGGER_INFO(impl_->log, "[context] starting sender thread");
         impl_->sender_thread = std::thread(sender_thread_loop, std::ref(*impl_));
+        place_thread(impl_->sender_thread, "mdp-send", impl_->cfg.sender_cpu);
     } catch (...) {
         impl_->request_stop();
         impl_->receiver_thread.join();
+        if (impl_->sender_thread.joinable()) {
+            impl_->sender_thread.join();
+        }
         throw;
     }
     impl_->started = true;

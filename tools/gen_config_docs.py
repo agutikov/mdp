@@ -20,6 +20,7 @@ KINDS = {
     "size": "bytes, optional `K`/`M`/`G` suffix",
     "count": "integer",
     "level": "log level",
+    "cpu": "CPU number or `any`",
     "text": "text",
 }
 

@@ -19,7 +19,7 @@ IPv6 listen address.
 | `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout` are produced |
 | `message_state`, `message_states` | all states are reported |
 | `config::from_string`, `from_dict`, `to_string` | complete; two keys are still `reserved` (see config-keys.md) |
-| `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay and reorder on both directions, off by default |
+| `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay, reorder and single-bit corruption on both directions, off by default |
 
 ## Behaviour of the data path
 
@@ -93,6 +93,21 @@ in the log. Nothing is delivered by callback.
 Every member function of `context` can be called from any thread. Calls on the
 same peer or queue are serialised by mutexes; statistics are read without
 stopping the library threads.
+
+The two library threads are named `mdp-recv` and `mdp-send`. `receiver_cpu` and
+`sender_cpu` (see config-keys.md) pin them to one CPU each; `start()` throws
+`std::system_error` if the CPU does not exist or is not allowed. Without them
+the threads run wherever the system puts them.
+
+## Packet filter corruption
+
+`mdp::loss_filter` can flip one random bit of the payload part of a datagram
+(`tx_corrupt`, `rx_corrupt`, only datagrams of at least `corrupt_min_size`
+bytes; seeded, so a seed reproduces which datagrams). The bit is flipped in a
+copy, after the checksum was computed: with `checksum=crc32` the receiver drops
+the datagram (`malformed_checksum`) and the sender retransmits it; with
+`checksum=off` the application receives the changed bytes. A custom filter does
+the same by returning `filter_verdict::corrupt_bit`.
 
 ## Example
 

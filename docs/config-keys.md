@@ -35,3 +35,5 @@ does; `reserved` means it is accepted and stored but not used yet.
 | `max_pending_events` | integer | `100000` | applied | Events waiting for poll_events(); beyond it the oldest are dropped |
 | `socket_receive_buffer` | bytes, optional `K`/`M`/`G` suffix | `16777216` | applied | Kernel receive buffer of the UDP socket in bytes (the kernel may cap it) |
 | `socket_send_buffer` | bytes, optional `K`/`M`/`G` suffix | `16777216` | applied | Kernel send buffer of the UDP socket in bytes (the kernel may cap it) |
+| `receiver_cpu` | CPU number or `any` | `any` | applied | CPU the receiver thread is pinned to (any: not pinned); start() fails if the CPU is not allowed |
+| `sender_cpu` | CPU number or `any` | `any` | applied | CPU the sender thread is pinned to (any: not pinned); start() fails if the CPU is not allowed |
