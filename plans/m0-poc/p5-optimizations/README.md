@@ -5,7 +5,7 @@ changes (R-6); keep only what measurements support (R-5). Same threads, same
 `sendmmsg/recvmmsg`, same wire format (Q-001, R-7). Read with the owner's
 general ruling R-22: "we are optimizing throughput, if we can make some
 machinery cheaper - do it"; a candidate that changes the wire or the API still
-waits for its own ruling (O-036).
+waits for its own ruling (as O-036 did).
 
 ## Method (one candidate = one stage-sized unit)
 
@@ -44,13 +44,13 @@ waits for its own ruling (O-036).
 | Scheduling | sleep intervals (F-008) and processing budgets |
 | Build | `-O2`/`-O3`, LTO, `-march=native` (reported as separate rows) |
 | Sender scheduling | small messages between the blocks of large ones (protocol-goals W-3, in M0 by O-037/R-23; judged on the Q-013 mixed row) |
-| Confirmations | one confirmation per message: `received_by_peer` is the "delivered" of R-21, the second confirmation and its repeats removed (protocol-goals W-4; waits for O-036) |
+| Confirmations | one confirmation per message: the second confirmation and its repeats removed, `received_by_peer` named `delivered` ([Q-014](../../decisions/Q-014-delivered-is-received.md), O-036 ruled, protocol-goals W-4) |
 
 Measured input from P1a-A2: [performance-issues.md](../open_questions/performance-issues.md)
 lists every cost found in the current build with a proposal and its evidence
 (ids S-, R-, P-, A-, K-); the largest are the node-based windows (S-1, R-1), the
-per-peer mutex (R-6) and the delivered-entry repeats (R-2: kept at 5 repeats,
-made cheaper here, O-032). The send side's two iovecs per datagram is item 2 of
+per-peer mutex (R-6) and the delivered-entry repeats (R-2: removed with the
+second confirmation, Q-014; O-032 superseded). The send side's two iovecs per datagram is item 2 of
 [Q-010](../../decisions/Q-010-buffer-layout.md). The comparison script with the
 original is `tools/compare_original/run.py` (release builds through
 `tools/bench_build.sh`).

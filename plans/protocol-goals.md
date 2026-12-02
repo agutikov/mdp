@@ -63,23 +63,17 @@ transfer. **In M0** (O-037 ruled, R-23): a P5 candidate, judged on that row;
 priority classes stay M5. Proven by: delivered set and payloads
 identical under any schedule; only times change.
 
-**W-4 One confirmation per message** (goal 1). The owner's meaning (R-21):
-"delivered" means the sender may release the message buffer; what delivery
-means beyond that (an answer, a pub-sub ack, nothing for idempotent updates)
-belongs to the application's protocol. Today that signal is `received_by_peer`
-(the peer's library holds the whole message; the sender stops retransmitting
-and frees its copy, `src/mdp/sender_window.cc:167-176`). The second
-confirmation, `delivered_by_peer` (the peer's application took it), releases
-nothing; it costs entry `0x08` repeated 5 times over 6.2 s, the receiver's
-delivered entries and the sender's awaiting records for up to 60 s (repeats
-alone: 39 %, P1a-A2). Proposal (O-036, under R-21 and R-22): remove it and name
-the one remaining signal "delivered". `send()` copies the payload today
-(`include/mdp/context.h:67`), so the application may reuse its buffer at once;
-the signal starts to matter to the application when `send()` stops copying
-(Q-010 item 2 and M3). P5 candidate, measured on the Q-013 workload; changes
-the API and the wire, so it waits for the owner's word. Proven by: the received
-set and payloads unchanged; no event claims more than the peer's library
-holding the message.
+**W-4 One confirmation per message** (goal 1). **Ruled** (R-24, O-036):
+"received_by_peer is delivered"; recorded as
+[Q-014](decisions/Q-014-delivered-is-received.md). MDP confirms when the
+message is in the application's memory (the library runs in its process), so
+the second confirmation (the application took it) is removed: entry `0x08`, its
+5 repeats over 6.2 s, the sender's awaiting records for up to 60 s,
+`delivered_repeats`, `delivery_timeout`, the `delivered_by_peer` event; the
+remaining event and state are named `delivered`. The repeats alone cost 39 %
+(P1a-A2). Built in P5 as one candidate, measured on the Q-013 workload. Proven
+by: the set the sender sees confirmed equals the set the receiving application
+gets, under shuffled, duplicated and dropped packets.
 
 **W-5 Range entries in confirmations** (goal 1). (first id, count) for runs of
 consecutive ids instead of one 8-byte entry each (performance-issues P-4). M0:
@@ -144,17 +138,25 @@ M3. M0: P4-S5 overload memory verdict and P4-S3 rows at 64 and 256 MiB.
 per-transmission copy (Q-010 item 2, P5); GSO/GRO trains of `[header][block]`
 pairs (Q-010 item 3, M3).
 
+**W-17 Stop sequence** (goals 2, 6). The owner's idea
+([ideas/stop-sequence.md](ideas/stop-sequence.md)): first stop confirming new
+peers and new message ids, finish what was already seen, stop reading and close
+the socket, wait until the application has taken every message, drop the rest
+at the timeout. It keeps Q-014's promise at shutdown. **In M0: stage P2-S5c**
+(`m0-poc/p2-metrics/s5c-stop-sequence.md`); its open points (closing notice,
+linger for the last confirmations, two timeouts) are ruled (O-038, R-25).
+
 **W-16 Measurement of the primary workload** (all goals). Q-013 written into
 the P2, P3, P4 and P6 briefs (done with this plan).
 
 ## 3. Order
 
-- **M0** (each phase on the owner's word): W-9 in P2 (stage S5b, before any
-  benchmark); W-16 in P2-P4; in P5 W-6, the copy part of W-15, W-3, and W-4
-  once O-036 is ruled (R-22).
+- **M0** (each phase on the owner's word): W-9 and W-17 in P2 (stages S5b and
+  S5c, before any benchmark); W-16 in P2-P4; in P5 W-4 (Q-014), W-6, the copy
+  part of W-15, W-3 (R-22).
 - **M1, one wire revision**: W-1 (exceptions), W-2 (gap entry), W-5, W-7
-  (credit), W-10 (answer id), so the format changes once (W-4, if built in P5,
-  only removes an entry type); the simulator reproduces each M0 gap before the
+  (credit), W-10 (answer id), so the format changes once (W-4, built in P5,
+  only removes an entry type; W-17 adds the closing notice); the simulator reproduces each M0 gap before the
   fix.
 - **M2**: W-2, then W-1, then W-7, then W-8 (each needs the one before:
   round trip, then a bounded in-flight count, then credit); W-5, W-9 discovery,

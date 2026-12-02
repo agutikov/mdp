@@ -4,7 +4,7 @@
 
 ## Work
 
-1. Stamps: send call, first transmission, `received_by_peer`, `delivered_by_peer`, receive-queue entry, `receive()` return; `steady_clock`, no allocation per message.
+1. Stamps: send call, first transmission, `received_by_peer` (named `delivered` once Q-014 is built; the second confirmation is not stamped, it is removed), receive-queue entry, `receive()` return; `steady_clock`, no allocation per message.
 2. Latency histograms per peer and instance: fixed-memory log-linear (HdrHistogram-style; use the library chosen in P1a-A0's survey if adopted, else a small in-tree class) with p50/p95/p99/p99.9/max and a stated relative error bound.
 3. Optional per-message record ring buffer (off by default, capacity configured, overwrites oldest, counts overwritten) for post-run analysis.
 4. Open-loop correction in `mdp_peer`: latency measured from the intended send time (`start + n/rate`), reported next to uncorrected.

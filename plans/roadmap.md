@@ -31,7 +31,7 @@ revision in M1 carries the protocol parts.
 | W-1 in-flight limit independent of the oldest unconfirmed message (watermark with exceptions) | M1 design, M2 | P4-S7 targeted row |
 | W-2 timeout from the round trip; gap entry for early retransmission | M1, M2 (WP2.3) | carries the NACK row below |
 | W-3 small messages not queued behind large ones (sender scheduling) | P5 (O-037 ruled, R-23); priorities M5 | Q-013 mixed row |
-| W-4 one confirmation per message: `received_by_peer` is "delivered" (R-21), the second confirmation removed | P5 under R-22, after O-036 | |
+| W-4 one confirmation per message: `received_by_peer` is "delivered", the second confirmation removed | P5 | O-036 ruled, Q-014 |
 | W-5 range entries in confirmations | M1, M2; P5 under R-22 if still costly after W-4 | performance-issues P-4 |
 | W-6 per-message cost of the implementation | P5, then M3/M5 | O-032 |
 | W-7 flow control (credit; receiver-driven grants for incast weighed) | M1, M2 (WP3.1-3.2) | carries the flow-control rows below |
@@ -44,6 +44,7 @@ revision in M1 carries the protocol parts.
 | W-14 memory bounds: per-peer reassembly share, sender bytes, block pool | M2 limits, M3 pool | |
 | W-15 no per-transmission copy; GSO/GRO | P5, M3 | Q-010 items 2-3 |
 | W-16 measurement of the primary workload | P2-P4, P6 | Q-013 |
+| W-17 stop sequence: refuse new peers and ids, finish what was seen, close, let the application drain, drop at the timeout | P2-S5c | owner's idea, O-038 ruled |
 
 ## Items absorbed from the former `TODO.md`
 

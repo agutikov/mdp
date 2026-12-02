@@ -1,5 +1,8 @@
 # Reliable delivery: design note (P1-S6)
 
+> Superseded in part by [Q-014](../../decisions/Q-014-delivered-is-received.md) (owner, O-036): the delivered
+> confirmation and its repeats are removed in P5; the received confirmation is "delivered".
+
 First commit of the stage; it fixes the rules before code. Defaults of the
 stage brief stand; the owner may revise them on reading (a revision reopens only
 the affected part). Cited by nothing in the product.
