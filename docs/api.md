@@ -114,6 +114,12 @@ a full delivery queue makes the library drop data packets unconfirmed (the sende
 retransmits), a full event queue discards the oldest events, each with one warning
 in the log. Nothing is delivered by callback.
 
+`message_trace(out)` appends the records of the message trace (`message_trace_capacity` records of the
+last messages with their `steady_clock` stamps, oldest first; nothing when it is off), and `stats_snapshot()`
+carries the latency histograms (`latency_histograms`); both are described in [statistics.md](statistics.md#timing).
+`mdp/histogram.h` is the histogram the library uses, for an application that wants to bin its own latencies the
+same way.
+
 `message_state(peer, id)` reports where a message is; the last
 `max_tracked_messages` ids per peer are tracked, older ones read `unknown`.
 

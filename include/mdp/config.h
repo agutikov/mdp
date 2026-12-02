@@ -154,7 +154,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
 // config::from_string): X(name, kind, default, status, description).
 //   kind:   endpoint ("ip:port", IPv4), duration ("<n>ms" or "<n>s"), size
 //           (bytes, optional K/M/G suffix of powers of 1024 on input), count,
-//           level (spdlog level name), cpu (a CPU number or "any"), text
+//           level (spdlog level name), cpu (a CPU number or "any"), flag (true or false), text
 //   status: applied  - the value changes what the library does
 //           reserved - accepted and stored, not used yet
 // docs/config-keys.md is generated from this list.
@@ -184,7 +184,9 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(socket_receive_buffer, size, "16777216", applied, "Kernel receive buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.rmem_max), which is warned at start and shown in the statistics (socket_receive_buffer)") \
     X(socket_send_buffer, size, "16777216", applied, "Kernel send buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.wmem_max), which is warned at start and shown in the statistics (socket_send_buffer)") \
     X(receiver_cpu, cpu, "any", applied, "CPU the receiver thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
-    X(sender_cpu, cpu, "any", applied, "CPU the sender thread is pinned to (any: not pinned); start() fails if the CPU is not allowed")
+    X(sender_cpu, cpu, "any", applied, "CPU the sender thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
+    X(latency_histograms, flag, "false", applied, "Time the messages: histograms of the time from send() to the first datagram and to the peer's confirmation, and from a message entering the receive queue to receive(), per peer and for the instance (statistics `latency`); about 16 KiB per peer; off: nothing is stamped or stored") \
+    X(message_trace_capacity, count, "0", applied, "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated")
 
 // clang-format on
 
@@ -233,6 +235,13 @@ struct config
     // "mdp-send".
     int receiver_cpu = -1;
     int sender_cpu = -1;
+
+    // Timing (see mdp/stats.h): histograms of the latencies of the messages, per
+    // peer and for the instance; and a ring of the last `message_trace_capacity`
+    // messages with their stamps (0: none). Both off by default: nothing is
+    // stamped, stored or allocated for them.
+    bool latency_histograms = false;
+    size_t message_trace_capacity = 0;
 
     // Called at most once, from a library thread, when the instance fails by
     // itself (see context.h, "Errors"). Must not call stop() or destroy the

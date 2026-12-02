@@ -82,6 +82,13 @@ context::impl::impl(config c) :
     budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)),
     peers(cfg, budget, incarnation)
 {
+    if (cfg.latency_histograms) {
+        latency = std::make_unique<latency_set>();
+    }
+    if (cfg.message_trace_capacity > 0) {
+        trace = std::make_unique<trace_ring>(cfg.message_trace_capacity);
+    }
+    stamp_received = latency || trace;
     sock.open(cfg.listen.protocol());
     sock.bind(cfg.listen);
     sock.set_option(asio::ip::udp::socket::receive_buffer_size(clamp_buffer(cfg.socket_receive_buffer)));
@@ -161,20 +168,45 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
             }
             return false;
         }
-        rx_queue.push_back({ peer, id, std::move(payload), peer->generation });
+        rx_queue.push_back({ peer,
+                             id,
+                             std::move(payload),
+                             peer->generation,
+                             stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{} });
         peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
     }
     rx_cv.notify_one();
     return true;
 }
 
-void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window::event> events)
+void context::impl::time_outcome(mdp_peer& peer, const sender_window::event& e, record_kind kind, time_point now)
+{
+    if (latency && kind == record_kind::confirmed) {
+        for (latency_set* set : { latency.get(), peer.latency.get() }) {
+            set->record(latency_kind::queue_wait, e.first_tx - e.queued_at);
+            set->record(latency_kind::confirm, now - e.queued_at);
+            set->record(latency_kind::network, now - e.first_tx);
+        }
+    }
+    if (trace) {
+        trace->record({ kind,
+                        peer.id,
+                        e.id,
+                        e.size,
+                        to_ns(e.queued_at),
+                        e.first_tx == time_point{} ? 0 : to_ns(e.first_tx),
+                        to_ns(now) });
+    }
+}
+
+void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window::event> events, time_point now)
 {
     for (const auto& e : events) {
         switch (e.kind) {
             case sender_window::event_kind::received:
                 add(peer.ctrs.messages_confirmed_received);
                 add(ctrs.messages_confirmed_received);
+                time_outcome(peer, e, record_kind::confirmed, now);
                 push_event(event_type::received_by_peer, peer.id, e.id);
                 break;
             case sender_window::event_kind::delivered:
@@ -185,6 +217,7 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
             case sender_window::event_kind::timeout:
                 add(peer.ctrs.messages_timed_out);
                 add(ctrs.messages_timed_out);
+                time_outcome(peer, e, record_kind::timed_out, now);
                 SPDLOG_LOGGER_DEBUG(log, "[sender] message {} to {} timed out: outcome unknown", e.id, to_string(peer.addr));
                 push_event(event_type::timeout, peer.id, e.id);
                 break;
@@ -196,6 +229,7 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
             case sender_window::event_kind::peer_restarted:
                 add(peer.ctrs.messages_peer_restarted);
                 add(ctrs.messages_peer_restarted);
+                time_outcome(peer, e, record_kind::peer_restarted, now);
                 push_event(event_type::peer_restarted, peer.id, e.id);
                 break;
         }
@@ -367,6 +401,13 @@ stats context::stats_snapshot() const
     s.counters = impl_->ctrs.load();
     s.io = impl_->io_ctrs.load();
     s.socket = impl_->socket_sizes;
+    s.latency_histograms = impl_->latency != nullptr;
+    if (impl_->latency) {
+        s.latency = impl_->latency->summary();
+    }
+    if (impl_->trace) {
+        s.trace = impl_->trace->summary();
+    }
     for (auto& peer : impl_->peers.get_all_peers()) {
         s.peers.push_back(peer->stats_snapshot());
         const peer_stats& p = s.peers.back();
@@ -377,6 +418,11 @@ stats context::stats_snapshot() const
     std::sort(s.peers.begin(), s.peers.end(), [](const peer_stats& a, const peer_stats& b) { return a.id < b.id; });
     s.peer_count = s.peers.size();
     return s;
+}
+
+size_t context::message_trace(std::vector<message_record>& out) const
+{
+    return impl_->trace ? impl_->trace->read(out) : 0;
 }
 
 size_t context::peer_count() const

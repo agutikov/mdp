@@ -1,7 +1,6 @@
 #include "runner.h"
 
 #include "cpu.h"
-#include "histogram.h"
 #include "payload.h"
 #include "state_printer.h"
 #include "summary.h"
@@ -9,6 +8,7 @@
 
 #include "mdp/context.h"
 #include "mdp/filter.h"
+#include "mdp/histogram.h"
 
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
@@ -87,6 +87,7 @@ struct destination_state
 struct record
 {
     int64_t sent_ns = 0;
+    int64_t intended_ns = 0; // open loop: the time the message should have been sent (0: none)
     payload::kind k = payload::kind::data;
     uint64_t seq = 0;
     uint64_t size = 0;
@@ -119,7 +120,12 @@ private:
     void on_message(const mdp::received_message& m);
     void on_event(const mdp::event& e);
     void flush_jobs();
-    bool send_one(mdp::peer_id peer, payload::header h, size_t size, mdp::buffer& scratch, bool is_load);
+    bool send_one(mdp::peer_id peer,
+                  payload::header h,
+                  size_t size,
+                  mdp::buffer& scratch,
+                  bool is_load,
+                  int64_t intended_ns = 0);
     void track(mdp::peer_id peer, mdp::msg_id id, const record& r);
     void handle_terminal(mdp::peer_id peer, const record& r, mdp::event_type type);
     void complete_one();
@@ -171,7 +177,8 @@ private:
     std::map<mdp::peer_id, std::unordered_map<mdp::msg_id, record>> pending_;
     std::map<mdp::peer_id, std::unordered_map<mdp::msg_id, mdp::event_type>> early_;
     size_t pending_count_ = 0;
-    std::set<std::pair<mdp::peer_id, uint64_t>> req_open_;
+    // Requests sent and not answered, with their intended send time (0 in a closed loop).
+    std::map<std::pair<mdp::peer_id, uint64_t>, int64_t> req_open_;
     std::deque<response_job> jobs_;
     mutable std::mutex jobs_m_;
     std::map<mdp::peer_id, uint64_t> resp_seq_;
@@ -187,7 +194,7 @@ private:
     std::atomic<uint64_t> first_serial_bytes_{ 0 }; // first-transmission bytes of everything sent
     std::atomic<int64_t> last_rx_ns_{ 0 }, last_tx_conf_ns_{ 0 }, first_rx_ns_{ 0 };
     std::atomic<uint64_t> reassembly_peak_{ 0 };
-    histogram confirm_hist_, oneway_hist_, rtt_hist_;
+    mdp::histogram confirm_hist_, oneway_hist_, rtt_hist_, confirm_intended_hist_, rtt_intended_hist_;
     uint64_t mismatch_logged_ = 0;
 
     // window
@@ -408,6 +415,9 @@ void runner::handle_terminal(mdp::peer_id peer, const record& r, mdp::event_type
             int64_t now = now_ns();
             last_tx_conf_ns_ = now;
             confirm_hist_.record(static_cast<uint64_t>(std::max<int64_t>(0, now - r.sent_ns)));
+            if (r.intended_ns != 0) {
+                confirm_intended_hist_.record(static_cast<uint64_t>(std::max<int64_t>(0, now - r.intended_ns)));
+            }
         }
         if (r.k == payload::kind::data) {
             complete_one();
@@ -489,7 +499,12 @@ void runner::event_loop()
 }
 
 // Builds and sends one message, waiting while the library queue is full.
-bool runner::send_one(mdp::peer_id peer, payload::header h, size_t size, mdp::buffer& scratch, bool is_load)
+bool runner::send_one(mdp::peer_id peer,
+                      payload::header h,
+                      size_t size,
+                      mdp::buffer& scratch,
+                      bool is_load,
+                      int64_t intended_ns)
 {
     h.src = id_;
     h.send_ts = static_cast<uint64_t>(now_ns());
@@ -497,6 +512,7 @@ bool runner::send_one(mdp::peer_id peer, payload::header h, size_t size, mdp::bu
     payload::build(span, h, verify_);
     record r;
     r.sent_ns = static_cast<int64_t>(h.send_ts);
+    r.intended_ns = intended_ns;
     r.k = h.k;
     r.seq = h.seq;
     r.size = size;
@@ -598,7 +614,7 @@ void runner::generate()
         inflight_++;
         if (request) {
             std::lock_guard<std::mutex> lock(tm_);
-            req_open_.insert({ d.peer, h.seq });
+            req_open_.emplace(std::make_pair(d.peer, h.seq), open ? intended : 0);
         }
         if (open) {
             int64_t lag = now_ns() - intended;
@@ -610,7 +626,7 @@ void runner::generate()
                    !lag_max_ns_.compare_exchange_weak(prev, static_cast<uint64_t>(lag))) {
             }
         }
-        if (!send_one(d.peer, h, size, scratch, true)) {
+        if (!send_one(d.peer, h, size, scratch, true, open ? intended : 0)) {
             inflight_--;
             if (request) {
                 std::lock_guard<std::mutex> lock(tm_);
@@ -715,7 +731,12 @@ void runner::on_message(const mdp::received_message& m)
         responses_received_++;
         rtt_hist_.record(static_cast<uint64_t>(std::max<int64_t>(0, now - static_cast<int64_t>(h.ref_ts))));
         std::lock_guard<std::mutex> lock(tm_);
-        if (req_open_.erase({ m.peer, h.ref_seq }) != 0) {
+        auto open_request = req_open_.find({ m.peer, h.ref_seq });
+        if (open_request != req_open_.end()) {
+            if (open_request->second != 0) {
+                rtt_intended_hist_.record(static_cast<uint64_t>(std::max<int64_t>(0, now - open_request->second)));
+            }
+            req_open_.erase(open_request);
             complete_one();
         } else {
             late_responses_++;
@@ -909,32 +930,33 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.cpu_send_thread_s = threads_at_end_.send_s;
     s.cpu_app_threads_s = threads_at_end_.app_s;
 
-    auto fill = [](const histogram& h, auto& count, auto& mean, auto& p50, auto& p90, auto& p99, auto& p999, auto& max) {
+    // The histogram of one summary kind: samples, mean and percentiles in microseconds.
+    auto fill = [](const mdp::histogram& h,
+                   auto& count,
+                   auto& mean,
+                   auto& p50,
+                   auto& p90,
+                   auto& p95,
+                   auto& p99,
+                   auto& p999,
+                   auto& max) {
         count = h.count();
         mean = h.mean() / 1e3;
         p50 = static_cast<double>(h.quantile(0.5)) / 1e3;
         p90 = static_cast<double>(h.quantile(0.9)) / 1e3;
+        p95 = static_cast<double>(h.quantile(0.95)) / 1e3;
         p99 = static_cast<double>(h.quantile(0.99)) / 1e3;
         p999 = static_cast<double>(h.quantile(0.999)) / 1e3;
         max = static_cast<double>(h.max()) / 1e3;
     };
-    fill(confirm_hist_,
-         s.confirm_count,
-         s.confirm_us_mean,
-         s.confirm_us_p50,
-         s.confirm_us_p90,
-         s.confirm_us_p99,
-         s.confirm_us_p999,
-         s.confirm_us_max);
-    fill(oneway_hist_,
-         s.oneway_count,
-         s.oneway_us_mean,
-         s.oneway_us_p50,
-         s.oneway_us_p90,
-         s.oneway_us_p99,
-         s.oneway_us_p999,
-         s.oneway_us_max);
-    fill(rtt_hist_, s.rtt_count, s.rtt_us_mean, s.rtt_us_p50, s.rtt_us_p90, s.rtt_us_p99, s.rtt_us_p999, s.rtt_us_max);
+#define FILL(hist, p)                                                                                                          \
+    fill(hist, s.p##_count, s.p##_us_mean, s.p##_us_p50, s.p##_us_p90, s.p##_us_p95, s.p##_us_p99, s.p##_us_p999, s.p##_us_max)
+    FILL(confirm_hist_, confirm);
+    FILL(confirm_intended_hist_, confirm_intended);
+    FILL(oneway_hist_, oneway);
+    FILL(rtt_hist_, rtt);
+    FILL(rtt_intended_hist_, rtt_intended);
+#undef FILL
 
     if (st.counters.tx_data_bytes > 0) {
         uint64_t first = first_serial_bytes_;

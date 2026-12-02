@@ -47,7 +47,8 @@ mdp_peer::mdp_peer(mdp::peer_id id,
                    const mdp::config& cfg,
                    std::shared_ptr<mdp::reassembly_budget> budget,
                    uint64_t incarnation) :
-    id(id), addr(addr), created_ns(std::chrono::steady_clock::now().time_since_epoch().count()), swin(sender_params(cfg)),
+    id(id), addr(addr), created_ns(std::chrono::steady_clock::now().time_since_epoch().count()),
+    latency(cfg.latency_histograms ? std::make_unique<mdp::latency_set>() : nullptr), swin(sender_params(cfg)),
     rwin(receiver_params(cfg, std::move(budget))), hold_limit(hold_limit_of(cfg)), my_inc(incarnation)
 {
 }
@@ -163,11 +164,11 @@ void mdp_peer::collect_tx(mdp::time_point now,
         // Data wait until the peer has answered our incarnation; a message that waits for as
         // long as the retransmissions of a sent one would take ends like it.
         while (!out_queue.empty() && out_queue.front().queued_at + hold_limit <= now) {
-            const mdp::msg_id id = out_queue.front().id;
+            const queued_message m = std::move(out_queue.front());
             out_queue.pop_front();
-            swin.skip(id);
-            set_state(id, message_status::queued, message_status::timed_out);
-            events.push_back({ sender_window::event_kind::timeout, id });
+            swin.skip(m.id);
+            set_state(m.id, message_status::queued, message_status::timed_out);
+            events.push_back({ sender_window::event_kind::timeout, m.id, m.queued_at, {}, m.payload->size() });
         }
         return;
     }
@@ -200,7 +201,7 @@ void mdp_peer::collect_tx(mdp::time_point now,
         }
         queued_message m = std::move(out_queue.front());
         out_queue.pop_front();
-        swin.on_sent(m.id, m.payload, now);
+        swin.on_sent(m.id, m.payload, now, m.queued_at);
         set_state(m.id, message_status::queued, message_status::sent);
         if (!swin.is_multipart(m.payload->size())) {
             items.push_back({ m.id, std::move(m.payload), false });
@@ -289,6 +290,9 @@ mdp::peer_stats mdp_peer::stats_snapshot()
     s.id = id;
     s.address = mdp::to_string(addr);
     s.counters = ctrs.load();
+    if (latency) {
+        s.latency = latency->summary();
+    }
     {
         std::lock_guard<std::mutex> lock(mtx);
         s.gauges.pending_transmissions = swin.pending();

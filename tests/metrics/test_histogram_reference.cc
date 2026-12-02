@@ -4,7 +4,7 @@
 // below that sample and below it times 9/8 (exact for samples under 8); it never exceeds the
 // maximum, and percentiles do not decrease with q.
 #include "check.h"
-#include "histogram.h"
+#include "mdp/histogram.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,7 @@
 
 static void one(const char* name, const std::vector<uint64_t>& samples)
 {
-    peer::histogram h;
+    mdp::histogram h;
     for (uint64_t v : samples) {
         h.record(v);
     }

@@ -12,6 +12,7 @@
 #include "receiver_window.h"
 #include "sender_window.h"
 #include "stat_counters.h"
+#include "timing.h"
 #include "wire.h"
 
 #include <atomic>
@@ -46,6 +47,9 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     // Counters of the datagrams attributed to this peer.
     atomic_counters ctrs;
+
+    // The latency histograms of this peer; null when config::latency_histograms is off.
+    const std::unique_ptr<mdp::latency_set> latency;
 
     // Received messages of this peer in the instance's delivery queue (changed
     // under the instance's rx_mutex).

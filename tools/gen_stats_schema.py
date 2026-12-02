@@ -45,6 +45,9 @@ def build():
     sock = fields(text, "MDP_SOCKET_SIZES")
     gauges = fields(text, "MDP_GAUGES")
     peer_gauges = fields(text, "MDP_PEER_GAUGES")
+    kinds = fields(text, "MDP_LATENCY_KINDS")
+    latency_fields = fields(text, "MDP_LATENCY_FIELDS")
+    trace = fields(text, "MDP_TRACE_FIELDS")
 
     peer_props = {
         "id": uint("Peer number, in order of creation"),
@@ -54,6 +57,7 @@ def build():
     }
     for n, d in peer_gauges:
         peer_props[n] = uint(d)
+    peer_props["latency"] = {"$ref": "#/$defs/latency"}
 
     columns = (["schema", "t_ms", "scope", "peer", "address"] + [n for n, _ in counters] + [n for n, _ in gauges]
                + [n for n, _ in peer_gauges] + [n for n, _ in io] + [n for n, _ in sock])
@@ -74,6 +78,9 @@ def build():
             "io": {"$ref": "#/$defs/io"},
             "socket": {"$ref": "#/$defs/socket"},
             "gauges": {"$ref": "#/$defs/gauges"},
+            "latency_histograms": {"type": "boolean", "description": "The latency histograms are on (config latency_histograms); when false every latency summary is zero: not measured"},
+            "latency": {"$ref": "#/$defs/latency"},
+            "trace": {"$ref": "#/$defs/trace"},
             "peers": {"type": "array", "items": {"$ref": "#/$defs/peer"}},
         }),
         "$defs": {
@@ -81,6 +88,9 @@ def build():
             "io": obj({n: uint(d) for n, d in io}),
             "socket": obj({n: uint(d) for n, d in sock}),
             "gauges": obj({n: uint(d) for n, d in gauges}),
+            "latency_summary": obj({n: uint(d) for n, d in latency_fields}),
+            "latency": obj({n: {"$ref": "#/$defs/latency_summary", "description": d} for n, d in kinds}),
+            "trace": obj({n: uint(d) for n, d in trace}),
             "peer": obj(peer_props),
         },
     }

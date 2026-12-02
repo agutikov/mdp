@@ -28,10 +28,30 @@
  * than the instance total: `rx_other` and any malformed datagram from an address
  * that is not a known peer carry no peer (a malformed datagram never creates one).
  *
+ * Latency histograms (config::latency_histograms, off by default). The library
+ * stamps `steady_clock` readings it already takes: the send() call, the moment
+ * the sender thread takes a message from its queue for the first datagram, the
+ * moment the receiver thread handles the peer's confirmation of receipt (event
+ * received_by_peer), the moment a received message enters the receive queue and
+ * the moment receive() returns it. The differences are kept in fixed-memory
+ * log-linear histograms (mdp/histogram.h, each percentile within 12.5 % above the
+ * true value) per peer and for the instance, summarised in `latency`; the
+ * second, delivered confirmation is not timed. Messages that were not confirmed
+ * (timed out, ended by a restart) are in none of the sender-side histograms.
+ * With the histograms off every summary is zero and `latency_histograms` is false:
+ * a zero then means "not measured".
+ *
+ * Message trace (config::message_trace_capacity, 0 = off): a ring of the
+ * last records, one per message that reached an outcome at the sender (confirmed,
+ * timed out, ended by a restart) and one per message returned by receive(),
+ * with the same stamps; older records are overwritten and counted. Read with
+ * context::message_trace().
+ *
  * Output formats (docs/stats-schema.json is generated from this file):
  *   stats_to_json()      one JSON document per snapshot
  *   stats_csv_writer     CSV time series, one instance row and one row per peer
- *                        per call to write()
+ *                        per call to write(); counters and gauges only (the
+ *                        latency summaries are in the JSON document)
  */
 
 #include <cstdint>
@@ -42,7 +62,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 8
+#define MDP_STATS_SCHEMA_VERSION 9
 
 // clang-format off
 
@@ -135,6 +155,29 @@
     X(ccmid, "Highest message id we sent that the peer confirmed (complete_confirmed_msg_id)") \
     X(pccmid, "Watermark announced by the peer (peers_complete_confirmed_msg_id)")
 
+// The latency kinds: X(name, description). Times are differences of steady_clock readings.
+#define MDP_LATENCY_KINDS(X) \
+    X(queue_wait, "Messages the peer confirmed: send() call to the start of the sender-thread round that took the message from the queue for its first datagram (the call itself if it came later)") \
+    X(confirm, "Messages the peer confirmed: send() call to the handling of the peer's confirmation of receipt (retransmissions included; the application sees the event later, at poll_events())") \
+    X(network, "Messages the peer confirmed: first transmission to the handling of the confirmation (confirm = queue_wait + network for every message)") \
+    X(receive_wait, "Messages returned by receive(): entry into the receive queue to the return of receive()")
+
+// The summary of one latency kind: X(name, description).
+#define MDP_LATENCY_FIELDS(X) \
+    X(count, "Samples") \
+    X(sum_ns, "Sum of the samples, nanoseconds (exact)") \
+    X(p50_ns, "Median, nanoseconds (never below, less than 12.5 % above the true value)") \
+    X(p95_ns, "95th percentile, nanoseconds") \
+    X(p99_ns, "99th percentile, nanoseconds") \
+    X(p999_ns, "99.9th percentile, nanoseconds") \
+    X(max_ns, "Largest sample, nanoseconds (exact)")
+
+// The message trace: X(name, description).
+#define MDP_TRACE_FIELDS(X) \
+    X(capacity, "Records the ring holds (config::message_trace_capacity)") \
+    X(records, "Records written since the start, overwritten ones included") \
+    X(overwritten, "Records overwritten by newer ones (records minus those still in the ring)")
+
 // clang-format on
 
 namespace mdp {
@@ -167,6 +210,27 @@ struct gauges
 #undef X
 };
 
+struct latency_summary
+{
+#define X(name, desc) uint64_t name = 0;
+    MDP_LATENCY_FIELDS(X)
+#undef X
+};
+
+struct latencies
+{
+#define X(name, desc) latency_summary name;
+    MDP_LATENCY_KINDS(X)
+#undef X
+};
+
+struct trace_stats
+{
+#define X(name, desc) uint64_t name = 0;
+    MDP_TRACE_FIELDS(X)
+#undef X
+};
+
 struct peer_stats
 {
     uint64_t id = 0;
@@ -176,6 +240,7 @@ struct peer_stats
 #define X(name, desc) uint64_t name = 0;
     MDP_PEER_GAUGES(X)
 #undef X
+    mdp::latencies latency; // zero when the histograms are off
 };
 
 struct stats
@@ -184,9 +249,37 @@ struct stats
     mdp::counters counters; // the instance, all peers and unattributed datagrams
     mdp::io_counters io;
     mdp::socket_sizes socket;
-    mdp::gauges gauges; // sums over the peers
+    mdp::gauges gauges;              // sums over the peers
+    bool latency_histograms = false; // config::latency_histograms: when false the summaries are zero
+    mdp::latencies latency;          // the instance: all peers, evicted ones included
+    mdp::trace_stats trace;
     uint64_t peer_count = 0;
     std::vector<peer_stats> peers; // in order of creation
+};
+
+// How a record of the message trace ended.
+enum class record_kind
+{
+    confirmed,      // sent, and the peer confirmed receipt
+    timed_out,      // sent (or kept waiting), given up after the retry limit
+    peer_restarted, // sent, ended because the peer started a new run
+    received,       // returned to the application by receive()
+};
+
+const char* to_string(record_kind kind);
+
+// One message of the trace. All times are steady_clock readings in nanoseconds
+// since the clock's epoch, the clock an application reads with
+// std::chrono::steady_clock::now().time_since_epoch().
+struct message_record
+{
+    record_kind kind = record_kind::confirmed;
+    uint64_t peer = 0;
+    uint64_t id = 0;         // the id the sender gave the message
+    uint64_t size = 0;       // payload bytes
+    int64_t sent_ns = 0;     // sent: the send() call; received: the entry into the receive queue
+    int64_t first_tx_ns = 0; // sent: the sender thread took it from the queue (0: it never did); received: 0
+    int64_t end_ns = 0;      // sent: the outcome was handled; received: receive() returned it
 };
 
 // One JSON document (schema: docs/stats-schema.json), no trailing newline.

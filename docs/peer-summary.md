@@ -2,7 +2,7 @@
 
 Generated from `src/peer/summary.h` by `tools/gen_peer_schema.py`; do not edit.
 
-Schema version 1. `mdp_peer --json PATH` writes one JSON object with these fields, a
+Schema version 2. `mdp_peer --json PATH` writes one JSON object with these fields, a
 `sources` array (one entry per stream received) and `stats` (the library statistics, see
 [statistics.md](statistics.md)); `--summary-csv PATH` writes a header and one row of the flat fields in
 this order. The machine-readable form is [peer-summary-schema.json](peer-summary-schema.json).
@@ -83,13 +83,23 @@ this order. The machine-readable form is [peer-summary-schema.json](peer-summary
 | `confirm_us_mean` | number | Time from send() to the received confirmation, mean, microseconds |
 | `confirm_us_p50` | number | Time from send() to the received confirmation, median, microseconds |
 | `confirm_us_p90` | number | Time from send() to the received confirmation, 90th percentile, microseconds |
+| `confirm_us_p95` | number | Time from send() to the received confirmation, 95th percentile, microseconds |
 | `confirm_us_p99` | number | Time from send() to the received confirmation, 99th percentile, microseconds |
 | `confirm_us_p999` | number | Time from send() to the received confirmation, 99.9th percentile, microseconds |
 | `confirm_us_max` | number | Time from send() to the received confirmation, maximum, microseconds |
+| `confirm_intended_count` | integer | Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), samples |
+| `confirm_intended_us_mean` | number | Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), mean, microseconds |
+| `confirm_intended_us_p50` | number | Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), median, microseconds |
+| `confirm_intended_us_p90` | number | Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), 90th percentile, microseconds |
+| `confirm_intended_us_p95` | number | Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), 95th percentile, microseconds |
+| `confirm_intended_us_p99` | number | Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), 99th percentile, microseconds |
+| `confirm_intended_us_p999` | number | Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), 99.9th percentile, microseconds |
+| `confirm_intended_us_max` | number | Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), maximum, microseconds |
 | `oneway_count` | integer | Time from building a message to its receipt (same host clock only), samples |
 | `oneway_us_mean` | number | Time from building a message to its receipt (same host clock only), mean, microseconds |
 | `oneway_us_p50` | number | Time from building a message to its receipt (same host clock only), median, microseconds |
 | `oneway_us_p90` | number | Time from building a message to its receipt (same host clock only), 90th percentile, microseconds |
+| `oneway_us_p95` | number | Time from building a message to its receipt (same host clock only), 95th percentile, microseconds |
 | `oneway_us_p99` | number | Time from building a message to its receipt (same host clock only), 99th percentile, microseconds |
 | `oneway_us_p999` | number | Time from building a message to its receipt (same host clock only), 99.9th percentile, microseconds |
 | `oneway_us_max` | number | Time from building a message to its receipt (same host clock only), maximum, microseconds |
@@ -97,9 +107,18 @@ this order. The machine-readable form is [peer-summary-schema.json](peer-summary
 | `rtt_us_mean` | number | reqresp: round trip time of a request, mean, microseconds |
 | `rtt_us_p50` | number | reqresp: round trip time of a request, median, microseconds |
 | `rtt_us_p90` | number | reqresp: round trip time of a request, 90th percentile, microseconds |
+| `rtt_us_p95` | number | reqresp: round trip time of a request, 95th percentile, microseconds |
 | `rtt_us_p99` | number | reqresp: round trip time of a request, 99th percentile, microseconds |
 | `rtt_us_p999` | number | reqresp: round trip time of a request, 99.9th percentile, microseconds |
 | `rtt_us_max` | number | reqresp: round trip time of a request, maximum, microseconds |
+| `rtt_intended_count` | integer | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), samples |
+| `rtt_intended_us_mean` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), mean, microseconds |
+| `rtt_intended_us_p50` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), median, microseconds |
+| `rtt_intended_us_p90` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 90th percentile, microseconds |
+| `rtt_intended_us_p95` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 95th percentile, microseconds |
+| `rtt_intended_us_p99` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 99th percentile, microseconds |
+| `rtt_intended_us_p999` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 99.9th percentile, microseconds |
+| `rtt_intended_us_max` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), maximum, microseconds |
 | `retransmitted_bytes_share` | number | Share of the datagram bytes sent that were not the first transmission of a message (filter duplicates included) |
 | `reassembly_bytes_peak` | integer | Highest reassembly memory seen in a statistics sample, bytes |
 | `drain_completed` | boolean | Nothing was pending when the drain ended and the library was quiet |

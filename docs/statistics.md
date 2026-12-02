@@ -69,6 +69,40 @@ any thread at any time, also after `stop()`.
   buffer drops datagrams in the kernel, where no counter of the instance sees
   them (the host's `Udp: RcvbufErrors` in `/proc/net/snmp` does).
 
+## Timing
+
+Off by default: with `latency_histograms=false` and `message_trace_capacity=0` nothing is
+stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` hold it), and
+`stats.latency_histograms` is false, which is how a zero in `latency` reads: not measured.
+
+- **Stamps.** All are `steady_clock` readings the library takes anyway: the `send()` call,
+  the start of the sender-thread round that takes the message from its queue for its first
+  datagram (the call itself if it came later), the moment the receiver thread handles the peer's
+  confirmation of receipt (the event `received_by_peer`; the application sees the event at
+  `poll_events()`, later), the moment a received message enters the receive queue, and the return
+  of `receive()`. The second, delivered confirmation is not stamped.
+- **Histograms** (`latency_histograms=true`): per peer and for the instance (evicted peers
+  included), four kinds in `latency`: `queue_wait` (call to first datagram), `confirm` (call to
+  confirmation), `network` (first datagram to confirmation) of the messages the peer confirmed, so
+  that for every message `confirm = queue_wait + network` and the three `sum_ns` agree exactly;
+  and `receive_wait` (receive queue entry to `receive()`) of the messages returned. A message that
+  was not confirmed (timed out, ended by a restart) is in none of the first three. Each summary
+  has `count`, `sum_ns`, `p50_ns`, `p95_ns`, `p99_ns`, `p999_ns` and `max_ns`. The histogram is
+  `mdp/histogram.h`: 512 buckets, 8 sub-buckets per power of two, 4 KiB per histogram (16 KiB per
+  peer, as much for the instance), fixed whatever the number of samples. A percentile is never
+  below the true value and less than 12.5 % above it; the maximum and the sum are exact
+  (`metrics_histogram` holds the bound against an exact sorted reference). Recording is a few
+  relaxed atomic additions per sample, no lock and no allocation; a snapshot taken while the
+  instance runs is not one instant (its count is the sum of the buckets it read).
+- **Message trace** (`message_trace_capacity` = records): a ring of the last records, one per
+  message that reached an outcome at the sender (`confirmed`, `timed_out`, `peer_restarted`) and one
+  per message `receive()` returned (`received`), each with its stamps in nanoseconds of
+  `steady_clock` (see `message_record`). `context::message_trace(out)` appends the records,
+  oldest first. A full ring overwrites its oldest record; `trace.records`, `trace.capacity` and
+  `trace.overwritten` say how many were written, held and lost. Memory is fixed at capacity times
+  the record size; the ring is written under one short lock.
+- The CSV time series carries counters and gauges only; the summaries are in the JSON document.
+
 ## Machine-readable output
 
 - `mdp::stats_to_json(stats)` returns one JSON document.

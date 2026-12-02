@@ -78,10 +78,16 @@ public:
         peer_restarted,   // the peer started a new run: the outcome is unknown
     };
 
+    // Stamps (steady_clock) of the message an event ends, for the timing statistics: set
+    // for received, timeout and peer_restarted events of messages that were sent (zero
+    // for the second confirmation, which is not timed).
     struct event
     {
         event_kind kind;
         msg_id id;
+        time_point queued_at{}; // the send() call (zero: not known to the window)
+        time_point first_tx{};  // the message was taken for its first transmission
+        uint64_t size = 0;      // payload bytes
     };
 
     struct actions
@@ -98,8 +104,9 @@ public:
 
     // The first transmission of `id` (ids are strictly increasing) happens now.
     // For a message sent as blocks nothing is transmitted yet: take() hands out
-    // its blocks.
-    void on_sent(msg_id id, payload_ptr payload, time_point now);
+    // its blocks. `queued_at` is the time of the send() call, kept for the events; the first
+    // transmission is stamped `now`, or `queued_at` if that is later (the round began before the call).
+    void on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at = {});
 
     // Message `id` was given up before it was ever transmitted: the ids up to it
     // are settled for the watermark (it never holds the watermark back).
@@ -170,6 +177,7 @@ private:
         payload_ptr payload;
         uint32_t attempts = 0;
         time_point deadline;
+        time_point queued_at, first_tx;
         std::unique_ptr<block_state> blocks; // null for a single-packet message
     };
 
@@ -187,6 +195,7 @@ private:
     void settle(msg_id id, time_point now, actions& a); // pending -> awaiting_delivery
     void erase_deadlines(msg_id id, entry& e);
     void abandon(msg_id id, actions& a);
+    static event ended(event_kind kind, msg_id id, const entry& e);
 };
 
 } // namespace mdp

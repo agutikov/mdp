@@ -165,6 +165,23 @@ struct key_entry
       [](config& c, const std::string& v) { c.field = parse_cpu(#field, v); },                                                 \
       [](const config& c) { return c.field < 0 ? std::string("any") : std::to_string(c.field); } }
 
+bool parse_flag(const std::string& key, const std::string& text)
+{
+    if (text == "true") {
+        return true;
+    }
+    if (text == "false") {
+        return false;
+    }
+    bad(key, text, "expected true or false");
+    return false;
+}
+
+#define FLAG_KEY(field)                                                                                                        \
+    { #field,                                                                                                                  \
+      [](config& c, const std::string& v) { c.field = parse_flag(#field, v); },                                                \
+      [](const config& c) { return std::string(c.field ? "true" : "false"); } }
+
 const key_entry* keys(size_t& n)
 {
     static const key_entry table[] = {
@@ -230,6 +247,8 @@ const key_entry* keys(size_t& n)
         SIZE_KEY(socket_send_buffer),
         CPU_KEY(receiver_cpu),
         CPU_KEY(sender_cpu),
+        FLAG_KEY(latency_histograms),
+        SIZE_KEY(message_trace_capacity),
     };
     n = sizeof(table) / sizeof(table[0]);
     return table;

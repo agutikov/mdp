@@ -220,7 +220,7 @@ static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_pe
                            ended.size());
     }
     if (!ended.empty()) {
-        inst.publish_events(*peer, ended);
+        inst.publish_events(*peer, ended, now);
     }
     if (o.restarted && inst.cfg.on_peer_restarted) {
         inst.cfg.on_peer_restarted(peer->id, peer->addr);
@@ -261,7 +261,7 @@ static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_pe
     // Producer side (we sent the data): what the peer says about our messages
     if (!entries.empty()) {
         auto a = peer->on_entries(entries, now);
-        inst.publish_events(*peer, a.events);
+        inst.publish_events(*peer, a.events, now);
         if (a.ignored_entries) {
             add(peer->ctrs.confirmations_ignored, a.ignored_entries);
             add(inst.ctrs.confirmations_ignored, a.ignored_entries);
@@ -270,7 +270,7 @@ static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_pe
     }
     for (const auto& e : block_entries) {
         auto a = peer->on_block_entry(e, now);
-        inst.publish_events(*peer, a.events);
+        inst.publish_events(*peer, a.events, now);
         if (a.ignored_entries) {
             add(peer->ctrs.confirmations_ignored, a.ignored_entries);
             add(inst.ctrs.confirmations_ignored, a.ignored_entries);

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "mdp_peer summary (--json)",
   "x-generated-by": "tools/gen_peer_schema.py from src/peer/summary.h; do not edit",
-  "x-schema-version": 1,
+  "x-schema-version": 2,
   "x-csv-columns": [
     "schema",
     "tool",
@@ -78,13 +78,23 @@
     "confirm_us_mean",
     "confirm_us_p50",
     "confirm_us_p90",
+    "confirm_us_p95",
     "confirm_us_p99",
     "confirm_us_p999",
     "confirm_us_max",
+    "confirm_intended_count",
+    "confirm_intended_us_mean",
+    "confirm_intended_us_p50",
+    "confirm_intended_us_p90",
+    "confirm_intended_us_p95",
+    "confirm_intended_us_p99",
+    "confirm_intended_us_p999",
+    "confirm_intended_us_max",
     "oneway_count",
     "oneway_us_mean",
     "oneway_us_p50",
     "oneway_us_p90",
+    "oneway_us_p95",
     "oneway_us_p99",
     "oneway_us_p999",
     "oneway_us_max",
@@ -92,9 +102,18 @@
     "rtt_us_mean",
     "rtt_us_p50",
     "rtt_us_p90",
+    "rtt_us_p95",
     "rtt_us_p99",
     "rtt_us_p999",
     "rtt_us_max",
+    "rtt_intended_count",
+    "rtt_intended_us_mean",
+    "rtt_intended_us_p50",
+    "rtt_intended_us_p90",
+    "rtt_intended_us_p95",
+    "rtt_intended_us_p99",
+    "rtt_intended_us_p999",
+    "rtt_intended_us_max",
     "retransmitted_bytes_share",
     "reassembly_bytes_peak",
     "drain_completed",
@@ -179,13 +198,23 @@
     "confirm_us_mean",
     "confirm_us_p50",
     "confirm_us_p90",
+    "confirm_us_p95",
     "confirm_us_p99",
     "confirm_us_p999",
     "confirm_us_max",
+    "confirm_intended_count",
+    "confirm_intended_us_mean",
+    "confirm_intended_us_p50",
+    "confirm_intended_us_p90",
+    "confirm_intended_us_p95",
+    "confirm_intended_us_p99",
+    "confirm_intended_us_p999",
+    "confirm_intended_us_max",
     "oneway_count",
     "oneway_us_mean",
     "oneway_us_p50",
     "oneway_us_p90",
+    "oneway_us_p95",
     "oneway_us_p99",
     "oneway_us_p999",
     "oneway_us_max",
@@ -193,9 +222,18 @@
     "rtt_us_mean",
     "rtt_us_p50",
     "rtt_us_p90",
+    "rtt_us_p95",
     "rtt_us_p99",
     "rtt_us_p999",
     "rtt_us_max",
+    "rtt_intended_count",
+    "rtt_intended_us_mean",
+    "rtt_intended_us_p50",
+    "rtt_intended_us_p90",
+    "rtt_intended_us_p95",
+    "rtt_intended_us_p99",
+    "rtt_intended_us_p999",
+    "rtt_intended_us_max",
     "retransmitted_bytes_share",
     "reassembly_bytes_peak",
     "drain_completed",
@@ -209,7 +247,7 @@
       "type": "integer",
       "description": "Summary schema version",
       "minimum": 0,
-      "const": 1
+      "const": 2
     },
     "tool": {
       "type": "string",
@@ -533,6 +571,10 @@
       "type": "number",
       "description": "Time from send() to the received confirmation, 90th percentile, microseconds"
     },
+    "confirm_us_p95": {
+      "type": "number",
+      "description": "Time from send() to the received confirmation, 95th percentile, microseconds"
+    },
     "confirm_us_p99": {
       "type": "number",
       "description": "Time from send() to the received confirmation, 99th percentile, microseconds"
@@ -544,6 +586,39 @@
     "confirm_us_max": {
       "type": "number",
       "description": "Time from send() to the received confirmation, maximum, microseconds"
+    },
+    "confirm_intended_count": {
+      "type": "integer",
+      "description": "Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), samples",
+      "minimum": 0
+    },
+    "confirm_intended_us_mean": {
+      "type": "number",
+      "description": "Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), mean, microseconds"
+    },
+    "confirm_intended_us_p50": {
+      "type": "number",
+      "description": "Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), median, microseconds"
+    },
+    "confirm_intended_us_p90": {
+      "type": "number",
+      "description": "Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), 90th percentile, microseconds"
+    },
+    "confirm_intended_us_p95": {
+      "type": "number",
+      "description": "Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), 95th percentile, microseconds"
+    },
+    "confirm_intended_us_p99": {
+      "type": "number",
+      "description": "Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), 99th percentile, microseconds"
+    },
+    "confirm_intended_us_p999": {
+      "type": "number",
+      "description": "Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), 99.9th percentile, microseconds"
+    },
+    "confirm_intended_us_max": {
+      "type": "number",
+      "description": "Open loop: time from the intended send time to the received confirmation (no samples in a closed loop), maximum, microseconds"
     },
     "oneway_count": {
       "type": "integer",
@@ -561,6 +636,10 @@
     "oneway_us_p90": {
       "type": "number",
       "description": "Time from building a message to its receipt (same host clock only), 90th percentile, microseconds"
+    },
+    "oneway_us_p95": {
+      "type": "number",
+      "description": "Time from building a message to its receipt (same host clock only), 95th percentile, microseconds"
     },
     "oneway_us_p99": {
       "type": "number",
@@ -591,6 +670,10 @@
       "type": "number",
       "description": "reqresp: round trip time of a request, 90th percentile, microseconds"
     },
+    "rtt_us_p95": {
+      "type": "number",
+      "description": "reqresp: round trip time of a request, 95th percentile, microseconds"
+    },
     "rtt_us_p99": {
       "type": "number",
       "description": "reqresp: round trip time of a request, 99th percentile, microseconds"
@@ -602,6 +685,39 @@
     "rtt_us_max": {
       "type": "number",
       "description": "reqresp: round trip time of a request, maximum, microseconds"
+    },
+    "rtt_intended_count": {
+      "type": "integer",
+      "description": "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), samples",
+      "minimum": 0
+    },
+    "rtt_intended_us_mean": {
+      "type": "number",
+      "description": "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), mean, microseconds"
+    },
+    "rtt_intended_us_p50": {
+      "type": "number",
+      "description": "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), median, microseconds"
+    },
+    "rtt_intended_us_p90": {
+      "type": "number",
+      "description": "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 90th percentile, microseconds"
+    },
+    "rtt_intended_us_p95": {
+      "type": "number",
+      "description": "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 95th percentile, microseconds"
+    },
+    "rtt_intended_us_p99": {
+      "type": "number",
+      "description": "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 99th percentile, microseconds"
+    },
+    "rtt_intended_us_p999": {
+      "type": "number",
+      "description": "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 99.9th percentile, microseconds"
+    },
+    "rtt_intended_us_max": {
+      "type": "number",
+      "description": "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), maximum, microseconds"
     },
     "retransmitted_bytes_share": {
       "type": "number",

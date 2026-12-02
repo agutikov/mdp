@@ -2,7 +2,12 @@
 
 namespace mdp {
 
-void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now)
+sender_window::event sender_window::ended(event_kind kind, msg_id id, const entry& e)
+{
+    return { kind, id, e.queued_at, e.first_tx, e.payload->size() };
+}
+
+void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at)
 {
     if (id <= last_sent_) {
         anomalies_++;
@@ -11,6 +16,9 @@ void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now)
     last_sent_ = id;
     entry e;
     e.payload = std::move(payload);
+    e.queued_at = queued_at;
+    // `now` is the start of the sender round; a message queued during the round has not waited for it.
+    e.first_tx = std::max(now, queued_at);
     if (is_multipart(e.payload->size())) {
         auto b = std::make_unique<block_state>();
         b->count = static_cast<uint32_t>(blocks::block_count(e.payload->size(), params_.block_size));
@@ -46,15 +54,15 @@ void sender_window::abandon(msg_id id, actions& a)
 {
     auto it = pending_.find(id);
     erase_deadlines(id, it->second);
+    a.events.push_back(ended(event_kind::timeout, id, it->second));
     pending_.erase(it);
-    a.events.push_back({ event_kind::timeout, id });
 }
 
 sender_window::actions sender_window::abandon_all()
 {
     actions a;
     for (auto& [id, e] : pending_) {
-        a.events.push_back({ event_kind::peer_restarted, id });
+        a.events.push_back(ended(event_kind::peer_restarted, id, e));
     }
     for (const auto& [id, deadline] : awaiting_) {
         a.events.push_back({ event_kind::delivery_timeout, id });
@@ -168,8 +176,8 @@ void sender_window::settle(msg_id id, time_point now, actions& a)
 {
     auto it = pending_.find(id);
     erase_deadlines(id, it->second);
+    a.events.push_back(ended(event_kind::received, id, it->second));
     pending_.erase(it);
-    a.events.push_back({ event_kind::received, id });
     time_point d = now + params_.delivery_timeout;
     awaiting_.emplace(id, d);
     awaiting_by_deadline_.insert({ d, id });

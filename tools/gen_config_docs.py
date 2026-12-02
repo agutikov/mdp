@@ -21,6 +21,7 @@ KINDS = {
     "count": "integer",
     "level": "log level",
     "cpu": "CPU number or `any`",
+    "flag": "`true` or `false`",
     "text": "text",
 }
 

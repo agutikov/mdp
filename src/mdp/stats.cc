@@ -29,6 +29,21 @@ void csv_gauges(std::string& row, const gauges& g)
 
 } // namespace
 
+const char* to_string(record_kind kind)
+{
+    switch (kind) {
+        case record_kind::confirmed:
+            return "confirmed";
+        case record_kind::timed_out:
+            return "timed_out";
+        case record_kind::peer_restarted:
+            return "peer_restarted";
+        case record_kind::received:
+            return "received";
+    }
+    return "?";
+}
+
 std::string stats_to_json(const stats& s)
 {
     // The structs of stats.h are aggregates; Glaze reflects their members in

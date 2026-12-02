@@ -32,6 +32,9 @@ def check(value, schema, root, path, errors):
     elif t == "string":
         if not isinstance(value, str):
             errors.append("%s: not a string" % path)
+    elif t == "boolean":
+        if not isinstance(value, bool):
+            errors.append("%s: not a boolean" % path)
     elif t == "array":
         if not isinstance(value, list):
             errors.append("%s: not an array" % path)

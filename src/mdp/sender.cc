@@ -233,7 +233,7 @@ static void sender_prepare_data_messages(mdp::context::impl& inst, mdp_peer& pee
     std::vector<mdp_peer::tx_item> items;
     std::vector<mdp::sender_window::event> events;
     peer.collect_tx(now, std::min(room, 32), inst.cfg.max_enqueued_packets, items, events);
-    inst.publish_events(peer, events);
+    inst.publish_events(peer, events, now);
     inst.note_anomalies(peer);
     const uint64_t p = static_cast<uint64_t>(sstate.payload_max_size);
     for (auto& m : items) {

@@ -10,7 +10,7 @@
 #include <vector>
 
 // Changes with any field added, removed or renamed.
-#define MDP_PEER_SUMMARY_SCHEMA_VERSION 1
+#define MDP_PEER_SUMMARY_SCHEMA_VERSION 2
 
 // clang-format off
 
@@ -20,6 +20,7 @@
     X(p##_us_mean, d, what " mean, microseconds") \
     X(p##_us_p50, d, what " median, microseconds") \
     X(p##_us_p90, d, what " 90th percentile, microseconds") \
+    X(p##_us_p95, d, what " 95th percentile, microseconds") \
     X(p##_us_p99, d, what " 99th percentile, microseconds") \
     X(p##_us_p999, d, what " 99.9th percentile, microseconds") \
     X(p##_us_max, d, what " maximum, microseconds")
@@ -96,8 +97,10 @@
     X(cpu_send_thread_s, d, "CPU time of the library sender thread, seconds") \
     X(cpu_app_threads_s, d, "CPU time of the peer's own threads, seconds") \
     MDP_PEER_HISTOGRAM(X, confirm, "Time from send() to the received confirmation,") \
+    MDP_PEER_HISTOGRAM(X, confirm_intended, "Open loop: time from the intended send time to the received confirmation (no samples in a closed loop),") \
     MDP_PEER_HISTOGRAM(X, oneway, "Time from building a message to its receipt (same host clock only),") \
     MDP_PEER_HISTOGRAM(X, rtt, "reqresp: round trip time of a request,") \
+    MDP_PEER_HISTOGRAM(X, rtt_intended, "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop),") \
     X(retransmitted_bytes_share, d, "Share of the datagram bytes sent that were not the first transmission of a message (filter duplicates included)") \
     X(reassembly_bytes_peak, u, "Highest reassembly memory seen in a statistics sample, bytes") \
     X(drain_completed, b, "Nothing was pending when the drain ended and the library was quiet") \

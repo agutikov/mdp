@@ -1,8 +1,7 @@
 // The pieces of mdp_peer on their own: size and rate syntax, the test payload,
-// the verifier's stream accounting, the histogram.
+// the verifier's stream accounting.
 #include "check.h"
 
-#include "histogram.h"
 #include "options.h"
 #include "payload.h"
 #include "verifier.h"
@@ -198,31 +197,11 @@ static void streams()
     CHECK(x.check(1, e.cspan(), h) == verdict::duplicate);
 }
 
-static void histograms()
-{
-    histogram h;
-    for (uint64_t v = 1; v <= 1000; v++) {
-        h.record(v * 1000);
-    }
-    CHECK_EQ(h.count(), 1000u);
-    CHECK_EQ(h.max(), 1'000'000u);
-    auto near = [](uint64_t got, double want) { return got >= want * 0.88 && got <= want * 1.13; };
-    CHECK(near(h.quantile(0.5), 500'000));
-    CHECK(near(h.quantile(0.99), 990'000));
-    CHECK_EQ(h.quantile(1.0), 1'000'000u);
-    histogram empty;
-    CHECK_EQ(empty.quantile(0.5), 0u);
-    histogram one;
-    one.record(5);
-    CHECK_EQ(one.quantile(0.999), 5u);
-}
-
 int main()
 {
     sizes();
     rates();
     payloads();
     streams();
-    histograms();
     return CHECK_RESULT();
 }

@@ -8,6 +8,7 @@
 #include "receiver.h"
 #include "sender.h"
 #include "stat_counters.h"
+#include "timing.h"
 
 #include <spdlog/spdlog.h>
 
@@ -34,7 +35,8 @@ struct rx_entry
     std::shared_ptr<mdp_peer> peer;
     msg_id id;
     mdp::buffer payload;
-    uint64_t generation; // the run of the peer it came from (mdp_peer::generation)
+    uint64_t generation;                           // the run of the peer it came from (mdp_peer::generation)
+    std::chrono::steady_clock::time_point entered; // when it entered the queue; set only when the timing is on
 };
 
 struct context::impl
@@ -52,6 +54,13 @@ struct context::impl
     atomic_counters ctrs;                // the whole instance
     atomic_io_counters io_ctrs;          // socket calls
     mdp::socket_sizes socket_sizes;      // what the kernel gave the socket (set before start, then read only)
+
+    // Timing (config::latency_histograms, config::message_trace_capacity): null when off. Set in the
+    // constructor, never changed. A received message is stamped when it enters the queue only if
+    // one of them exists.
+    std::unique_ptr<latency_set> latency; // the instance, every peer evicted or not
+    std::unique_ptr<trace_ring> trace;
+    bool stamp_received = false;
 
     receiver_state rstate;
     sender_state sstate;
@@ -90,8 +99,12 @@ struct context::impl
     // moved from) when the delivery queue is full.
     bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload);
 
-    // Counts and publishes what the sender window reported for `peer`.
-    void publish_events(mdp_peer& peer, std::span<const sender_window::event> events);
+    // Counts and publishes what the sender window reported for `peer`; `now` is the time the events
+    // were handled (the stamp of the confirmation).
+    void publish_events(mdp_peer& peer, std::span<const sender_window::event> events, time_point now);
+
+    // Records the timing of a message of `peer` that reached its outcome (when the timing is on).
+    void time_outcome(mdp_peer& peer, const sender_window::event& e, record_kind kind, time_point now);
 
     // Counts (and warns about) sender window misuse detected for `peer`.
     void note_anomalies(mdp_peer& peer);

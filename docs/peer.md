@@ -148,7 +148,16 @@ error.
 - **Latency.** `confirm_*` is the time from `send()` to the received
   confirmation (the sender's view, per message); `oneway_*` the time from
   building a message to receiving it (same host); `rtt_*` the round trip of a
-  request. Percentiles are log-linear histogram buckets (about 12% resolution).
+  request. Percentiles are log-linear histogram buckets (never below the true value, less than 12.5%
+  above it); every histogram has p50, p90, p95, p99, p99.9 and the maximum.
+  `confirm_intended_*` and `rtt_intended_*` count from the intended send time of an open loop
+  (`start + n / rate` for message `n`) instead of the moment the message was built: they equal the
+  plain figures plus the lag of the generator behind its schedule, so a stall of the generator
+  shows in them and not in the plain ones (`late_sends`, `schedule_lag_max_us` say how much). A closed
+  loop has no intended time and these histograms stay empty.
+- **Library timing.** The library's own histograms (`latency_histograms=true`, passed as
+  `--config latency_histograms=true`) and message trace are in the `stats` object of the JSON
+  summary; see [statistics.md](statistics.md#timing). They are off unless asked for.
 - `retransmitted_bytes_share`: datagram bytes sent beyond the first
   transmission of every message, over all datagram bytes sent
   (filter-made duplicates count as retransmissions). `reassembly_bytes_peak`

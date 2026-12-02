@@ -34,6 +34,22 @@ executable('helper_peer', 'helper_peer.cc',
     cpp_args : werror_args,
     dependencies : external_deps + [mdp_dep])
 
+# Timing: latency histograms and the message trace of a pair of instances, the concurrent histogram, and
+# the two instances polled under load (also under the thread sanitizer).
+test('timing', executable('test_timing', 'test_timing.cc',
+        include_directories : [inc, tests_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep]),
+    timeout : 300)
+
+# The timing code allocates nothing per sample, and the library makes the same allocations with the timing on
+# or off (this executable replaces operator new with a counting one).
+test('timing_alloc', executable('test_timing_alloc', 'test_timing_alloc.cc',
+        include_directories : [inc, tests_inc, internal_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep]),
+    timeout : 300)
+
 # Counters and output formats; the output files are checked by a python script
 # against the generated schema.
 stats_exe = executable('test_stats', 'test_stats.cc',

@@ -1,0 +1,145 @@
+#pragma once
+
+/**
+ * @file
+ * Log-linear histograms of non-negative integers (nanoseconds, in the library's
+ * latency statistics), with fixed memory: 512 buckets of 8 bytes (4 KiB) whatever
+ * the number of samples.
+ *
+ * Buckets. A value below 8 has a bucket of its own. A larger value v with
+ * 2^k <= v < 2^(k+1) falls into one of the 8 equal sub-buckets of that power of
+ * two, so a bucket spans at most one eighth of its lower bound.
+ *
+ * Percentiles. quantile(q) of n samples is the upper bound of the bucket that
+ * holds the sample of rank floor(q * n) in sorted order (rank n is the maximum),
+ * never above the exact maximum, which is kept separately. Therefore, for a
+ * sample x of that rank,
+ *
+ *     x <= quantile(q) < 9/8 * x      (x >= 8),    quantile(q) == x   (x < 8),
+ *
+ * the estimate never undershoots and overshoots by less than 12.5 %; percentiles
+ * do not decrease with q; the maximum and the sum are exact.
+ *
+ * histogram is for one writer thread. concurrent_histogram may be recorded to by
+ * any number of threads (relaxed atomics, no locks, no allocation) and read at any
+ * time with snapshot(); a snapshot taken while writers run is not an instant (its
+ * count is the sum of the buckets it read, its maximum is never below a sample it
+ * counted), after the writers stopped it is exact.
+ */
+
+#include <array>
+#include <atomic>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+
+namespace mdp {
+
+namespace histogram_layout {
+
+inline constexpr size_t sub_bucket_bits = 3; // 8 sub-buckets per power of two
+inline constexpr size_t buckets = 64 * (1u << sub_bucket_bits);
+
+constexpr size_t index(uint64_t v)
+{
+    if (v < (1u << sub_bucket_bits)) {
+        return static_cast<size_t>(v);
+    }
+    const int log = 63 - std::countl_zero(v);
+    return static_cast<size_t>((log - 2) * 8 + static_cast<int>((v >> (log - 3)) & 7));
+}
+
+// The largest value that falls into bucket `i`.
+constexpr uint64_t upper_bound(size_t i)
+{
+    if (i < 8) {
+        return i;
+    }
+    const int log = static_cast<int>(i / 8) + 2;
+    const uint64_t sub = i % 8;
+    return ((8 + sub + 1) << (log - 3)) - 1;
+}
+
+} // namespace histogram_layout
+
+class histogram
+{
+public:
+    void record(uint64_t v)
+    {
+        count_++;
+        sum_ += v;
+        if (v > max_) {
+            max_ = v;
+        }
+        buckets_[histogram_layout::index(v)]++;
+    }
+
+    uint64_t count() const { return count_; }
+    uint64_t max() const { return max_; }
+    uint64_t sum() const { return sum_; }
+    double mean() const { return count_ ? static_cast<double>(sum_) / static_cast<double>(count_) : 0; }
+
+    // Upper bound of the bucket holding the q-quantile (0..1); the maximum for q = 1.
+    uint64_t quantile(double q) const
+    {
+        if (count_ == 0) {
+            return 0;
+        }
+        const uint64_t rank = static_cast<uint64_t>(q * static_cast<double>(count_));
+        if (rank >= count_) {
+            return max_;
+        }
+        uint64_t seen = 0;
+        for (size_t i = 0; i < buckets_.size(); i++) {
+            seen += buckets_[i];
+            if (seen > rank) {
+                const uint64_t upper = histogram_layout::upper_bound(i);
+                return upper < max_ ? upper : max_;
+            }
+        }
+        return max_;
+    }
+
+private:
+    friend class concurrent_histogram;
+
+    std::array<uint64_t, histogram_layout::buckets> buckets_{};
+    uint64_t count_ = 0, max_ = 0, sum_ = 0;
+};
+
+class concurrent_histogram
+{
+public:
+    void record(uint64_t v)
+    {
+        // The sum and the maximum first, the bucket last: a reader that counts a sample
+        // in its bucket finds it in the sum and in the maximum too.
+        sum_.fetch_add(v, std::memory_order_relaxed);
+        uint64_t m = max_.load(std::memory_order_relaxed);
+        while (v > m && !max_.compare_exchange_weak(m, v, std::memory_order_relaxed)) {
+        }
+        buckets_[histogram_layout::index(v)].fetch_add(1, std::memory_order_relaxed);
+    }
+
+    // A plain copy: the buckets first, then the sum and the maximum.
+    histogram snapshot() const
+    {
+        histogram h;
+        for (size_t i = 0; i < buckets_.size(); i++) {
+            const uint64_t n = buckets_[i].load(std::memory_order_relaxed);
+            h.buckets_[i] = n;
+            h.count_ += n;
+        }
+        h.sum_ = sum_.load(std::memory_order_relaxed);
+        h.max_ = max_.load(std::memory_order_relaxed);
+        return h;
+    }
+
+private:
+    std::array<std::atomic<uint64_t>, histogram_layout::buckets> buckets_{};
+    std::atomic<uint64_t> sum_{ 0 };
+    std::atomic<uint64_t> max_{ 0 };
+};
+
+} // namespace mdp

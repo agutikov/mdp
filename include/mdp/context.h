@@ -153,6 +153,11 @@ public:
     // Safe to call from any thread at any time, also after stop().
     stats stats_snapshot() const;
 
+    // Appends the records of the message trace (config::message_trace_capacity,
+    // see mdp/stats.h) to `out`, oldest first; returns how many. Nothing when the
+    // trace is off. Safe from any thread at any time, also after stop().
+    size_t message_trace(std::vector<message_record>& out) const;
+
     size_t peer_count() const;
 
     /// @name Peers

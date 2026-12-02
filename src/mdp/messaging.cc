@@ -158,7 +158,7 @@ bool context::reset_peer(const endpoint& address)
     }
     std::vector<sender_window::event> events;
     peer->reset_run(mint_incarnation(), events);
-    impl_->publish_events(*peer, events);
+    impl_->publish_events(*peer, events, std::chrono::steady_clock::now());
     if (impl_->cfg.on_peer_restarted) {
         impl_->cfg.on_peer_restarted(peer->id, peer->addr);
     }
@@ -226,6 +226,8 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
         std::shared_ptr<mdp_peer> peer;
         msg_id id;
         uint64_t generation;
+        std::chrono::steady_clock::time_point entered;
+        uint64_t size;
     };
     std::vector<taken_message> taken;
     {
@@ -235,17 +237,26 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
         }
         while (taken.size() < max && !impl_->rx_queue.empty()) {
             rx_entry& e = impl_->rx_queue.front();
+            const uint64_t size = e.payload.size();
             out.push_back({ e.peer->id, e.id, std::move(e.payload) }); // the queue entry owns it: handed over, not copied
             add(e.peer->ctrs.messages_delivered);
             add(impl_->ctrs.messages_delivered);
-            taken.push_back({ std::move(e.peer), e.id, e.generation });
+            taken.push_back({ std::move(e.peer), e.id, e.generation, e.entered, size });
             impl_->rx_queue.pop_front();
         }
     }
     // The application has the messages: the senders are told (outside rx_mutex,
     // see the lock order in peer.h).
     auto now = std::chrono::steady_clock::now();
-    for (auto& [peer, id, generation] : taken) {
+    for (auto& [peer, id, generation, entered, size] : taken) {
+        if (impl_->latency) {
+            const auto wait = now - entered;
+            impl_->latency->record(latency_kind::receive_wait, wait);
+            peer->latency->record(latency_kind::receive_wait, wait);
+        }
+        if (impl_->trace) {
+            impl_->trace->record({ record_kind::received, peer->id, id, size, to_ns(entered), 0, to_ns(now) });
+        }
         std::lock_guard<std::mutex> lock(peer->mtx);
         // A message of an earlier run of the peer is not confirmed: its ids belong to that run.
         if (generation == peer->generation) {
