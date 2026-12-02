@@ -1,0 +1,69 @@
+#pragma once
+
+// Sender: packet preparation, sendmmsg loop, load generator.
+
+#include "config.h"
+#include "mdp.h"
+#include "stats.h"
+#include "wire.h"
+
+#include <cstdint>
+#include <cstdlib>
+#include <sys/socket.h>
+
+struct sender_state
+{
+    bool gen_load = false;
+
+    int64_t last_id = 1;
+
+    mdp_endpoint_t target_addr;
+
+    int messages_capacity = 1024;
+    int msg_count = 0;
+    int msg_sent = 0;
+    struct mmsghdr* messages; // TODO: add endpoints where mmsghtd::msg_hdr::msg_name will point
+
+    int payload_max_size = 1024;
+    char* payloads = nullptr;
+
+    mdp_iovecs* iovecs;
+    mdp_msg_header* headers;
+
+    stats_t stats;
+    stats_t data_stats; // count confirmed data
+
+    int msg_confirms_capacity;
+
+    sender_state()
+    {
+        msg_confirms_capacity = payload_max_size / sizeof(uint64_t) - 1;
+
+        messages = (mmsghdr*)calloc(messages_capacity, sizeof(struct mmsghdr));
+        iovecs = (mdp_iovecs*)calloc(messages_capacity, sizeof(struct mdp_iovecs));
+        headers = (mdp_msg_header*)calloc(messages_capacity, sizeof(struct mdp_msg_header));
+        payloads = (char*)malloc(messages_capacity * payload_max_size);
+
+        for (int i = 0; i < messages_capacity; i++) {
+            struct mdp_iovecs* iovec = &iovecs[i];
+            struct mmsghdr* msg = &messages[i];
+
+            msg->msg_hdr.msg_iov = &iovec->header_iovec;
+            msg->msg_hdr.msg_iovlen = 2;
+
+            iovec->payload_iovec.iov_base = (void*)(payloads + i * payload_max_size);
+            iovec->payload_iovec.iov_len = 0;
+
+            iovec->header_iovec.iov_base = (void*)&headers[i];
+            iovec->header_iovec.iov_len = sizeof(headers[i]);
+            headers[i].crc32 = 0;
+            headers[i].multipart_msg_block_seq_num = 0;
+            headers[i].msg_size_bytes = 0;
+            headers[i].flags_and_id = 0;
+        }
+    }
+};
+
+extern sender_state sstate;
+
+void sender_thread_loop();

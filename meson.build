@@ -21,10 +21,10 @@ external_deps = [thread_dep]#, judy_lib_dep, boost_dep, boost_po_dep]
 
 inc = include_directories('include')
 
+# Warnings are errors, tests and sources alike.
+werror_args = ['-Werror']
+
 subdir('src/mdp')
 subdir('src/peer')
 
-# Warnings are errors for new code (tests). The original sources still carry
-# warnings of their own; they are shown but do not fail the build.
-werror_args = ['-Werror']
 subdir('tests')

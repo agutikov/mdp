@@ -18,7 +18,7 @@ int main(int argc, const char* argv[])
 
     udp::endpoint bind_ep = *resolver.resolve(argv[1], argv[2]).begin();
 
-    printf("sizeof(endpoint) = %d\n", sizeof(bind_ep));
+    printf("sizeof(endpoint) = %d\n", (int)sizeof(bind_ep));
 
     mdp_start_receiver(bind_ep);
 

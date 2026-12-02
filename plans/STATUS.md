@@ -17,5 +17,6 @@ standing until revised).
 
 P1-S0 done (gate `./run_tests.sh`, tag `mdp-original`, `tools/build_original.sh`).
 P1-S1 done (findings F-001..F-010 have dispositions with witnesses in `tools/witnesses/`; `TODO.md` absorbed).
+P1-S2 done (`src/mdp/mdp.cc` split into units; `tools/invariance/run.py` compares the original and refactored peers; `-Werror` covers `src/`).
 
 Next: owner says "start P1" (P1-S0 first).
