@@ -49,3 +49,8 @@ the false confirmation.
 
 Default taken (O-024): (a) with the cause made visible; (b) is proposed for M1
 (`roadmap.md`) and waits for the owner. Nothing in (b) or (c) is built.
+
+
+## Owner's ruling
+
+Option (b) in this shape: an incarnation word (pid + start timestamp, ordered by time) in every confirmation, a watermark-0 confirmation as the hello, restart = a higher incarnation for the same endpoint, even before eviction; no separate handshake packet. Stage: [P1a-A3b](../p1a-refinements/a3b-incarnation.md).

@@ -16,12 +16,13 @@ note for the buffer layout the owner has in mind.
 | [A0](a0-libraries.md) | Library adoption: CLI11, Glaze, Boost audit; survey of other useful libraries | `mdp_peer` on CLI11; JSON via Glaze; dependency list in README |
 | [A1](a1-peer-bind.md) | `mdp_peer` binds 0.0.0.0, auto-selects a port from 9000 | no `--listen` needed |
 | [A3](a3-restart.md) | F-012: second sender run drops to rate 0 | witness, cause, disposition (O-024) |
+| [A3b](a3b-incarnation.md) | Incarnation (pid + timestamp) in every confirmation; F-012 fix (O-024 ruled) | restart recognised, no false confirmation |
 | [A4](a4-size-model.md) | Block/packet/message size model (R-16, O-021) | fewer, derived size options |
 | [A5](a5-checksum.md) | What the checksum protects (O-022) | analysis, cost, decision applied |
 | [A6](a6-buffer-design.md) | Header/payload iovec layout, app headers, multi-message commands (R-17, O-023) | design note with worked layouts; no code |
 | [A2](a2-throughput-gap.md) | F-013: where do 40× go? controlled comparison, profile, parity fixes | explained gap, release build for benchmarks |
 
-**Execution order: A0, A1, A3, A4, A5, A6, then A2 last.** Stage ids are sticky and
+**Execution order: A0, A1, A3, A4, A3b, A5, A6, then A2 last.** Stage ids are sticky and
 keep their names; only the order changes. A2 closes the phase because it measures
 the finished configuration (new size model, checksum decision, CLI11/Glaze peer)
 against the original. A5 therefore measures the checksum algorithms' own cost in
