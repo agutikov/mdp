@@ -28,7 +28,7 @@ Payload bytes of those messages per second: $B_\text{verified} / T$. Never above
 
 ### `requests_per_s`
 
-Completed requests per second of a request/response run: requests whose verified response reached the requester, per second of the window, $N_\text{responses} / T$. It is `msgs_per_s` of the requester (which counts the responses it received and verified); a request the library gave up, or whose response arrived after the request was given up, is not completed.
+Completed requests per second of a request/response run: requests whose verified response reached the requester, per second of the window, $N_\text{responses} / T$. It is `msgs_per_s` of the requester (which counts the responses it received and verified). A response that arrives after its request was given up is counted too (`late_responses` counts them), but a given-up request makes the run not clean, so the rate is then a wire rate.
 
 - **Unit:** requests per second
 - **Measured:** peer (requester)
