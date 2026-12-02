@@ -1,0 +1,3 @@
+run clean: yes
+tx_confirmed equals tx_messages: yes
+tx_delivered_confirmed above tx_messages: yes
