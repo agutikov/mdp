@@ -35,12 +35,10 @@ uint16_t free_port()
     return probe.local_endpoint().port();
 }
 
-mdp::config config_on(uint16_t port, const char* extra = "")
+mdp::config config_on(uint16_t port, const char* extra = "", const char* retransmission_timeout = "20ms")
 {
-    mdp::config cfg = mdp::config::from_string(std::string("packet_retransmission_timeout=20ms\n"
-                                                           "peer_heartbeat_delay=20ms\n"
-                                                           "log_level=error\n") +
-                                               extra);
+    mdp::config cfg = mdp::config::from_string(std::string("packet_retransmission_timeout=") + retransmission_timeout +
+                                               "\npeer_heartbeat_delay=20ms\nlog_level=error\n" + extra);
     cfg.listen = mdp::resolve("127.0.0.1", std::to_string(port));
     return cfg;
 }
@@ -56,6 +54,27 @@ bool wait_for(F pred, std::chrono::milliseconds limit = 20s)
         std::this_thread::sleep_for(2ms);
     }
     return pred();
+}
+
+// Waits until `count()` reaches `target`; the time allowed is for progress, not for the whole: it starts again
+// whenever the count grows, so a slow build (sanitizers) takes longer but a stuck run still ends the wait.
+template<class C>
+bool wait_for_count(C count, size_t target, std::chrono::milliseconds idle = 20s)
+{
+    size_t seen = count();
+    auto last_progress = std::chrono::steady_clock::now();
+    while (seen < target) {
+        if (std::chrono::steady_clock::now() - last_progress > idle) {
+            return false;
+        }
+        std::this_thread::sleep_for(2ms);
+        const size_t now = count();
+        if (now > seen) {
+            last_progress = std::chrono::steady_clock::now();
+        }
+        seen = now;
+    }
+    return true;
 }
 
 std::span<const std::byte> bytes(const std::string& s)
@@ -190,23 +209,23 @@ struct run_result
 };
 
 // A sends `count_a` messages and ends; then B, with A's address, sends `count_b`.
-// `with_a` false: B is the only sender (the control).
-run_result sender_runs(bool with_a, int count_a, int count_b)
+// `with_a` false: B is the only sender (the control). `retransmission_timeout` is that of every instance.
+run_result sender_runs(bool with_a, int count_a, int count_b, const char* retransmission_timeout = "20ms")
 {
     const uint16_t port_r = free_port(), port_a = free_port();
     watcher w;
-    mdp::config rcfg = config_on(port_r);
+    mdp::config rcfg = config_on(port_r, "", retransmission_timeout);
     w.hook(rcfg);
     mdp::context r(rcfg);
     r.start();
     collector got(r);
     const mdp::endpoint r_ep = r.local_endpoint();
     if (with_a) {
-        mdp::context a(config_on(port_a));
+        mdp::context a(config_on(port_a, "", retransmission_timeout));
         a.start();
         mdp::peer_id pr = a.connect(r_ep);
         send_all(a, pr, "A", count_a);
-        CHECK(wait_for([&] { return got.count_with("A:") == static_cast<size_t>(count_a); }));
+        CHECK(wait_for_count([&] { return got.count_with("A:"); }, static_cast<size_t>(count_a)));
         CHECK(a.stop(20s));
     }
     // A's datagrams still queued for r are processed before B's hello (one socket, in order): wait for them.
@@ -214,12 +233,12 @@ run_result sender_runs(bool with_a, int count_a, int count_b)
     std::this_thread::sleep_for(5ms); // a later start has a greater incarnation
     run_result out;
     const auto before = r.stats_snapshot().counters;
-    mdp::context b(config_on(port_a));
+    mdp::context b(config_on(port_a, "", retransmission_timeout));
     b.start();
     mdp::peer_id pr = b.connect(r_ep);
     auto sent = send_all(b, pr, "B", count_b);
-    CHECK(wait_for([&] { return got.count_with("B:") >= static_cast<size_t>(count_b); }));
-    CHECK(wait_for([&] { return with_state(b, pr, sent, mdp::message_status::delivered_by_peer) == sent.size(); }));
+    CHECK(wait_for_count([&] { return got.count_with("B:"); }, static_cast<size_t>(count_b)));
+    CHECK(wait_for_count([&] { return with_state(b, pr, sent, mdp::message_status::delivered_by_peer); }, sent.size()));
     std::this_thread::sleep_for(100ms); // anything wrong would show now: duplicates, stale drops
     out.delivered_b = got.distinct_with("B:");
     out.delivered_b_count = got.count_with("B:");
@@ -234,10 +253,14 @@ run_result sender_runs(bool with_a, int count_a, int count_b)
     return out;
 }
 
+// Nothing is lost on loopback, so the retransmission timeout is long: a slow build (sanitizers) must not make the
+// sender give up messages the receiver already has, or send again what only waits in a queue.
+constexpr const char* slow_timeout = "2s";
+
 void second_run_of_a_sender()
 {
     // A short second run after a long one: what B reports is exactly what was delivered.
-    auto after_a = sender_runs(true, 3000, 10);
+    auto after_a = sender_runs(true, 3000, 10, slow_timeout);
     CHECK_EQ(after_a.delivered_b_count, 10u);
     CHECK_EQ(after_a.delivered_b.size(), 10u);
     CHECK_EQ(after_a.b_confirmed, 10u);
@@ -248,7 +271,7 @@ void second_run_of_a_sender()
     CHECK_EQ(after_a.callback_restarts, 1);
 
     // Invariance: what is delivered of B's messages is the same with and without the first run.
-    auto alone = sender_runs(false, 0, 10);
+    auto alone = sender_runs(false, 0, 10, slow_timeout);
     CHECK(alone.delivered_b == after_a.delivered_b);
     CHECK_EQ(alone.peers_restarted, 0u);
     CHECK_EQ(alone.b_confirmed, after_a.b_confirmed);
@@ -258,7 +281,7 @@ void second_run_of_a_sender()
 void second_run_at_full_rate()
 {
     // More messages than the window of the sender (4096 unconfirmed): the second run works at once.
-    auto r = sender_runs(true, 6000, 12000);
+    auto r = sender_runs(true, 6000, 12000, slow_timeout);
     CHECK_EQ(r.delivered_b_count, 12000u);
     CHECK_EQ(r.delivered_b.size(), 12000u);
     CHECK_EQ(r.b_confirmed, 12000u);
