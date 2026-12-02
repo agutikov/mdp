@@ -6,7 +6,9 @@ collectors, aggregation and reports. Scripts needing root are **written, not
 run**; the owner runs the environment commands (host rules).
 
 Rulings: R-3 (single-parameter sweeps first), R-4 (repeats, warm-up, identical
-CPU budgets, controlled network).
+CPU budgets, controlled network). Primary workload: 4 KiB request/response
+([Q-013](../../decisions/Q-013-primary-workload.md)): its sweep class comes first in S3, every baseline that can
+answer requests supports it (S1).
 
 ## Stages
 

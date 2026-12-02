@@ -3,7 +3,9 @@
 Source of intent: [../ideas/ideas_phase0.md](../ideas/ideas_phase0.md) (kept
 verbatim). Rulings: [../rulings.md](../rulings.md). Decisions
 [Q-001](../decisions/Q-001-preserve-design.md) …
-[Q-004](../decisions/Q-004-original-kept-as-tag.md).
+[Q-004](../decisions/Q-004-original-kept-as-tag.md). Primary workload from P2 on:
+4 KiB request/response ([Q-013](../decisions/Q-013-primary-workload.md)); the
+protocol goals and the gaps each phase measures: [../protocol-goals.md](../protocol-goals.md).
 
 ## Goal
 

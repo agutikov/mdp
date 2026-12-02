@@ -20,6 +20,31 @@ Standing inputs: independence from Ceph/Seastar (Ceph is a validation target,
 not the goal); security considered in wire design from M1 even if implemented
 in M2+; the ideas' success criteria (engineering / performance / research).
 
+## Items from the protocol goals
+
+Planned in [protocol-goals.md](protocol-goals.md) (owner's goals
+[ideas/goals.md](ideas/goals.md), R-18, R-20; primary workload Q-013). One wire
+revision in M1 carries the protocol parts.
+
+| Item | Placed in | Note |
+| --- | --- | --- |
+| W-1 in-flight limit independent of the oldest unconfirmed message (watermark with exceptions) | M1 design, M2 | P4-S7 targeted row |
+| W-2 timeout from the round trip; gap entry for early retransmission | M1, M2 (WP2.3) | carries the NACK row below |
+| W-3 small messages not queued behind large ones (sender scheduling) | P5 (O-037 ruled, R-23); priorities M5 | Q-013 mixed row |
+| W-4 one confirmation per message: `received_by_peer` is "delivered" (R-21), the second confirmation removed | P5 under R-22, after O-036 | |
+| W-5 range entries in confirmations | M1, M2; P5 under R-22 if still costly after W-4 | performance-issues P-4 |
+| W-6 per-message cost of the implementation | P5, then M3/M5 | O-032 |
+| W-7 flow control (credit; receiver-driven grants for incast weighed) | M1, M2 (WP3.1-3.2) | carries the flow-control rows below |
+| W-8 congestion control | M2 (WP3.5 on) | out of M0 (R-7) |
+| W-9 datagram larger than the MTU is an error (R-23) | P2-S5b; discovery M2 (WP1.12) | O-037 ruled |
+| W-10 request/response in the API | M2 (WP7) | |
+| W-11 lanes: several contexts per node, key-to-lane helper | M2 API or M5 (WP6) | P4-S6 side-by-side pairs |
+| W-12 application header as a third iovec | M3 | Q-010 item 4 |
+| W-13 peer admission (connect-only, allow-list) | M2 (WP1.5) | F-007 |
+| W-14 memory bounds: per-peer reassembly share, sender bytes, block pool | M2 limits, M3 pool | |
+| W-15 no per-transmission copy; GSO/GRO | P5, M3 | Q-010 items 2-3 |
+| W-16 measurement of the primary workload | P2-P4, P6 | Q-013 |
+
 ## Items absorbed from the former `TODO.md`
 
 Items with a P1 stage are in the stage briefs, not here. These are the ones

@@ -2,7 +2,10 @@
 
 **Goal.** Local, measurable improvements without architectural or protocol
 changes (R-6); keep only what measurements support (R-5). Same threads, same
-`sendmmsg/recvmmsg`, same wire format (Q-001, R-7).
+`sendmmsg/recvmmsg`, same wire format (Q-001, R-7). Read with the owner's
+general ruling R-22: "we are optimizing throughput, if we can make some
+machinery cheaper - do it"; a candidate that changes the wire or the API still
+waits for its own ruling (O-036).
 
 ## Method (one candidate = one stage-sized unit)
 
@@ -40,6 +43,8 @@ changes (R-6); keep only what measurements support (R-5). Same threads, same
 | Batching | batch sizes of existing `sendmmsg/recvmmsg` |
 | Scheduling | sleep intervals (F-008) and processing budgets |
 | Build | `-O2`/`-O3`, LTO, `-march=native` (reported as separate rows) |
+| Sender scheduling | small messages between the blocks of large ones (protocol-goals W-3, in M0 by O-037/R-23; judged on the Q-013 mixed row) |
+| Confirmations | one confirmation per message: `received_by_peer` is the "delivered" of R-21, the second confirmation and its repeats removed (protocol-goals W-4; waits for O-036) |
 
 Measured input from P1a-A2: [performance-issues.md](../open_questions/performance-issues.md)
 lists every cost found in the current build with a proposal and its evidence

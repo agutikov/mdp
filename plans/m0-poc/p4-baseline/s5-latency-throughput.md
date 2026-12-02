@@ -4,6 +4,7 @@
 
 ## Work
 
+0. The primary workload first ([Q-013](../../decisions/Q-013-primary-workload.md)): 4 KiB requests open-loop at the offered loads below, round trip percentiles.
 1. Offered load 10, 25, 50, 75, 90, 100 % of the measured ceiling (S1/S3) and overload; open-loop with the corrected latency (P2-S2); p50…p99.9, max.
 2. Overload behaviour: queue growth, `queue_full` rate, rx-queue-full drops, stalls, memory growth (bounded-memory verdict), recovery after overload ends.
 3. Per-peer fairness with N senders (jain index from per-source counts).

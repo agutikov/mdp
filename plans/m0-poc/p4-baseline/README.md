@@ -6,6 +6,11 @@ and find where it is limited — **before** changing anything (R-9).
 Variants measured: `original` (tag, unreliable data — packets/s only, labelled
 as such, Q-003), `unoptimized` (end of P1), `tcp-framed`, `udp-mmsg`, iperf2.
 
+Primary workload: 4 KiB request/response ([Q-013](../../decisions/Q-013-primary-workload.md)); S3-S7 start with its
+rows. The gaps of [../../protocol-goals.md](../../protocol-goals.md) each have a
+row that shows them (W-1, W-2, W-3, W-5, W-7, W-11, W-12, W-14); the rows
+describe, they do not fix (R-9).
+
 ## Stages (each = a set of sweep files from P3 + a results page + a short analysis)
 
 | Stage | Brief | Output |

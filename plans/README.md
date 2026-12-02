@@ -10,6 +10,7 @@ plans/
   owner-ledger.md      questions that wait for the owner (O-NNN, sticky)
   rulings.md           the owner's rulings, in their words (binding)
   roadmap.md           later milestones M1..M6, briefly
+  protocol-goals.md    the owner's protocol goals against the code; planned work items (W-n, sticky)
   decisions/           one file per decision, final answer only (Q-NNN, sticky)
   ideas/               the owner's own writing, kept verbatim
   m0-poc/              milestone 0: preliminary proof of concept (detailed)

@@ -16,6 +16,9 @@
   H3, H8 of `ideas/ideas.md` §6): supported / not supported / not tested.
 - Prioritized roadmap for the next milestone, proposed to the owner (the owner
   rules; findings are not requirements).
+- The primary workload leads the report: 4 KiB request/response numbers
+  ([Q-013](../../decisions/Q-013-primary-workload.md)) and, per gap of `../../protocol-goals.md`, the row that shows
+  it, from which the owner sets the targets of later milestones.
 
 ## Work
 
