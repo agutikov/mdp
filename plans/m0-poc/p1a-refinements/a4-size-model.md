@@ -12,20 +12,38 @@ bounds the block count a sender can make the receiver allocate (smallest
 acceptable datagram for a block). `max_message_size` is independent (default
 16 MiB) and `max_reassembly_bytes` must be ≥ it.
 
-## Proposed model (to confirm with the owner, O-021)
+## Model (owner's rule, applied)
 
-- **Block (payload) size** ∈ {1 KiB, 4 KiB, 8 KiB}, a power of two, pure data;
-  MTU follows: 1 KiB → MTU 1500, 4/8 KiB → MTU 9000 (header goes in its own iovec,
-  so a 1 KiB payload + 20 B header + IP/UDP fits 1500, 8 KiB + header fits 9000).
-- `max_message_size` is derived: `block × max_blocks`; `max_blocks` is **the open
-  point** — the owner's numbers (8 MiB … 512 MiB) are 8192 blocks of 1 KiB but
-  65536 blocks of 8 KiB; ledger default 65536 (64 MiB with 1 KiB, 512 MiB with
-  8 KiB), lower values configurable.
-- `min_packet_size` removed (block count bound = `max_message_size/block`).
-- The last block is not padded: block size is a per-instance constant, the
-  receiver derives the block count from the message size, and the final block's
-  length from the remainder (the header's size field already carries it).
+The receiver posts identical receive buffers before it knows whether a datagram
+is data or confirmation, so a confirmation must fit the same buffer as a data
+packet: `20 + block` bytes. A message's whole block bitmap must fit one
+confirmation. That bounds the message size.
+
+- **Block (payload) size** per instance ∈ {1 KiB, 4 KiB, 8 KiB}; the packet is
+  always `20 + block`. `max_packet_size` and `min_packet_size` are removed. The
+  MTU only has to be ≥ `20 + block + 28`: 1 KiB fits MTU 1500; 4 KiB (4144 B on
+  the wire) and 8 KiB (8240 B) need MTU 9000. Both peers must use the same block
+  size (documented; the protocol does not negotiate it).
+- **Confirmation entry for incomplete messages:** id word, then the bitmap from
+  block 0 over all `ceil(n / block)` blocks (no first/count words: both ends
+  know `n` from the header). Overhead in the datagram: header 20 + watermark 8 +
+  id 8, so bitmap bytes = `block − 16`. Multi-window reports are removed; a
+  datagram may carry several entries when they fit.
+- **`max_message_size` is derived** = `8 × (block − 16) × block`:
+
+| Block | Bitmap | Max blocks | Max message size |
+| --- | --- | --- | --- |
+| 1 KiB | 1008 B | 8 064 | 7.9 MiB |
+| 4 KiB | 4080 B | 32 640 | 127.5 MiB |
+| 8 KiB | 8176 B | 65 408 | 511 MiB |
+
+  (the owner's 8 / 128 / 512 MiB); a lower configured limit is allowed.
+- The last block is not padded: block size is a per-instance constant; the
+  receiver derives the block count and the final block's length from the message
+  size in the header.
 - `max_reassembly_bytes` default derived (a multiple of `max_message_size`).
+- Wire changes to list in `../p1-refactor/wire-changes.md`: padding removed,
+  block-window entry replaced by whole-message bitmap, packet size fixed by block.
 
 ## Work
 
