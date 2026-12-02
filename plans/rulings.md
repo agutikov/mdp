@@ -18,3 +18,7 @@ In the owner's words, binding until the owner revises them. Source:
 | R-11 | Process rulings from `../process-playbook.md` apply (owner pushes; nothing starts without the owner's word; no time estimates; writes confined to the project). |
 | R-12 | "use spdlog for logging without hand-made logger" (during P1, after S4) |
 | R-13 | "Don't use std::vector as buffer for raw data, vector is a vector of elements: numberst, structs, etc. use custom plain buffers classes or std::span where possible" (during P1-S6) |
+| R-14 | (P1a) "mdp_peer auto bind to 0.0.0.0, auto select port starting from 9000" |
+| R-15 | (P1a) "use libraries for utilities, like: spdlog, CLI11 for cmdline options parsing, Glaze for JSON config, report and other formatting, Boost.Asio, other Boost libs" |
+| R-16 | (P1a) "realistic options for MTU are 1500 and 9000, and payload size 1KB, 4KB, 8KB, others don't make sense I think. max_message_size should be calculated from packet size - min is 1024*1024*8=8MiB, max is 8*1024*8*1024*8=512MiB" (a proposal with open points — ledger O-021) |
+| R-17 | (P1a) Design intent of the buffer layout: "the idea of 2-iovec buffers was to have separate header and payload, so no tail fields allowed, no checksums in the end; payload is pure data, e.g. 4KB block device data, it may go then directly into SSD" |

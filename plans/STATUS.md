@@ -5,6 +5,7 @@ Single place for state. Rules files carry none of it.
 | Milestone | Phase | State |
 | --- | --- | --- |
 | M0 PoC | P1 refactor + instrumentation | planned, not started |
+| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | planned, not started; runs after P1-S9, before P2 |
 | M0 PoC | P2 metrics and correctness | planned, not started |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |

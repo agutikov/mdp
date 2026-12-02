@@ -28,6 +28,7 @@ production readiness, Ceph integration.
 | Phase | Folder | One line | Depends on |
 | --- | --- | --- | --- |
 | P1 | [p1-refactor](p1-refactor/README.md) | Split, instance API, missing reliability, fragmentation, `mdp_peer` CLI, logs and stats | — |
+| P1a | [p1a-refinements](p1a-refinements/README.md) | Libraries (CLI11, Glaze), peer auto-bind, throughput gap to the original, size model, checksum, buffer design note | P1 |
 | P2 | [p2-metrics](p2-metrics/README.md) | Metric definitions, collection, integrity and correctness verification | P1 |
 | P3 | [p3-bench-infra](p3-bench-infra/README.md) | Baseline peers, environment scripts, runner, collectors, reports | P2 |
 | P4 | [p4-baseline](p4-baseline/README.md) | Unoptimized baseline measurements, TCP/UDP comparison | P3 |

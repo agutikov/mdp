@@ -1,0 +1,41 @@
+# P1a-A5 — What does the checksum protect? (O-022)
+
+**Goal.** Decide with evidence whether the header carries a checksum, which, and
+what it covers — given the owner's layout rule: **no tail fields, no checksum at
+the end** (header iovec + pure payload iovec).
+
+## Analysis to write (`../open_questions/checksum.md`, with measurements)
+
+- **UDP's checksum** is a 16-bit ones'-complement sum: it misses swapped 16-bit
+  words, compensating errors, and zeroed segments; in IPv4 a zero field means
+  "no checksum"; on loopback the kernel does not compute it at all
+  (`CHECKSUM_PARTIAL`/skipped), and with NIC offload the host may never verify
+  data that was damaged between the NIC verification and the application
+  (DMA, bus, memory, buggy driver). It also protects each datagram **separately**.
+- **What an MDP-level check adds**: (1) detection of damage not covered above;
+  (2) the **header** is what drives the state machine (ids, flags, sizes): a
+  bit flip there causes a wrong action, not just a bad payload — a header-only
+  checksum is cheap and probably the part that matters; (3) the **reassembled
+  message**: each block has its own UDP checksum, so fragmenting at MDP level gains
+  nothing for per-block integrity, but an end-to-end check over the whole message
+  catches reassembly bugs (wrong block placed, stale block of a previous message
+  with a reused id) — a per-message check, carried in the first block or the
+  completion confirmation, not per block.
+- **Costs**: measure software CRC-32 (current), CRC-32C with SSE4.2 hardware
+  instruction, a fast non-CRC hash (xxHash) over 1/4/8 KiB; per-core packets/s
+  with each (this is part of the F-013 decomposition).
+- **Layout**: a checksum field **in the header** covering header-without-field
+  plus payload does not need a tail (the sender computes over the two iovecs;
+  one pass). That is compatible with R-17.
+
+## Work after the owner's ruling
+
+Apply: algorithm, coverage (header only / header+payload / per-message), default
+(on/off) and key names; update `wire.cc`, docs (generated `--check`), the
+malformed-reason counters, tests (corruption demonstration of S8 adapted), and
+`wire-changes.md`.
+
+## Exit criteria
+
+Note + numbers committed; the ruling recorded as a decision; implementation
+matches; F-009 disposition updated.
