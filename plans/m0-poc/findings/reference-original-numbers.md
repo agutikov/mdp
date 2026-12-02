@@ -38,10 +38,15 @@ each 8 s run are dropped; mean of per-second printed rates).
 | unpinned #2 | 0.680 | 0.632 | 0.632 |
 | unpinned #3 | 0.693 | 0.643 | 0.643 |
 
-About 7 % of the sent packets still do not arrive with no netem on `lo`
-(first set: 8 % with 1 % netem). Nothing retransmits, so nothing makes it up;
-the cause is not attributed here (the receiver's socket buffer is the first
-suspect). "Receiver rx" counts every datagram the receiver read; "receiver data
+~~About 7 % of the sent packets still do not arrive with no netem on `lo`.~~
+**Corrected in P1a-A2: nothing was lost.** The 7 % was a measurement artifact:
+the mean included the receiver's first printed interval, which starts before
+the sender does and is therefore partial; the kernel's UDP counters
+(`/proc/net/snmp`, `RcvbufErrors`, `InErrors`) show no drop in the same runs.
+`tools/witnesses/reference/run.sh` now drops the first two printed lines (the
+zero line and the partial interval). The rows above are as taken; their
+receiver columns are about 7 % low for that reason. Controlled numbers of both
+builds at `buildtype=release`: `../open_questions/throughput-gap.md`. "Receiver rx" counts every datagram the receiver read; "receiver data
 packets" counts its data datagrams. The numbers vary with governor, temperature
 and the host's loopback configuration; the governor and `lo` qdisc must be
 checked again before anything is compared with them.

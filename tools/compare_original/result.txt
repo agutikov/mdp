@@ -1,0 +1,54 @@
+# Output of tools/compare_original/run.py (P1a-A2). Analysis: plans/m0-poc/open_questions/throughput-gap.md
+# Power during these runs (read by the factor driver): ac=1 platform_profile=performance epp=performance
+
+# compare_original ac-base
+  date: 2026-12-03 00:01:52
+  kernel: 7.3.4-3-MANJARO
+  cpu: Intel(R) Core(TM) i9-14900HX
+  governor: powersave  driver: intel_pstate  epp: performance  no_turbo: 0
+  loopback qdisc: qdisc noqueue 0: root refcnt 2
+  net.core rmem_max/wmem_max: 4194304 / 4194304
+  load average: 0.72 1.87 2.33 2/2166 1125446
+  build type: release (original: ['release', '3']; current: ['release', '3'])
+  original peer: build/original/build-release/src/peer/mdp_peer
+  current peer: build/bench-release/src/peer/mdp_peer
+  pinning: original receiver 2,4, sender 6,8; current receiver lib 2,4 app 10, sender lib 6,8 app 12
+  current extra args: sender [] receiver []
+
+original #1: sender tx 0.906 Mpkt/s | receiver rx 0.908 Mpkt/s, data 0.908 Mpkt/s | udp rcvbuf drops 0 | cpu2  60% 0.66us cpu4  50% 0.55us cpu6  21% 0.23us cpu8  81% 0.89us
+current  #1: sender confirmed 0.315 M msg/s, tx 0.320 Mpkt/s | receiver goodput 0.320 M msg/s, rx 0.320 Mpkt/s | retransmitted 1.17% udp rcvbuf drops 30870 rx_queue_full 0 conf_ignored 11755522 conf p50 7340us p99 218104us | rss receiver 317 sender 17 MiB | exit (0, 0) | cpu2  38% 1.19us cpu4  58% 1.82us cpu10  45% 1.40us cpu6  27% 0.84us cpu8  49% 1.53us cpu12  41% 1.28us
+original #2: sender tx 0.886 Mpkt/s | receiver rx 0.887 Mpkt/s, data 0.887 Mpkt/s | udp rcvbuf drops 0 | cpu2  63% 0.71us cpu4  45% 0.51us cpu6  47% 0.54us cpu8  56% 0.63us
+current  #2: sender confirmed 0.319 M msg/s, tx 0.323 Mpkt/s | receiver goodput 0.327 M msg/s, rx 0.327 Mpkt/s | retransmitted 1.20% udp rcvbuf drops 31839 rx_queue_full 0 conf_ignored 11767359 conf p50 7864us p99 218104us | rss receiver 362 sender 18 MiB | exit (0, 0) | cpu2  38% 1.17us cpu4  60% 1.84us cpu10  44% 1.35us cpu6  29% 0.89us cpu8  48% 1.46us cpu12  41% 1.26us
+original #3: sender tx 0.926 Mpkt/s | receiver rx 0.922 Mpkt/s, data 0.922 Mpkt/s | udp rcvbuf drops 0 | cpu2  68% 0.73us cpu4  42% 0.45us cpu6   4% 0.04us cpu8 100% 1.08us
+current  #3: sender confirmed 0.336 M msg/s, tx 0.341 Mpkt/s | receiver goodput 0.337 M msg/s, rx 0.337 Mpkt/s | retransmitted 1.22% udp rcvbuf drops 33918 rx_queue_full 0 conf_ignored 11896003 conf p50 7340us p99 212221us | rss receiver 375 sender 25 MiB | exit (0, 0) | cpu2  41% 1.21us cpu4  60% 1.79us cpu10  46% 1.36us cpu6  30% 0.90us cpu8  50% 1.47us cpu12  43% 1.26us
+
+original mean: sender tx 0.906 Mpkt/s, receiver data 0.905 Mpkt/s (n=3)
+current mean:  sender confirmed 0.323 M msg/s, tx 0.328 Mpkt/s, receiver goodput 0.328 M msg/s (n=3)
+ratio original receiver data pkt/s / current receiver goodput msg/s: 2.76
+
+# debug build of both (--buildtype debug --repeats 2)
+original #1: sender tx 0.943 Mpkt/s | receiver rx 0.945 Mpkt/s, data 0.945 Mpkt/s | udp rcvbuf drops 0 | cpu2  85% 0.90us cpu4  96% 1.01us cpu6  18% 0.19us cpu8  86% 0.91us
+current  #1: sender confirmed 0.038 M msg/s, tx 0.038 Mpkt/s | receiver goodput 0.041 M msg/s, rx 0.041 Mpkt/s | retransmitted 0.00% udp rcvbuf drops 0 rx_queue_full 0 conf_ignored 1257790 conf p50 109052us p99 134218us | rss receiver 47 sender 14 MiB | exit (0, 0) | cpu2  24% 5.79us cpu4  66% 16.15us cpu10  41% 10.03us cpu6  17% 4.07us cpu8  17% 4.18us cpu12  30% 7.30us
+original #2: sender tx 0.912 Mpkt/s | receiver rx 0.915 Mpkt/s, data 0.915 Mpkt/s | udp rcvbuf drops 0 | cpu2  85% 0.93us cpu4  96% 1.04us cpu6  70% 0.76us cpu8  35% 0.38us
+current  #2: sender confirmed 0.038 M msg/s, tx 0.038 Mpkt/s | receiver goodput 0.041 M msg/s, rx 0.041 Mpkt/s | retransmitted 0.00% udp rcvbuf drops 0 rx_queue_full 0 conf_ignored 1269280 conf p50 109052us p99 133595us | rss receiver 47 sender 14 MiB | exit (0, 0) | cpu2  24% 5.73us cpu4  65% 15.87us cpu10  42% 10.14us cpu6  17% 4.04us cpu8  16% 3.96us cpu12  29% 7.12us
+original mean: sender tx 0.927 Mpkt/s, receiver data 0.930 Mpkt/s (n=2)
+current mean:  sender confirmed 0.038 M msg/s, tx 0.038 Mpkt/s, receiver goodput 0.041 M msg/s (n=2)
+ratio original receiver data pkt/s / current receiver goodput msg/s: 22.69
+
+# factor runs: --which current --repeats 2, one change each (code variants: patches applied to a copy of the tree)
+crc32c: current mean:  sender confirmed 0.310 M msg/s, tx 0.314 Mpkt/s, receiver goodput 0.313 M msg/s (n=2)
+logoff: current mean:  sender confirmed 0.319 M msg/s, tx 0.324 Mpkt/s, receiver goodput 0.322 M msg/s (n=2)
+noverify: current mean:  sender confirmed 0.304 M msg/s, tx 0.309 Mpkt/s, receiver goodput 0.306 M msg/s (n=2)
+out1024: current mean:  sender confirmed 0.333 M msg/s, tx 0.333 Mpkt/s, receiver goodput 0.343 M msg/s (n=2)
+out16384: current mean:  sender confirmed 0.134 M msg/s, tx 0.162 Mpkt/s, receiver goodput 0.140 M msg/s (n=2)
+delrep0: current mean:  sender confirmed 0.446 M msg/s, tx 0.447 Mpkt/s, receiver goodput 0.455 M msg/s (n=2)
+delrep0_out1024: current mean:  sender confirmed 0.430 M msg/s, tx 0.430 Mpkt/s, receiver goodput 0.429 M msg/s (n=2)
+delrep0_noverify: current mean:  sender confirmed 0.369 M msg/s, tx 0.372 Mpkt/s, receiver goodput 0.365 M msg/s (n=2)
+counters_off: current mean:  sender confirmed 0.341 M msg/s, tx 0.000 Mpkt/s, receiver goodput 0.342 M msg/s (n=2)
+receive_move: current mean:  sender confirmed 0.320 M msg/s, tx 0.324 Mpkt/s, receiver goodput 0.321 M msg/s (n=2)
+notify_batch: current mean:  sender confirmed 0.321 M msg/s, tx 0.326 Mpkt/s, receiver goodput 0.325 M msg/s (n=2)
+no_sleep: current mean:  sender confirmed 0.167 M msg/s, tx 0.172 Mpkt/s, receiver goodput 0.176 M msg/s (n=2)
+budget256: current mean:  sender confirmed 0.315 M msg/s, tx 0.320 Mpkt/s, receiver goodput 0.321 M msg/s (n=2)
+parity_all: current mean:  sender confirmed 0.330 M msg/s, tx 0.000 Mpkt/s, receiver goodput 0.329 M msg/s (n=2)
+parity_all_delrep0: current mean:  sender confirmed 0.480 M msg/s, tx 0.000 Mpkt/s, receiver goodput 0.484 M msg/s (n=2)
+base_end: current mean:  sender confirmed 0.322 M msg/s, tx 0.327 Mpkt/s, receiver goodput 0.325 M msg/s (n=2)

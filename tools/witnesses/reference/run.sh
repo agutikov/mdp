@@ -36,7 +36,7 @@ def series(path, key):
         m = re.search(key + r": ([\d.]+)M pps\s+([\d.]+)MiB/s", l)
         if m and l.startswith("send:"):
             v.append((float(m.group(1)) * 1e6, float(m.group(2))))
-    return v[1:-1] or v  # drop the first and last interval
+    return v[2:] or v  # drop the zero line printed at start and the receiver's partial first interval
 def mean(v, i): return sum(x[i] for x in v) / len(v) if v else float("nan")
 x, y = series(sys.argv[2], "send"), series(sys.argv[3], "rcvd")
 yd = series(sys.argv[3], "data")
