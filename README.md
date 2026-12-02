@@ -3,7 +3,40 @@
 A message-oriented transport over UDP for communication between components of
 distributed systems. The unit of transfer is a message, not a byte stream.
 
-This page describes what the code does today.
+This page states the protocol's goals and describes what the code does today.
+
+## Goals
+
+In priority order:
+
+1. **Many small, independent messages, reliably, at the highest rate.** The
+   reference case is random 4 KiB network disk I/O: requests and answers, many
+   in flight at once.
+2. **Loss slows communication, never stops it.** Only lost packets are sent
+   again; what has arrived is delivered without waiting for them.
+3. **Acceptable bytes per second.** Not the main goal: TCP can do better in
+   ideal conditions.
+4. **Message sizes that applications need:** 4 MiB on home and office networks
+   (MTU 1500), 64-256 MiB on server networks (MTU 9000).
+5. **Messages, not byte streams:** the application sends and receives
+   ready-to-use messages.
+6. **Clusters:** software-defined storage, databases, distributed
+   data-intensive applications.
+
+## Where the code stands against the goals
+
+| Goal | Met today | Not yet |
+| --- | --- | --- |
+| 1 | Messages are independent: none waits for another, each is confirmed and retransmitted on its own; datagrams go in batches (`sendmmsg`/`recvmmsg`). A 4 KiB message is one datagram with 4 KiB blocks (MTU 9000), four with 1 KiB blocks (MTU 1500). | The cost per message limits the rate: each message is tracked in node-based maps under one lock per peer, and each delivered confirmation is sent `delivered_repeats` more times. One context has one sender and one receiver thread. A 4 KiB block plus an application header no longer fits one datagram. |
+| 2 | Only missing messages and blocks are sent again; a complete message is delivered at once, whatever is still missing elsewhere. | The retransmission timeout is fixed (`packet_retransmission_timeout`, doubling up to 64 times), not derived from the round trip, and a receiver does not report a gap before it expires. New messages wait while the ids from the oldest unconfirmed message to the last one sent span `max_enqueued_packets`: a message lost again and again holds back the ones after it for its back-off. No flow or congestion control: a receiver that falls behind loses datagrams in its socket buffer, and each costs a timeout. |
+| 3 | Blocks of 1, 4 and 8 KiB; selective retransmission of blocks. | Every transmission copies its block into the datagram; no UDP segmentation or receive offload. |
+| 4 | Largest message 7.8 MiB with 1 KiB blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB: 4 MiB fits at MTU 1500, 256 MiB needs 8 KiB blocks. | All blocks of a message go out before any message queued after it, so a large message delays the small ones behind it. Reassembly memory is bounded for all peers together (`max_reassembly_bytes`, by default four times the largest message), not per peer; the sender's memory is bounded in messages, not bytes. |
+| 5 | `send` and `receive` take whole messages; the payload is an `mdp::buffer`. | No request/response pairing: the application matches answers to requests itself. |
+| 6 | Several contexts per process, each on its own port; statistics per peer. | Any datagram from a new address creates a peer (no admission, no authentication); IPv4 only; the path MTU is not checked, so a datagram larger than it is fragmented by IP. |
+
+`mdp_peer --pattern reqresp --size 4KiB --outstanding N` runs the reference
+case of goal 1 and reports answered requests per second and round-trip percentiles
+([docs/peer.md](docs/peer.md)).
 
 ## What exists
 
