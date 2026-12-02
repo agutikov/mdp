@@ -5,7 +5,7 @@ once, in the presence of loss, duplication and reordering, with bounded state
 that is released after completion. This is the stage that makes measurements
 mean something ([Q-003](../../decisions/Q-003-goodput-needs-verified-delivery.md)).
 
-Design first (playbook §5): the first commit of this stage is
+Design first (`CLAUDE.md`, *Design before building*): the first commit of this stage is
 `../open_questions/reliability-design.md` with **worked packet sequences and
 computed states** for: one lost data packet, one lost confirmation, duplicate
 data, reordered confirmations, timeout-after-delivery, delivered-confirmation
