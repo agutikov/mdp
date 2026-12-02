@@ -20,6 +20,21 @@ Standing inputs: independence from Ceph/Seastar (Ceph is a validation target,
 not the goal); security considered in wire design from M1 even if implemented
 in M2+; the ideas' success criteria (engineering / performance / research).
 
-Legacy items from `TODO.md` (async frameworks, MTU auto-detect, huge-object
-transfer patterns, CRC, userspace-block-device benchmarks) are placed here by
-P1-S1 when absorbed.
+## Items absorbed from the former `TODO.md`
+
+Items with a P1 stage are in the stage briefs, not here. These are the ones
+that belong after M0 (proposals, not commitments):
+
+| Item (former `TODO.md`) | Placed in | Note |
+| --- | --- | --- |
+| Iovec-based buffer sequence, refcounted iovecs, custom block allocator with a free list, preallocated buffers | M3 (WP4) | P5 may try buffer reuse and pools inside the M0 limits |
+| Lock-free queues, trie as map | P5 candidate catalogue (queues, lookup); M3 for anything structural | |
+| Thread models: total vs per endpoint; single, two, multiple, dynamic thread counts; multithreaded receive handling and sending; multiple ports per instance | M5 (WP6) | Two threads stay through M0 (Q-001) |
+| Asynchronous options: asio, coroutines, Seastar, boost fibers, libevent/libuv/libev event loops | M4 (backend interface) and M5 | Out of M0 (R-7) |
+| io_uring, DPDK; libaio (`io_submit`) for storage-side I/O | M4 (WP5) | libaio is disk I/O, relevant to the storage workloads below |
+| MTU auto-detect | M2 (WP1.12) | M0 takes the packet size from configuration |
+| Flow control; request-to-retransmit before the confirmation timeout (NACK) | M2 (WP3.1-3.2, WP2.3) | Out of M0 (no congestion or flow control beyond configured limits) |
+| Reconnect, peer id, single peer map keyed by address+port+id; session restart | M2 (WP1.5, WP2.14) | O-004 default: out of M0 |
+| Active-peers change feed ("get active peers change after the last call"), active-peers statistics | M2 (WP7) | P1-S5 offers `peers(filter)` and per-peer stats only |
+| IPv4/IPv6 initialization | M2 | O-011 |
+| Huge object/file transfer patterns (writes with offset; sequence of appends); userspace block device (memory, file) and flat filesystem (memory, directory) benchmarks | M6 (comparative and application benchmarks) | O-012 |

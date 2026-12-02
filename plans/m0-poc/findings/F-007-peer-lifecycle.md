@@ -6,7 +6,7 @@ and unused; no eviction. `add_pending_confirmations` calls `exit(1)` above
 1,000,000 pending confirmations.
 
 **Consequence.** Unbounded peer table; a stray packet creates a peer that then
-heartbeats forever (TODO.md: "how to drop connection?"). Bounded-resource goal
+heartbeats forever (former `TODO.md`: "how to drop connection?", now O-004). Bounded-resource goal
 G11 unmet. Session restart is not addressed (O-004).
 
 **Status: confirmed.** Output of `tools/witnesses/F-007/run.sh` (also `expected.txt`):

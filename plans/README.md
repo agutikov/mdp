@@ -35,6 +35,7 @@ plans/
   cited by nothing in the product.
 - Product text (README, headers, source comments, tests) never cites anything
   in this tree. The release-voice check (P1-S0) enforces it.
-- `ideas/` is authoritative on intent. `../TODO.md` and `../peer.txt` are older
-  owner notes still in place; P1-S1 absorbs `TODO.md` into plans and then it is
-  deleted.
+- `ideas/` is authoritative on intent. `../peer.txt` is an older owner
+  note still in place. The former `TODO.md` was absorbed by P1-S1 (items mapped
+  in `roadmap.md`, the owner ledger and the P1 stage briefs; the file is in git
+  history).

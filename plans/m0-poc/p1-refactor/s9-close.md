@@ -14,7 +14,7 @@
    diagrams as source + rendered file stamped with the source hash, not ASCII
    art). Claims in them carry the test or command that pins them; generator
    `--check` in the gate for anything derived (config keys, stats schema).
-3. Re-aim references; `TODO.md` gone; no product line cites the plans
+3. Re-aim references; (`TODO.md` already gone, S1); no product line cites the plans
    (release-voice passes).
 4. Open items: the phase's unresolved questions move to `../README.md`'s list of
    open items and the owner ledger; closed ones stay with this folder (kept

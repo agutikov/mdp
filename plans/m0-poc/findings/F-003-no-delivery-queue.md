@@ -5,7 +5,7 @@
 (dead). The copy is made and discarded on every packet.
 
 **Consequence.** No application delivery exists to verify; "delivered" cannot
-be separated from "received" (see TODO.md "received and delivered").
+be separated from "received" (see the former `TODO.md`, "received and delivered message state", now P1-S6 and O-003).
 
 **Status: confirmed.** Output of `tools/witnesses/F-003/run.sh` (also `expected.txt`):
 

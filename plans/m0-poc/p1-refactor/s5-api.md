@@ -1,7 +1,7 @@
 # P1-S5 — Library API; synthetic traffic leaves the library
 
 **Goal.** A small, documented C++ API covering what the owner listed
-(`../../ideas/…`, `TODO.md` "Interface"): sending, receiving, confirmations,
+(`../../ideas/…`, former `TODO.md` "Interface"): sending, receiving, confirmations,
 configuration and lifecycle. Behaviour of the data path is still the original
 (unreliable data) until S6.
 

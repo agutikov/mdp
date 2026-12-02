@@ -16,7 +16,7 @@ still `recvmmsg`/`sendmmsg` ([Q-001](../../decisions/Q-001-preserve-design.md)).
 - Replace `exit()` calls in library code by error returns / exceptions carried to
   the owner of the instance (`F-005`/`F-007` behaviours stay; only the exit
   mechanism changes, and a test shows the instance reports it).
-- Multiple instances per process, each with its own port (`TODO.md` item).
+- Multiple instances per process, each with its own port (former `TODO.md` item).
 - `include/mdp.h` becomes `include/mdp/context.h` (+ `config.h`); old free
   functions removed (no compatibility, R-11/Q-004).
 - Lint: `tools/check_no_globals.sh` fails on non-const, non-`thread_local`

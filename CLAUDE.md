@@ -23,7 +23,7 @@ Rules, locations and commands only. No status, counts or measurements here
 | Library source (today) | `src/mdp/` |
 | Benchmark / test peer | `src/peer/` → binary `mdp_peer` |
 | Owner's ideas (authoritative on intent, keep quotes) | `plans/ideas/` |
-| Legacy notes still to be absorbed into plans | `TODO.md`, `peer.txt` |
+| Legacy note still to be absorbed into plans | `peer.txt` (owner's protocol note, kept) |
 | Plan tree (milestone → phase → stage) | `plans/` — start at `plans/README.md` |
 | Status | `plans/STATUS.md` |
 | Decisions (final answers, sticky `Q-NNN`) | `plans/decisions/` |
