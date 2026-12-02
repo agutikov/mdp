@@ -17,3 +17,4 @@ In the owner's words, binding until the owner revises them. Source:
 | R-10 | From `ideas/ideas.md` §10: MDP "не обязан превосходить существующие протоколы по всем метрикам" — each hypothesis is tested separately; a negative result is a result. |
 | R-11 | Process rulings from `../process-playbook.md` apply (owner pushes; nothing starts without the owner's word; no time estimates; writes confined to the project). |
 | R-12 | "use spdlog for logging without hand-made logger" (during P1, after S4) |
+| R-13 | "Don't use std::vector as buffer for raw data, vector is a vector of elements: numberst, structs, etc. use custom plain buffers classes or std::span where possible" (during P1-S6) |

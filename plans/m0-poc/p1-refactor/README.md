@@ -23,6 +23,7 @@ is goodput ([Q-003](../../decisions/Q-003-goodput-needs-verified-delivery.md)).
 | [S5](s5-api.md) | Library API; traffic generation moves to `mdp_peer` | API in `include/mdp/` |
 | [S5b](s5b-spdlog.md) | Replace the hand-made logger by spdlog ([Q-005](../../decisions/Q-005-spdlog-for-logging.md)) | no custom logger code |
 | [S6](s6-reliability.md) | Data retransmission, duplicate detection, delivery queue, watermark | verified reliable delivery |
+| [S6b](s6b-buffers.md) | Raw data in `mdp::buffer` / `std::span`, no byte vectors ([Q-006](../../decisions/Q-006-raw-bytes-are-buffers-not-vectors.md)) | no `vector<byte>` in the code |
 | [S7](s7-fragmentation.md) | Messages larger than one packet | up to configured max message size |
 | [S8](s8-mdp-peer.md) | `mdp_peer` CLI: size, rate, destinations, duration, affinity | scriptable load/verify peer |
 | [S9](s9-close.md) | Phase report, re-aim references, open items up | P1 closed |
