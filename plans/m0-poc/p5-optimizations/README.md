@@ -41,6 +41,15 @@ changes (R-6); keep only what measurements support (R-5). Same threads, same
 | Scheduling | sleep intervals (F-008) and processing budgets |
 | Build | `-O2`/`-O3`, LTO, `-march=native` (reported as separate rows) |
 
+Measured input from P1a-A2: [performance-issues.md](../open_questions/performance-issues.md)
+lists every cost found in the current build with a proposal and its evidence
+(ids S-, R-, P-, A-, K-); the largest are the node-based windows (S-1, R-1), the
+per-peer mutex (R-6) and the delivered-entry repeats (R-2: kept at 5 repeats,
+made cheaper here, O-032). The send side's two iovecs per datagram is item 2 of
+[Q-010](../../decisions/Q-010-buffer-layout.md). The comparison script with the
+original is `tools/compare_original/run.py` (release builds through
+`tools/bench_build.sh`).
+
 Third-party dependencies (Judy, allocators) are optional build features,
 detected, never required for the gate.
 

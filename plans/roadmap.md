@@ -27,7 +27,7 @@ that belong after M0 (proposals, not commitments):
 
 | Item (former `TODO.md`) | Placed in | Note |
 | --- | --- | --- |
-| Iovec-based buffer sequence, refcounted iovecs, custom block allocator with a free list, preallocated buffers | M3 (WP4) | P5 may try buffer reuse and pools inside the M0 limits |
+| Iovec-based buffer sequence, refcounted iovecs, custom block allocator with a free list, preallocated buffers | M3 (WP4); layout decided in [Q-010](decisions/Q-010-buffer-layout.md) (block pool, block lists, GSO/GRO pairs, application header) | P5 may try buffer reuse and pools inside the M0 limits |
 | Lock-free queues, trie as map | P5 candidate catalogue (queues, lookup); M3 for anything structural | |
 | Thread models: total vs per endpoint; single, two, multiple, dynamic thread counts; multithreaded receive handling and sending; multiple ports per instance | M5 (WP6) | Two threads stay through M0 (Q-001) |
 | Asynchronous options: asio, coroutines, Seastar, boost fibers, libevent/libuv/libev event loops | M4 (backend interface) and M5 | Out of M0 (R-7) |
