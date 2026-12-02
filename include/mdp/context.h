@@ -16,7 +16,8 @@
  *                     be created
  *   c.stop();         stops both threads and joins them; idempotent; returns
  *                     after the threads have exited. A stopped context
- *                     cannot be started again.
+ *                     cannot be started again. stop(timeout) first drains:
+ *                     see below.
  *   ~context()        calls stop()
  *
  * Errors
@@ -32,10 +33,15 @@
  * Peers
  *   A peer is a remote UDP address (IPv4 only). Peers are created by
  *   connect() and by the first datagram from an unknown address. connect()
- *   pins the peer: a pinned peer is never evicted. Peers that are not pinned
- *   are eviction candidates when idle; eviction is not implemented yet, so
- *   every peer stays in the table. A peer id is valid for the life of the
- *   context. blacklist() makes the context ignore an address: its datagrams are
+ *   pins the peer: a pinned peer is never evicted. A peer that is not pinned
+ *   and not blacklisted is evicted (config::on_peer_evicted is called) when it
+ *   has been silent for config::peer_heartbeat_timeout and nothing is held for
+ *   it or from it: no queued, unconfirmed or undelivered message, no
+ *   confirmation still owed or waiting to be passed by a watermark. A datagram
+ *   from an evicted peer creates it again with a new id; a peer that restarted
+ *   and reuses message ids is not recognised as new (there are no session
+ *   ids), so a restarted peer should be pinned or given a new address. A peer
+ *   id is valid until the peer is evicted. blacklist() makes the context ignore an address: its datagrams are
  *   dropped without a reply and send() to it fails.
  *
  * Sending and receiving
@@ -59,6 +65,16 @@
  *   means the peer's library has the message; delivered_by_peer that the
  *   peer's application took it with receive() (best effort: the confirmation
  *   is repeated a limited number of times).
+ *
+ * Draining
+ *   stop() ends the threads at once: messages not yet confirmed stay
+ *   unconfirmed. stop(timeout) first refuses new messages (send() returns
+ *   `stopped`) and lets the threads run until every accepted message was
+ *   confirmed as received or reported as timed out and every confirmation
+ *   owed has been sent once, or until `timeout` has passed; receive() keeps
+ *   working meanwhile. It returns true when nothing was left at the end. It
+ *   does not wait for delivered confirmations, for the application to take
+ *   what is in the delivery queue, or for peers to stop repeating.
  *
  * Threads
  *   Every member function may be called from any thread at any time. Calls
@@ -97,7 +113,10 @@ public:
     context& operator=(const context&) = delete;
 
     void start();
-    void stop();
+
+    /// Stops the threads (see "Draining"); true when no message and no owed
+    /// confirmation was left pending.
+    bool stop(std::chrono::milliseconds drain_timeout = std::chrono::milliseconds(0));
 
     // The bound local address (useful when config::listen has port 0).
     endpoint local_endpoint() const;

@@ -63,6 +63,11 @@ context::impl::impl(config c) : cfg(validated(c)), sock(io), peers(cfg)
     sock.bind(cfg.listen);
     sock.set_option(asio::ip::udp::socket::receive_buffer_size(clamp_buffer(cfg.socket_receive_buffer)));
     sock.set_option(asio::ip::udp::socket::send_buffer_size(clamp_buffer(cfg.socket_send_buffer)));
+    if (cfg.filter) {
+        // The receiver thread releases datagrams the filter held back: it must wake up.
+        timeval tv{ 0, 1000 };
+        ::setsockopt(sock.native_handle(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    }
     auto base = cfg.log.logger;
     if (!base) {
         base = std::make_shared<spdlog::logger>("", std::make_shared<spdlog::sinks::stderr_color_sink_mt>());
@@ -211,9 +216,30 @@ void context::start()
     impl_->started = true;
 }
 
-void context::stop()
+bool context::impl::quiescent()
+{
+    for (auto& peer : peers.get_all_peers()) {
+        if (peer->blacklisted.load(std::memory_order_relaxed)) {
+            continue;
+        }
+        std::lock_guard<std::mutex> lock(peer->mtx);
+        if (!peer->out_queue.empty() || !peer->backlog.empty() || peer->swin.pending() != 0 || peer->rwin.unsent() != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool context::stop(std::chrono::milliseconds drain_timeout)
 {
     std::lock_guard<std::mutex> lock(impl_->lifecycle_mutex);
+    if (drain_timeout.count() > 0 && impl_->started && !impl_->stopped && !impl_->stopping()) {
+        impl_->draining.store(true, std::memory_order_release);
+        auto end = std::chrono::steady_clock::now() + drain_timeout;
+        while (std::chrono::steady_clock::now() < end && !impl_->stopping() && !impl_->quiescent()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
     impl_->stopped = true;
     impl_->request_stop();
     if (impl_->receiver_thread.joinable()) {
@@ -222,6 +248,7 @@ void context::stop()
     if (impl_->sender_thread.joinable()) {
         impl_->sender_thread.join();
     }
+    return impl_->quiescent();
 }
 
 endpoint context::local_endpoint() const

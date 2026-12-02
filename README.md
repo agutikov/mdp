@@ -43,7 +43,8 @@ This page describes what the code does today.
 ## What does not work yet
 
 - Messages larger than one packet are not supported.
-- `stop()` is immediate: nothing is drained.
+- `stop()` is immediate; `stop(timeout)` drains first (see `context.h`).
+- A restarted peer that reuses message ids is not told apart from the old one (no session ids): pin it or use a new address.
 
 ## Build and run
 

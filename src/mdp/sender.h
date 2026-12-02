@@ -8,8 +8,12 @@
 #include "stat_counters.h"
 #include "wire.h"
 
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <deque>
+#include <map>
+#include <memory>
 #include <sys/socket.h>
 #include <vector>
 
@@ -42,6 +46,24 @@ struct sender_state
 
     // What each prepared datagram is, for the counters when it is sent.
     std::vector<tx_tag> tags;
+
+    // The datagrams of this round that are sent (the prepared ones minus those a
+    // packet filter dropped or held back, plus delayed ones that are due).
+    std::vector<struct mmsghdr> batch;
+    std::vector<tx_tag> batch_tags;
+
+    // Datagrams a packet filter holds back, by release time; and the ones
+    // released this round (their addresses and storage are used by `batch`).
+    struct held_datagram
+    {
+        std::shared_ptr<mdp_peer> peer;
+        tx_tag tag;
+        mdp::buffer datagram;
+    };
+    std::multimap<std::chrono::steady_clock::time_point, held_datagram> held;
+    std::deque<held_datagram> released;
+
+    std::chrono::steady_clock::time_point next_eviction_check{};
 
     int msg_confirms_capacity;
 

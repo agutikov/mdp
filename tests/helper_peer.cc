@@ -28,7 +28,8 @@ int main(int argc, const char* argv[])
     }
 
     try {
-        mdp::config cfg;
+        // MDP_HELPER_CONFIG: a configuration string (config::from_string) for the peer.
+        mdp::config cfg = getenv("MDP_HELPER_CONFIG") ? mdp::config::from_string(getenv("MDP_HELPER_CONFIG")) : mdp::config();
         cfg.listen = mdp::resolve(argv[1], argv[2]);
         int64_t count = 1'000'000'000;
         if (const char* n = getenv("MDP_HELPER_LOAD_MESSAGES")) {

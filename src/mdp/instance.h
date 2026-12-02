@@ -54,6 +54,7 @@ struct context::impl
     bool events_overflow_warned = false;
 
     std::atomic<bool> stop_flag{ false };
+    std::atomic<bool> draining{ false }; // stop(timeout) is waiting: send() refuses new messages
 
     std::mutex lifecycle_mutex; // start()/stop()
     bool started = false;
@@ -82,6 +83,9 @@ struct context::impl
     void note_anomalies(mdp_peer& peer);
 
     bool rx_full_warned = false; // under rx_mutex
+
+    // True when nothing is waiting to be sent or confirmed (see "Draining" in context.h).
+    bool quiescent();
 
     // Unblocks the receiver thread and makes both loops exit.
     void request_stop();

@@ -177,6 +177,15 @@ const key_entry* keys(size_t& n)
               c.retransmission_retry_limit = static_cast<uint32_t>(n);
           },
           [](const config& c) { return std::to_string(c.retransmission_retry_limit); } },
+        { "delivered_repeats",
+          [](config& c, const std::string& v) {
+              uint64_t n = parse_count("delivered_repeats", v);
+              if (n > std::numeric_limits<uint32_t>::max()) {
+                  bad("delivered_repeats", v, "out of range");
+              }
+              c.delivered_repeats = static_cast<uint32_t>(n);
+          },
+          [](const config& c) { return std::to_string(c.delivered_repeats); } },
         DURATION_KEY(delivery_timeout),
         { "checksum",
           [](config& c, const std::string& v) {

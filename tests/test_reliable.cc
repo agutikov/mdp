@@ -8,6 +8,7 @@
 #include "mdp/context.h"
 #include "oracle/oracle.h"
 
+#include <atomic>
 #include <chrono>
 #include <set>
 #include <thread>
@@ -156,8 +157,76 @@ static void queue_limits()
     CHECK(a.send(pb, p.cspan()).status == mdp::send_status::queue_full);
 }
 
+// A silent, unpinned peer with nothing held for it is evicted, once, with the
+// callback; a pinned peer is not.
+static void idle_peers_are_evicted()
+{
+    std::atomic<int> evicted{ 0 };
+    mdp::config cb = fast_config("peer_heartbeat_timeout=300ms\n");
+    cb.on_peer_evicted = [&](mdp::peer_id, const mdp::endpoint&) { evicted++; };
+    mdp::context b(cb);
+    mdp::context pinned(fast_config("peer_heartbeat_timeout=300ms\n"));
+    b.start();
+    pinned.start();
+    {
+        mdp::context a(fast_config());
+        a.start();
+        mdp::peer_id pb = a.connect(b.local_endpoint());
+        mdp::buffer p(10);
+        CHECK(a.send(pb, p.cspan()).status == mdp::send_status::ok);
+        std::vector<mdp::received_message> in;
+        CHECK(wait_for([&] {
+            b.receive(in, 1, 50ms);
+            return !in.empty();
+        }));
+        // b learns the watermark and the delivered confirmation is sent; then a goes away
+        CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_confirmed_delivered == 1; }));
+        std::this_thread::sleep_for(100ms);
+        a.stop();
+    }
+    CHECK_EQ(b.peer_count(), 1u);
+    CHECK(wait_for([&] { return b.peer_count() == 0; }));
+    CHECK_EQ(evicted.load(), 1);
+    CHECK_EQ(b.stats_snapshot().counters.peers_evicted, 1u);
+
+    // pinned: kept
+    pinned.connect(b.local_endpoint());
+    std::this_thread::sleep_for(700ms);
+    CHECK_EQ(pinned.peer_count(), 1u);
+}
+
+// stop(timeout) lets accepted messages be confirmed first and refuses new ones.
+static void stop_drains()
+{
+    mdp::context a(fast_config());
+    mdp::context b(fast_config());
+    a.start();
+    b.start();
+    mdp::peer_id pb = a.connect(b.local_endpoint());
+    mdp::buffer p(100);
+    for (int i = 0; i < 200; i++) {
+        CHECK(a.send(pb, p.cspan()).status == mdp::send_status::ok);
+    }
+    std::atomic<bool> drained{ false };
+    std::thread t([&] { drained = a.stop(20s); });
+    std::this_thread::sleep_for(1ms);
+    // while it drains new messages are refused (or the drain is already over)
+    auto r = a.send(pb, p.cspan());
+    CHECK(r.status == mdp::send_status::stopped);
+    t.join();
+    CHECK(drained);
+    CHECK_EQ(b.stats_snapshot().counters.messages_delivered + b.stats_snapshot().gauges.delivery_queue_length, 200u);
+    // without a drain, stop() is immediate
+    mdp::context c(fast_config());
+    c.start();
+    c.send(c.connect(b.local_endpoint()), p.cspan());
+    c.stop();
+}
+
 int main()
 {
+    idle_peers_are_evicted();
+    stop_drains();
     retransmit_until_the_peer_appears();
     timeout_releases_state();
     queue_limits();

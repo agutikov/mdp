@@ -149,7 +149,7 @@ of "outcome unknown".
 
 ### 6. Delivered confirmation lost
 
-`delivery_timeout` = 1000 ms, delivered retries = `max_retries` = 3, d = 100 ms.
+`delivery_timeout` = 1000 ms, `delivered_repeats` = 3, d = 100 ms.
 Id 1 received at t=1, confirmed (entry received, W trims at ~100). The
 application takes it at t=50.
 
@@ -168,15 +168,16 @@ state stays `received_by_peer`. A delivered entry arriving later is ignored.
 ## Stage-owner questions
 
 1. **Delivered-confirmation reliability: bounded retries.** The receiver
-   repeats each delivered entry `max_retries` times with the same back-off,
-   then forgets it. Rejected: a second watermark. The application takes
+   repeats each delivered entry `delivered_repeats` times (own config key,
+   default 5; one value per message sent is the whole cost: nothing acknowledges
+   it) with the same back-off, then forgets it. Rejected: a second watermark. The application takes
    messages in arrival order, not id order, and ids the sender abandoned never
    get delivered: "all ids <= D delivered" has holes, so a second watermark
    needs per-id sets anyway plus a new header field and a rule for holes.
    Bounded retries need no field beyond the entry flag the owner defaulted to,
-   keep memory bounded by `max_retries * delivered rate`, and the failure mode
+   keep memory bounded by `delivered_repeats * delivered rate`, and the failure mode
    is visible: S reports `delivery_timeout`, never a wrong state. Cost:
-   `delivered_by_peer` is best effort (after `max_retries` consecutive losses of
+   `delivered_by_peer` is best effort (after `delivered_repeats + 1` consecutive losses of
    its entries it is not reported); `received_by_peer`/`timeout` stay exact.
 2. **Abandoned, then arrived:** dropped as stale once the watermark reached
    the receiver and counted (`stale_dropped`); before that it is delivered (5b).

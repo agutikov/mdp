@@ -26,3 +26,7 @@ confirmations prints the error and ends the process in `abort()`: `exit(1)` runs
 static destructors, one of which is a joinable `std::thread`. Kind: design
 limit (resource bound unmet; the abort is the symptom of the missing
 disconnect path).
+
+## Disposition (P1-S6)
+
+Partly fixed: an unpinned, unblacklisted peer silent for `peer_heartbeat_timeout` with no state held is evicted (`on_peer_evicted`, counter `peers_evicted`), and malformed datagrams no longer create peers. Still open: any well-formed datagram from a new address creates a peer, and a restarted peer is not recognised as new (no session ids).

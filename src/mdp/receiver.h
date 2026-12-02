@@ -8,6 +8,8 @@
 #include "stat_counters.h"
 #include "wire.h"
 
+#include <chrono>
+#include <map>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <vector>
@@ -16,6 +18,14 @@ struct receiver_state
 {
     // One contiguous slot per datagram: the whole datagram, header included.
     static constexpr int slots = MAX_MSG;
+
+    // Datagrams a packet filter holds back, by release time.
+    struct held_datagram
+    {
+        mdp::endpoint addr;
+        mdp::buffer datagram;
+    };
+    std::multimap<std::chrono::steady_clock::time_point, held_datagram> held;
 
     std::vector<struct mmsghdr> messages;
     std::vector<struct sockaddr_in> addrs;

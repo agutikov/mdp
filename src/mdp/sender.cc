@@ -3,6 +3,7 @@
 #include "instance.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -168,23 +169,101 @@ static void sender_prepare_data_messages(mdp::context::impl& inst, mdp_peer& pee
     }
 }
 
-static void sender_send_messages(mdp::context::impl& inst)
+// Copies datagram `i` of the prepared slots (header and payload) into `out`.
+static std::span<const std::byte> slot_datagram(sender_state& sstate, int i, std::span<std::byte> out)
+{
+    auto h = sstate.header_of(i);
+    size_t payload = sstate.iovecs[i].payload_iovec.iov_len;
+    std::copy(h.begin(), h.end(), out.begin());
+    std::memcpy(out.data() + h.size(), sstate.iovecs[i].payload_iovec.iov_base, payload);
+    return out.first(h.size() + payload);
+}
+
+static void hold(mdp::context::impl& inst,
+                 mdp_peer& peer,
+                 const tx_tag& tag,
+                 std::span<const std::byte> datagram,
+                 std::chrono::steady_clock::time_point due)
+{
+    inst.sstate.held.emplace(due, sender_state::held_datagram{ peer.shared_from_this(), tag, mdp::buffer(datagram) });
+    add(inst.ctrs.filter_delayed);
+}
+
+// Builds `batch`: the prepared datagrams that the packet filter lets through at
+// once, then the held ones that are due (the filter judged them already).
+static void sender_build_batch(mdp::context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     sender_state& sstate = inst.sstate;
-    if (sstate.msg_count == 0) {
+    sstate.batch.clear();
+    sstate.batch_tags.clear();
+    sstate.released.clear();
+    const int prepared = sstate.msg_count;
+    for (int i = 0; i < prepared; i++) {
+        if (inst.cfg.filter) {
+            std::array<std::byte, mdp::wire::header_size + mdp::wire::max_payload> bytes;
+            auto datagram = slot_datagram(sstate, i, bytes);
+            const tx_tag& tag = sstate.tags[i];
+            auto v = inst.cfg.filter(mdp::filter_direction::tx, tag.peer->addr, datagram);
+            if (v.drop) {
+                add(inst.ctrs.filter_tx_dropped);
+                add(tag.peer->ctrs.filter_tx_dropped);
+                continue;
+            }
+            if (v.duplicate) {
+                add(inst.ctrs.filter_duplicated);
+                tx_tag copy = tag; // counted as a datagram sent, not as a retransmission
+                copy.retransmission = false;
+                copy.retransmitted_entries = 0;
+                hold(inst, *tag.peer, copy, datagram, now + v.duplicate_delay);
+            }
+            if (v.delay.count() > 0) {
+                hold(inst, *tag.peer, tag, datagram, now + v.delay);
+                continue;
+            }
+        }
+        sstate.batch.push_back(sstate.messages[i]);
+        sstate.batch_tags.push_back(sstate.tags[i]);
+    }
+    // Held datagrams that are due take the free slots.
+    int used = prepared;
+    while (!sstate.held.empty() && sstate.held.begin()->first <= now && used < sstate.messages_capacity) {
+        sstate.released.push_back(std::move(sstate.held.begin()->second));
+        sstate.held.erase(sstate.held.begin());
+        auto& h = sstate.released.back();
+        auto header = sstate.header_of(used);
+        size_t payload = h.datagram.size() - mdp::wire::header_size;
+        std::memcpy(header.data(), h.datagram.data(), header.size());
+        std::memcpy(sstate.payload_area(used).data(), h.datagram.data() + header.size(), payload);
+        sstate.iovecs[used].payload_iovec.iov_len = payload;
+        struct mmsghdr m = {};
+        m.msg_hdr.msg_iov = &sstate.iovecs[used].header_iovec;
+        m.msg_hdr.msg_iovlen = 2;
+        m.msg_hdr.msg_name = (void*)h.peer->addr.data();
+        m.msg_hdr.msg_namelen = h.peer->addr.size();
+        sstate.batch.push_back(m);
+        sstate.batch_tags.push_back(h.tag);
+        used++;
+    }
+}
+
+static void sender_send_messages(mdp::context::impl& inst, std::chrono::steady_clock::time_point now)
+{
+    sender_state& sstate = inst.sstate;
+    sstate_seal(inst);
+    sender_build_batch(inst, now);
+    if (sstate.batch.empty()) {
         std::this_thread::sleep_for(1ms); // TODO: Look for a better way :)
         return;
     }
 
-    sstate_seal(inst);
+    const int count = static_cast<int>(sstate.batch.size());
     sstate.msg_sent = 0;
     // Send packets
-    while (sstate.msg_sent < sstate.msg_count) {
+    while (sstate.msg_sent < count) {
         if (inst.stopping()) {
             return;
         }
-        int r = sendmmsg(
-            inst.sock.native_handle(), sstate.messages.data() + sstate.msg_sent, sstate.msg_count - sstate.msg_sent, 0);
+        int r = sendmmsg(inst.sock.native_handle(), sstate.batch.data() + sstate.msg_sent, count - sstate.msg_sent, 0);
         if (r <= 0) {
             int err = errno;
             SPDLOG_LOGGER_DEBUG(inst.log, "[sender] sendmmsg(): r={}, errno={} ({})", r, err, strerror(err));
@@ -199,12 +278,12 @@ static void sender_send_messages(mdp::context::impl& inst)
         }
         add(inst.io_ctrs.sendmmsg_calls);
         add(inst.io_ctrs.sendmmsg_datagrams, r);
-        SPDLOG_LOGGER_TRACE(inst.log, "[sender] sendmmsg() sent {} of {}", r, sstate.msg_count - sstate.msg_sent);
+        SPDLOG_LOGGER_TRACE(inst.log, "[sender] sendmmsg() sent {} of {}", r, count - sstate.msg_sent);
 
         // Count the sent datagrams by class, for the instance and for the peer
         for (int i = sstate.msg_sent; i < sstate.msg_sent + r; i++) {
-            struct mmsghdr* msg = &sstate.messages[i];
-            const tx_tag& tag = sstate.tags[i];
+            struct mmsghdr* msg = &sstate.batch[i];
+            const tx_tag& tag = sstate.batch_tags[i];
             count_tx(inst.ctrs, tag.cls, msg->msg_len);
             if (tag.peer) {
                 count_tx(tag.peer->ctrs, tag.cls, msg->msg_len);
@@ -229,11 +308,37 @@ static void sender_send_messages(mdp::context::impl& inst)
     }
 }
 
+// Removes peers that are idle: unpinned, silent for peer_heartbeat_timeout, with
+// no state of any kind (see mdp_peer::evict_if_idle).
+static void sender_evict_idle_peers(mdp::context::impl& inst, std::chrono::steady_clock::time_point now)
+{
+    sender_state& sstate = inst.sstate;
+    if (now < sstate.next_eviction_check) {
+        return;
+    }
+    sstate.next_eviction_check = now + 100ms;
+    for (auto& peer : inst.peers.get_all_peers()) {
+        if (!peer->evict_if_idle(now, inst.cfg.peer_heartbeat_timeout)) {
+            continue;
+        }
+        inst.peers.erase(peer);
+        add(inst.ctrs.peers_evicted);
+        SPDLOG_LOGGER_INFO(inst.log,
+                           "[peers] peer {} idle for {}ms: evicted",
+                           mdp::to_string(peer->addr),
+                           inst.cfg.peer_heartbeat_timeout.count());
+        if (inst.cfg.on_peer_evicted) {
+            inst.cfg.on_peer_evicted(peer->id, peer->addr);
+        }
+    }
+}
+
 static void sender_thread_task(mdp::context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
     sstate.msg_count = 0;
     auto now = std::chrono::steady_clock::now();
+    sender_evict_idle_peers(inst, now);
 
     auto peers = inst.peers.get_all_peers();
     for (auto& peer : peers) {
@@ -258,7 +363,7 @@ static void sender_thread_task(mdp::context::impl& inst)
         }
     }
 
-    sender_send_messages(inst);
+    sender_send_messages(inst, now);
 }
 
 void sender_thread_loop(mdp::context::impl& inst)

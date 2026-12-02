@@ -21,7 +21,7 @@ mdp::receiver_window::params receiver_params(const mdp::config& c)
 {
     mdp::receiver_window::params p;
     p.delay = c.peer_heartbeat_delay;
-    p.max_retries = c.retransmission_retry_limit;
+    p.max_retries = c.delivered_repeats;
     return p;
 }
 

@@ -132,6 +132,8 @@ def run_once(peer, tap_so, count, workdir, mode):
         # mode: "tap" (original: tap sets the global), "helper" (count via config),
         # "helper2" (as helper, plus one idle extra instance in each process)
         idle = {"MDP_HELPER_IDLE_INSTANCES": "1"} if mode == "helper2" else {}
+        if mode == "noretx":  # retransmission disabled on both sides
+            idle["MDP_HELPER_CONFIG"] = "retransmission_retry_limit=0"
         if mode != "tap":
             idle["MDP_TAP_BE"] = "1"  # the current build writes network byte order
         load = {"MDP_TAP_LOAD_MESSAGES": str(count)} if mode == "tap" else {"MDP_HELPER_LOAD_MESSAGES": str(count)}
@@ -221,7 +223,8 @@ def main():
                           capture_output=True, text=True).stdout.strip().splitlines()[-1]
     subprocess.run(["ninja", "-C", os.path.join(ROOT, "build")], check=True, capture_output=True)
     new = os.path.join(ROOT, "build", "tests", "helper_peer")
-    builds = [("original", orig, "tap"), ("refactored", new, "helper"), ("refactored+idle", new, "helper2")]
+    builds = [("original", orig, "tap"), ("refactored", new, "helper"), ("refactored+idle", new, "helper2"),
+              ("no-retransmission", new, "noretx")]
     bad = False
     exacts = {}
     with tempfile.TemporaryDirectory(prefix="invariance-") as wd:
@@ -234,11 +237,11 @@ def main():
                          "OK" if not r["problems"] else "PROBLEMS: " + "; ".join(r["problems"])), flush=True)
                 bad |= bool(r["problems"])
                 exacts.setdefault(name, set()).add(r["exact"])
-    for name in ("refactored", "refactored+idle"):
+    for name in ("refactored", "refactored+idle", "no-retransmission"):
         if exacts["original"] != exacts[name]:
             print("exact summaries differ: original %s vs %s %s" % (exacts["original"], name, exacts[name]))
             bad = True
-    print("invariance: %s" % ("DISAGREE" if bad else "original, refactored and refactored with an idle second instance agree"))
+    print("invariance: %s" % ("DISAGREE" if bad else "original, refactored, refactored with an idle second instance and refactored without retransmission agree"))
     sys.exit(1 if bad else 0)
 
 

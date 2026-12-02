@@ -134,6 +134,52 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
     }
 }
 
+// A packet filter judges a received datagram: what remains to be done now.
+static void filter_rx(mdp::context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
+{
+    auto now = std::chrono::steady_clock::now();
+    auto v = inst.cfg.filter(filter_direction::rx, addr, datagram);
+    if (v.drop) {
+        add(inst.ctrs.filter_rx_dropped);
+        return;
+    }
+    auto& held = inst.rstate.held;
+    constexpr size_t max_held = 100'000;
+    auto later = [&](std::chrono::microseconds d) {
+        if (held.size() >= max_held) {
+            add(inst.ctrs.filter_rx_dropped);
+            return;
+        }
+        held.emplace(now + d, receiver_state::held_datagram{ addr, buffer(datagram) });
+        add(inst.ctrs.filter_delayed);
+    };
+    if (v.duplicate) {
+        add(inst.ctrs.filter_duplicated);
+        if (v.duplicate_delay.count() > 0) {
+            later(v.duplicate_delay);
+        } else {
+            handle_datagram(inst, addr, datagram, truncated);
+        }
+    }
+    if (v.delay.count() > 0) {
+        later(v.delay);
+    } else {
+        handle_datagram(inst, addr, datagram, truncated);
+    }
+}
+
+// Datagrams a packet filter held back and that are due.
+static void release_held(mdp::context::impl& inst)
+{
+    auto& held = inst.rstate.held;
+    auto now = std::chrono::steady_clock::now();
+    while (!held.empty() && held.begin()->first <= now) {
+        auto h = std::move(held.begin()->second);
+        held.erase(held.begin());
+        handle_datagram(inst, h.addr, h.datagram.cspan(), false);
+    }
+}
+
 static void handle_rcvd_msgs(mdp::context::impl& inst, int rcvd_count)
 {
     int i;
@@ -141,7 +187,13 @@ static void handle_rcvd_msgs(mdp::context::impl& inst, int rcvd_count)
         struct mmsghdr* msg = &inst.rstate.messages[i];
 
         endpoint addr = from_msghdr(&msg->msg_hdr);
-        handle_datagram(inst, addr, inst.rstate.slot(i).first(msg->msg_len), (msg->msg_hdr.msg_flags & MSG_TRUNC) != 0);
+        auto datagram = inst.rstate.slot(i).first(msg->msg_len);
+        bool truncated = (msg->msg_hdr.msg_flags & MSG_TRUNC) != 0;
+        if (inst.cfg.filter) {
+            filter_rx(inst, addr, datagram, truncated);
+        } else {
+            handle_datagram(inst, addr, datagram, truncated);
+        }
         msg->msg_hdr.msg_namelen = sizeof(inst.rstate.addrs[i]);
 
         msg->msg_hdr.msg_flags = 0;
@@ -175,6 +227,9 @@ static void receiver_thread_task(mdp::context::impl& inst)
 void receiver_thread_loop(mdp::context::impl& inst)
 {
     while (!inst.stopping()) {
+        if (!inst.rstate.held.empty()) {
+            release_held(inst);
+        }
         receiver_thread_task(inst);
     }
 }

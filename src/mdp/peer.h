@@ -23,7 +23,7 @@
 #include <mutex>
 #include <vector>
 
-struct mdp_peer
+struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 {
     using payload_ptr = std::shared_ptr<const mdp::buffer>;
 

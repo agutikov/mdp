@@ -40,7 +40,7 @@ any thread at any time, also after `stop()`.
   `messages_confirmed_received` / `messages_confirmed_delivered` the first
   received / delivered confirmation of a message; `confirmations_ignored` entries
   for messages that were not waiting (repeats, late ones);
-  `messages_delivery_timed_out` received messages whose delivered confirmation did
+  `filter_tx_dropped`, `filter_rx_dropped`, `filter_duplicated`, `filter_delayed` what a packet filter did; `peers_evicted` idle peers removed; `messages_delivery_timed_out` received messages whose delivered confirmation did
   not come; `duplicates_dropped`, `stale_dropped`, `rx_queue_full`, `reordered_seen`
   on the receiving side; `window_anomalies` is expected to stay 0.
 - Not produced yet and reading 0: `incomplete_messages`.

@@ -47,8 +47,8 @@ static bool wait_for(F pred, std::chrono::milliseconds limit = 10s)
     return pred();
 }
 
-// Pinning: connect() pins, disconnect() unpins, nothing is evicted (eviction is
-// not implemented, the eviction callback is never called).
+// Pinning: connect() pins, disconnect() unpins; with the default timeout
+// nothing is evicted during the test (eviction itself: test_reliable).
 static void peers_and_pinning()
 {
     std::atomic<int> evictions{ 0 };

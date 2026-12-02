@@ -42,7 +42,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 3
+#define MDP_STATS_SCHEMA_VERSION 4
 
 // clang-format off
 
@@ -89,6 +89,11 @@
     X(duplicates_dropped, "Duplicate data messages dropped (their confirmation is repeated)") \
     X(stale_dropped, "Data messages dropped because the peer's watermark had passed them") \
     X(rx_queue_full, "Data messages dropped unconfirmed because the delivery queue was full") \
+    X(filter_tx_dropped, "Datagrams the packet filter dropped on the way out") \
+    X(filter_rx_dropped, "Datagrams the packet filter dropped on the way in") \
+    X(filter_duplicated, "Datagrams the packet filter duplicated (either direction)") \
+    X(filter_delayed, "Datagrams the packet filter delayed (either direction, copies included)") \
+    X(peers_evicted, "Idle peers removed from the peer table (instance only)") \
     X(reordered_seen, "New data messages that arrived with an id below the highest seen")
 
 // Counters of the instance's socket calls: batch fill is datagrams / calls.

@@ -34,7 +34,7 @@ else
 fi
 
 step "tests"
-meson test -C build --print-errorlogs
+meson test -C build --print-errorlogs --no-suite heavy
 
 for cfg in "asan:address,undefined" "tsan:thread"; do
     dir=build/${cfg%%:*}
@@ -46,7 +46,7 @@ for cfg in "asan:address,undefined" "tsan:thread"; do
         meson setup $dir -Dwarning_level=3 -Db_sanitize=$san -Db_lundef=false
     fi
     ninja -C $dir
-    meson test -C $dir --print-errorlogs
+    meson test -C $dir --print-errorlogs --no-suite heavy
 done
 
 step "trace build (-Dmdp_trace=true): trace lines exist and are logged"

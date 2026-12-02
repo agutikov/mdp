@@ -93,6 +93,7 @@ struct filter_verdict
     bool drop = false;
     bool duplicate = false;
     std::chrono::microseconds delay{ 0 };
+    std::chrono::microseconds duplicate_delay{ 0 }; // delay of the second copy
 };
 
 enum class filter_direction
@@ -101,10 +102,15 @@ enum class filter_direction
     rx,
 };
 
-// Optional hook to drop, duplicate or delay datagrams on the way out and in
-// (loss tests without privileges). NOT IMPLEMENTED: the type is declared so
-// that the configuration is complete; a context constructed with a filter set
-// throws std::invalid_argument.
+// Optional hook to drop, duplicate, delay (and so reorder) datagrams on the way
+// out (`tx`: after the library prepared the datagram, before the kernel gets it)
+// and in (`rx`: after the kernel returned it, before the library looks at it),
+// for loss tests without privileges. `datagram` is the whole datagram, header
+// included. The hook is called from the sender thread (tx) and the receiver
+// thread (rx), possibly at the same time, and must not call into the context.
+// A delayed datagram is released by the same thread that held it, at the first
+// loop round after its time (the resolution is about a millisecond). mdp/filter.h
+// has a seeded implementation.
 using packet_filter = std::function<filter_verdict(filter_direction, const endpoint&, std::span<const std::byte> datagram)>;
 
 // clang-format off
@@ -125,7 +131,8 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(peer_heartbeat_timeout, duration, "10s", applied, "How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted") \
     X(max_confirmation_delay, duration, "10ms", reserved, "Longest time a received message waits before it is confirmed") \
     X(packet_retransmission_timeout, duration, "200ms", applied, "Time after which an unconfirmed data packet is sent again; each further wait doubles, up to 64 times this value") \
-    X(retransmission_retry_limit, count, "10", applied, "Retransmissions of a data packet before the message is reported as timed out (0: never retransmit); also the repeats of a delivered confirmation") \
+    X(retransmission_retry_limit, count, "10", applied, "Retransmissions of a data packet before the message is reported as timed out (0: never retransmit)") \
+    X(delivered_repeats, count, "5", applied, "Times a delivered confirmation is sent again after its first send (nothing acknowledges it); repeats back off like confirmations") \
     X(delivery_timeout, duration, "60s", applied, "How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout") \
     X(checksum, text, "crc32", applied, "Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree") \
     X(max_message_size, size, "1024", applied, "Largest message payload accepted by send(); at most 1024 (one packet) in this version") \
@@ -155,6 +162,7 @@ struct config
     std::chrono::milliseconds max_confirmation_delay{ 10 }; // reserved
     std::chrono::milliseconds packet_retransmission_timeout{ 200 };
     uint32_t retransmission_retry_limit = 10;
+    uint32_t delivered_repeats = 5;
     std::chrono::milliseconds delivery_timeout{ 60'000 };
 
     checksum_mode checksum = checksum_mode::crc32;
@@ -184,11 +192,11 @@ struct config
 
     log_config log;
 
-    // Called when an unpinned, idle peer is evicted from the peer table.
-    // NOT CALLED by this version: peers are never evicted yet.
+    // Called from a library thread, without library locks held, when an
+    // unpinned, idle peer is evicted from the peer table (see context.h, "Peers").
     std::function<void(peer_id, const endpoint&)> on_peer_evicted;
 
-    // Optional packet filter hook. NOT IMPLEMENTED, see packet_filter.
+    // Optional packet filter hook, off when empty; see packet_filter.
     packet_filter filter;
 
     // The string form is "key=value" pairs separated by newlines or semicolons;

@@ -10,7 +10,7 @@ foreach t : ['smoke']
 endforeach
 
 # Tests of the library through its public header.
-foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'reliable']
+foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'reliable', 'lossy']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc],
         cpp_args : werror_args,
@@ -58,3 +58,11 @@ foreach t : ['wire', 'buffer', 'malformed', 'windows', 'properties']
         dependencies : external_deps + [mdp_dep])
     test(t, exe, timeout : 60)
 endforeach
+
+# The full loss/duplication/reordering matrix with 100k messages per case:
+#   meson test -C build --suite heavy
+test('lossy_heavy', executable('test_lossy_heavy', 'test_lossy.cc',
+        include_directories : [inc, tests_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep]),
+    args : ['--heavy'], timeout : 3600, suite : ['heavy'])

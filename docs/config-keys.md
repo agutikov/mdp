@@ -17,7 +17,8 @@ does; `reserved` means it is accepted and stored but not used yet.
 | `peer_heartbeat_timeout` | duration, `<n>ms` or `<n>s` | `10s` | applied | How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted |
 | `max_confirmation_delay` | duration, `<n>ms` or `<n>s` | `10ms` | reserved | Longest time a received message waits before it is confirmed |
 | `packet_retransmission_timeout` | duration, `<n>ms` or `<n>s` | `200ms` | applied | Time after which an unconfirmed data packet is sent again; each further wait doubles, up to 64 times this value |
-| `retransmission_retry_limit` | integer | `10` | applied | Retransmissions of a data packet before the message is reported as timed out (0: never retransmit); also the repeats of a delivered confirmation |
+| `retransmission_retry_limit` | integer | `10` | applied | Retransmissions of a data packet before the message is reported as timed out (0: never retransmit) |
+| `delivered_repeats` | integer | `5` | applied | Times a delivered confirmation is sent again after its first send (nothing acknowledges it); repeats back off like confirmations |
 | `delivery_timeout` | duration, `<n>ms` or `<n>s` | `60s` | applied | How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout |
 | `checksum` | text | `crc32` | applied | Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree |
 | `max_message_size` | bytes, optional `K`/`M`/`G` suffix | `1024` | applied | Largest message payload accepted by send(); at most 1024 (one packet) in this version |

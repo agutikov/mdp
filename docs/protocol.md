@@ -30,6 +30,10 @@ not produced and not accepted.
   (`0x40` the datagram of that message was received, `0x08` the application
   took the message) and the message id in the low 56 bits.
 
+## Reliability and the packet filter
+
+A data packet is retransmitted with exponential back-off until a received confirmation arrives; a received message is confirmed until the watermark passes it; a delivered confirmation is sent once the application took the message and repeated `delivered_repeats` times. `config::filter` (see `mdp/filter.h`) can drop, duplicate and delay datagrams in tests.
+
 ## Validation
 
 A datagram is dropped, counted under exactly one reason and never read beyond

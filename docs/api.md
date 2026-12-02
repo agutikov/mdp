@@ -12,14 +12,14 @@ IPv6 listen address.
 
 | Area | State |
 | --- | --- |
-| `context`, `start`, `stop`, `stats_snapshot`, errors, logging | complete |
-| `connect`, `disconnect`, `blacklist`, `peers(active\|connected\|all)`, `peer` | complete, except that nothing is ever evicted: a peer that is not pinned keeps its record, and `config::on_peer_evicted` is never called |
+| `context`, `start`, `stop` (`stop(timeout)` drains), `stats_snapshot`, errors, logging | complete |
+| `connect`, `disconnect`, `blacklist`, `peers(active\|connected\|all)`, `peer` | complete; an unpinned, idle peer silent for `peer_heartbeat_timeout` is evicted and `config::on_peer_evicted` is called |
 | `send`, `send_batch` | complete: one copy of the payload into library storage, one id per (message, peer) |
 | `receive` | complete; messages arrive from all peers in arrival order, each once |
 | `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout` are produced |
 | `message_state`, `message_states` | all states are reported |
 | `config::from_string`, `from_dict`, `to_string` | complete; some keys are `reserved` (see config-keys.md) |
-| `config::filter` (packet filter hook) | declared; a context built with it set throws `std::invalid_argument` |
+| `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay and reorder on both directions, off by default |
 
 ## Behaviour of the data path
 

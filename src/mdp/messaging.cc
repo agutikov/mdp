@@ -62,7 +62,7 @@ sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte>
 {
     sent_message r;
     r.peer = id;
-    if (in.stopping()) {
+    if (in.stopping() || in.draining.load(std::memory_order_acquire)) {
         r.status = send_status::stopped;
         return r;
     }
@@ -213,7 +213,6 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
             out.push_back({ e.peer->id,
                             e.id,
                             std::vector<std::byte>(e.payload.cspan().begin(), e.payload.cspan().end()) }); // API boundary
-            e.peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
             add(e.peer->ctrs.messages_delivered);
             add(impl_->ctrs.messages_delivered);
             taken.push_back({ std::move(e.peer), e.id });
@@ -226,6 +225,8 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
     for (auto& [peer, id] : taken) {
         std::lock_guard<std::mutex> lock(peer->mtx);
         peer->rwin.on_delivered(id, now);
+        // Only now is the message out of the delivery queue for eviction.
+        peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
     }
     return taken.size();
 }
