@@ -23,8 +23,10 @@ This page describes what the code does today.
   [docs/statistics.md](docs/statistics.md).
 - Peers are identified by UDP address; they are created by `connect()` or on
   the first packet from them.
-- Each message carries a 64-bit id with flags (service, delivered, multipart,
-  cancelled) in the top byte, a size, a block sequence number and a CRC field.
+- Each datagram carries a 20-byte header in network byte order: a 64-bit id with
+  flags in the top byte, a size, a block sequence number and a CRC-32 checked on
+  receipt (`checksum=off` turns it off); every datagram is validated against
+  its length before use ([docs/protocol.md](docs/protocol.md)).
 - Receiving peers batch confirmations; confirmations are retransmitted with
   exponential back-off until the sender's watermark
   (`complete_confirmed_msg_id`) passes them.
@@ -41,7 +43,6 @@ This page describes what the code does today.
   `delivered_by_peer` / `timeout` events are not produced (see
   [docs/api.md](docs/api.md)).
 - Messages larger than one packet are not supported.
-- The CRC field is not computed or checked; header fields are host-endian.
 - `stop()` is immediate: nothing is drained.
 
 ## Build and run

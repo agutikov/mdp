@@ -12,6 +12,7 @@
 
 #include "load_generator.h"
 #include "mdp/context.h"
+#include "raw_packets.h"
 
 #include <arpa/inet.h>
 #include <atomic>
@@ -48,66 +49,7 @@ static bool wait_for(F pred, std::chrono::milliseconds limit = 10s)
     return pred();
 }
 
-// ---- datagrams of the wire format (host byte order, 20-byte header) --------
-
-static std::vector<uint8_t> packet(uint8_t flags, uint64_t id, uint32_t size_field, const std::vector<uint8_t>& payload)
-{
-    std::vector<uint8_t> p(20 + payload.size());
-    uint64_t fid = (static_cast<uint64_t>(flags) << 56) | id;
-    uint32_t block = 0, crc = 0xCCCCCCCC;
-    memcpy(&p[0], &fid, 8);
-    memcpy(&p[8], &size_field, 4);
-    memcpy(&p[12], &block, 4);
-    memcpy(&p[16], &crc, 4);
-    if (!payload.empty()) {
-        memcpy(&p[20], payload.data(), payload.size());
-    }
-    return p;
-}
-
-static std::vector<uint8_t> words(std::initializer_list<uint64_t> w)
-{
-    std::vector<uint8_t> v(w.size() * 8);
-    size_t i = 0;
-    for (uint64_t x : w) {
-        memcpy(&v[i], &x, 8);
-        i += 8;
-    }
-    return v;
-}
-
-constexpr uint8_t SERVICE = 0x80, DELIVERED = 0x40, CONFIRMATION = 0x01;
-constexpr uint64_t DELIVERED_BIT = static_cast<uint64_t>(DELIVERED) << 56;
-
-struct raw_socket
-{
-    int fd;
-    explicit raw_socket(const mdp::endpoint& dst) : dst_(dst)
-    {
-        fd = socket(AF_INET, SOCK_DGRAM, 0);
-        CHECK(fd >= 0);
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        CHECK(bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
-        socklen_t l = sizeof(a);
-        getsockname(fd, reinterpret_cast<sockaddr*>(&a), &l);
-        port = ntohs(a.sin_port);
-    }
-    ~raw_socket() { close(fd); }
-    void send(const std::vector<uint8_t>& p)
-    {
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        a.sin_port = htons(dst_.port());
-        sendto(fd, p.data(), p.size(), 0, reinterpret_cast<sockaddr*>(&a), sizeof(a));
-    }
-    int port;
-
-private:
-    mdp::endpoint dst_;
-};
+using raw_socket = raw::socket_to;
 
 // Sends `p` until the instance has counted one more received datagram; returns
 // the counters before and after (after a short settling time).
@@ -117,7 +59,7 @@ struct delta
     uint64_t operator()(uint64_t mdp::counters::* f) const { return after.*f - before.*f; }
 };
 
-static delta inject(mdp::context& c, raw_socket& r, const std::vector<uint8_t>& p)
+static delta inject(mdp::context& c, raw_socket& r, raw::bytes p)
 {
     delta d;
     d.before = c.stats_snapshot().counters;
@@ -153,8 +95,8 @@ static void scripted_sequence()
     };
 
     // 1. a data message of 100 bytes
-    auto data1 = packet(0, 100, 100, std::vector<uint8_t>(100, 0xAB));
-    auto d = inject(b, r, data1);
+    auto data1 = raw::datagram(0, 100, raw::filled(100, 0xAB).cspan());
+    auto d = inject(b, r, data1.cspan());
     expect(d, "data", 1, 120, &mdp::counters::rx_data_packets, &mdp::counters::rx_data_bytes);
     CHECK_EQ(d(&mdp::counters::messages_received), 1u);
     CHECK_EQ(d(&mdp::counters::rx_malformed_packets), 0u);
@@ -172,18 +114,18 @@ static void scripted_sequence()
 
     // 2. the same datagram again: counted as received again (duplicates are
     // not detected yet, so none is counted as dropped)
-    d = inject(b, r, data1);
+    d = inject(b, r, data1.cspan());
     expect(d, "duplicate data", 1, 120, &mdp::counters::rx_data_packets, &mdp::counters::rx_data_bytes);
     CHECK_EQ(d(&mdp::counters::messages_received), 1u);
     CHECK_EQ(d(&mdp::counters::duplicates_dropped), 0u);
 
     // 3. a heartbeat carrying the watermark 7
-    d = inject(b, r, packet(SERVICE | CONFIRMATION, 0, 8, words({ 7 })));
+    d = inject(b, r, raw::confirmation(7, {}).cspan());
     expect(d, "heartbeat", 1, 28, &mdp::counters::rx_heartbeat_packets, &mdp::counters::rx_heartbeat_bytes);
     CHECK_EQ(b.stats_snapshot().peers[0].pccmid, 7u);
 
-    // 4. a confirmation: watermark 5, entries 10 and 11 (flagged) and 12 (not)
-    d = inject(b, r, packet(SERVICE | CONFIRMATION, 0, 32, words({ 5, DELIVERED_BIT | 10, DELIVERED_BIT | 11, 12 })));
+    // 4. a confirmation: watermark 5, received entries 10 and 11, delivered entry 12
+    d = inject(b, r, raw::confirmation(5, { raw::received(10), raw::received(11), raw::delivered(12) }).cspan());
     expect(d, "confirmation", 1, 52, &mdp::counters::rx_confirmation_packets, &mdp::counters::rx_confirmation_bytes);
     CHECK_EQ(d(&mdp::counters::messages_confirmed_received), 2u);
     {
@@ -195,26 +137,25 @@ static void scripted_sequence()
     }
 
     // 5. a service datagram of a type the library does not know
-    d = inject(b, r, packet(SERVICE | 0x02, 0, 0, {}));
+    d = inject(b, r, raw::datagram(0x80 | 0x02, 0, {}).cspan());
     expect(d, "other", 1, 20, &mdp::counters::rx_other_packets, &mdp::counters::rx_other_bytes);
 
     // 6. malformed: shorter than the header
-    d = inject(b, r, std::vector<uint8_t>{ 0x01 });
+    const std::byte one[1] = { std::byte{ 1 } };
+    d = inject(b, r, one);
     expect(d, "short", 1, 1, &mdp::counters::rx_malformed_packets, &mdp::counters::rx_malformed_bytes);
     CHECK_EQ(d(&mdp::counters::malformed_short_header), 1u);
     CHECK_EQ(d(&mdp::counters::rx_data_packets), 0u);
 
     // malformed: a data message that declares 500 bytes and carries 50
-    d = inject(b, r, packet(0, 101, 500, std::vector<uint8_t>(50, 1)));
+    d = inject(b, r, raw::datagram(0, 101, raw::filled(50, 1).cspan(), 500).cspan());
     expect(d, "size", 1, 70, &mdp::counters::rx_malformed_packets, &mdp::counters::rx_malformed_bytes);
     CHECK_EQ(d(&mdp::counters::malformed_size_exceeds_datagram), 1u);
     CHECK_EQ(d(&mdp::counters::rx_data_packets), 0u);
     CHECK_EQ(d(&mdp::counters::messages_received), 0u);
 
     // malformed: a confirmation of 12 bytes (watermark 0 and 4 stray bytes)
-    auto odd = words({ 0 });
-    odd.resize(12, 0);
-    d = inject(b, r, packet(SERVICE | CONFIRMATION, 0, 12, odd));
+    d = inject(b, r, raw::datagram(0x81, 0, raw::filled(12, 0).cspan()).cspan());
     expect(d, "confirmation size", 1, 32, &mdp::counters::rx_malformed_packets, &mdp::counters::rx_malformed_bytes);
     CHECK_EQ(d(&mdp::counters::malformed_confirmation_size), 1u);
 
@@ -273,12 +214,12 @@ static void scripted_sequence()
     CHECK_EQ(s.peer_count, 1u);
     CHECK_EQ(s.peers[0].counters.tx_packets, c.tx_packets);
     CHECK_EQ(s.peers[0].counters.tx_confirmation_bytes, c.tx_confirmation_bytes);
-    // (the unknown service type and the datagram shorter than a header, which
-    // is dispatched on the previous header, reach no peer)
-    CHECK_EQ(s.peers[0].counters.rx_packets, c.rx_packets - c.rx_other_packets - 1);
-    CHECK_EQ(s.peers[0].counters.rx_malformed_packets, 2u);
+    // (the unknown service type reaches no peer; malformed datagrams are
+    // attributed to the peer that exists)
+    CHECK_EQ(s.peers[0].counters.rx_packets, c.rx_packets - c.rx_other_packets);
+    CHECK_EQ(s.peers[0].counters.rx_malformed_packets, 3u);
     CHECK_EQ(s.peers[0].counters.retransmissions_confirmation, c.retransmissions_confirmation);
-    // the two data messages and the malformed 'data' message were confirmed and wait for the watermark
+    // the two data messages were confirmed and wait for the watermark
     CHECK(s.gauges.pending_confirmations >= 1);
     CHECK_EQ(s.gauges.pending_confirmations, s.peers[0].gauges.pending_confirmations);
 }
@@ -368,7 +309,7 @@ static void output_files(const std::string& dir, const std::string& script, cons
     mdp::context b(loopback_config());
     b.start();
     raw_socket r(b.local_endpoint());
-    inject(b, r, packet(0, 1, 10, std::vector<uint8_t>(10, 7)));
+    inject(b, r, raw::datagram(0, 1, raw::filled(10, 7).cspan()).cspan());
 
     std::ofstream csv(base + ".csv");
     mdp::stats_csv_writer w(csv);

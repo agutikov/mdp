@@ -7,154 +7,100 @@
 #include <cstring>
 #include <string>
 
-// A datagram's class (see mdp/stats.h) from its header and length.
-rx_kind classify_rx(const mdp_msg_header* h, size_t len)
-{
-    if (len < sizeof(mdp_msg_header)) {
-        return { pkt_class::malformed, malformed_reason::short_header };
-    }
-    size_t payload = len - sizeof(mdp_msg_header);
-    if ((h->get_flags() & MDP_MSG_FLAG_SERVICE) == 0) {
-        if (h->msg_size_bytes > payload) {
-            return { pkt_class::malformed, malformed_reason::size_exceeds_datagram };
-        }
-        return { pkt_class::data, malformed_reason::none };
-    }
-    if ((h->get_flags() & MDP_MSG_FLAG_SERVICE_CONFIRMATION) != MDP_MSG_FLAG_SERVICE_CONFIRMATION) {
-        return { pkt_class::other, malformed_reason::none };
-    }
-    if (h->msg_size_bytes > payload) {
-        return { pkt_class::malformed, malformed_reason::size_exceeds_datagram };
-    }
-    if (h->msg_size_bytes < sizeof(uint64_t) || h->msg_size_bytes % sizeof(uint64_t) != 0) {
-        return { pkt_class::malformed, malformed_reason::confirmation_size };
-    }
-    return { h->msg_size_bytes == sizeof(uint64_t) ? pkt_class::heartbeat : pkt_class::confirmation, malformed_reason::none };
-}
+using namespace mdp;
 
-static std::shared_ptr<mdp_peer> peer_for(mdp::context::impl& inst, const mdp::endpoint& addr, rx_kind kind, size_t len)
+static void peer_consume_confirmations(context::impl& inst,
+                                       const std::shared_ptr<mdp_peer>& peer,
+                                       const std::vector<uint64_t>& entries);
+
+// Counts a datagram for the peer it came from, creating the peer for well-formed
+// datagrams only: a malformed datagram is attributed to a peer that exists.
+static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, const wire::parsed& p, size_t len)
 {
+    std::shared_ptr<mdp_peer> peer;
+    if (p.cls == pkt_class::malformed) {
+        peer = inst.peers.get_peer_by_addr(addr);
+        if (peer) {
+            count_rx(peer->ctrs, p.cls, p.why, len);
+        }
+        return peer;
+    }
     bool created = false;
-    auto peer = inst.peers.get_or_create_peer(addr, &created);
+    peer = inst.peers.get_or_create_peer(addr, &created);
     if (created) {
-        SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", mdp::to_string(addr));
+        SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", to_string(addr));
     }
     peer->last_rx_ns.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
-    count_rx(peer->ctrs, kind.cls, kind.why, len);
+    count_rx(peer->ctrs, p.cls, p.why, len);
     return peer;
 }
 
-void handle_data_msg(mdp::context::impl& inst,
-                     const mdp_msg_header* mdp_msg,
-                     const mdp::endpoint& peer_addr,
-                     const iovec* payload_iovec,
-                     rx_kind kind,
-                     size_t len)
+static void handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    auto peer = peer_for(inst, peer_addr, kind, len);
-
-    if (peer->blacklisted.load(std::memory_order_relaxed)) {
-        return;
-    }
-
-    std::vector<std::byte> payload(mdp_msg->msg_size_bytes);
-    memcpy(payload.data(), payload_iovec->iov_base, payload.size());
-    if (kind.cls == pkt_class::data) {
-        inst.deliver(peer, mdp_msg->get_id(), std::move(payload));
-    }
-
-    peer->push_confirmation(mdp_msg->flags_and_id);
+    inst.deliver(peer, p.h.id, buffer(p.payload));
+    peer->push_confirmation(p.h.id);
 }
 
-void peer_consume_confirmations(mdp::context::impl& inst,
-                                std::shared_ptr<mdp_peer> peer,
-                                const uint64_t* confirms,
-                                int conf_number)
+static void handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    for (int i = 0; i < conf_number; i++) {
-
-        if ((confirms[i] & MDP_MSG_FLAGS(MDP_MSG_FLAG_DELIVERED)) == MDP_MSG_FLAGS(MDP_MSG_FLAG_DELIVERED)) {
-
-            uint64_t confirm_msg_id = MDP_GET_ID(confirms[i]);
-            add(peer->ctrs.messages_confirmed_received);
-            add(inst.ctrs.messages_confirmed_received);
-            // TODO: confirm message delivery (delete transmission)
-            if (peer->mark_received(confirm_msg_id)) {
-                inst.push_event(mdp::event_type::received_by_peer, peer->id, confirm_msg_id);
-            }
-
-            // update complete_confirmed_msg_id
-            // TODO: stub implementation - correct is getting min id of pending data messages (no pending data messages
-            // implemented)
-            if (peer->complete_confirmed_msg_id.load(std::memory_order_relaxed) < confirm_msg_id) {
-                peer->complete_confirmed_msg_id.store(confirm_msg_id, std::memory_order_relaxed);
-            }
-        }
+    std::vector<uint64_t> entries(p.entry_count());
+    for (size_t i = 0; i < entries.size(); i++) {
+        entries[i] = p.entry(i);
     }
-}
-
-void handle_confirm_msg(mdp::context::impl& inst,
-                        const mdp_msg_header* mdp_msg,
-                        const mdp::endpoint& peer_addr,
-                        const iovec* payload_iovec,
-                        rx_kind kind,
-                        size_t len)
-{
-    uint64_t* confirms = (uint64_t*)payload_iovec->iov_base;
-    int conf_number = mdp_msg->msg_size_bytes / sizeof(uint64_t) - 1;
-
-    auto peer = peer_for(inst, peer_addr, kind, len);
-    if (peer->blacklisted.load(std::memory_order_relaxed)) {
-        return;
-    }
-
-    if (conf_number > 0) {
-        // Producer side (data message sender)
-        peer_consume_confirmations(inst, peer, confirms + 1, conf_number);
-    }
+    // Producer side (data message sender)
+    peer_consume_confirmations(inst, peer, entries);
     // Consumer side (data message receiver)
-    peer->peers_complete_confirmed_msg_id.store(*confirms, std::memory_order_relaxed);
+    peer->peers_complete_confirmed_msg_id.store(p.watermark(), std::memory_order_relaxed);
 }
 
-void handle_service_msg(mdp::context::impl& inst,
-                        const mdp_msg_header* mdp_msg,
-                        const mdp::endpoint& peer_addr,
-                        const iovec* payload_iovec,
-                        rx_kind kind,
-                        size_t len)
+static endpoint from_msghdr(const msghdr* hdr)
 {
-    if ((mdp_msg->get_flags() & MDP_MSG_FLAG_SERVICE_CONFIRMATION) == MDP_MSG_FLAG_SERVICE_CONFIRMATION) {
-        handle_confirm_msg(inst, mdp_msg, peer_addr, payload_iovec, kind, len);
-    }
-}
-
-mdp::endpoint from_msghdr(const msghdr* hdr)
-{
-    mdp::endpoint ep;
+    endpoint ep;
     ep.resize(hdr->msg_namelen);
     memcpy(ep.data(), hdr->msg_name, ep.size());
 
     return ep;
 }
 
-void handle_rcvd_msg(mdp::context::impl& inst, const mmsghdr* msg, size_t length)
+static void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
 {
-
-    mdp::endpoint peer_addr = from_msghdr(&msg->msg_hdr);
-
-    const mdp_msg_header* mdp_msg = (const mdp_msg_header*)msg->msg_hdr.msg_iov->iov_base;
-
-    iovec* payload_iovec = &msg->msg_hdr.msg_iov[1];
-
-    // Malformed datagrams are counted by reason and then handled as before.
-    rx_kind kind = classify_rx(mdp_msg, length);
-    count_rx(inst.ctrs, kind.cls, kind.why, length);
-    SPDLOG_LOGGER_TRACE(inst.log, "[receiver] rx {} bytes class {} from {}", length, (int)kind.cls, mdp::to_string(peer_addr));
-
-    if ((mdp_msg->get_flags() & MDP_MSG_FLAG_SERVICE) == 0) {
-        handle_data_msg(inst, mdp_msg, peer_addr, payload_iovec, kind, length);
+    wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32);
+    count_rx(inst.ctrs, p.cls, p.why, datagram.size());
+    SPDLOG_LOGGER_TRACE(inst.log, "[receiver] rx {} bytes class {} from {}", datagram.size(), (int)p.cls, to_string(addr));
+    if (p.cls == pkt_class::other) {
+        return;
+    }
+    auto peer = peer_for(inst, addr, p, datagram.size());
+    if (!peer || p.cls == pkt_class::malformed || peer->blacklisted.load(std::memory_order_relaxed)) {
+        return;
+    }
+    if (p.cls == pkt_class::data) {
+        handle_data_msg(inst, peer, p);
     } else {
-        handle_service_msg(inst, mdp_msg, peer_addr, payload_iovec, kind, length);
+        handle_confirm_msg(inst, peer, p);
+    }
+}
+
+static void peer_consume_confirmations(context::impl& inst,
+                                       const std::shared_ptr<mdp_peer>& peer,
+                                       const std::vector<uint64_t>& entries)
+{
+    for (uint64_t entry : entries) {
+        if (wire::entry_type(entry) != wire::entry_received) {
+            continue;
+        }
+        uint64_t confirm_msg_id = wire::entry_id(entry);
+        add(peer->ctrs.messages_confirmed_received);
+        add(inst.ctrs.messages_confirmed_received);
+        if (peer->mark_received(confirm_msg_id)) {
+            inst.push_event(event_type::received_by_peer, peer->id, confirm_msg_id);
+        }
+
+        // update complete_confirmed_msg_id
+        // stub: the correct value is the smallest pending id - 1
+        if (peer->complete_confirmed_msg_id.load(std::memory_order_relaxed) < confirm_msg_id) {
+            peer->complete_confirmed_msg_id.store(confirm_msg_id, std::memory_order_relaxed);
+        }
     }
 }
 
@@ -163,9 +109,10 @@ static void handle_rcvd_msgs(mdp::context::impl& inst, int rcvd_count)
     int i;
     for (i = 0; i < rcvd_count; i++) {
         struct mmsghdr* msg = &inst.rstate.messages[i];
-        /* char *buf = msg->msg_hdr.msg_iov->iov_base; */
 
-        handle_rcvd_msg(inst, msg, msg->msg_len);
+        endpoint addr = from_msghdr(&msg->msg_hdr);
+        handle_datagram(inst, addr, inst.rstate.slot(i).first(msg->msg_len), (msg->msg_hdr.msg_flags & MSG_TRUNC) != 0);
+        msg->msg_hdr.msg_namelen = sizeof(inst.rstate.addrs[i]);
 
         msg->msg_hdr.msg_flags = 0;
         msg->msg_len = 0;

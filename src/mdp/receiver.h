@@ -2,6 +2,7 @@
 
 // Receiver: packet reception and dispatch.
 
+#include "mdp/buffer.h"
 #include "mdp/context.h"
 #include "protocol.h"
 #include "stat_counters.h"
@@ -9,46 +10,36 @@
 
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <vector>
 
 struct receiver_state
 {
-    // mmsghdr contains pointer to sockaddr_in and array of iovec
-    // mdp_iovecs contains MDP message header buffer and payload buffer
-    struct mmsghdr messages[MAX_MSG];
-    struct sockaddr_in addrs[MAX_MSG];
-    mdp_iovecs iovecs[MAX_MSG];
-    mdp_msg_header headers[MAX_MSG];
-    char buffers[MAX_MSG][MTU_SIZE];
+    // One contiguous slot per datagram: the whole datagram, header included.
+    static constexpr int slots = MAX_MSG;
 
-    receiver_state()
+    std::vector<struct mmsghdr> messages;
+    std::vector<struct sockaddr_in> addrs;
+    std::vector<struct iovec> iovecs;
+    mdp::buffer storage;
+
+    receiver_state() :
+        messages(slots), addrs(slots), iovecs(slots), storage(static_cast<size_t>(slots) * mdp::wire::max_datagram)
     {
-        int i;
-        for (i = 0; i < MAX_MSG; i++) {
-            struct mmsghdr* msg = &messages[i];
-
-            msg->msg_hdr.msg_iov = &(iovecs[i].header_iovec);
-            msg->msg_hdr.msg_iovlen = 2;
-            msg->msg_hdr.msg_name = &addrs[i];
-            msg->msg_hdr.msg_namelen = sizeof(addrs[i]);
-
-            iovecs[i].payload_iovec.iov_base = buffers[i];
-            iovecs[i].payload_iovec.iov_len = sizeof(buffers[i]);
-
-            iovecs[i].header_iovec.iov_base = &headers[i];
-            iovecs[i].header_iovec.iov_len = sizeof(headers[i]);
+        for (int i = 0; i < slots; i++) {
+            messages[i] = {};
+            iovecs[i].iov_base = slot(i).data();
+            iovecs[i].iov_len = mdp::wire::max_datagram;
+            messages[i].msg_hdr.msg_iov = &iovecs[i];
+            messages[i].msg_hdr.msg_iovlen = 1;
+            messages[i].msg_hdr.msg_name = &addrs[i];
+            messages[i].msg_hdr.msg_namelen = sizeof(addrs[i]);
         }
     }
 
-} __attribute__((aligned(64)));
-
-struct rx_kind
-{
-    pkt_class cls;
-    malformed_reason why;
+    std::span<std::byte> slot(int i)
+    {
+        return storage.span().subspan(static_cast<size_t>(i) * mdp::wire::max_datagram, mdp::wire::max_datagram);
+    }
 };
-
-// Class of a received datagram of `len` bytes whose header is `h` (the header
-// is read only when len covers it).
-rx_kind classify_rx(const mdp_msg_header* h, size_t len);
 
 void receiver_thread_loop(mdp::context::impl& inst);

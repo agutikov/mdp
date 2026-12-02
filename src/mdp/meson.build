@@ -1,5 +1,5 @@
 
-lib_sources = files('context.cc', 'stats.cc', 'peer.cc', 'messaging.cc', 'config.cc', 'receiver.cc', 'sender.cc')
+lib_sources = files('context.cc', 'stats.cc', 'peer.cc', 'messaging.cc', 'config.cc', 'receiver.cc', 'sender.cc', 'wire.cc')
 
 
 mdp_lib = shared_library('mdp', lib_sources,

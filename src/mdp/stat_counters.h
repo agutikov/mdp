@@ -4,6 +4,7 @@
 // the public structs (mdp/stats.h) by snapshot().
 
 #include "mdp/stats.h"
+#include "wire.h"
 
 #include <atomic>
 #include <cstdint>
@@ -45,24 +46,8 @@ inline void add(std::atomic<uint64_t>& counter, uint64_t n = 1)
     counter.fetch_add(n, std::memory_order_relaxed);
 }
 
-// Classes of datagrams; see mdp/stats.h.
-enum class pkt_class
-{
-    data,
-    confirmation,
-    heartbeat,
-    other,
-    malformed,
-};
-
-// Why a received datagram is malformed.
-enum class malformed_reason
-{
-    none,
-    short_header,
-    size_exceeds_datagram,
-    confirmation_size,
-};
+using mdp::wire::malformed_reason;
+using mdp::wire::pkt_class;
 
 inline void count_tx(atomic_counters& c, pkt_class cls, uint64_t bytes)
 {
@@ -121,6 +106,18 @@ inline void count_rx(atomic_counters& c, pkt_class cls, malformed_reason why, ui
                     break;
                 case malformed_reason::confirmation_size:
                     add(c.malformed_confirmation_size);
+                    break;
+                case malformed_reason::flags:
+                    add(c.malformed_flags);
+                    break;
+                case malformed_reason::checksum:
+                    add(c.malformed_checksum);
+                    break;
+                case malformed_reason::id:
+                    add(c.malformed_id);
+                    break;
+                case malformed_reason::empty_message:
+                    add(c.malformed_empty_message);
                     break;
                 case malformed_reason::none:
                     break;

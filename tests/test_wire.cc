@@ -1,0 +1,178 @@
+// Wire format: fixed byte vectors (computed independently with python's zlib),
+// round trips, and the validation rules of parse().
+#include "check.h"
+
+#include "raw_packets.h"
+#include "wire.h"
+
+#include <array>
+#include <cstring>
+#include <string>
+
+using namespace mdp::wire;
+
+// Hex text to bytes.
+static mdp::buffer hex(const std::string& s)
+{
+    mdp::buffer b(s.size() / 2);
+    for (size_t i = 0; i < b.size(); i++) {
+        b.data()[i] = static_cast<std::byte>(std::stoi(s.substr(2 * i, 2), nullptr, 16));
+    }
+    return b;
+}
+
+static bool same(std::span<const std::byte> a, const mdp::buffer& b)
+{
+    return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size()) == 0);
+}
+
+static std::span<const std::byte> text(const char* s)
+{
+    return { reinterpret_cast<const std::byte*>(s), std::strlen(s) };
+}
+
+static void crc_and_integers()
+{
+    CHECK_EQ(crc32(text("123456789")), 0xCBF43926u);
+    CHECK_EQ(crc32(text("12345"), text("6789")), 0xCBF43926u); // concatenation
+    CHECK_EQ(crc32({}), 0u);
+
+    std::array<std::byte, 8> w{};
+    put_u64(w, 0x0102030405060708ull);
+    CHECK(w[0] == std::byte{ 1 } && w[7] == std::byte{ 8 });
+    CHECK_EQ(get_u64(w), 0x0102030405060708ull);
+    std::array<std::byte, 4> d{};
+    put_u32(d, 0xA1B2C3D4u);
+    CHECK(d[0] == std::byte{ 0xA1 } && d[3] == std::byte{ 0xD4 });
+    CHECK_EQ(get_u32(d), 0xA1B2C3D4u);
+}
+
+static void vectors()
+{
+    // Data message: id 0x0102030405, payload "abcd".
+    mdp::buffer data = hex("000000010203040500000004000000008b0760dd61626364");
+    header h;
+    h.id = 0x0102030405;
+    h.size = 4;
+    std::array<std::byte, header_size> hb{};
+    encode_header(h, hb);
+    seal(hb, text("abcd"), true);
+    CHECK(same(hb, mdp::buffer(data.cspan().first(20))));
+    auto p = parse(data.cspan(), false, true);
+    CHECK(p.cls == pkt_class::data);
+    CHECK_EQ(p.h.id, 0x0102030405u);
+    CHECK_EQ(p.h.flags, 0u);
+    CHECK(p.payload.size() == 4 && std::memcmp(p.payload.data(), "abcd", 4) == 0);
+
+    // Heartbeat: watermark 7.
+    mdp::buffer hb7 = hex("81000000000000000000000800000000ab3a1ca30000000000000007");
+    p = parse(hb7.cspan(), false, true);
+    CHECK(p.cls == pkt_class::heartbeat);
+    CHECK_EQ(p.watermark(), 7u);
+    CHECK_EQ(p.entry_count(), 0u);
+    CHECK(same(raw::confirmation(7, {}).cspan(), hb7));
+
+    // Confirmation: watermark 5, received 10, delivered 11.
+    mdp::buffer conf = hex("81000000000000000000001800000000af89b3700000000000000005400000000000000a080000000000000b");
+    p = parse(conf.cspan(), false, true);
+    CHECK(p.cls == pkt_class::confirmation);
+    CHECK_EQ(p.watermark(), 5u);
+    CHECK_EQ(p.entry_count(), 2u);
+    CHECK_EQ(entry_type(p.entry(0)), entry_received);
+    CHECK_EQ(entry_id(p.entry(0)), 10u);
+    CHECK_EQ(entry_type(p.entry(1)), entry_delivered);
+    CHECK_EQ(entry_id(p.entry(1)), 11u);
+    CHECK(same(raw::confirmation(5, { raw::received(10), raw::delivered(11) }).cspan(), conf));
+
+    // encode_confirmation
+    mdp::buffer out(24);
+    std::array<uint64_t, 2> e = { raw::received(10), raw::delivered(11) };
+    encode_confirmation(out.span(), 5, e);
+    CHECK(same(conf.cspan().subspan(20), out));
+
+    header back = decode_header(std::span<const std::byte, header_size>(data.data(), header_size));
+    CHECK_EQ(back.id, 0x0102030405u);
+    CHECK_EQ(back.size, 4u);
+    CHECK_EQ(back.crc, 0x8b0760ddu);
+}
+
+static malformed_reason why(const mdp::buffer& b, bool crc = true, bool truncated = false)
+{
+    auto p = parse(b.cspan(), truncated, crc);
+    return p.cls == pkt_class::malformed ? p.why : malformed_reason::none;
+}
+
+static void validation()
+{
+    mdp::buffer ok = raw::datagram(0, 1, raw::filled(10, 1).cspan());
+    CHECK(parse(ok.cspan(), false, true).cls == pkt_class::data);
+
+    // shorter than the header: never read past the datagram
+    for (size_t n = 0; n < header_size; n++) {
+        CHECK(why(mdp::buffer(ok.cspan().first(n))) == malformed_reason::short_header);
+    }
+    // declared size larger than the bytes received
+    CHECK(why(raw::datagram(0, 1, raw::filled(50, 1).cspan(), 500)) == malformed_reason::size_exceeds_datagram);
+    CHECK(why(raw::datagram(0, 1, raw::filled(50, 1).cspan(), 0xFFFFFFF0u)) == malformed_reason::size_exceeds_datagram);
+    CHECK(why(raw::datagram(0x81, 0, {}, 0xFFFFFFF0u)) == malformed_reason::size_exceeds_datagram);
+    CHECK(why(ok, true, true) == malformed_reason::size_exceeds_datagram); // kernel truncated
+    // trailing bytes beyond the declared size are not part of the message
+    mdp::buffer padded(ok.size() + 5);
+    std::memcpy(padded.data(), ok.data(), ok.size());
+    CHECK(parse(padded.cspan(), false, true).cls == pkt_class::data);
+    CHECK_EQ(parse(padded.cspan(), false, true).payload.size(), 10u);
+
+    // checksum: any flipped bit is detected, unless checking is off
+    for (size_t i = 0; i < ok.size(); i++) {
+        for (int bit = 0; bit < 8; bit += 3) {
+            mdp::buffer c{ ok.cspan() };
+            c.data()[i] ^= static_cast<std::byte>(1 << bit);
+            auto p = parse(c.cspan(), false, true);
+            CHECK(p.cls == pkt_class::malformed);
+        }
+    }
+    mdp::buffer unsealed = raw::datagram(0, 1, raw::filled(10, 1).cspan(), -1, false);
+    CHECK(why(unsealed) == malformed_reason::checksum);
+    CHECK(why(unsealed, false) == malformed_reason::none);
+
+    // flags
+    CHECK(why(raw::datagram(0x20, 1, raw::filled(4, 1).cspan())) == malformed_reason::flags);
+    CHECK(why(raw::datagram(0x10, 1, raw::filled(4, 1).cspan())) == malformed_reason::flags);
+    CHECK(why(raw::datagram(0x40, 1, raw::filled(4, 1).cspan())) == malformed_reason::flags);
+    CHECK(why(raw::datagram(0x81 | 0x40, 0, raw::words({ 0 }).cspan())) == malformed_reason::flags);
+    CHECK(why(raw::datagram(0x81 | 0x20, 0, raw::words({ 0 }).cspan())) == malformed_reason::flags);
+    CHECK(why(raw::datagram(0x81 | 0x10, 0, raw::words({ 0 }).cspan())) == malformed_reason::flags);
+    // unknown service type: class other, not inspected
+    CHECK(parse(raw::datagram(0x82, 0, {}).cspan(), false, true).cls == pkt_class::other);
+    CHECK(parse(raw::datagram(0x8F, 0, raw::filled(3, 1).cspan()).cspan(), false, true).cls == pkt_class::other);
+
+    // ids and sizes of data messages
+    CHECK(why(raw::datagram(0, 0, raw::filled(4, 1).cspan())) == malformed_reason::id);
+    CHECK(why(raw::datagram(0, id_limit + 1, raw::filled(4, 1).cspan())) == malformed_reason::id);
+    CHECK(why(raw::datagram(0, id_limit, raw::filled(4, 1).cspan())) == malformed_reason::none);
+    CHECK(why(raw::datagram(0, 1, {})) == malformed_reason::empty_message);
+
+    // confirmations
+    CHECK(why(raw::datagram(0x81, 0, {})) == malformed_reason::confirmation_size);
+    CHECK(why(raw::datagram(0x81, 0, raw::filled(12, 0).cspan())) == malformed_reason::confirmation_size);
+    CHECK(why(raw::confirmation(id_limit + 1, {})) == malformed_reason::id);
+    CHECK(why(raw::confirmation(id_limit, {})) == malformed_reason::none);
+    CHECK(why(raw::confirmation(raw::received(3), {})) == malformed_reason::flags); // flags on the watermark
+    CHECK(why(raw::confirmation(0, { 10 })) == malformed_reason::flags);            // entry without a type
+    CHECK(why(raw::confirmation(0, { raw::received(10) | (uint64_t{ 8 } << 56) })) == malformed_reason::flags); // both types
+    CHECK(why(raw::confirmation(0, { make_entry(0x20, 10) })) == malformed_reason::flags);
+    CHECK(why(raw::confirmation(0, { raw::received(0) })) == malformed_reason::id);
+    CHECK(why(raw::confirmation(0, { raw::received(10), raw::delivered(id_limit + 1) })) == malformed_reason::id);
+    CHECK(why(raw::confirmation(0, { raw::received(10), raw::delivered(11) })) == malformed_reason::none);
+
+    // a header-only datagram of 20 bytes claiming 0 bytes: data, empty
+    CHECK(why(raw::datagram(0, 1, {})) == malformed_reason::empty_message);
+}
+
+int main()
+{
+    crc_and_integers();
+    vectors();
+    validation();
+    return CHECK_RESULT();
+}

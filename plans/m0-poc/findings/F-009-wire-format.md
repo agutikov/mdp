@@ -26,3 +26,5 @@ The header is 20 little-endian bytes (host order); `crc32` is the constant
 `0xcccccccc` on the wire and any value is accepted; there is no version or
 magic; the 54-bit id limit is defined and never used (no wrap handling).
 Kind: design limit.
+
+**Disposition (P1-S6):** header and confirmation words are in network byte order and `crc32` is a real checksum, checked (`checksum = crc32|off`); ids above 2^53 are not produced or accepted (the sender stops loudly before that). No version or magic field: not changed (no protocol redesign). See `../p1-refactor/wire-changes.md`.

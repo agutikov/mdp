@@ -18,14 +18,15 @@
  *   tx_packets = tx_data + tx_confirmation + tx_heartbeat
  *   rx_packets = rx_data + rx_confirmation + rx_heartbeat + rx_other + rx_malformed
  * and the same for bytes. Bytes are whole datagrams, header included.
- * Malformed datagrams are counted by reason; they are counted only here and
- * their handling is otherwise as for any datagram of the same flags.
+ * Malformed datagrams are counted by reason (exactly one reason each) and
+ * dropped: they are never read beyond the bytes received, never confirmed and
+ * never delivered.
  *
  * Per-peer counters count the datagrams attributed to that peer: the received
  * ones that were dispatched to a handler that identifies the peer, and the sent
  * ones that were addressed to a known peer. The sum over peers can be smaller
- * than the instance total: `rx_other` and a datagram too short to have a header
- * carry no peer.
+ * than the instance total: `rx_other` and any malformed datagram from an address
+ * that is not a known peer carry no peer (a malformed datagram never creates one).
  *
  * Counters whose events do not exist yet read 0.
  *
@@ -43,7 +44,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 1
+#define MDP_STATS_SCHEMA_VERSION 2
 
 // clang-format off
 
@@ -72,8 +73,10 @@
     X(malformed_short_header, "Malformed: datagram shorter than the message header") \
     X(malformed_size_exceeds_datagram, "Malformed: declared size larger than the bytes received") \
     X(malformed_confirmation_size, "Malformed: confirmation size is not a multiple of 8 or below 8") \
-    X(malformed_flags, "Malformed: illegal flag combination (not detected yet)") \
-    X(malformed_checksum, "Malformed: checksum mismatch (not checked yet)") \
+    X(malformed_flags, "Malformed: illegal flag combination or reserved field") \
+    X(malformed_checksum, "Malformed: checksum mismatch") \
+    X(malformed_id, "Malformed: message id 0 or beyond the id space") \
+    X(malformed_empty_message, "Malformed: data message of size 0") \
     X(messages_sent, "Data messages handed to the kernel") \
     X(messages_received, "Data messages received, packet level (duplicates included)") \
     X(messages_delivered, "Messages handed to the application by receive()") \

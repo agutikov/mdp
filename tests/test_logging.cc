@@ -3,6 +3,7 @@
 #include "check.h"
 
 #include "mdp/context.h"
+#include "raw_packets.h"
 
 #include <spdlog/sinks/base_sink.h>
 #include <spdlog/spdlog.h>
@@ -75,10 +76,9 @@ static void run_instance(mdp::log_config log, mdp::endpoint* ep = nullptr)
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     a.sin_port = htons(c.local_endpoint().port());
-    uint8_t pkt[21] = { 0 }; // a data message with a 1-byte payload
-    pkt[8] = 1;
+    mdp::buffer pkt = raw::datagram(0, 1, raw::filled(1, 0).cspan()); // a data message with a 1-byte payload
     for (int i = 0; i < 100 && c.peer_count() == 0; i++) {
-        sendto(fd, pkt, sizeof(pkt), 0, reinterpret_cast<sockaddr*>(&a), sizeof(a));
+        sendto(fd, pkt.data(), pkt.size(), 0, reinterpret_cast<sockaddr*>(&a), sizeof(a));
         std::this_thread::sleep_for(50ms);
     }
     close(fd);

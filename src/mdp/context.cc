@@ -85,7 +85,7 @@ void context::impl::push_event(event_type type, peer_id peer, msg_id id)
     event_cv.notify_all();
 }
 
-void context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, std::vector<std::byte> payload)
+void context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer payload)
 {
     {
         std::lock_guard<std::mutex> lock(rx_mutex);

@@ -33,3 +33,5 @@ claiming 0xFFFFFFF0 bytes: the entry loop reads past the buffer (`mdp.cc:400`).
 previous datagram's header with one byte replaced. The unchecked length is
 also the source of the heap allocation of `msg_size_bytes` bytes in (a).
 Kind: bug.
+
+**Disposition: fixed in P1-S6.** Every datagram is validated (`wire::parse`); malformed ones are counted by reason and dropped. Moved to [regressions.md](regressions.md) with `tests/test_malformed.cc`.

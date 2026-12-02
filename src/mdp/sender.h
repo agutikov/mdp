@@ -2,6 +2,7 @@
 
 // Sender: packet preparation and the sendmmsg loop.
 
+#include "mdp/buffer.h"
 #include "mdp/context.h"
 #include "protocol.h"
 #include "stat_counters.h"
@@ -30,56 +31,47 @@ struct sender_state
     int messages_capacity = 1024;
     int msg_count = 0;
     int msg_sent = 0;
-    struct mmsghdr* messages; // TODO: add endpoints where mmsghtd::msg_hdr::msg_name will point
+    std::vector<struct mmsghdr> messages;
 
-    int payload_max_size = 1024;
-    char* payloads = nullptr;
+    int payload_max_size = static_cast<int>(mdp::wire::max_payload);
 
-    mdp_iovecs* iovecs;
-    mdp_msg_header* headers;
+    // Per datagram slot: its serialized header and its payload area.
+    mdp::buffer header_store;
+    mdp::buffer payload_store;
+    std::vector<mdp_iovecs> iovecs;
 
     // What each prepared datagram is, for the counters when it is sent.
     std::vector<tx_tag> tags;
 
     int msg_confirms_capacity;
 
+    std::span<std::byte, mdp::wire::header_size> header_of(int i)
+    {
+        return std::span<std::byte, mdp::wire::header_size>(
+            header_store.data() + static_cast<size_t>(i) * mdp::wire::header_size, mdp::wire::header_size);
+    }
+    std::span<std::byte> payload_area(int i)
+    {
+        return payload_store.span().subspan(static_cast<size_t>(i) * payload_max_size, payload_max_size);
+    }
+
     sender_state(const sender_state&) = delete;
     sender_state& operator=(const sender_state&) = delete;
 
-    ~sender_state()
-    {
-        free(messages);
-        free(iovecs);
-        free(headers);
-        free(payloads);
-    }
-
-    sender_state()
+    sender_state() :
+        messages(messages_capacity), header_store(static_cast<size_t>(messages_capacity) * mdp::wire::header_size),
+        payload_store(static_cast<size_t>(messages_capacity) * mdp::wire::max_payload), iovecs(messages_capacity),
+        tags(messages_capacity)
     {
         msg_confirms_capacity = payload_max_size / sizeof(uint64_t) - 1;
-
-        messages = (mmsghdr*)calloc(messages_capacity, sizeof(struct mmsghdr));
-        iovecs = (mdp_iovecs*)calloc(messages_capacity, sizeof(struct mdp_iovecs));
-        headers = (mdp_msg_header*)calloc(messages_capacity, sizeof(struct mdp_msg_header));
-        payloads = (char*)malloc(messages_capacity * payload_max_size);
-        tags.resize(messages_capacity);
-
         for (int i = 0; i < messages_capacity; i++) {
-            struct mdp_iovecs* iovec = &iovecs[i];
-            struct mmsghdr* msg = &messages[i];
-
-            msg->msg_hdr.msg_iov = &iovec->header_iovec;
-            msg->msg_hdr.msg_iovlen = 2;
-
-            iovec->payload_iovec.iov_base = (void*)(payloads + i * payload_max_size);
-            iovec->payload_iovec.iov_len = 0;
-
-            iovec->header_iovec.iov_base = (void*)&headers[i];
-            iovec->header_iovec.iov_len = sizeof(headers[i]);
-            headers[i].crc32 = 0;
-            headers[i].multipart_msg_block_seq_num = 0;
-            headers[i].msg_size_bytes = 0;
-            headers[i].flags_and_id = 0;
+            messages[i] = {};
+            messages[i].msg_hdr.msg_iov = &iovecs[i].header_iovec;
+            messages[i].msg_hdr.msg_iovlen = 2;
+            iovecs[i].payload_iovec.iov_base = payload_area(i).data();
+            iovecs[i].payload_iovec.iov_len = 0;
+            iovecs[i].header_iovec.iov_base = header_of(i).data();
+            iovecs[i].header_iovec.iov_len = mdp::wire::header_size;
         }
     }
 };

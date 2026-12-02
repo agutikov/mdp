@@ -83,10 +83,7 @@ size_t peer_table::size()
     return peer_by_addr.size();
 }
 
-bool mdp_peer::enqueue(std::shared_ptr<const std::vector<std::byte>> payload,
-                       size_t max_queue,
-                       size_t max_tracked,
-                       mdp::msg_id& id_out)
+bool mdp_peer::enqueue(std::shared_ptr<const mdp::buffer> payload, size_t max_queue, size_t max_tracked, mdp::msg_id& id_out)
 {
     std::lock_guard<std::mutex> lock(out_mutex);
     if (out_queue.size() >= max_queue) {

@@ -51,23 +51,50 @@ static uint64_t fnv(const unsigned char* p, size_t n)
     return h;
 }
 
+/* Copies up to `max` bytes of the message's iovecs into `buf`; returns the count. */
+static size_t gather(const struct msghdr* h, unsigned char* buf, size_t max, size_t limit)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < h->msg_iovlen && n < max && n < limit; i++) {
+        size_t c = h->msg_iov[i].iov_len;
+        if (c > max - n) c = max - n;
+        if (c > limit - n) c = limit - n;
+        memcpy(buf + n, h->msg_iov[i].iov_base, c);
+        n += c;
+    }
+    return n;
+}
+
 static void log_msgs(char dir, struct mmsghdr* msgs, int count, int use_len)
 {
+    static int big_endian = -1;
+    if (big_endian < 0) {
+        /* MDP_TAP_BE=1: the build under test writes network byte order */
+        big_endian = getenv("MDP_TAP_BE") != NULL;
+    }
     if (!out) {
         return;
     }
     for (int i = 0; i < count; i++) {
-        struct iovec* iov = msgs[i].msg_hdr.msg_iov;
-        const unsigned char* h = (const unsigned char*)iov[0].iov_base;
-        uint64_t fid;
-        uint32_t size;
-        memcpy(&fid, h, 8);
-        memcpy(&size, h + 8, 4);
-        size_t wire = use_len ? msgs[i].msg_len : iov[0].iov_len + iov[1].iov_len;
-        size_t plen = wire > iov[0].iov_len ? wire - iov[0].iov_len : 0;
-        if (plen > iov[1].iov_len) {
-            plen = iov[1].iov_len;
+        unsigned char buf[4096];
+        size_t sum = 0;
+        for (size_t k = 0; k < msgs[i].msg_hdr.msg_iovlen; k++) {
+            sum += msgs[i].msg_hdr.msg_iov[k].iov_len;
         }
+        size_t wire = use_len ? msgs[i].msg_len : sum;
+        size_t got = gather(&msgs[i].msg_hdr, buf, sizeof(buf), wire);
+        uint64_t fid = 0;
+        uint32_t size = 0;
+        if (got >= 12) {
+            if (big_endian) {
+                for (int k = 0; k < 8; k++) fid = (fid << 8) | buf[k];
+                for (int k = 8; k < 12; k++) size = (size << 8) | buf[k];
+            } else {
+                memcpy(&fid, buf, 8);
+                memcpy(&size, buf + 8, 4);
+            }
+        }
+        size_t plen = got > 20 ? got - 20 : 0;
         fprintf(out,
                 "%c %02x %" PRIu64 " %u %zu %016" PRIx64 "\n",
                 dir,
@@ -75,7 +102,7 @@ static void log_msgs(char dir, struct mmsghdr* msgs, int count, int use_len)
                 fid & ((1ull << 56) - 1),
                 size,
                 wire,
-                fnv((const unsigned char*)iov[1].iov_base, plen));
+                fnv(buf + 20, plen));
     }
     fflush(out);
 }

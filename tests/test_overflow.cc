@@ -7,6 +7,7 @@
 
 #include "mdp/context.h"
 #include "peer.h" // internal: unit test of the limit itself
+#include "raw_packets.h"
 #include "wire.h"
 
 #include <atomic>
@@ -59,10 +60,10 @@ int main()
     constexpr int BATCH = 200;
     std::vector<mmsghdr> msgs(BATCH);
     std::vector<iovec> iov(2 * BATCH);
-    char payload = 0;
-    std::vector<mdp_msg_header> hdr(BATCH);
+    std::byte payload{ 0 };
+    mdp::buffer hdr(BATCH * mdp::wire::header_size);
     for (int i = 0; i < BATCH; i++) {
-        iov[2 * i] = { &hdr[i], sizeof(mdp_msg_header) };
+        iov[2 * i] = { hdr.data() + i * mdp::wire::header_size, mdp::wire::header_size };
         iov[2 * i + 1] = { &payload, 1 };
         memset(&msgs[i], 0, sizeof(mmsghdr));
         msgs[i].msg_hdr.msg_iov = &iov[2 * i];
@@ -76,9 +77,12 @@ int main()
     auto deadline = std::chrono::steady_clock::now() + 280s;
     while (!c.failed() && std::chrono::steady_clock::now() < deadline) {
         for (int i = 0; i < BATCH; i++) {
-            hdr[i] = {};
-            hdr[i].flags_and_id = next_id++;
-            hdr[i].msg_size_bytes = 1;
+            mdp::wire::header h;
+            h.id = next_id++;
+            h.size = 1;
+            std::span<std::byte, mdp::wire::header_size> hb(hdr.data() + i * mdp::wire::header_size, mdp::wire::header_size);
+            mdp::wire::encode_header(h, hb);
+            mdp::wire::seal(hb, std::span<const std::byte>(&payload, 1), true);
         }
         int r = sendmmsg(fd, msgs.data(), BATCH, 0);
         if (r > 0) {

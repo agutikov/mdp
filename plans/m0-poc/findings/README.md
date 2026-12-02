@@ -12,10 +12,10 @@ is not a requirement; the stage briefs say what is built.
 | [F-002](F-002-no-data-retransmit.md) | Data is never retransmitted | unfinished feature | confirmed (`tools/witnesses/F-002`) |
 | [F-003](F-003-no-delivery-queue.md) | Received messages are dropped, not queued | unfinished feature | confirmed (`tools/witnesses/F-003`) |
 | [F-004](F-004-single-packet-only.md) | Only single-packet messages | unfinished feature | confirmed (`tools/witnesses/F-004`) |
-| [F-005](F-005-unchecked-lengths.md) | Sizes from the wire are not checked against bytes received | bug | confirmed (`tools/witnesses/F-005`) |
+| [F-005](F-005-unchecked-lengths.md) | Sizes from the wire are not checked against bytes received | bug | fixed in P1-S6, regression ([regressions.md](regressions.md)); witness `tools/witnesses/F-005` |
 | [F-006](F-006-global-state.md) | Process-global state; load generator inside the library | design limit | confirmed (`tools/witnesses/F-006`) |
 | [F-007](F-007-peer-lifecycle.md) | Peers never removed; created by any packet | design limit | confirmed (`tools/witnesses/F-007`) |
 | [F-008](F-008-sender-loop.md) | Sender thread sleeps 1 ms when idle; error handling spins | performance | confirmed: latency floor (`tools/witnesses/F-008`); error spin not reproduced |
 | [F-009](F-009-wire-format.md) | Host-endian header, unused CRC, no version | design limit | confirmed (`tools/witnesses/F-009`) |
 | [F-010](F-010-confirmation-queue.md) | Confirmation bookkeeping quirks | design limit | refuted: duplicate confirmed again, queue never empty (probe `tools/witnesses/F-010`) |
-| [F-011](F-011-zero-size-memcpy.md) | Zero-size data message calls `memcpy(nullptr, ..., 0)` | bug | confirmed (`tools/witnesses/F-011`) |
+| [F-011](F-011-zero-size-memcpy.md) | Zero-size data message calls `memcpy(nullptr, ..., 0)` | bug | fixed in P1-S6, regression ([regressions.md](regressions.md)); witness `tools/witnesses/F-011` |

@@ -52,7 +52,7 @@ const char* to_string(message_status status)
 
 namespace {
 
-using payload_ptr = std::shared_ptr<const std::vector<std::byte>>;
+using payload_ptr = std::shared_ptr<const mdp::buffer>;
 
 // Queues one message; `copy` is made on first use, so that a message for several
 // peers is copied once.
@@ -82,7 +82,7 @@ sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte>
         return r;
     }
     if (!copy) {
-        copy = std::make_shared<const std::vector<std::byte>>(payload.begin(), payload.end());
+        copy = std::make_shared<const buffer>(payload);
     }
     if (!peer->enqueue(copy, in.cfg.max_enqueued_messages, in.cfg.max_tracked_messages, r.id)) {
         r.status = send_status::queue_full;
@@ -199,7 +199,8 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
     size_t n = 0;
     while (n < max && !impl_->rx_queue.empty()) {
         rx_entry& e = impl_->rx_queue.front();
-        out.push_back({ e.peer->id, e.id, std::move(e.payload) });
+        out.push_back(
+            { e.peer->id, e.id, std::vector<std::byte>(e.payload.cspan().begin(), e.payload.cspan().end()) }); // API boundary
         e.peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
         add(e.peer->ctrs.messages_delivered);
         add(impl_->ctrs.messages_delivered);

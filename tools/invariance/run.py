@@ -132,6 +132,8 @@ def run_once(peer, tap_so, count, workdir, mode):
         # mode: "tap" (original: tap sets the global), "helper" (count via config),
         # "helper2" (as helper, plus one idle extra instance in each process)
         idle = {"MDP_HELPER_IDLE_INSTANCES": "1"} if mode == "helper2" else {}
+        if mode != "tap":
+            idle["MDP_TAP_BE"] = "1"  # the current build writes network byte order
         load = {"MDP_TAP_LOAD_MESSAGES": str(count)} if mode == "tap" else {"MDP_HELPER_LOAD_MESSAGES": str(count)}
         start([peer, LOOP, str(py)], ytap, yout, idle)
         time.sleep(0.5)

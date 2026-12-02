@@ -76,6 +76,16 @@ struct log_config
     std::shared_ptr<spdlog::logger> logger;
 };
 
+// Whether datagrams carry a checksum: `crc32` computes it on send and checks it
+// on receive (a datagram that fails is dropped and counted); `off` writes no
+// checksum and checks none. Both ends of a link should use the same value: a
+// receiver that checks drops the datagrams of a sender that does not compute.
+enum class checksum_mode
+{
+    crc32,
+    off,
+};
+
 // What a packet filter does with one datagram.
 struct filter_verdict
 {
@@ -115,6 +125,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(max_confirmation_delay, duration, "10ms", reserved, "Longest time a received message waits before it is confirmed") \
     X(packet_retransmission_timeout, duration, "200ms", reserved, "Time after which an unconfirmed data packet is sent again") \
     X(retransmission_retry_limit, count, "10", reserved, "Retransmissions of a data packet before the message is reported as timed out") \
+    X(checksum, text, "crc32", applied, "Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree") \
     X(max_message_size, size, "1024", applied, "Largest message payload accepted by send(); at most 1024 (one packet) in this version") \
     X(min_packet_size, size, "64", reserved, "Smallest datagram payload used when packets are packed") \
     X(max_packet_size, size, "1024", reserved, "Largest datagram payload") \
@@ -140,6 +151,8 @@ struct config
     std::chrono::milliseconds max_confirmation_delay{ 10 };         // reserved
     std::chrono::milliseconds packet_retransmission_timeout{ 200 }; // reserved
     uint32_t retransmission_retry_limit = 10;                       // reserved
+
+    checksum_mode checksum = checksum_mode::crc32;
 
     // Sizes, in bytes.
     size_t max_message_size = 1024;

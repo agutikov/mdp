@@ -27,3 +27,5 @@ In practice the call does nothing, and the message is confirmed; the report is
 about the language contract and about builds with UBSan or `-fsanitize-trap`.
 Fix belongs to the reliability stage (step 6.0, together with the length
 checks of F-005). Kind: bug.
+
+**Disposition: fixed in P1-S6.** A zero-size data message is not part of the protocol: `send()` rejects it and a received one is dropped as malformed (`malformed_empty_message`). Moved to [regressions.md](regressions.md).

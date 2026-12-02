@@ -2,6 +2,7 @@
 
 // Peers: per-peer state, pending confirmations, the peer table.
 
+#include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
 #include "protocol.h"
@@ -17,19 +18,6 @@
 #include <mutex>
 #include <queue>
 #include <vector>
-
-struct mdp_transmission
-{
-    uint64_t id;
-
-    mdp_msg_header header;
-
-    std::vector<uint8_t> data;
-
-    int retransmit_count = 0;
-    std::chrono::steady_clock::time_point started;
-    std::chrono::steady_clock::time_point next_restransmit;
-};
 
 struct mdp_confirmation
 {
@@ -74,7 +62,7 @@ struct mdp_peer
     struct queued_message
     {
         mdp::msg_id id;
-        std::shared_ptr<const std::vector<std::byte>> payload;
+        std::shared_ptr<const mdp::buffer> payload;
     };
     std::mutex out_mutex;
     uint64_t last_sended_msg_id = 0;
@@ -83,10 +71,7 @@ struct mdp_peer
     uint64_t tracked_base = 1;
 
     // Queues a message; false when `max_queue` messages already wait.
-    bool enqueue(std::shared_ptr<const std::vector<std::byte>> payload,
-                 size_t max_queue,
-                 size_t max_tracked,
-                 mdp::msg_id& id_out);
+    bool enqueue(std::shared_ptr<const mdp::buffer> payload, size_t max_queue, size_t max_tracked, mdp::msg_id& id_out);
     // Moves up to `n` queued messages to `out`.
     void pop_queued(std::vector<queued_message>& out, size_t n);
     void mark_sent(mdp::msg_id id);
@@ -114,9 +99,6 @@ struct mdp_peer
 
     int client_socket_fd = -1;
 
-    // map of started transmissions with confirmation waiters
-    std::map<uint64_t, mdp_transmission> transmissions;
-
     // map of receiving multipart messages
     // not implemented
 
@@ -125,14 +107,14 @@ struct mdp_peer
     std::mutex first_confirmations_mutex;
     uint64_t first_confirmations_entries = 0; // under first_confirmations_mutex
 
-    void push_confirmation(uint64_t flags_and_id)
+    void push_confirmation(uint64_t msg_id)
     {
         std::lock_guard<std::mutex> lock(first_confirmations_mutex);
 
         if (first_confirmations.back().size() >= CONFIRMATION_BATCH_SIZE) {
             first_confirmations.push(std::vector<uint64_t>());
         }
-        first_confirmations.back().push_back(flags_and_id | MDP_MSG_FLAGS(MDP_MSG_FLAG_DELIVERED));
+        first_confirmations.back().push_back(mdp::wire::make_entry(mdp::wire::entry_received, msg_id));
         first_confirmations_entries++;
     }
     uint64_t first_confirmations_size()
@@ -169,7 +151,7 @@ struct mdp_peer
     bool add_pending_confirmations(const std::vector<uint64_t>& cnfrmns)
     {
         for (auto flags_and_id : cnfrmns) {
-            confirmations.emplace(MDP_GET_ID(flags_and_id), mdp_confirmation(flags_and_id, heartbeat_delay));
+            confirmations.emplace(mdp::wire::entry_id(flags_and_id), mdp_confirmation(flags_and_id, heartbeat_delay));
         }
 
         pending_confirmations.store(confirmations.size(), std::memory_order_relaxed);

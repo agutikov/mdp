@@ -37,7 +37,7 @@ executable('helper_peer', 'helper_peer.cc',
 # Counters and output formats; the output files are checked by a python script
 # against the generated schema.
 stats_exe = executable('test_stats', 'test_stats.cc',
-    include_directories : [inc, tests_inc],
+    include_directories : [inc, tests_inc, internal_inc],
     cpp_args : werror_args,
     dependencies : external_deps + [mdp_dep])
 test('stats', stats_exe, timeout : 300,
@@ -45,7 +45,16 @@ test('stats', stats_exe, timeout : 300,
 
 # Log levels and per-instance loggers.
 logging_exe = executable('test_logging', 'test_logging.cc',
-    include_directories : [inc, tests_inc],
+    include_directories : [inc, tests_inc, internal_inc],
     cpp_args : werror_args + trace_args,
     dependencies : external_deps + [mdp_dep])
 test('logging', logging_exe, timeout : 120)
+
+# Wire format on fixed byte vectors, parsing rules, buffer class.
+foreach t : ['wire', 'buffer', 'malformed']
+    exe = executable('test_' + t, 'test_' + t + '.cc',
+        include_directories : [inc, tests_inc, internal_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep])
+    test(t, exe, timeout : 60)
+endforeach

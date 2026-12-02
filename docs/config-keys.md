@@ -18,6 +18,7 @@ does; `reserved` means it is accepted and stored but not used yet.
 | `max_confirmation_delay` | duration, `<n>ms` or `<n>s` | `10ms` | reserved | Longest time a received message waits before it is confirmed |
 | `packet_retransmission_timeout` | duration, `<n>ms` or `<n>s` | `200ms` | reserved | Time after which an unconfirmed data packet is sent again |
 | `retransmission_retry_limit` | integer | `10` | reserved | Retransmissions of a data packet before the message is reported as timed out |
+| `checksum` | text | `crc32` | applied | Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree |
 | `max_message_size` | bytes, optional `K`/`M`/`G` suffix | `1024` | applied | Largest message payload accepted by send(); at most 1024 (one packet) in this version |
 | `min_packet_size` | bytes, optional `K`/`M`/`G` suffix | `64` | reserved | Smallest datagram payload used when packets are packed |
 | `max_packet_size` | bytes, optional `K`/`M`/`G` suffix | `1024` | reserved | Largest datagram payload |

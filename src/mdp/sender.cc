@@ -11,7 +11,14 @@
 
 using namespace std::chrono_literals;
 
-void* sstate_prepare_msg(sender_state& sstate, const mdp::endpoint& addr, uint32_t size, uint64_t flags_and_id, tx_tag tag)
+// Prepares one datagram slot; returns where the caller writes the payload (the
+// checksum is stored just before sending).
+std::byte* sstate_prepare_msg(sender_state& sstate,
+                              const mdp::endpoint& addr,
+                              uint32_t size,
+                              uint8_t flags,
+                              uint64_t id,
+                              tx_tag tag)
 {
     if (sstate.msg_count >= sstate.messages_capacity) {
         return nullptr;
@@ -22,39 +29,48 @@ void* sstate_prepare_msg(sender_state& sstate, const mdp::endpoint& addr, uint32
         return nullptr;
     }
 
-    // get message pointer
-    struct mmsghdr* msg = &(sstate.messages[sstate.msg_count]);
+    int slot = sstate.msg_count;
+    struct mmsghdr* msg = &(sstate.messages[slot]);
 
     // fill UDP destination address
     // TODO: Lifetime of the peer and address
     msg->msg_hdr.msg_name = (void*)addr.data(); // TODO: Lifetime
     msg->msg_hdr.msg_namelen = addr.size();
 
-    // fill MDP message header
-    mdp_msg_header* h = &sstate.headers[sstate.msg_count];
-    h->flags_and_id = flags_and_id;
-    h->msg_size_bytes = size;
-    h->multipart_msg_block_seq_num = 0;
-    h->crc32 = 0xCCCCCCCC; // not implemented
+    mdp::wire::header h;
+    h.flags = flags;
+    h.id = id;
+    h.size = size;
+    mdp::wire::encode_header(h, sstate.header_of(slot));
 
-    // header iovec is already filled in sender_state constructor
-    mdp_iovecs* iov = &sstate.iovecs[sstate.msg_count];
-    iov->payload_iovec.iov_len = size;
-
-    sstate.tags[sstate.msg_count] = tag;
+    sstate.iovecs[slot].payload_iovec.iov_len = size;
+    sstate.tags[slot] = tag;
     sstate.msg_count++;
 
-    return iov->payload_iovec.iov_base;
+    return sstate.payload_area(slot).data();
 }
 
-void* sstate_prepare_data_msg(sender_state& sstate, mdp_peer& peer, uint32_t size, uint64_t msg_id)
+std::byte* sstate_prepare_data_msg(sender_state& sstate, mdp_peer& peer, uint32_t size, uint64_t msg_id)
 {
-    return sstate_prepare_msg(sstate, peer.addr, size, msg_id, tx_tag{ pkt_class::data, &peer, 0 });
+    return sstate_prepare_msg(sstate, peer.addr, size, 0, msg_id, tx_tag{ pkt_class::data, &peer, 0 });
 }
 
-void* sstate_prepare_service_msg(sender_state& sstate, const mdp::endpoint& addr, uint8_t flags, uint32_t size, tx_tag tag)
+std::byte* sstate_prepare_service_msg(sender_state& sstate, const mdp::endpoint& addr, uint8_t type, uint32_t size, tx_tag tag)
 {
-    return sstate_prepare_msg(sstate, addr, size, MDP_MSG_FLAGS(MDP_MSG_FLAG_SERVICE | flags), tag);
+    return sstate_prepare_msg(sstate, addr, size, mdp::wire::flag_service | type, 0, tag);
+}
+
+// Stores the checksum of every prepared datagram.
+static void sstate_seal(mdp::context::impl& inst)
+{
+    sender_state& sstate = inst.sstate;
+    bool enabled = inst.cfg.checksum == mdp::checksum_mode::crc32;
+    for (int i = 0; i < sstate.msg_count; i++) {
+        mdp::wire::seal(sstate.header_of(i),
+                        std::span<const std::byte>(static_cast<const std::byte*>(sstate.iovecs[i].payload_iovec.iov_base),
+                                                   sstate.iovecs[i].payload_iovec.iov_len),
+                        enabled);
+    }
 }
 
 // Do not check if will fit messages, expect caller will not try to send more than allowed
@@ -79,18 +95,17 @@ void sstate_prepare_confirmations(sender_state& sstate,
         uint32_t size = (this_msg_conf_capacity + 1) * sizeof(uint64_t);
 
         tx_tag tag{ pkt_class::confirmation, peer, retransmission ? static_cast<uint32_t>(this_msg_conf_capacity) : 0u };
-        uint64_t* confirms = (uint64_t*)sstate_prepare_service_msg(sstate, addr, MDP_MSG_FLAG_SERVICE_CONFIRMATION, size, tag);
-        if (confirms == nullptr) {
+        std::byte* out = sstate_prepare_service_msg(sstate, addr, mdp::wire::service_confirmation, size, tag);
+        if (out == nullptr) {
             break;
         }
 
-        // Also send complete_confirmed_msg_id
-        *confirms++ = complete_confirmed_msg_id;
-
-        // Fill MDP table of confirmations
-        for (int confirms_count = 0; conf_it != end && confirms_count < this_msg_conf_capacity; conf_it++, confirms_count++) {
-            *confirms++ = *conf_it;
-        }
+        // The watermark and the table of confirmations
+        auto first = conf_it;
+        conf_it += this_msg_conf_capacity;
+        mdp::wire::encode_confirmation(std::span<std::byte>(out, size),
+                                       complete_confirmed_msg_id,
+                                       std::span<const uint64_t>(&*first, this_msg_conf_capacity));
 
         pending_confirms_count -= this_msg_conf_capacity;
     }
@@ -145,13 +160,14 @@ bool sstate_prepare_peer_heartbeat_msg(mdp::context::impl& inst, std::shared_ptr
         return false;
     }
 
-    uint64_t* confirms = (uint64_t*)sstate_prepare_service_msg(
-        sstate, peer->addr, MDP_MSG_FLAG_SERVICE_CONFIRMATION, sizeof(uint64_t), tx_tag{ pkt_class::heartbeat, peer.get(), 0 });
-    if (confirms == nullptr) {
+    std::byte* out = sstate_prepare_service_msg(
+        sstate, peer->addr, mdp::wire::service_confirmation, sizeof(uint64_t), tx_tag{ pkt_class::heartbeat, peer.get(), 0 });
+    if (out == nullptr) {
         return false;
     }
 
-    *confirms = peer->complete_confirmed_msg_id.load(std::memory_order_relaxed);
+    mdp::wire::encode_confirmation(
+        std::span<std::byte>(out, sizeof(uint64_t)), peer->complete_confirmed_msg_id.load(std::memory_order_relaxed), {});
 
     return true;
 }
@@ -195,7 +211,7 @@ static void sender_prepare_data_messages(mdp::context::impl& inst)
         batch.clear();
         peer->pop_queued(batch, std::min(room, 32));
         for (auto& m : batch) {
-            void* data = sstate_prepare_data_msg(sstate, *peer, static_cast<uint32_t>(m.payload->size()), m.id);
+            std::byte* data = sstate_prepare_data_msg(sstate, *peer, static_cast<uint32_t>(m.payload->size()), m.id);
             if (data) {
                 memcpy(data, m.payload->data(), m.payload->size());
             }
@@ -212,13 +228,15 @@ static void sender_send_messages(mdp::context::impl& inst)
         return;
     }
 
+    sstate_seal(inst);
     sstate.msg_sent = 0;
     // Send packets
     while (sstate.msg_sent < sstate.msg_count) {
         if (inst.stopping()) {
             return;
         }
-        int r = sendmmsg(inst.sock.native_handle(), sstate.messages + sstate.msg_sent, sstate.msg_count - sstate.msg_sent, 0);
+        int r = sendmmsg(
+            inst.sock.native_handle(), sstate.messages.data() + sstate.msg_sent, sstate.msg_count - sstate.msg_sent, 0);
         if (r <= 0) {
             int err = errno;
             SPDLOG_LOGGER_DEBUG(inst.log, "[sender] sendmmsg(): r={}, errno={} ({})", r, err, strerror(err));

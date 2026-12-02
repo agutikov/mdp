@@ -25,7 +25,7 @@ struct rx_entry
 {
     std::shared_ptr<mdp_peer> peer;
     msg_id id;
-    std::vector<std::byte> payload;
+    mdp::buffer payload;
 };
 
 struct context::impl
@@ -72,7 +72,7 @@ struct context::impl
     void push_event(event_type type, peer_id peer, msg_id id);
 
     // Queues a received message for receive(); drops it when the peer's queue is full.
-    void deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, std::vector<std::byte> payload);
+    void deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer payload);
 
     // Unblocks the receiver thread and makes both loops exit.
     void request_stop();

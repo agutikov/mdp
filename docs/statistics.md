@@ -24,11 +24,12 @@ any thread at any time, also after `stop()`.
   `tx_packets = tx_data + tx_confirmation + tx_heartbeat` and
   `rx_packets = rx_data + rx_confirmation + rx_heartbeat + rx_other + rx_malformed`,
   and the same for bytes (whole datagrams, header included).
-- **Malformed** datagrams are counted by reason (`malformed_short_header`,
-  `malformed_size_exceeds_datagram`, `malformed_confirmation_size`;
-  `malformed_flags` and `malformed_checksum` exist and read 0). Counting does
-  not change what happens to the datagram: it is still handled by the rules of
-  its flags, so a malformed datagram is not dropped yet.
+- **Malformed** datagrams are counted by reason and dropped: `malformed_short_header`,
+  `malformed_size_exceeds_datagram`, `malformed_confirmation_size`,
+  `malformed_flags`, `malformed_checksum`, `malformed_id`,
+  `malformed_empty_message`. Each malformed datagram has exactly one reason; it
+  is never read beyond the bytes received, never confirmed, never delivered and
+  never creates a peer (see [protocol.md](protocol.md) for the rules).
 - **Per peer.** A peer's counters count the datagrams attributed to it. The sum
   over peers can be below the instance total (see `include/mdp/stats.h`).
 - **Delivery.** `messages_delivered` counts the messages `receive()` returned;
