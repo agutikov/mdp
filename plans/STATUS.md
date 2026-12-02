@@ -5,7 +5,7 @@ Single place for state. Rules files carry none of it.
 | Milestone | Phase | State |
 | --- | --- | --- |
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
-| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0, A1, A3, A3b, A4, A5 done; order A6, then A2 |
+| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | **closed** (report: [p1a-refinements/report.md](m0-poc/p1a-refinements/report.md)) |
 | M0 PoC | P2 metrics and correctness | planned, not started |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
@@ -42,4 +42,10 @@ P1a-A3b done (F-012 fixed: incarnation of a run in every confirmation, [Q-008](d
 
 P1a-A5 done (checksum analysis with measurements in `m0-poc/open_questions/checksum.md`, microbenchmark `tools/bench_checksum/`; O-022 default applied as [Q-009](decisions/Q-009-checksum.md), pending owner review: CRC-32C with the processor's instruction, header field, off by default, header-without-field plus payload; the previous bytewise CRC-32 ran at 0.47 GB/s per core, the instruction at 10.9 GB/s at 8 KiB on a powersave-governor host).
 
-Next: P1a-A6 ([p1a-refinements](m0-poc/p1a-refinements/README.md)), then A2, then P2 (planned).
+P1a-A6 done (design note `m0-poc/open_questions/buffer-layout.md`: two iovecs per datagram with byte-offset tables, application-header variants a, b, c, c-pad, c2, d compared on a 4 KiB command, receiving into a block pool with block lists, impact on the API; probes `tools/probe_buffer_layout/`: O_DIRECT accepts 4-byte-aligned memory on the NVMe here but sub-page iovecs cost one device request each, GRO scatters coalesced trains into header/payload iovec pairs, GSO/GRO 8.7 times the datagram rate on loopback, MSG_ZEROCOPY copies on loopback; recommendation a proposal, ruling pending O-023).
+
+P1a-A2 done (`tools/compare_original/` run and profile scripts, output `tools/compare_original/result.txt`, benchmark build type `BUILDTYPE` in `tools/bench_build.sh` and `tools/build_original.sh`; release gap 2.8×, debug 22.7×; factor table, per-thread profiles and the remaining gap in `m0-poc/open_questions/throughput-gap.md`; full list with proposals in `m0-poc/open_questions/performance-issues.md`; parity fix: `receive()` moves the payload; F-013 explained; the reference note's 7 % loss corrected as a measurement artifact; owner questions O-032..O-034).
+
+P1a closed (owner's rulings: O-023 agreed, [Q-010](decisions/Q-010-buffer-layout.md); O-032 delivered repeats stay, cheaper structures in P5; O-033 built, [Q-012](decisions/Q-012-socket-buffer-sizes.md): socket buffer sizes read back, warned when capped, `socket` statistics section; O-034 built, [Q-011](decisions/Q-011-release-by-default.md): release is the default build type. Open at milestone level: O-022 review, O-035, F-014 proposed for P2).
+
+Next: P2 (planned; nothing starts without the owner's word).
