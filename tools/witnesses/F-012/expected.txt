@@ -1,0 +1,13 @@
+owner B sent only its first window of 4096 messages: yes
+owner B has no message confirmed (rate 0): yes
+owner receiver delivered none of B and dropped stale datagrams: yes
+same  receiver delivered all 10 messages of B: no
+same  receiver dropped stale datagrams: yes
+same  B reports all messages confirmed: yes
+port  receiver delivered all 10 messages of B: yes
+port  receiver dropped stale datagrams: no
+port  B reports all messages confirmed: yes
+late  receiver delivered all 10 messages of B: yes
+late  receiver dropped stale datagrams: no
+late  B reports all messages confirmed: yes
+late  receiver evicted the idle peer: yes
