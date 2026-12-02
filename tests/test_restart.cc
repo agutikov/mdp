@@ -532,7 +532,7 @@ struct raw_peer
         while (std::chrono::steady_clock::now() < end) {
             ssize_t n = recv(sock.fd, last.data(), last.size(), 0);
             if (n > 0) {
-                return mdp::wire::parse(last.cspan().first(static_cast<size_t>(n)), false, true, 1024);
+                return mdp::wire::parse(last.cspan().first(static_cast<size_t>(n)), false, false, 1024);
             }
         }
         return mdp::wire::parsed{};

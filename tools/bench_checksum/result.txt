@@ -1,0 +1,46 @@
+cpu model: Intel(R) Core(TM) i9-14900HX
+pinned to cpu 2 (sched_getcpu now 2)
+governor: powersave  driver: intel_pstate  epp: balance_performance
+scaling_min/max_freq kHz: 800000 / 5600000  (cur before: 1363255)
+no_turbo: 0
+load average: 1.69 2.17 2.22 1/2154 1046432
+crc32c hardware in use: yes
+cur freq kHz after a 1 s warm-up spin: 3800000
+TSC: 2.419 GHz
+xxHash: found (XXH_VERSION_NUMBER 804)
+
+algorithm                                 payload      GB/s  ns/packet  TSC cyc/pkt
+crc32-ieee-bytewise (before)                    0      0.99       16.1           39
+crc32c-software                                 0      2.12        7.6           18
+crc32c (library)                                0      1.91        8.4           20
+xxh3-64 (streaming, 2 buffers)                  0      1.00       16.0           39
+xxh3-64 (payload only, one call)                0      4.33        3.7            9
+xxh64 (streaming, 2 buffers)                    0      1.07       14.9           36
+memcpy of header+payload (reference)            0      6.04        2.6            6
+
+crc32-ieee-bytewise (before)                 1024      0.48     2170.6         5251
+crc32c-software                              1024      2.02      514.6         1245
+crc32c (library)                             1024     18.36       56.6          137
+xxh3-64 (streaming, 2 buffers)               1024     12.35       84.2          204
+xxh3-64 (payload only, one call)             1024     22.26       46.7          113
+xxh64 (streaming, 2 buffers)                 1024     13.19       78.9          191
+memcpy of header+payload (reference)         1024     95.38       10.9           26
+
+crc32-ieee-bytewise (before)                 4096      0.47     8700.1        21047
+crc32c-software                              4096      1.97     2083.8         5041
+crc32c (library)                             4096     11.89      345.8          836
+xxh3-64 (streaming, 2 buffers)               4096     19.03      216.1          523
+xxh3-64 (payload only, one call)             4096     22.44      183.3          443
+xxh64 (streaming, 2 buffers)                 4096     14.48      283.9          687
+memcpy of header+payload (reference)         4096    110.26       37.3           90
+
+crc32-ieee-bytewise (before)                 8192      0.47    17416.0        42133
+crc32c-software                              8192      1.96     4179.7        10111
+crc32c (library)                             8192     10.94      750.3         1815
+xxh3-64 (streaming, 2 buffers)               8192     20.33      403.8          977
+xxh3-64 (payload only, one call)             8192     19.91      412.3          997
+xxh64 (streaming, 2 buffers)                 8192     14.71      558.0         1350
+memcpy of header+payload (reference)         8192     83.69       98.1          237
+
+cur freq kHz after: 3800000
+best of 7 rounds per cell; GB/s counts the 16 header bytes plus the payload

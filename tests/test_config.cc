@@ -109,6 +109,9 @@ static void refused()
     CHECK(throws_invalid([] { mdp::config::from_string("peer_heartbeat_delay=100"); }));
     CHECK(throws_invalid([] { mdp::config::from_string("peer_heartbeat_delay=1h"); }));
     CHECK(throws_invalid([] { mdp::config::from_string("log_level=loud"); }));
+    CHECK(throws_invalid([] { mdp::config::from_string("checksum=crc32"); }));
+    CHECK(mdp::config().checksum == mdp::checksum_mode::off);
+    CHECK(mdp::config::from_string("checksum=crc32c").checksum == mdp::checksum_mode::crc32c);
     CHECK(throws_invalid([] { mdp::config::from_string("listen=127.0.0.1"); }));
     CHECK(throws_invalid([] { mdp::config::from_string("listen=127.0.0.1:70000"); }));
     CHECK(throws_invalid([] { mdp::config::from_string("listen=[::1]:5000"); }));

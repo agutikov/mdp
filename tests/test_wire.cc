@@ -1,4 +1,4 @@
-// Wire format: fixed byte vectors (computed independently with python's zlib),
+// Wire format: fixed byte vectors (computed independently with a bitwise CRC-32C in python),
 // round trips, and the validation rules of parse().
 #include "check.h"
 
@@ -49,9 +49,37 @@ static void incarnations()
 
 static void crc_and_integers()
 {
-    CHECK_EQ(crc32(text("123456789")), 0xCBF43926u);
-    CHECK_EQ(crc32(text("12345"), text("6789")), 0xCBF43926u); // concatenation
-    CHECK_EQ(crc32({}), 0u);
+    // CRC-32C check value and the test patterns of RFC 3720 (iSCSI)
+    CHECK_EQ(crc32c(text("123456789")), 0xE3069283u);
+    CHECK_EQ(crc32c(text("12345"), text("6789")), 0xE3069283u); // concatenation
+    CHECK_EQ(crc32c({}), 0u);
+    CHECK_EQ(crc32c(raw::filled(32, 0x00).cspan()), 0x8A9136AAu);
+    CHECK_EQ(crc32c(raw::filled(32, 0xFF).cspan()), 0x62A8AB43u);
+    {
+        mdp::buffer up(32), down(32);
+        for (size_t i = 0; i < 32; i++) {
+            up.data()[i] = static_cast<std::byte>(i);
+            down.data()[i] = static_cast<std::byte>(31 - i);
+        }
+        CHECK_EQ(crc32c(up.cspan()), 0x46DD794Eu);
+        CHECK_EQ(crc32c(down.cspan()), 0x113FDB5Cu);
+    }
+    // the hardware routine (when there is one) and the portable one agree for
+    // every length and alignment, and across a split of the input
+    mdp::buffer data(300);
+    uint32_t x = 12345;
+    for (size_t i = 0; i < data.size(); i++) {
+        x = x * 1664525u + 1013904223u;
+        data.data()[i] = static_cast<std::byte>(x >> 24);
+    }
+    for (size_t off = 0; off < 9; off++) {
+        for (size_t n = 0; n + off <= 280; n++) {
+            auto s = data.cspan().subspan(off, n);
+            CHECK_EQ(crc32c(s), crc32c_software(s));
+            size_t cut = n / 3;
+            CHECK_EQ(crc32c(s.first(cut), s.subspan(cut)), crc32c_software(s));
+        }
+    }
 
     std::array<std::byte, 8> w{};
     put_u64(w, 0x0102030405060708ull);
@@ -85,7 +113,7 @@ static uint64_t nth_entry(const parsed& p, size_t i)
 static void vectors()
 {
     // Data message: id 0x0102030405, payload "abcd".
-    mdp::buffer data = hex("000000010203040500000004000000008b0760dd61626364");
+    mdp::buffer data = hex("00000001020304050000000400000000084d99b261626364");
     header h;
     h.id = 0x0102030405;
     h.size = 4;
@@ -100,7 +128,7 @@ static void vectors()
     CHECK(p.payload.size() == 4 && std::memcmp(p.payload.data(), "abcd", 4) == 0);
 
     // Heartbeat: watermark 7, the sender's incarnation (raw::peer_incarnation), answering no run.
-    mdp::buffer hb7 = hex("8100000000000000000000100000000017e653c200000000000000070062f3f95a001092");
+    mdp::buffer hb7 = hex("810000000000000000000010000000009d4f7d0100000000000000070062f3f95a001092");
     p = parse(hb7.cspan(), false, true, B);
     CHECK(p.cls == pkt_class::heartbeat);
     CHECK_EQ(p.watermark(), 7u);
@@ -110,7 +138,7 @@ static void vectors()
     CHECK_EQ(p.answers(), 0u);
 
     // The same heartbeat answering the run 0x123456789abc of the receiver (the header id field).
-    mdp::buffer hb7a = hex("8100123456789abc0000001000000000c3fc361000000000000000070062f3f95a001092");
+    mdp::buffer hb7a = hex("8100123456789abc0000001000000000cbfdcff800000000000000070062f3f95a001092");
     p = parse(hb7a.cspan(), false, true, B);
     CHECK(p.cls == pkt_class::heartbeat);
     CHECK_EQ(p.answers(), 0x123456789abcull);
@@ -119,7 +147,7 @@ static void vectors()
 
     // Confirmation: watermark 5, received 10, delivered 11.
     mdp::buffer conf =
-        hex("8100000000000000000000200000000071210d4f00000000000000050062f3f95a001092400000000000000a080000000000000b");
+        hex("81000000000000000000002000000000ae983f0e00000000000000050062f3f95a001092400000000000000a080000000000000b");
     p = parse(conf.cspan(), false, true, B);
     CHECK(p.cls == pkt_class::confirmation);
     CHECK_EQ(p.watermark(), 5u);
@@ -139,7 +167,7 @@ static void vectors()
     header back = decode_header(std::span<const std::byte, header_size>(data.data(), header_size));
     CHECK_EQ(back.id, 0x0102030405u);
     CHECK_EQ(back.size, 4u);
-    CHECK_EQ(back.crc, 0x8b0760ddu);
+    CHECK_EQ(back.crc, 0x084d99b2u);
 }
 
 static malformed_reason why(const mdp::buffer& b, bool crc = true, bool truncated = false)

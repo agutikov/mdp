@@ -8,7 +8,7 @@
 //   bytes  0..7   flags (top byte) and message id (low 56 bits)
 //   bytes  8..11  msg_size: payload bytes that follow the header
 //   bytes 12..15  block sequence number (0 for single-packet messages)
-//   bytes 16..19  crc32 of bytes 0..15 followed by the payload; 0 when the
+//   bytes 16..19  CRC-32C of bytes 0..15 followed by the payload; 0 when the
 //                 sender computes no checksum
 //
 // A data datagram has flags 0 (a message that fits one datagram) or the
@@ -112,8 +112,16 @@ void put_u32(std::span<std::byte, 4> out, uint32_t v);
 void encode_header(const header& h, std::span<std::byte, header_size> out);
 header decode_header(std::span<const std::byte, header_size> in);
 
-// CRC-32 (IEEE 802.3, as zlib) of the concatenation of `a` and `b`.
-uint32_t crc32(std::span<const std::byte> a, std::span<const std::byte> b = {});
+// CRC-32C (Castagnoli, as iSCSI) of the concatenation of `a` and `b`: with the
+// processor's instruction where there is one, otherwise in software; the
+// result is the same.
+uint32_t crc32c(std::span<const std::byte> a, std::span<const std::byte> b = {});
+
+// The portable implementation alone (tests and benchmarks compare the two).
+uint32_t crc32c_software(std::span<const std::byte> a, std::span<const std::byte> b = {});
+
+// Whether crc32c() uses a hardware instruction on this processor.
+bool crc32c_hardware();
 
 // Checksum of a datagram: header bytes 0..15 and the payload.
 uint32_t checksum(std::span<const std::byte, header_size> header_bytes, std::span<const std::byte> payload);

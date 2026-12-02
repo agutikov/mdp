@@ -98,7 +98,7 @@ struct confirmation_head
 static void sstate_seal(mdp::context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
-    bool enabled = inst.cfg.checksum == mdp::checksum_mode::crc32;
+    bool enabled = inst.cfg.checksum == mdp::checksum_mode::crc32c;
     for (int i = 0; i < sstate.msg_count; i++) {
         mdp::wire::seal(sstate.header_of(i),
                         std::span<const std::byte>(static_cast<const std::byte*>(sstate.iovecs[i].payload_iovec.iov_base),

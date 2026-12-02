@@ -95,7 +95,7 @@ static void flood_stays_at_the_bound()
                 std::this_thread::sleep_for(2ms);
                 continue;
             }
-            auto p = mdp::wire::parse(std::span<const std::byte>(buf, static_cast<size_t>(n)), false, true, P);
+            auto p = mdp::wire::parse(std::span<const std::byte>(buf, static_cast<size_t>(n)), false, false, P);
             if (p.cls == mdp::wire::pkt_class::confirmation) {
                 p.for_each_entry([](uint64_t) { return mdp::blocks::block_count(N, P); },
                                  [&](const mdp::wire::entry_view& e) { reported.insert(e.id); });

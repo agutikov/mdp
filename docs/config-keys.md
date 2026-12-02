@@ -20,7 +20,7 @@ does; `reserved` means it is accepted and stored but not used yet.
 | `retransmission_retry_limit` | integer | `10` | applied | Retransmissions of a data packet before the message is reported as timed out (0: never retransmit) |
 | `delivered_repeats` | integer | `5` | applied | Times a delivered confirmation is sent again after its first send (nothing acknowledges it); repeats back off like confirmations |
 | `delivery_timeout` | duration, `<n>ms` or `<n>s` | `60s` | applied | How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout |
-| `checksum` | text | `crc32` | applied | Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree |
+| `checksum` | text | `off` | applied | Datagram checksum: crc32c (CRC-32C of the header and the payload, computed and checked) or off (neither); both ends should agree |
 | `block_size` | bytes, optional `K`/`M`/`G` suffix | `1024` | applied | Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K); a message larger than a block is sent as blocks; both ends must use the same value |
 | `max_message_size` | bytes, optional `K`/`M`/`G` suffix | `0` | applied | Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 24) * block_size (7.8 MiB for 1K, 127.2 MiB for 4K, 510.5 MiB for 8K); a lower value is allowed |
 | `max_enqueued_messages` | integer | `100000` | applied | Messages to one peer that are queued or sent and not yet confirmed as received; beyond it send() fails with queue_full |

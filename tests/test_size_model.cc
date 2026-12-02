@@ -165,7 +165,7 @@ void bitmap_fits_one_datagram(size_t block)
             std::this_thread::sleep_for(2ms);
             continue;
         }
-        auto p = mdp::wire::parse(buf.cspan().first(static_cast<size_t>(n)), false, true, block);
+        auto p = mdp::wire::parse(buf.cspan().first(static_cast<size_t>(n)), false, false, block);
         if (p.cls != mdp::wire::pkt_class::confirmation) {
             continue;
         }

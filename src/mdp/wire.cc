@@ -2,6 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstring>
+#if defined(__x86_64__)
+#include <nmmintrin.h>
+#elif defined(__ARM_FEATURE_CRC32)
+#include <arm_acle.h>
+#endif
 
 namespace mdp::wire {
 
@@ -59,41 +66,156 @@ header decode_header(std::span<const std::byte, header_size> in)
 
 namespace {
 
-const std::array<uint32_t, 256>& crc_table()
+// CRC-32C (Castagnoli), reflected polynomial 0x82F63B78. The register is kept
+// un-inverted between calls: start 0xFFFFFFFF, the result is complemented.
+constexpr uint32_t crc32c_poly = 0x82F63B78u;
+
+using crc_tables = std::array<std::array<uint32_t, 256>, 8>;
+
+const crc_tables& tables()
 {
-    static const std::array<uint32_t, 256> table = [] {
-        std::array<uint32_t, 256> t{};
+    static constexpr crc_tables t = [] {
+        crc_tables x{};
         for (uint32_t i = 0; i < 256; i++) {
             uint32_t c = i;
             for (int k = 0; k < 8; k++) {
-                c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+                c = (c & 1) ? (crc32c_poly ^ (c >> 1)) : (c >> 1);
             }
-            t[i] = c;
+            x[0][i] = c;
         }
-        return t;
+        for (uint32_t i = 0; i < 256; i++) {
+            for (size_t k = 1; k < 8; k++) {
+                x[k][i] = (x[k - 1][i] >> 8) ^ x[0][x[k - 1][i] & 0xFF];
+            }
+        }
+        return x;
     }();
-    return table;
+    return t;
 }
 
-uint32_t crc_update(uint32_t crc, std::span<const std::byte> data)
+// Portable: eight bytes per step on little-endian hosts, one otherwise.
+uint32_t update_software(uint32_t crc, std::span<const std::byte> data)
 {
-    const auto& t = crc_table();
-    for (std::byte b : data) {
-        crc = t[(crc ^ static_cast<uint8_t>(b)) & 0xFF] ^ (crc >> 8);
+    const auto& t = tables();
+    const std::byte* p = data.data();
+    size_t n = data.size();
+    if constexpr (std::endian::native == std::endian::little) {
+        while (n >= 8) {
+            uint64_t v;
+            std::memcpy(&v, p, 8);
+            v ^= crc;
+            crc = t[7][v & 0xFF] ^ t[6][(v >> 8) & 0xFF] ^ t[5][(v >> 16) & 0xFF] ^ t[4][(v >> 24) & 0xFF] ^
+                  t[3][(v >> 32) & 0xFF] ^ t[2][(v >> 40) & 0xFF] ^ t[1][(v >> 48) & 0xFF] ^ t[0][v >> 56];
+            p += 8;
+            n -= 8;
+        }
+    }
+    while (n > 0) {
+        crc = t[0][(crc ^ static_cast<uint8_t>(*p)) & 0xFF] ^ (crc >> 8);
+        p++;
+        n--;
     }
     return crc;
 }
 
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#define MDP_CRC32C_X86 1
+__attribute__((target("sse4.2"))) uint32_t update_x86(uint32_t crc, std::span<const std::byte> data)
+{
+    const std::byte* p = data.data();
+    size_t n = data.size();
+    uint64_t c = crc;
+    while (n >= 8) {
+        uint64_t v;
+        std::memcpy(&v, p, 8);
+        c = _mm_crc32_u64(c, v);
+        p += 8;
+        n -= 8;
+    }
+    uint32_t c32 = static_cast<uint32_t>(c);
+    if (n >= 4) {
+        uint32_t v;
+        std::memcpy(&v, p, 4);
+        c32 = _mm_crc32_u32(c32, v);
+        p += 4;
+        n -= 4;
+    }
+    if (n >= 2) {
+        uint16_t v;
+        std::memcpy(&v, p, 2);
+        c32 = _mm_crc32_u16(c32, v);
+        p += 2;
+        n -= 2;
+    }
+    if (n >= 1) {
+        c32 = _mm_crc32_u8(c32, static_cast<uint8_t>(*p));
+    }
+    return c32;
+}
+#elif defined(__ARM_FEATURE_CRC32)
+#define MDP_CRC32C_ARM 1
+uint32_t update_arm(uint32_t crc, std::span<const std::byte> data)
+{
+    const std::byte* p = data.data();
+    size_t n = data.size();
+    while (n >= 8) {
+        uint64_t v;
+        std::memcpy(&v, p, 8);
+        crc = __crc32cd(crc, v);
+        p += 8;
+        n -= 8;
+    }
+    while (n > 0) {
+        crc = __crc32cb(crc, static_cast<uint8_t>(*p));
+        p++;
+        n--;
+    }
+    return crc;
+}
+#endif
+
+using update_fn = uint32_t (*)(uint32_t, std::span<const std::byte>);
+
+update_fn choose_update()
+{
+#if defined(MDP_CRC32C_X86)
+    if (__builtin_cpu_supports("sse4.2")) {
+        return update_x86;
+    }
+#elif defined(MDP_CRC32C_ARM)
+    return update_arm;
+#endif
+    return update_software;
+}
+
+// The choice is read from the processor's feature flags on every call (a load
+// and a test): the library keeps no state of its own for it.
+update_fn update_best()
+{
+    return choose_update();
+}
+
 } // namespace
 
-uint32_t crc32(std::span<const std::byte> a, std::span<const std::byte> b)
+bool crc32c_hardware()
 {
-    return ~crc_update(crc_update(0xFFFFFFFFu, a), b);
+    return update_best() != update_software;
+}
+
+uint32_t crc32c(std::span<const std::byte> a, std::span<const std::byte> b)
+{
+    update_fn f = update_best();
+    return ~f(f(0xFFFFFFFFu, a), b);
+}
+
+uint32_t crc32c_software(std::span<const std::byte> a, std::span<const std::byte> b)
+{
+    return ~update_software(update_software(0xFFFFFFFFu, a), b);
 }
 
 uint32_t checksum(std::span<const std::byte, header_size> header_bytes, std::span<const std::byte> payload)
 {
-    return crc32(header_bytes.first<16>(), payload);
+    return crc32c(header_bytes.first<16>(), payload);
 }
 
 void seal(std::span<std::byte, header_size> header_bytes, std::span<const std::byte> payload, bool enabled)

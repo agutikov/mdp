@@ -39,7 +39,7 @@
     X(outstanding, u, "Messages in flight at most (0: unbounded)") \
     X(verify, b, "Payloads were checked on receipt") \
     X(seed, u, "Seed of the message sizes and of the fault filter") \
-    X(checksum, s, "Library datagram checksum: crc32 or off") \
+    X(checksum, s, "Library datagram checksum: crc32c or off") \
     X(library_config, s, "Library configuration in force, key=value pairs separated by semicolons") \
     X(requested_duration_s, d, "Requested generation duration in seconds (0: none)") \
     X(requested_count, u, "Requested number of messages (0: none)") \

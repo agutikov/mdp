@@ -808,7 +808,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.outstanding = static_cast<uint64_t>(std::max<int64_t>(0, outstanding_));
     s.verify = verify_;
     s.seed = opt_.seed;
-    s.checksum = cfg_.checksum == mdp::checksum_mode::crc32 ? "crc32" : "off";
+    s.checksum = cfg_.checksum == mdp::checksum_mode::crc32c ? "crc32c" : "off";
     {
         std::string c = cfg_.to_string();
         std::replace(c.begin(), c.end(), '\n', ';');

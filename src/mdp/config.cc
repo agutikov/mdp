@@ -206,15 +206,15 @@ const key_entry* keys(size_t& n)
         DURATION_KEY(delivery_timeout),
         { "checksum",
           [](config& c, const std::string& v) {
-              if (v == "crc32") {
-                  c.checksum = checksum_mode::crc32;
+              if (v == "crc32c") {
+                  c.checksum = checksum_mode::crc32c;
               } else if (v == "off") {
                   c.checksum = checksum_mode::off;
               } else {
-                  bad("checksum", v, "expected crc32 or off");
+                  bad("checksum", v, "expected crc32c or off");
               }
           },
-          [](const config& c) { return std::string(c.checksum == checksum_mode::crc32 ? "crc32" : "off"); } },
+          [](const config& c) { return std::string(c.checksum == checksum_mode::crc32c ? "crc32c" : "off"); } },
         SIZE_KEY(block_size),
         SIZE_KEY(max_message_size),
         SIZE_KEY(max_enqueued_messages),

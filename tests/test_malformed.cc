@@ -50,7 +50,7 @@ static void inject(mdp::context& c, raw::socket_to& r, raw::bytes p)
 
 int main()
 {
-    mdp::context c(loopback());
+    mdp::context c(loopback("checksum=crc32c"));
     c.start();
     raw::socket_to r(c.local_endpoint());
 
@@ -101,8 +101,8 @@ int main()
     CHECK_EQ(c.stats_snapshot().counters.rx_data_packets, 1u);
     c.stop();
 
-    // checksum=off: no checksum is checked, an unsealed datagram is accepted
-    mdp::context off(loopback("checksum=off"));
+    // the default is off: no checksum is checked, an unsealed datagram is accepted
+    mdp::context off(loopback());
     off.start();
     raw::socket_to r2(off.local_endpoint());
     inject(off, r2, raw::datagram(0, 1, raw::filled(10, 1).cspan(), -1, false).cspan());

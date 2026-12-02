@@ -23,7 +23,7 @@ this order. The machine-readable form is [peer-summary-schema.json](peer-summary
 | `outstanding` | integer | Messages in flight at most (0: unbounded) |
 | `verify` | boolean | Payloads were checked on receipt |
 | `seed` | integer | Seed of the message sizes and of the fault filter |
-| `checksum` | string | Library datagram checksum: crc32 or off |
+| `checksum` | string | Library datagram checksum: crc32c or off |
 | `library_config` | string | Library configuration in force, key=value pairs separated by semicolons |
 | `requested_duration_s` | number | Requested generation duration in seconds (0: none) |
 | `requested_count` | integer | Requested number of messages (0: none) |

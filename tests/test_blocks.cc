@@ -125,8 +125,8 @@ static void wire_forms()
 {
     using wire::malformed_reason;
     // The last block of a message of 10 bytes in blocks of 4: id 5, block 2 carries the 2 bytes that
-    // remain, no padding (computed with python's zlib).
-    mdp::buffer v = hex("20000000000000050000000a0000000233a40a8d6162");
+    // remain, no padding (computed with a bitwise CRC-32C in python).
+    mdp::buffer v = hex("20000000000000050000000a00000002220093b86162");
     auto p = wire::parse(v.cspan(), false, true, 4);
     CHECK(p.cls == wire::pkt_class::data);
     CHECK_EQ(p.h.flags, wire::flag_multipart);
@@ -141,7 +141,7 @@ static void wire_forms()
 
     // A confirmation with a blocks entry (id 7: 4 blocks, bits 0,1,3: one bitmap word) and a received
     // entry (9); the sender's incarnation word follows the watermark.
-    mdp::buffer c = hex("8100000000000000000000280000000067abb53200000000000000030062f3f95a00109220000000000000070b000000000000"
+    mdp::buffer c = hex("81000000000000000000002800000000a24485cd00000000000000030062f3f95a00109220000000000000070b000000000000"
                         "004000000000000009");
     p = wire::parse(c.cspan(), false, true, 1024);
     CHECK(p.cls == wire::pkt_class::confirmation);

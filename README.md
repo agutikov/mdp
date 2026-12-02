@@ -24,8 +24,9 @@ This page describes what the code does today.
 - Peers are identified by UDP address; they are created by `connect()` or on
   the first packet from them.
 - Each datagram carries a 20-byte header in network byte order: a 64-bit id with
-  flags in the top byte, a size, a block sequence number and a CRC-32 checked on
-  receipt (`checksum=off` turns it off); every datagram is validated against
+  flags in the top byte, a size, a block sequence number and an optional CRC-32C of
+  header and payload checked on receipt (`checksum=crc32c` turns it on, off by
+  default); every datagram is validated against
   its length before use ([docs/protocol.md](docs/protocol.md)).
 - Reliable delivery: the sender keeps and retransmits each message
   (exponential back-off, retry limit, then a `timeout` event); the receiver drops

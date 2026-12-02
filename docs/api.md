@@ -133,7 +133,7 @@ the threads run wherever the system puts them.
 `mdp::loss_filter` can flip one random bit of the payload part of a datagram
 (`tx_corrupt`, `rx_corrupt`, only datagrams of at least `corrupt_min_size`
 bytes; seeded, so a seed reproduces which datagrams). The bit is flipped in a
-copy, after the checksum was computed: with `checksum=crc32` the receiver drops
+copy, after the checksum was computed: with `checksum=crc32c` the receiver drops
 the datagram (`malformed_checksum`) and the sender retransmits it; with
 `checksum=off` the application receives the changed bytes. A custom filter does
 the same by returning `filter_verdict::corrupt_bit`.

@@ -290,7 +290,7 @@ static endpoint from_msghdr(const msghdr* hdr)
 
 void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
 {
-    wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32, inst.cfg.block_size);
+    wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32c, inst.cfg.block_size);
     count_rx(inst.ctrs, p.cls, p.why, datagram.size());
     SPDLOG_LOGGER_TRACE(inst.log, "[receiver] rx {} bytes class {} from {}", datagram.size(), (int)p.cls, to_string(addr));
     if (p.cls == pkt_class::other) {

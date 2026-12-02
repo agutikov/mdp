@@ -10,10 +10,16 @@ is one protocol packet. All multi-byte fields are in network byte order.
 | 0-7 | flags (top byte) and message id (low 56 bits); in a confirmation, the incarnation of the receiver's run it answers (0: none) |
 | 8-11 | size: payload bytes that follow the header; for a block of a larger message, the size of the whole message |
 | 12-15 | block sequence number (0 in a single-packet message) |
-| 16-19 | CRC-32 of bytes 0-15 followed by the payload; 0 when `checksum=off` |
+| 16-19 | CRC-32C of bytes 0-15 followed by the payload; 0 when `checksum=off` (the default) |
 
-The checksum is CRC-32 as in zlib (IEEE 802.3, reflected, initial and final
-xor `0xFFFFFFFF`). Message ids to one peer are 1, 2, 3, ...; ids above 2^53 are
+The checksum is CRC-32C (Castagnoli, as iSCSI: reflected polynomial
+`0x82F63B78`, initial and final xor `0xFFFFFFFF`), computed over the header
+without the checksum field and the payload, so it needs no field after the
+payload. Processors with the instruction (SSE4.2 on x86-64, the CRC extension on
+Arm) use it; others use a portable routine with the same result. A receiver with
+`checksum=crc32c` drops, and counts as `malformed_checksum`, a datagram whose
+field does not match, including one from a sender with the checksum off (it
+writes 0): both ends of a link use the same setting. Message ids to one peer are 1, 2, 3, ...; ids above 2^53 are
 not produced and not accepted.
 
 ## Size model
@@ -129,7 +135,7 @@ A data packet is retransmitted with exponential back-off until a received confir
 A datagram is dropped, counted under exactly one reason and never read beyond
 the bytes received when: it is shorter than the header (`short_header`); its
 declared size exceeds the bytes received or the kernel truncated it
-(`size_exceeds_datagram`); its checksum does not match, with `checksum=crc32`
+(`size_exceeds_datagram`); its checksum does not match, with `checksum=crc32c`
 (`checksum`); its flags are not one of the legal forms above, or a reserved
 field is set (`flags`); a data message has id 0 or above 2^53, or an entry or
 the watermark does (`id`); a data message is empty (`empty_message`); a

@@ -109,7 +109,7 @@ def validate(p, label):
         text = ("true" if v else "false") if isinstance(v, bool) else str(v)
         # a double is written with 9 significant digits in the CSV (scientific from 1e9 on) and
         # with its shortest form in the JSON, which reads back as an int when it has no fraction
-        if isinstance(v, float) or re.fullmatch(r"-?\d+(\.\d+)?[eE][+-]?\d+", row[k]):
+        if isinstance(v, float) or (not isinstance(v, str) and re.fullmatch(r"-?\d+(\.\d+)?[eE][+-]?\d+", row[k])):
             check(abs(float(row[k]) - v) <= 1e-8 * max(1, abs(v)), "%s: summary CSV %s: %r vs %r" % (label, k, row[k], text))
         else:
             check(row[k] == text, "%s: summary CSV %s: %r vs %r" % (label, k, row[k], text))
@@ -338,8 +338,8 @@ def warmup():
 def corruption():
     # 1024-byte messages (a full block): one datagram each, 1044 bytes, longer than any confirmation of 60 messages.
     base = ["--size", "1024", "--count", "60", "--seed", "3", "--corrupt-rate", "0.3", "--corrupt-min-size", "1044"]
-    # checksum off: the damaged payload reaches the application and verification finds it
-    r = receiver("c_off_r", 1, ["--config", "checksum=off," + FAST])
+    # checksum off (the default): the damaged payload reaches the application and verification finds it
+    r = receiver("c_off_r", 1, ["--config", FAST])
     s = run_peer("c_off_s", base + ["--dest", r.dest(), "--config", "checksum=off," + FAST])
     r.wait()
     validate(r, "corrupt off receiver")
@@ -350,9 +350,10 @@ def corruption():
     check(R["stats"]["counters"]["malformed_checksum"] == 0, "corrupt off: the library did not drop them")
     check(r.rc == 1 and not R["verification_clean"] and "failed verification" in R["failure"], "corrupt off: exit status and reason")
     check(R["rx_verified"] + R["rx_mismatches"] == 60, "corrupt off: every message arrived once, some damaged")
-    # crc32: the damaged datagram is dropped by the library and sent again
-    r = receiver("c_crc_r", 1, ["--config", FAST])
-    s = run_peer("c_crc_s", base + ["--dest", r.dest(), "--config", FAST])
+    # crc32c: the damaged datagram is dropped by the library and sent again
+    CRC = "checksum=crc32c," + FAST
+    r = receiver("c_crc_r", 1, ["--config", CRC])
+    s = run_peer("c_crc_s", base + ["--dest", r.dest(), "--config", CRC])
     r.wait()
     clean(s, "corrupt crc sender")
     clean(r, "corrupt crc receiver")

@@ -166,8 +166,8 @@ Threads are named `mdp-send`, `mdp-recv`, `peer-gen`, `peer-rx`, `peer-evt`.
 `--drop-rate`, `--dup-rate`, `--reorder-rate`, `--corrupt-rate` and `--seed` install
 a seeded `mdp::loss_filter` on what this peer **sends**. `--corrupt-rate`
 flips one payload bit of a datagram of at least `--corrupt-min-size` bytes: with
-the library's `checksum=crc32` the receiver drops it and the sender retransmits;
-with `checksum=off` the damaged payload reaches the application and the
+the library's `checksum=crc32c` the receiver drops it and the sender retransmits;
+with `checksum=off` (the default) the damaged payload reaches the application and the
 verification reports a mismatch. With the checksum off a corrupted confirmation
 datagram can be believed, so set `--corrupt-min-size` above the size of a
 confirmation when corrupting. These are tests without privileges; `tc netem` is

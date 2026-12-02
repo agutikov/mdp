@@ -77,14 +77,15 @@ struct log_config
     std::shared_ptr<spdlog::logger> logger;
 };
 
-// Whether datagrams carry a checksum: `crc32` computes it on send and checks it
-// on receive (a datagram that fails is dropped and counted); `off` writes no
+// Whether datagrams carry a checksum: `crc32c` computes a CRC-32C of the header
+// (without the checksum field) and the payload on send and checks it on receive
+// (a datagram that fails is dropped and counted); `off` (the default) writes no
 // checksum and checks none. Both ends of a link should use the same value: a
 // receiver that checks drops the datagrams of a sender that does not compute.
 enum class checksum_mode
 {
-    crc32,
     off,
+    crc32c,
 };
 
 // Size of the header every datagram starts with (see docs/protocol.md).
@@ -122,7 +123,7 @@ struct filter_verdict
     // byte (bit i is bit i % 8 of byte i / 8); negative: none, beyond the
     // datagram: none. The flip is made in a copy (the message the library keeps
     // for retransmission is not changed) after the checksum was computed, so
-    // with `checksum=crc32` the receiver drops the datagram and with
+    // with `checksum=crc32c` the receiver drops the datagram and with
     // `checksum=off` it delivers the changed bytes.
     int64_t corrupt_bit = -1;
     bool duplicate = false;
@@ -168,7 +169,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(retransmission_retry_limit, count, "10", applied, "Retransmissions of a data packet before the message is reported as timed out (0: never retransmit)") \
     X(delivered_repeats, count, "5", applied, "Times a delivered confirmation is sent again after its first send (nothing acknowledges it); repeats back off like confirmations") \
     X(delivery_timeout, duration, "60s", applied, "How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout") \
-    X(checksum, text, "crc32", applied, "Datagram checksum: crc32 (computed and checked) or off (neither); both ends should agree") \
+    X(checksum, text, "off", applied, "Datagram checksum: crc32c (CRC-32C of the header and the payload, computed and checked) or off (neither); both ends should agree") \
     X(block_size, size, "1024", applied, "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K); a message larger than a block is sent as blocks; both ends must use the same value") \
     X(max_message_size, size, "0", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 24) * block_size (7.8 MiB for 1K, 127.2 MiB for 4K, 510.5 MiB for 8K); a lower value is allowed") \
     X(max_enqueued_messages, count, "100000", applied, "Messages to one peer that are queued or sent and not yet confirmed as received; beyond it send() fails with queue_full") \
@@ -203,7 +204,7 @@ struct config
     uint32_t delivered_repeats = 5;
     std::chrono::milliseconds delivery_timeout{ 60'000 };
 
-    checksum_mode checksum = checksum_mode::crc32;
+    checksum_mode checksum = checksum_mode::off;
 
     // Sizes, in bytes.
     // Payload of a full datagram: 1024, 4096 or 8192. Both ends use the same.
