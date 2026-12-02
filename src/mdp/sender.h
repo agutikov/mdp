@@ -2,8 +2,8 @@
 
 // Sender: packet preparation, sendmmsg loop, load generator.
 
-#include "config.h"
-#include "mdp.h"
+#include "mdp/context.h"
+#include "protocol.h"
 #include "stats.h"
 #include "wire.h"
 
@@ -13,11 +13,11 @@
 
 struct sender_state
 {
-    bool gen_load = false;
-
     int64_t last_id = 1;
 
-    mdp_endpoint_t target_addr;
+    bool confirmations_overflow = false;
+
+    int64_t load_remaining = 0; // data messages the generator may still produce
 
     int messages_capacity = 1024;
     int msg_count = 0;
@@ -34,6 +34,17 @@ struct sender_state
     stats_t data_stats; // count confirmed data
 
     int msg_confirms_capacity;
+
+    sender_state(const sender_state&) = delete;
+    sender_state& operator=(const sender_state&) = delete;
+
+    ~sender_state()
+    {
+        free(messages);
+        free(iovecs);
+        free(headers);
+        free(payloads);
+    }
 
     sender_state()
     {
@@ -64,6 +75,4 @@ struct sender_state
     }
 };
 
-extern sender_state sstate;
-
-void sender_thread_loop();
+void sender_thread_loop(mdp::context::impl& inst);

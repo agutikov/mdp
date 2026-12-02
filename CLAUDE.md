@@ -19,8 +19,8 @@ Rules, locations and commands only. No status, counts or measurements here
 
 | What | Where |
 | --- | --- |
-| Library public header (today) | `include/mdp.h` |
-| Library source (today) | `src/mdp/` |
+| Library public headers | `include/mdp/context.h`, `include/mdp/config.h` |
+| Library source | `src/mdp/` |
 | Benchmark / test peer | `src/peer/` → binary `mdp_peer` |
 | Owner's ideas (authoritative on intent, keep quotes) | `plans/ideas/` |
 | Legacy note still to be absorbed into plans | `peer.txt` (owner's protocol note, kept) |

@@ -1,5 +1,5 @@
+#include "mdp/context.h"
 
-#include "mdp.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -14,26 +14,28 @@ int main(int argc, const char* argv[])
         exit(1);
     }
 
-    udp::resolver resolver(io_context);
+    try {
+        mdp::config cfg;
+        cfg.listen = mdp::resolve(argv[1], argv[2]);
 
-    udp::endpoint bind_ep = *resolver.resolve(argv[1], argv[2]).begin();
+        printf("sizeof(endpoint) = %d\n", (int)sizeof(cfg.listen));
 
-    printf("sizeof(endpoint) = %d\n", (int)sizeof(bind_ep));
+        if (argc == 5) {
+            cfg.load_target = mdp::resolve(argv[3], argv[4]);
+        }
 
-    mdp_start_receiver(bind_ep);
+        mdp::context ctx(cfg);
+        ctx.start();
 
-    if (argc == 5) {
-        udp::endpoint peer_ep = *resolver.resolve(argv[3], argv[4]).begin();
+        while (!ctx.failed()) {
+            ctx.print_state();
+            std::this_thread::sleep_for(1s);
+        }
 
-        mdp_start_sender(peer_ep);
-    } else {
-        mdp_start_sender();
+        fprintf(stderr, "mdp_peer: %s\n", ctx.last_error()->message.c_str());
+        return 1;
+    } catch (const std::exception& e) {
+        fprintf(stderr, "mdp_peer: %s\n", e.what());
+        return 1;
     }
-
-    while (true) {
-        mdp_print_state();
-        std::this_thread::sleep_for(1s);
-    }
-
-    return 0;
 }

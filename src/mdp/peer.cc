@@ -4,12 +4,7 @@
 #include <atomic>
 #include <iterator>
 
-std::atomic<uint64_t> last_peer_id = 0;
-
-std::map<mdp_endpoint_t, std::shared_ptr<mdp_peer>> peer_by_addr;
-std::mutex peer_mutex;
-
-std::vector<std::shared_ptr<mdp_peer>> get_all_peers()
+std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers()
 {
     std::vector<std::shared_ptr<mdp_peer>> all_peers;
 
@@ -19,7 +14,7 @@ std::vector<std::shared_ptr<mdp_peer>> get_all_peers()
     return all_peers;
 }
 
-void dump_peers()
+void peer_table::dump_peers()
 {
     auto all_peers = get_all_peers();
 
@@ -28,7 +23,7 @@ void dump_peers()
     }
 }
 
-std::shared_ptr<mdp_peer> get_peer_by_addr(const mdp_endpoint_t& addr)
+std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const mdp::endpoint& addr)
 {
     std::lock_guard<std::mutex> lock(peer_mutex);
 
@@ -40,9 +35,9 @@ std::shared_ptr<mdp_peer> get_peer_by_addr(const mdp_endpoint_t& addr)
     }
 }
 
-std::shared_ptr<mdp_peer> new_peer(const mdp_endpoint_t& addr)
+std::shared_ptr<mdp_peer> peer_table::new_peer(const mdp::endpoint& addr)
 {
-    printf("new peer %s\n", to_string(addr).c_str());
+    printf("new peer %s\n", mdp::to_string(addr).c_str());
     auto peer = std::make_shared<mdp_peer>();
     peer->id = last_peer_id.fetch_add(1);
     peer->addr = addr;
@@ -56,7 +51,7 @@ std::shared_ptr<mdp_peer> new_peer(const mdp_endpoint_t& addr)
     return peer;
 }
 
-std::shared_ptr<mdp_peer> get_or_create_peer(const mdp_endpoint_t& addr)
+std::shared_ptr<mdp_peer> peer_table::get_or_create_peer(const mdp::endpoint& addr)
 {
     auto peer = get_peer_by_addr(addr);
     // printf("get_or_create_peer %s %s %p %lu\n", std::string(addr).c_str(), peer ? std::string(peer->addr).c_str() : "null",
@@ -65,4 +60,10 @@ std::shared_ptr<mdp_peer> get_or_create_peer(const mdp_endpoint_t& addr)
         peer = new_peer(addr);
     }
     return peer;
+}
+
+size_t peer_table::size()
+{
+    std::lock_guard<std::mutex> lock(peer_mutex);
+    return peer_by_addr.size();
 }

@@ -2,8 +2,8 @@
 
 // Receiver: packet reception and dispatch.
 
-#include "config.h"
-#include "mdp.h"
+#include "mdp/context.h"
+#include "protocol.h"
 #include "stats.h"
 #include "wire.h"
 
@@ -12,8 +12,6 @@
 
 struct receiver_state
 {
-    mdp_endpoint_t listen_addr;
-
     stats_t stats;
     stats_t data_stats;
 
@@ -46,6 +44,4 @@ struct receiver_state
 
 } __attribute__((aligned(64)));
 
-extern receiver_state rstate;
-
-void receiver_thread_loop();
+void receiver_thread_loop(mdp::context::impl& inst);

@@ -10,6 +10,9 @@ step "build (warning_level=3)"
 meson configure build -Dwarning_level=3 >/dev/null
 ninja -C build
 
+step "no mutable global state in the library"
+tools/check_no_globals.sh
+
 step "format"
 if command -v clang-format >/dev/null; then
     find include src tests -type f \( -name '*.cc' -o -name '*.h' -o -name '*.hpp' \) \

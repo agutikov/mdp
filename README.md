@@ -7,8 +7,13 @@ This page describes what the code does today.
 
 ## What exists
 
-- A C++20 library (`src/mdp/`, header `include/mdp.h`) with one receiver
-  thread (`recvmmsg`) and one sender thread (`sendmmsg`) per process.
+- A C++20 library (`src/mdp/`, headers `include/mdp/context.h` and
+  `include/mdp/config.h`). One `mdp::context` is one instance: it owns a UDP
+  socket, one receiver thread (`recvmmsg`), one sender thread (`sendmmsg`), the
+  peer table and the counters. A process can hold several contexts on
+  different ports; the library has no mutable global state. Failures in the
+  library threads are reported to the owner of the context (`config::on_error`,
+  `context::last_error()`), never by ending the process.
 - Peers are identified by UDP address and created on the first packet from
   them.
 - Each message carries a 64-bit id with flags (service, delivered, multipart,
@@ -25,7 +30,7 @@ This page describes what the code does today.
 - Data messages are not retransmitted and are not queued for the application.
 - Messages larger than one packet are not supported.
 - The CRC field is not computed or checked; header fields are host-endian.
-- State is process-global: one socket, one set of threads per process.
+- `stop()` is immediate: nothing is drained.
 
 ## Build and run
 
@@ -37,6 +42,17 @@ meson setup build
 ninja -C build
 build/src/peer/mdp_peer 127.0.0.1 9000                    # receiver
 build/src/peer/mdp_peer 127.0.0.1 9001 127.0.0.1 9000     # sender to it
+```
+
+```cpp
+#include "mdp/context.h"
+
+mdp::config cfg;
+cfg.listen = mdp::resolve("127.0.0.1", "9000");
+mdp::context ctx(cfg);   // binds; throws std::system_error on failure
+ctx.start();             // two threads
+// ...
+ctx.stop();              // joins; the destructor does the same
 ```
 
 ## Protocol notes

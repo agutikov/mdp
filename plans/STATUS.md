@@ -18,5 +18,6 @@ standing until revised).
 P1-S0 done (gate `./run_tests.sh`, tag `mdp-original`, `tools/build_original.sh`).
 P1-S1 done (findings F-001..F-010 have dispositions with witnesses in `tools/witnesses/`; `TODO.md` absorbed).
 P1-S2 done (`src/mdp/mdp.cc` split into units; `tools/invariance/run.py` compares the original and refactored peers; `-Werror` covers `src/`).
+P1-S3 done (`mdp::context` owns all state, no mutable globals: `tools/check_no_globals.sh`; errors reported to the owner; invariance holds with a second idle instance).
 
 Next: owner says "start P1" (P1-S0 first).

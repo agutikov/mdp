@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Invariance harness: original build (tag mdp-original) vs the current build.
+"""Invariance harness: original build (tag mdp-original) vs the current build,
+alone and with a second, idle instance in the same process.
 
 Scenario (loopback, 1:1): receiver Y listens; sender X sends exactly N data
 messages of 1024 bytes (the generator's default size) to Y, then only service
-packets. N is injected without touching product code: tap.c (LD_PRELOAD) writes
-the library's global `number_of_load_messages` at load time. The same tap logs
+packets. N is injected without touching product code: for the original build
+tap.c (LD_PRELOAD) writes the library's global `number_of_load_messages` at load
+time; the current build has no such global, so tests/helper_peer (same output as
+mdp_peer) sets `config::load_messages` from MDP_HELPER_LOAD_MESSAGES, and can
+create idle extra instances (MDP_HELPER_IDLE_INSTANCES). The same tap logs
 every datagram handed to sendmmsg and returned by recvmmsg (flags, id, size,
 FNV-1a hash of the payload): this is the "wire" record, without a packet
 capture (which would need privileges).
@@ -109,7 +113,7 @@ def peer_lines(path):
         return sum(1 for line in f if PEER.match(line))
 
 
-def run_once(peer, tap_so, count, workdir):
+def run_once(peer, tap_so, count, workdir, mode):
     py, px = free_port(), free_port()
     ytap, xtap = os.path.join(workdir, "y.tap"), os.path.join(workdir, "x.tap")
     yout, xout = os.path.join(workdir, "y.out"), os.path.join(workdir, "x.out")
@@ -124,9 +128,13 @@ def run_once(peer, tap_so, count, workdir):
         return p
 
     try:
-        start([peer, LOOP, str(py)], ytap, yout, {})
+        # mode: "tap" (original: tap sets the global), "helper" (count via config),
+        # "helper2" (as helper, plus one idle extra instance in each process)
+        idle = {"MDP_HELPER_IDLE_INSTANCES": "1"} if mode == "helper2" else {}
+        load = {"MDP_TAP_LOAD_MESSAGES": str(count)} if mode == "tap" else {"MDP_HELPER_LOAD_MESSAGES": str(count)}
+        start([peer, LOOP, str(py)], ytap, yout, idle)
         time.sleep(0.5)
-        start([peer, LOOP, str(px), LOOP, str(py)], xtap, xout, {"MDP_TAP_LOAD_MESSAGES": str(count)})
+        start([peer, LOOP, str(px), LOOP, str(py)], xtap, xout, dict(idle, **load))
 
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:  # X has sent the last data id
@@ -209,24 +217,25 @@ def main():
     orig = subprocess.run([os.path.join(ROOT, "tools", "build_original.sh")], check=True,
                           capture_output=True, text=True).stdout.strip().splitlines()[-1]
     subprocess.run(["ninja", "-C", os.path.join(ROOT, "build")], check=True, capture_output=True)
-    new = os.path.join(ROOT, "build", "src", "peer", "mdp_peer")
-    builds = [("original", orig), ("refactored", new)]
+    new = os.path.join(ROOT, "build", "tests", "helper_peer")
+    builds = [("original", orig, "tap"), ("refactored", new, "helper"), ("refactored+idle", new, "helper2")]
     bad = False
     exacts = {}
     with tempfile.TemporaryDirectory(prefix="invariance-") as wd:
         tap = build_tap(wd)
         for rep in range(a.repeat):
-            for name, peer in (builds if rep % 2 == 0 else builds[::-1]):
-                r = run_once(peer, tap, a.count, wd)
-                print("%-10s run %d: sent=%d received=%d lost=%d highest=%d X(ccmid,pccmid)=%s Y=%s %s"
+            for name, peer, mode in (builds if rep % 2 == 0 else builds[::-1]):
+                r = run_once(peer, tap, a.count, wd, mode)
+                print("%-15s run %d: sent=%d received=%d lost=%d highest=%d X(ccmid,pccmid)=%s Y=%s %s"
                       % (name, rep + 1, r["sent"], r["received"], r["lost"], r["maxrecv"], r["X"], r["Y"],
                          "OK" if not r["problems"] else "PROBLEMS: " + "; ".join(r["problems"])), flush=True)
                 bad |= bool(r["problems"])
                 exacts.setdefault(name, set()).add(r["exact"])
-    if exacts["original"] != exacts["refactored"]:
-        print("exact summaries differ between builds: %s vs %s" % (exacts["original"], exacts["refactored"]))
-        bad = True
-    print("invariance: %s" % ("DISAGREE" if bad else "original and refactored agree"))
+    for name in ("refactored", "refactored+idle"):
+        if exacts["original"] != exacts[name]:
+            print("exact summaries differ: original %s vs %s %s" % (exacts["original"], name, exacts[name]))
+            bad = True
+    print("invariance: %s" % ("DISAGREE" if bad else "original, refactored and refactored with an idle second instance agree"))
     sys.exit(1 if bad else 0)
 
 

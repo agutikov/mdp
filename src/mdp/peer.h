@@ -2,14 +2,14 @@
 
 // Peers: per-peer state, pending confirmations, the peer table.
 
-#include "config.h"
-#include "mdp.h"
+#include "mdp/config.h"
+#include "protocol.h"
 #include "wire.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <list>
 #include <map>
 #include <memory>
@@ -54,7 +54,7 @@ struct mdp_confirmation
 struct mdp_peer
 {
     uint64_t id;
-    mdp_endpoint_t addr;
+    mdp::endpoint addr;
 
     uint64_t last_sended_msg_id = 0;
     uint64_t complete_confirmed_msg_id = 0;
@@ -106,7 +106,9 @@ struct mdp_peer
     // all modifications are done in sender thread
     std::map<uint64_t, mdp_confirmation> confirmations;
 
-    void add_pending_confirmations(const std::vector<uint64_t>& cnfrmns)
+    // Returns false when the number of pending confirmations exceeds the limit
+    // (1,000,000); the caller reports the error to the instance owner.
+    bool add_pending_confirmations(const std::vector<uint64_t>& cnfrmns)
     {
         for (auto flags_and_id : cnfrmns) {
             confirmations.emplace(MDP_GET_ID(flags_and_id), flags_and_id);
@@ -114,8 +116,9 @@ struct mdp_peer
 
         if (confirmations.size() > 1000000) {
             printf("ERROR: Confirmations not trimming\n");
-            exit(1);
+            return false;
         }
+        return true;
     }
 
     void trim_confirmations()
@@ -153,18 +156,30 @@ struct mdp_peer
     {
         printf("peer %lu %s: ccmid=%lu pccmid=%lu\n",
                id,
-               to_string(addr).c_str(),
+               mdp::to_string(addr).c_str(),
                complete_confirmed_msg_id,
                peers_complete_confirmed_msg_id);
     }
 };
 
-std::vector<std::shared_ptr<mdp_peer>> get_all_peers();
+// The peers of one instance, keyed by remote endpoint.
+class peer_table
+{
+public:
+    std::vector<std::shared_ptr<mdp_peer>> get_all_peers();
 
-void dump_peers();
+    void dump_peers();
 
-std::shared_ptr<mdp_peer> get_peer_by_addr(const mdp_endpoint_t& addr);
+    std::shared_ptr<mdp_peer> get_peer_by_addr(const mdp::endpoint& addr);
 
-std::shared_ptr<mdp_peer> new_peer(const mdp_endpoint_t& addr);
+    std::shared_ptr<mdp_peer> new_peer(const mdp::endpoint& addr);
 
-std::shared_ptr<mdp_peer> get_or_create_peer(const mdp_endpoint_t& addr);
+    std::shared_ptr<mdp_peer> get_or_create_peer(const mdp::endpoint& addr);
+
+    size_t size();
+
+private:
+    std::atomic<uint64_t> last_peer_id{ 0 };
+    std::map<mdp::endpoint, std::shared_ptr<mdp_peer>> peer_by_addr;
+    std::mutex peer_mutex;
+};
