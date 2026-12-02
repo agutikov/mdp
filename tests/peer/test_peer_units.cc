@@ -28,7 +28,6 @@ static void sizes()
     CHECK_EQ(parse_bytes("64"), 64u);
     CHECK_EQ(parse_bytes("1KiB"), 1024u);
     CHECK_EQ(parse_bytes("4MiB"), 4u << 20);
-    CHECK_EQ(parse_bytes("1.5KiB"), 1536u);
     CHECK(throws([] { parse_bytes("1XB"); }));
     CHECK(throws([] { parse_bytes("0"); }));
     CHECK(throws([] { parse_bytes("5GiB"); }));

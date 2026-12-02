@@ -7,7 +7,7 @@ This page describes what the code does today.
 
 ## What exists
 
-- A C++20 library (`src/mdp/`, public headers in `include/mdp/`, described in
+- A C++23 library (`src/mdp/`, public headers in `include/mdp/`, described in
   [docs/api.md](docs/api.md); IPv4 only). One `mdp::context` is one instance: it owns a UDP
   socket, one receiver thread (`recvmmsg`), one sender thread (`sendmmsg`), the
   peer table and the counters. A process can hold several contexts on
@@ -67,10 +67,15 @@ This page describes what the code does today.
 
 ## Build and run
 
-Requires Meson, Ninja, a C++20 compiler, the Asio headers
-(e.g. `apt install libasio-dev`) and spdlog with fmt (e.g.
-`apt install libspdlog-dev`). spdlog is part of the public headers
-(`mdp::config::log`), so programs that use the library need it too.
+Requires Meson, Ninja, a C++23 compiler and these libraries (names are
+Debian's; Arch: `asio spdlog fmt cli11 glaze`):
+
+| Library | Package | Used for |
+| --- | --- | --- |
+| Asio (standalone headers) | `libasio-dev` | sockets |
+| spdlog with fmt | `libspdlog-dev` | logging; part of the public headers (`mdp::config::log`), so programs that use the library need it too |
+| Glaze | `libglaze-dev` | JSON output (statistics, `mdp_peer` summary); needs C++23; not in the public headers |
+| CLI11 | `libcli11-dev` | the `mdp_peer` command line; not in the public headers |
 
 ```
 meson setup build

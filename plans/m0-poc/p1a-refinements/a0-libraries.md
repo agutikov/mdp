@@ -39,3 +39,23 @@ spdlog is already in (Q-005).
 Hand-written option parser and JSON writers deleted; gate green incl. the
 public-headers check (library headers must not leak CLI11 or Glaze; spdlog stays
 the one public third-party type); schema/doc generators `--check` pass.
+
+## Result
+
+- Toolchain: CLI11 2.7.2, Glaze 9.1.0, spdlog 1.17.0, fmt 12.2.0, Boost 1.92 and
+  standalone Asio present; GCC 16.2 builds C++23, so Glaze is adopted and the
+  project is `cpp_std=c++23` (Glaze 9 needs C++23; no C++20 fallback needed).
+- `mdp_peer`: the argv loop and the usage text are replaced by CLI11 (generated
+  `--help`, groups, validators and transformers for sizes, durations, rates,
+  destinations, CPU lists, probabilities). All flags of `docs/peer.md` kept; a
+  repeated flag still takes the last value. Changes of syntax: sizes are whole
+  numbers with a suffix (CLI11 syntax; `1.5KiB` is refused), error texts are
+  CLI11's. Usage-error tests kept, four added.
+- JSON: `mdp::stats_to_json` and the peer summary are written by Glaze through
+  reflection of the existing structs; the hand-written writers are deleted.
+  Schemas and docs unchanged (generators `--check` pass); the key order of the
+  statistics document follows the struct. The configuration forms are
+  `key=value`, not JSON, so Glaze does not apply there.
+- Boost: audit in `../open_questions/libraries.md`; nothing adopted.
+- README dependency table and the `CLAUDE.md` setup line updated; `run_tests.sh`
+  passes `-Dcpp_std=c++23` when it reconfigures existing build directories.

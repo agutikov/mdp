@@ -1,7 +1,7 @@
 project('mdp', ['c', 'cpp'],
     version: '0.1',
     license: 'MIT',
-    default_options: ['cpp_std=c++20', 'buildtype=debug'])
+    default_options: ['cpp_std=c++23', 'buildtype=debug'])
 
 
 thread_dep = dependency('threads')
@@ -23,6 +23,11 @@ spdlog_dep = dependency('spdlog', required : false)
 if not spdlog_dep.found()
     error('spdlog required, please install e.g. "apt install libspdlog-dev"')
 endif
+
+# Glaze (JSON) and CLI11 (the mdp_peer command line) are header-only and never
+# appear in the public headers. Glaze needs C++23.
+assert(cxx.has_header('glaze/glaze.hpp'), 'Glaze required, please install e.g. the "glaze" package')
+assert(cxx.has_header('CLI/CLI.hpp'), 'CLI11 required, please install e.g. "apt install libcli11-dev"')
 
 external_deps = [thread_dep, spdlog_dep]#, judy_lib_dep, boost_dep, boost_po_dep]
 

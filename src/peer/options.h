@@ -11,7 +11,7 @@
 
 namespace peer {
 
-// "64", "1KiB", "4MiB", "2GiB", also K/M/G; a bare number is bytes.
+// "64", "1KiB", "4MiB", "2GiB", also K/M/G; a bare number is bytes (CLI11 size syntax, whole numbers).
 uint64_t parse_bytes(const std::string& text);
 // "500ms", "10s", "2m", a bare number is seconds. Returns nanoseconds.
 int64_t parse_duration_ns(const std::string& text);

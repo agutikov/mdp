@@ -7,7 +7,7 @@ step() { echo; echo "=== $* ==="; }
 
 step "build (warning_level=3)"
 [ -f build/build.ninja ] || meson setup build -Dwarning_level=3
-meson configure build -Dwarning_level=3 >/dev/null
+meson configure build -Dwarning_level=3 -Dcpp_std=c++23 >/dev/null
 ninja -C build
 
 step "no mutable global state in the library"
@@ -44,7 +44,7 @@ for cfg in "asan:address,undefined" "tsan:thread"; do
     san=${cfg#*:}
     step "tests under sanitizer $san"
     if [ -f $dir/build.ninja ]; then
-        meson configure $dir -Dwarning_level=3 -Db_sanitize=$san -Db_lundef=false >/dev/null
+        meson configure $dir -Dwarning_level=3 -Dcpp_std=c++23 -Db_sanitize=$san -Db_lundef=false >/dev/null
     else
         meson setup $dir -Dwarning_level=3 -Db_sanitize=$san -Db_lundef=false
     fi
@@ -54,7 +54,7 @@ done
 
 step "trace build (-Dmdp_trace=true): trace lines exist and are logged"
 if [ -f build/trace/build.ninja ]; then
-    meson configure build/trace -Dwarning_level=3 -Dmdp_trace=true >/dev/null
+    meson configure build/trace -Dwarning_level=3 -Dcpp_std=c++23 -Dmdp_trace=true >/dev/null
 else
     meson setup build/trace -Dwarning_level=3 -Dmdp_trace=true
 fi

@@ -1,39 +1,11 @@
 #include "summary.h"
 
+#include <glaze/glaze.hpp>
+
 #include <cmath>
 #include <cstdio>
 
 namespace {
-
-std::string json_string(const std::string& s)
-{
-    std::string out = "\"";
-    for (unsigned char c : s) {
-        switch (c) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            case '\t':
-                out += "\\t";
-                break;
-            default:
-                if (c < 0x20) {
-                    char buf[8];
-                    snprintf(buf, sizeof(buf), "\\u%04x", c);
-                    out += buf;
-                } else {
-                    out += static_cast<char>(c);
-                }
-        }
-    }
-    return out + "\"";
-}
 
 std::string number(double v)
 {
@@ -62,23 +34,6 @@ std::string text(const std::string& v)
     return v;
 }
 
-std::string json_value(uint64_t v)
-{
-    return std::to_string(v);
-}
-std::string json_value(double v)
-{
-    return number(v);
-}
-std::string json_value(bool v)
-{
-    return v ? "true" : "false";
-}
-std::string json_value(const std::string& v)
-{
-    return json_string(v);
-}
-
 std::string csv_cell(const std::string& s)
 {
     if (s.find_first_of(",\"\n") == std::string::npos) {
@@ -94,27 +49,36 @@ std::string csv_cell(const std::string& s)
     return out + "\"";
 }
 
+template<class T>
+void finite_or_zero(T& v)
+{
+    if constexpr (std::is_floating_point_v<T>) {
+        if (!std::isfinite(v)) {
+            v = 0;
+        }
+    }
+}
+
 } // namespace
 
 std::string summary_to_json(const summary& s, const std::vector<source_row>& sources, const std::string& stats_json)
 {
-    std::string out = "{";
-#define X(name, type, desc) out += json_string(#name) + ":" + json_value(s.name) + ",";
+    // The fields are those of the summary struct (an aggregate, reflected by
+    // Glaze in declaration order); a number that is not finite is written as 0.
+    summary clean = s;
+#define X(name, type, desc) finite_or_zero(clean.name);
     MDP_PEER_SUMMARY_FIELDS(X)
 #undef X
-    out += "\"sources\":[";
-    bool first = true;
-    for (const auto& r : sources) {
-        out += first ? "" : ",";
-        first = false;
-        out += "{\"src\":" + std::to_string(r.src) + ",\"stream\":" + json_string(r.stream) +
-               ",\"received\":" + std::to_string(r.received) + ",\"bytes\":" + std::to_string(r.bytes) +
-               ",\"duplicates\":" + std::to_string(r.duplicates) + ",\"missing\":" + std::to_string(r.missing) +
-               ",\"announced\":" + std::to_string(r.announced) + ",\"ended\":" + (r.ended ? "true" : "false") +
-               ",\"digest\":" + json_string(r.digest) + "}";
+    std::string out;
+    if (glz::write_json(clean, out)) {
+        return "{}";
     }
-    out += "],\"stats\":" + stats_json + "}";
-    return out;
+    std::string rows;
+    if (glz::write_json(sources, rows)) {
+        rows = "[]";
+    }
+    out.back() = ','; // the document continues with "sources" and "stats"
+    return out + "\"sources\":" + rows + ",\"stats\":" + stats_json + "}";
 }
 
 std::string summary_csv_header()

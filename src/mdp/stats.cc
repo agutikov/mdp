@@ -2,6 +2,8 @@
 
 #include "mdp/stats.h"
 
+#include <glaze/glaze.hpp>
+
 #include <chrono>
 #include <cstdio>
 #include <ostream>
@@ -9,56 +11,6 @@
 namespace mdp {
 
 namespace {
-
-void json_string(std::string& out, const std::string& s)
-{
-    out += '"';
-    for (unsigned char c : s) {
-        switch (c) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            default:
-                if (c < 0x20) {
-                    char buf[8];
-                    snprintf(buf, sizeof(buf), "\\u%04x", c);
-                    out += buf;
-                } else {
-                    out += static_cast<char>(c);
-                }
-        }
-    }
-    out += '"';
-}
-
-void json_counters(std::string& out, const counters& c)
-{
-    out += '{';
-    const char* sep = "";
-#define X(name, desc)                                                                                                          \
-    out += sep;                                                                                                                \
-    out += "\"" #name "\":" + std::to_string(c.name);                                                                          \
-    sep = ",";
-    MDP_COUNTERS(X)
-#undef X
-    out += '}';
-}
-
-void json_gauges(std::string& out, const gauges& g)
-{
-    out += '{';
-    const char* sep = "";
-#define X(name, desc)                                                                                                          \
-    out += sep;                                                                                                                \
-    out += "\"" #name "\":" + std::to_string(g.name);                                                                          \
-    sep = ",";
-    MDP_GAUGES(X)
-#undef X
-    out += '}';
-}
 
 // Cells of one CSV row, in the column order of stats_csv_writer::header().
 void csv_counters(std::string& row, const counters* c)
@@ -79,37 +31,13 @@ void csv_gauges(std::string& row, const gauges& g)
 
 std::string stats_to_json(const stats& s)
 {
-    std::string out = "{\"schema\":" + std::to_string(s.schema);
-    out += ",\"peer_count\":" + std::to_string(s.peer_count);
-    out += ",\"counters\":";
-    json_counters(out, s.counters);
-    out += ",\"io\":{";
-    const char* sep = "";
-#define X(name, desc)                                                                                                          \
-    out += sep;                                                                                                                \
-    out += "\"" #name "\":" + std::to_string(s.io.name);                                                                       \
-    sep = ",";
-    MDP_IO_COUNTERS(X)
-#undef X
-    out += "},\"gauges\":";
-    json_gauges(out, s.gauges);
-    out += ",\"peers\":[";
-    sep = "";
-    for (const auto& p : s.peers) {
-        out += sep;
-        sep = ",";
-        out += "{\"id\":" + std::to_string(p.id) + ",\"address\":";
-        json_string(out, p.address);
-        out += ",\"counters\":";
-        json_counters(out, p.counters);
-        out += ",\"gauges\":";
-        json_gauges(out, p.gauges);
-#define X(name, desc) out += ",\"" #name "\":" + std::to_string(p.name);
-        MDP_PEER_GAUGES(X)
-#undef X
-        out += '}';
+    // The structs of stats.h are aggregates; Glaze reflects their members in
+    // declaration order, so the document follows the header and the schema
+    // generated from it.
+    std::string out;
+    if (auto ec = glz::write_json(s, out)) {
+        return "{}"; // cannot happen for these types
     }
-    out += "]}";
     return out;
 }
 

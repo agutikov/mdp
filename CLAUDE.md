@@ -38,7 +38,7 @@ Rules, locations and commands only. No status, counts or measurements here
 ## Commands
 
 ```
-meson setup build            # first time; C++20, needs Asio headers (libasio-dev) and spdlog (libspdlog-dev)
+meson setup build            # first time; C++23, needs Asio (libasio-dev), spdlog (libspdlog-dev), CLI11 (libcli11-dev), Glaze (libglaze-dev)
 ninja -C build               # build
 build/src/peer/mdp_peer --help   # flags; docs/peer.md
 ./run_tests.sh               # the gate: build, format, tests, ASan/UBSan, TSan, release voice, generators

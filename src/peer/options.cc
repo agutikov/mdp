@@ -1,11 +1,15 @@
 #include "options.h"
 
+#include <CLI/CLI.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 
@@ -60,35 +64,21 @@ double parse_double(const std::string& text, const std::string& what)
     return v;
 }
 
-double parse_probability(const std::string& text, const std::string& what)
-{
-    double v = parse_double(text, what);
-    if (v > 1) {
-        fail(what + " is a probability between 0 and 1");
-    }
-    return v;
-}
-
 } // namespace
 
 uint64_t parse_bytes(const std::string& text)
 {
-    size_t used = 0;
-    double v = leading_number(text, used, "size");
-    std::string suffix = lower(text.substr(used));
-    double mult = 1;
-    if (suffix.empty() || suffix == "b") {
-        mult = 1;
-    } else if (suffix == "k" || suffix == "kib") {
-        mult = 1024.0;
-    } else if (suffix == "m" || suffix == "mib") {
-        mult = 1024.0 * 1024;
-    } else if (suffix == "g" || suffix == "gib") {
-        mult = 1024.0 * 1024 * 1024;
-    } else {
-        fail("unknown size suffix in '" + text + "' (B, KiB, MiB, GiB)");
+    // CLI11's size syntax: a whole number with an optional B, K/KiB, M/MiB, G/GiB ... suffix (1024-based).
+    std::string v = text;
+    try {
+        std::string err = CLI::AsSizeValue(false)(v);
+        if (!err.empty()) {
+            fail(err);
+        }
+    } catch (const CLI::Error& e) {
+        fail("bad size '" + text + "': " + e.what());
     }
-    double bytes = v * mult;
+    double bytes = std::strtod(v.c_str(), nullptr);
     if (bytes < 1 || bytes > 4294967295.0) {
         fail("size '" + text + "' out of range (1 B .. 4 GiB - 1)");
     }
@@ -321,178 +311,192 @@ static std::vector<int> parse_cpu_list(const std::string& text)
     return cpus;
 }
 
+namespace {
+
+// A validator that also rewrites its input, from a parser that throws
+// std::invalid_argument.
+template<class F>
+CLI::Validator transformer(const std::string& name, F convert)
+{
+    return CLI::Validator(
+        [convert](std::string& s) -> std::string {
+            try {
+                s = convert(s);
+            } catch (const std::exception& e) {
+                return e.what();
+            }
+            return {};
+        },
+        name);
+}
+
+CLI::Validator bytes_validator()
+{
+    return transformer("SIZE", [](const std::string& s) { return std::to_string(parse_bytes(s)); });
+}
+
+CLI::Validator duration_validator()
+{
+    return transformer("TIME", [](const std::string& s) { return std::to_string(parse_duration_ns(s)); });
+}
+
+// Only checks; the text is kept as given.
+template<class F>
+CLI::Validator syntax(const std::string& name, F parse)
+{
+    return transformer(name, [parse](const std::string& s) {
+        parse(s);
+        return s;
+    });
+}
+
+// What the command line fills before it is turned into `options`.
+struct raw_args
+{
+    std::vector<std::string> dests;
+    std::string cpu_app;
+    std::string pattern = "uni";
+};
+
+std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
+{
+    auto app = std::make_unique<CLI::App>("mdp_peer: load generator, receiver and verifier for MDP", "mdp_peer");
+    app->set_help_flag("--help", "Print this help and exit");
+    app->option_defaults()->multi_option_policy(CLI::MultiOptionPolicy::TakeLast); // a repeated flag: the last wins
+    app->footer(
+        "Sizes: N, N KiB/MiB/GiB (also K, M, G); times: 500ms, 10s, 2m; rates: Nmsg/s, Nbps (k, M, G decimal), N%, max.");
+    auto bytes = bytes_validator();
+    auto duration = duration_validator();
+    auto prob = CLI::Range(0.0, 1.0);
+
+    const char* identity = "Identity";
+    app->add_option("--listen", o.listen, "Local endpoint addr:port")->group(identity)->capture_default_str();
+    app->add_option("--config", o.config_text, "Library configuration: key=value pairs separated by , or ;")->group(identity);
+    app->add_option("--sockbuf", o.sockbuf, "Kernel send and receive buffer of the socket (SIZE)")
+        ->group(identity)
+        ->transform(bytes);
+    app->add_option("--id", o.id, "Source number carried in the payload (default: the port)")
+        ->group(identity)
+        ->check(CLI::NonNegativeNumber);
+    app->add_option(
+           "--dest",
+           r.dests,
+           "Destination addr:port[@weight]; repeatable, messages are spread by weight. Without it the peer only receives")
+        ->group("Destinations")
+        ->expected(1)
+        ->multi_option_policy(CLI::MultiOptionPolicy::TakeAll)
+        ->check(syntax("ADDR:PORT[@WEIGHT]", [](const std::string& s) { parse_destination(s); }));
+
+    const char* load = "Load";
+    app->add_option("--profile",
+                    o.profile,
+                    "iops: 64 B messages, closed loop with 4096 outstanding, 100 ms statistics; bulk: 1 MiB messages, 4 "
+                    "outstanding, 1 s statistics")
+        ->group(load)
+        ->capture_default_str()
+        ->check(CLI::IsMember({ "iops", "bulk" }));
+    app->add_option("--size", o.size_text, "N | a,b,c | min-max | a:w1,b:w2 (B, KiB, MiB, GiB)")
+        ->group(load)
+        ->check(syntax("SPEC", [](const std::string& s) { size_spec::parse(s); }));
+    app->add_option("--rate", o.rate_text, "Nmsg/s | Nbps | max | N% (of --reference); k, M, G allowed (decimal)")
+        ->group(load)
+        ->check(syntax("RATE", [](const std::string& s) { rate_spec::parse(s); }));
+    app->add_option("--reference", o.reference_text, "The rate N% refers to")
+        ->group(load)
+        ->check(syntax("RATE", [](const std::string& s) { rate_spec::parse(s); }));
+    app->add_option("--duration", o.duration_ns, "Generate for this long (default 10s for a sender when no --count)")
+        ->group(load)
+        ->transform(duration);
+    app->add_option("--warmup", o.warmup_ns, "Leave out the first part of the generation from the rates")
+        ->group(load)
+        ->transform(duration);
+    app->add_option("--count", o.count, "Stop after N messages")->group(load)->check(CLI::NonNegativeNumber);
+    app->add_option("--outstanding", o.outstanding, "Messages in flight at most (closed loop when --rate is max)")
+        ->group(load)
+        ->check(CLI::PositiveNumber);
+    app->add_option("--pattern", r.pattern, "Traffic pattern")
+        ->group(load)
+        ->capture_default_str()
+        ->check(CLI::IsMember({ "uni", "bi", "reqresp" }));
+
+    const char* verification = "Verification";
+    app->add_flag(
+           "--verify,!--no-verify", o.verify, "Payload check on receipt (default on); --verify=off or --no-verify turns it off")
+        ->group(verification);
+    app->add_option(
+           "--expect-sources", o.expect_sources, "A receiver finishes once N sources announced their end and all arrived")
+        ->group(verification)
+        ->check(CLI::NonNegativeNumber);
+    app->add_option(
+           "--drain-timeout", o.drain_timeout_ns, "Longest wait for outstanding messages after the load stopped (default 30s)")
+        ->group(verification)
+        ->transform(duration);
+    app->add_option("--linger", o.linger_ns, "Time a finished peer keeps answering before it stops (default 500ms)")
+        ->group(verification)
+        ->transform(duration);
+
+    const char* cpu = "CPU";
+    app->add_option("--cpu-sender", o.cpu_sender, "Pin the library sender thread")->group(cpu);
+    app->add_option("--cpu-receiver", o.cpu_receiver, "Pin the library receiver thread")->group(cpu);
+    app->add_option("--cpu-app", r.cpu_app, "Pin the application threads (e.g. 2 or 2,3 or 2-3)")
+        ->group(cpu)
+        ->check(syntax("LIST", [](const std::string& s) { parse_cpu_list(s); }));
+
+    const char* reporting = "Reporting";
+    app->add_option("--log-level", o.log_level, "Library log level (default: the library's)")->group(reporting);
+    app->add_option(
+           "--stats-interval", o.stats_interval_ns, "Interval of the statistics samples (at least 1ms; default: the profile's)")
+        ->group(reporting)
+        ->transform(duration)
+        ->check(CLI::Range(int64_t{ 1'000'000 }, std::numeric_limits<int64_t>::max()));
+    app->add_option("--csv", o.csv_path, "Statistics time series")->group(reporting);
+    app->add_option("--json", o.json_path, "Summary of the run (JSON)")->group(reporting);
+    app->add_option("--summary-csv", o.summary_csv_path, "Summary of the run, one CSV row")->group(reporting);
+    app->add_flag("--quiet", o.quiet, "No progress output")->group(reporting);
+
+    const char* faults = "Faults (seeded filter on what this peer sends)";
+    app->add_option("--drop-rate", o.drop_rate, "Probability 0..1")->group(faults)->check(prob);
+    app->add_option("--dup-rate", o.dup_rate, "Probability 0..1")->group(faults)->check(prob);
+    app->add_option("--reorder-rate", o.reorder_rate, "Probability 0..1")->group(faults)->check(prob);
+    app->add_option("--corrupt-rate", o.corrupt_rate, "Probability 0..1")->group(faults)->check(prob);
+    app->add_option("--corrupt-min-size", o.corrupt_min_size, "Smallest datagram that may be corrupted")->group(faults);
+    app->add_option("--seed", o.seed, "Seed of the message sizes and of the fault filter")->group(faults);
+    return app;
+}
+
+} // namespace
+
 std::string usage()
 {
-    return R"(Usage: mdp_peer [flags]
-
-Identity
-  --listen addr:port     local endpoint (default 127.0.0.1:0)
-  --config "k=v,..."     library configuration, "key=value" pairs separated by , or ;
-  --sockbuf SIZE         kernel send and receive buffer of the socket
-  --id N                 source number carried in the payload (default: the port)
-Destinations (without --dest the peer only receives)
-  --dest addr:port[@weight]   repeatable; messages are spread by weight
-Load
-  --profile iops|bulk    defaults: iops = 64 B messages, closed loop with 4096 outstanding, 100 ms
-                         statistics; bulk = 1 MiB messages, 4 outstanding, 1 s statistics
-  --size SPEC            N | a,b,c | min-max | a:w1,b:w2   (B, KiB, MiB, GiB)
-  --rate R               Nmsg/s | Nbps | max | N% (of --reference); k, M, G allowed (decimal)
-  --reference R          the rate N% refers to
-  --duration T           generate for T (500ms, 10s, 2m); default 10s for a sender when no --count
-  --warmup T             leave out the first T of the generation from the rates
-  --count N              stop after N messages
-  --outstanding N        messages in flight at most (closed loop when --rate is max)
-  --pattern uni|bi|reqresp
-Verification
-  --verify[=on|off]      payload check on receipt (default on); --no-verify
-  --expect-sources N     a receiver finishes once N sources announced their end and all arrived
-  --drain-timeout T      longest wait for outstanding messages after the load stopped (30s)
-  --linger T             time a finished peer keeps answering before it stops (500ms)
-CPU
-  --cpu-sender N, --cpu-receiver N   pin the library threads
-  --cpu-app LIST         pin the application threads (e.g. 2 or 2,3 or 2-3)
-Reporting
-  --log-level L, --stats-interval T, --csv PATH (statistics time series),
-  --json PATH (summary), --summary-csv PATH (summary, one row), --quiet
-Faults (seeded filter on what this peer sends)
-  --drop-rate P, --dup-rate P, --reorder-rate P, --corrupt-rate P, --corrupt-min-size N, --seed N
-)";
+    options o;
+    raw_args r;
+    return make_app(o, r)->help();
 }
 
 options parse_options(int argc, const char* const argv[], bool& help)
 {
     options o;
+    raw_args r;
     help = false;
-    std::map<std::string, std::string> given;
-    for (int i = 1; i < argc; i++) {
-        std::string a = argv[i];
-        if (a.rfind("--", 0) != 0) {
-            fail("unexpected argument '" + a + "' (flags start with --; see --help)");
+    auto app = make_app(o, r);
+    try {
+        app->parse(argc, argv);
+    } catch (const CLI::CallForHelp&) {
+        help = true;
+        return o;
+    } catch (const CLI::ParseError& e) {
+        std::string what = e.what();
+        if (what.rfind("mdp_peer: ", 0) == 0) {
+            what = what.substr(10);
         }
-        std::string key = a.substr(2), value;
-        bool has_value = false;
-        auto eq = key.find('=');
-        if (eq != std::string::npos) {
-            value = key.substr(eq + 1);
-            key = key.substr(0, eq);
-            has_value = true;
-        }
-        if (key == "help") {
-            help = true;
-            return o;
-        }
-        if (key == "quiet") {
-            o.quiet = true;
-            continue;
-        }
-        if (key == "no-verify") {
-            o.verify = false;
-            continue;
-        }
-        if (key == "verify") {
-            if (!has_value || value == "on") {
-                o.verify = true;
-            } else if (value == "off") {
-                o.verify = false;
-            } else {
-                fail("--verify takes on or off");
-            }
-            continue;
-        }
-        if (!has_value) {
-            if (i + 1 >= argc) {
-                fail("--" + key + " needs a value");
-            }
-            value = argv[++i];
-        }
-        if (key == "listen") {
-            o.listen = value;
-        } else if (key == "config") {
-            o.config_text = value;
-        } else if (key == "sockbuf") {
-            o.sockbuf = parse_bytes(value);
-        } else if (key == "id") {
-            o.id = static_cast<uint32_t>(parse_int(value, "--id"));
-        } else if (key == "dest") {
-            o.dests.push_back(parse_destination(value));
-        } else if (key == "profile") {
-            if (value != "iops" && value != "bulk") {
-                fail("--profile is iops or bulk");
-            }
-            o.profile = value;
-        } else if (key == "size") {
-            o.size_text = value;
-            size_spec::parse(value);
-        } else if (key == "rate") {
-            o.rate_text = value;
-            rate_spec::parse(value);
-        } else if (key == "reference") {
-            o.reference_text = value;
-            rate_spec::parse(value);
-        } else if (key == "duration") {
-            o.duration_ns = parse_duration_ns(value);
-        } else if (key == "warmup") {
-            o.warmup_ns = parse_duration_ns(value);
-        } else if (key == "count") {
-            o.count = parse_int(value, "--count");
-            if (*o.count < 0) {
-                fail("--count is not negative");
-            }
-        } else if (key == "outstanding") {
-            o.outstanding = parse_int(value, "--outstanding");
-            if (*o.outstanding < 1) {
-                fail("--outstanding is at least 1");
-            }
-        } else if (key == "pattern") {
-            if (value == "uni") {
-                o.pat = pattern::uni;
-            } else if (value == "bi") {
-                o.pat = pattern::bi;
-            } else if (value == "reqresp") {
-                o.pat = pattern::reqresp;
-            } else {
-                fail("--pattern is uni, bi or reqresp");
-            }
-        } else if (key == "cpu-sender") {
-            o.cpu_sender = static_cast<int>(parse_int(value, "--cpu-sender"));
-        } else if (key == "cpu-receiver") {
-            o.cpu_receiver = static_cast<int>(parse_int(value, "--cpu-receiver"));
-        } else if (key == "cpu-app") {
-            o.cpu_app = parse_cpu_list(value);
-        } else if (key == "log-level") {
-            o.log_level = value;
-        } else if (key == "stats-interval") {
-            o.stats_interval_ns = parse_duration_ns(value);
-            if (o.stats_interval_ns < 1'000'000) {
-                fail("--stats-interval is at least 1ms");
-            }
-        } else if (key == "csv") {
-            o.csv_path = value;
-        } else if (key == "json") {
-            o.json_path = value;
-        } else if (key == "summary-csv") {
-            o.summary_csv_path = value;
-        } else if (key == "drop-rate") {
-            o.drop_rate = parse_probability(value, "--drop-rate");
-        } else if (key == "dup-rate") {
-            o.dup_rate = parse_probability(value, "--dup-rate");
-        } else if (key == "reorder-rate") {
-            o.reorder_rate = parse_probability(value, "--reorder-rate");
-        } else if (key == "corrupt-rate") {
-            o.corrupt_rate = parse_probability(value, "--corrupt-rate");
-        } else if (key == "corrupt-min-size") {
-            o.corrupt_min_size = static_cast<uint64_t>(parse_int(value, "--corrupt-min-size"));
-        } else if (key == "seed") {
-            o.seed = static_cast<uint64_t>(parse_int(value, "--seed"));
-        } else if (key == "drain-timeout") {
-            o.drain_timeout_ns = parse_duration_ns(value);
-        } else if (key == "linger") {
-            o.linger_ns = parse_duration_ns(value);
-        } else if (key == "expect-sources") {
-            o.expect_sources = static_cast<int>(parse_int(value, "--expect-sources"));
-        } else {
-            fail("unknown flag --" + key + " (see --help)");
-        }
+        fail(what);
+    }
+    for (const auto& d : r.dests) {
+        o.dests.push_back(parse_destination(d));
+    }
+    o.pat = r.pattern == "bi" ? pattern::bi : r.pattern == "reqresp" ? pattern::reqresp : pattern::uni;
+    if (!r.cpu_app.empty()) {
+        o.cpu_app = parse_cpu_list(r.cpu_app);
     }
     return o;
 }

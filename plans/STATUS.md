@@ -5,7 +5,7 @@ Single place for state. Rules files carry none of it.
 | Milestone | Phase | State |
 | --- | --- | --- |
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
-| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | planned, not started; runs after P1-S9, before P2 (owner says start) |
+| M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | in progress: A0 done; order A1, A3, A4, A5, A6, then A2 |
 | M0 PoC | P2 metrics and correctness | planned, not started |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
@@ -30,4 +30,6 @@ P1-S7 done (messages up to `max_message_size` as blocks: block-window confirmati
 P1-S8 done (`mdp_peer` rewritten on the public API: `--dest` with weights, size mixes, `--profile iops|bulk`, open-loop deadline schedule and closed loop, uni/bi/reqresp, payload verification with drain and exit status, JSON/CSV summary with generated schema, CPU pinning via new `receiver_cpu`/`sender_cpu` keys, seeded bit-flip corruption in `loss_filter`; scenario table, size classes and failure demonstrations in `tests/peer/`).
 P1-S9 done (P1 closed: report with real runs in `m0-poc/p1-refactor/report.md`; reference numbers of the original re-taken without netem; F-014 filed; cross-instance counter test and invariance harness now exact; `docs/README.md` index; open items moved to `m0-poc/open_questions/` and the owner ledger O-025..O-031).
 
-Next: P1a (planned, [p1a-refinements](m0-poc/p1a-refinements/README.md)) when the owner says start, then P2 (planned).
+P1a-A0 done (CLI11 for `mdp_peer`, Glaze for the statistics and summary JSON, project built as C++23; Boost audit and library survey in `m0-poc/open_questions/libraries.md`; README dependency table).
+
+Next: P1a-A1 (P1a, planned, [p1a-refinements](m0-poc/p1a-refinements/README.md)) then the rest of P1a, then P2 (planned).
