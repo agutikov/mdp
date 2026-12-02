@@ -27,7 +27,7 @@ any thread at any time, also after `stop()`.
 - **Malformed** datagrams are counted by reason and dropped: `malformed_short_header`,
   `malformed_size_exceeds_datagram`, `malformed_confirmation_size`,
   `malformed_flags`, `malformed_checksum`, `malformed_id`,
-  `malformed_empty_message`. Each malformed datagram has exactly one reason; it
+  `malformed_empty_message`, `malformed_block`. Each malformed datagram has exactly one reason; it
   is never read beyond the bytes received, never confirmed, never delivered and
   never creates a peer (see [protocol.md](protocol.md) for the rules).
 - **Per peer.** A peer's counters count the datagrams attributed to it. The sum
@@ -43,7 +43,21 @@ any thread at any time, also after `stop()`.
   `filter_tx_dropped`, `filter_rx_dropped`, `filter_duplicated`, `filter_delayed` what a packet filter did; `peers_evicted` idle peers removed; `messages_delivery_timed_out` received messages whose delivered confirmation did
   not come; `duplicates_dropped`, `stale_dropped`, `rx_queue_full`, `reordered_seen`
   on the receiving side; `window_anomalies` is expected to stay 0.
-- Not produced yet and reading 0: `incomplete_messages`.
+- **Large messages.** A message larger than one datagram is sent as blocks;
+  each block is a data datagram (`tx_data_packets`, `rx_data_packets`,
+  `messages_sent`, `messages_received` count datagrams, so they count blocks
+  too). `blocks_sent` / `blocks_retransmitted` count the block datagrams sent
+  (the second a subset of the first and of `retransmissions_data`);
+  `blocks_received` the well-formed ones received; `blocks_duplicate` blocks
+  that were already present; `blocks_mismatch` and `blocks_oversized` blocks
+  dropped because their message size disagrees with earlier blocks or exceeds
+  `max_message_size` (or the datagram is below `min_packet_size`);
+  `blocks_dropped_limit` blocks of a new message dropped unconfirmed because
+  `max_incomplete_messages` or `max_reassembly_bytes` was reached;
+  `reassemblies_expired` incomplete messages released after
+  `reassembly_timeout`. The gauges `incomplete_messages` and `reassembly_bytes`
+  are the messages being reassembled and the memory they hold; the second never
+  exceeds `max_reassembly_bytes`.
 - Socket batching: `recvmmsg_datagrams / recvmmsg_calls` and
   `sendmmsg_datagrams / sendmmsg_calls` are the mean batch fill.
 

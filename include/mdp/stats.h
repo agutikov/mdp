@@ -42,7 +42,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 4
+#define MDP_STATS_SCHEMA_VERSION 5
 
 // clang-format off
 
@@ -50,7 +50,7 @@
 #define MDP_COUNTERS(X) \
     X(tx_packets, "Datagrams sent") \
     X(tx_bytes, "Bytes sent, headers included") \
-    X(tx_data_packets, "Data datagrams sent") \
+    X(tx_data_packets, "Data datagrams sent (messages that fit one datagram, and blocks of larger ones)") \
     X(tx_data_bytes, "Bytes of data datagrams sent") \
     X(tx_confirmation_packets, "Confirmation datagrams sent") \
     X(tx_confirmation_bytes, "Bytes of confirmation datagrams sent") \
@@ -75,8 +75,17 @@
     X(malformed_checksum, "Malformed: checksum mismatch") \
     X(malformed_id, "Malformed: message id 0 or beyond the id space") \
     X(malformed_empty_message, "Malformed: data message of size 0") \
-    X(messages_sent, "Data messages handed to the kernel") \
-    X(messages_received, "Data messages received, packet level (duplicates included)") \
+    X(malformed_block, "Malformed: block datagram or blocks entry that contradicts itself (empty block, block index beyond the message, bitmap beyond the datagram)") \
+    X(messages_sent, "Data datagrams handed to the kernel (a large message is one per block)") \
+    X(messages_received, "Data datagrams received, packet level (duplicates and blocks included)") \
+    X(blocks_sent, "Block datagrams of larger messages handed to the kernel, retransmissions included") \
+    X(blocks_retransmitted, "Block datagrams sent again (a subset of blocks_sent)") \
+    X(blocks_received, "Well-formed block datagrams received") \
+    X(blocks_duplicate, "Blocks dropped because the block was already present (the progress report is repeated)") \
+    X(blocks_mismatch, "Blocks dropped because the message size or block length differs from the earlier blocks of the message") \
+    X(blocks_oversized, "Blocks of a new message dropped because it exceeds max_message_size or the datagram is below min_packet_size") \
+    X(blocks_dropped_limit, "Blocks of a new message dropped unconfirmed because max_incomplete_messages or max_reassembly_bytes was reached") \
+    X(reassemblies_expired, "Incomplete messages released after reassembly_timeout without a new block") \
     X(messages_delivered, "Messages handed to the application by receive()") \
     X(messages_confirmed_received, "Confirmation entries received for messages we sent") \
     X(messages_confirmed_delivered, "Delivered-to-application confirmations received for messages we sent") \
@@ -107,7 +116,8 @@
 #define MDP_GAUGES(X) \
     X(pending_transmissions, "Sent messages waiting for a received-confirmation") \
     X(pending_confirmations, "Confirmation entries we owe the peer: not yet passed by its watermark, or delivered entries still repeated") \
-    X(incomplete_messages, "Messages being reassembled (single-packet messages only)") \
+    X(incomplete_messages, "Messages being reassembled (received in part, not complete)") \
+    X(reassembly_bytes, "Memory held by the messages being reassembled: message sizes and bitmaps") \
     X(delivery_queue_length, "Received messages waiting for receive()")
 
 // Peer-only gauges.

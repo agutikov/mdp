@@ -27,12 +27,16 @@ This page describes what the code does today.
   flags in the top byte, a size, a block sequence number and a CRC-32 checked on
   receipt (`checksum=off` turns it off); every datagram is validated against
   its length before use ([docs/protocol.md](docs/protocol.md)).
-- Reliable delivery of single-packet messages: the sender keeps and retransmits
-  each message (exponential back-off, retry limit, then a `timeout` event);
-  the receiver drops duplicates, confirms what it took in and what the
-  application consumed, and queues messages for `receive()`; the watermark the
-  sender announces is the highest id below every unconfirmed one
-  ([docs/api.md](docs/api.md)).
+- Reliable delivery: the sender keeps and retransmits each message
+  (exponential back-off, retry limit, then a `timeout` event); the receiver drops
+  duplicates, confirms what it took in and what the application consumed, and
+  queues messages for `receive()`; the watermark the sender announces is the
+  highest id below every unconfirmed one ([docs/api.md](docs/api.md)).
+- Messages larger than one datagram (up to `max_message_size`, 16 MiB by
+  default, at most 4 GiB - 1) are cut into blocks of `max_packet_size` (1472
+  bytes by default), confirmed block by block with a bitmap, retransmitted
+  selectively and reassembled by the receiver within `max_incomplete_messages`,
+  `max_reassembly_bytes` and `reassembly_timeout` ([docs/protocol.md](docs/protocol.md)).
 - `mdp_peer` (`src/peer/`) is a demo executable. With a peer address it
   generates load through the public `send()` (the library generates no
   traffic); without one it only receives. It prints packet and byte rates and
@@ -42,7 +46,9 @@ This page describes what the code does today.
 
 ## What does not work yet
 
-- Messages larger than one packet are not supported.
+- There is no flow or congestion control: a message is sent as fast as the
+  sender thread's per-round budget allows, and the sender holds every
+  unconfirmed message in memory (bounded by `max_enqueued_messages`, not by bytes).
 - `stop()` is immediate; `stop(timeout)` drains first (see `context.h`).
 - A restarted peer that reuses message ids is not told apart from the old one (no session ids): pin it or use a new address.
 

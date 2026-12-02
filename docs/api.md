@@ -18,12 +18,20 @@ IPv6 listen address.
 | `receive` | complete; messages arrive from all peers in arrival order, each once |
 | `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout` are produced |
 | `message_state`, `message_states` | all states are reported |
-| `config::from_string`, `from_dict`, `to_string` | complete; some keys are `reserved` (see config-keys.md) |
+| `config::from_string`, `from_dict`, `to_string` | complete; two keys are still `reserved` (see config-keys.md) |
 | `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay and reorder on both directions, off by default |
 
 ## Behaviour of the data path
 
-A message must fit one packet (`max_message_size`, at most 1024 bytes). The
+A message may be up to `max_message_size` bytes (16 MiB by default; any value up
+to 4294967295 can be configured, 64 MiB and more work). One that does not fit a
+datagram (`max_packet_size` less the 20-byte header, 1452 bytes by default) is
+sent as blocks, confirmed and retransmitted block by block and reassembled by
+the receiver; the application sees whole messages only, delivered once. The
+receiver holds incomplete messages within `max_incomplete_messages`,
+`max_reassembly_bytes` and `reassembly_timeout`; blocks beyond the limits are
+dropped unconfirmed and sent again later. `max_message_size`,
+`max_packet_size` and `min_packet_size` should be the same on both ends. The
 sender keeps every message until the peer confirms it and sends it again when
 no confirmation arrives within `packet_retransmission_timeout`; each further
 wait doubles (up to 64 times the timeout). After `retransmission_retry_limit`

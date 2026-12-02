@@ -31,14 +31,16 @@ struct receiver_state
     std::vector<struct sockaddr_in> addrs;
     std::vector<struct iovec> iovecs;
     mdp::buffer storage;
+    size_t slot_size; // max_packet_size: a larger datagram arrives truncated and is malformed
 
-    receiver_state() :
-        messages(slots), addrs(slots), iovecs(slots), storage(static_cast<size_t>(slots) * mdp::wire::max_datagram)
+    explicit receiver_state(const mdp::config& cfg) :
+        messages(slots), addrs(slots), iovecs(slots), storage(static_cast<size_t>(slots) * cfg.max_packet_size),
+        slot_size(cfg.max_packet_size)
     {
         for (int i = 0; i < slots; i++) {
             messages[i] = {};
             iovecs[i].iov_base = slot(i).data();
-            iovecs[i].iov_len = mdp::wire::max_datagram;
+            iovecs[i].iov_len = slot_size;
             messages[i].msg_hdr.msg_iov = &iovecs[i];
             messages[i].msg_hdr.msg_iovlen = 1;
             messages[i].msg_hdr.msg_name = &addrs[i];
@@ -46,10 +48,7 @@ struct receiver_state
         }
     }
 
-    std::span<std::byte> slot(int i)
-    {
-        return storage.span().subspan(static_cast<size_t>(i) * mdp::wire::max_datagram, mdp::wire::max_datagram);
-    }
+    std::span<std::byte> slot(int i) { return storage.span().subspan(static_cast<size_t>(i) * slot_size, slot_size); }
 };
 
 // Validates, counts and dispatches one received datagram.

@@ -136,7 +136,8 @@ static void validation()
     CHECK(why(unsealed, false) == malformed_reason::none);
 
     // flags
-    CHECK(why(raw::datagram(0x20, 1, raw::filled(4, 1).cspan())) == malformed_reason::flags);
+    CHECK(why(raw::datagram(0x20, 1, raw::filled(4, 1).cspan())) == malformed_reason::block); // a block of a message that fits
+    CHECK(why(raw::datagram(0x30, 1, raw::filled(4, 1).cspan())) == malformed_reason::flags);
     CHECK(why(raw::datagram(0x10, 1, raw::filled(4, 1).cspan())) == malformed_reason::flags);
     CHECK(why(raw::datagram(0x40, 1, raw::filled(4, 1).cspan())) == malformed_reason::flags);
     CHECK(why(raw::datagram(0x81 | 0x40, 0, raw::words({ 0 }).cspan())) == malformed_reason::flags);
@@ -160,7 +161,7 @@ static void validation()
     CHECK(why(raw::confirmation(raw::received(3), {})) == malformed_reason::flags); // flags on the watermark
     CHECK(why(raw::confirmation(0, { 10 })) == malformed_reason::flags);            // entry without a type
     CHECK(why(raw::confirmation(0, { raw::received(10) | (uint64_t{ 8 } << 56) })) == malformed_reason::flags); // both types
-    CHECK(why(raw::confirmation(0, { make_entry(0x20, 10) })) == malformed_reason::flags);
+    CHECK(why(raw::confirmation(0, { make_entry(0x04, 10) })) == malformed_reason::flags);
     CHECK(why(raw::confirmation(0, { raw::received(0) })) == malformed_reason::id);
     CHECK(why(raw::confirmation(0, { raw::received(10), raw::delivered(id_limit + 1) })) == malformed_reason::id);
     CHECK(why(raw::confirmation(0, { raw::received(10), raw::delivered(11) })) == malformed_reason::none);

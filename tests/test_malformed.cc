@@ -69,7 +69,7 @@ int main()
         d.data()[25] ^= std::byte{ 0x10 };
         inject(c, r, d.cspan());
     }
-    // (f) illegal flags and an id of 0
+    // (f) a block of a message that fits one datagram, and an id of 0
     inject(c, r, raw::datagram(0x20, 8, raw::filled(4, 1).cspan()).cspan());
     inject(c, r, raw::datagram(0, 0, raw::filled(4, 1).cspan()).cspan());
     // (g) a confirmation whose entry has no type
@@ -82,7 +82,8 @@ int main()
     CHECK_EQ(s.counters.malformed_short_header, 1u);
     CHECK_EQ(s.counters.malformed_empty_message, 1u);
     CHECK_EQ(s.counters.malformed_checksum, 1u);
-    CHECK_EQ(s.counters.malformed_flags, 2u);
+    CHECK_EQ(s.counters.malformed_flags, 1u);
+    CHECK_EQ(s.counters.malformed_block, 1u);
     CHECK_EQ(s.counters.malformed_id, 1u);
     CHECK_EQ(s.counters.rx_data_packets, 0u);
     CHECK_EQ(s.counters.messages_received, 0u);

@@ -27,7 +27,10 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 {
     using payload_ptr = std::shared_ptr<const mdp::buffer>;
 
-    mdp_peer(mdp::peer_id id, const mdp::endpoint& addr, const mdp::config& cfg);
+    mdp_peer(mdp::peer_id id,
+             const mdp::endpoint& addr,
+             const mdp::config& cfg,
+             std::shared_ptr<mdp::reassembly_budget> budget);
 
     const mdp::peer_id id;
     const mdp::endpoint addr;
@@ -80,10 +83,13 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         mdp::msg_id id;
         payload_ptr payload;
         bool retransmission;
+        bool multipart = false; // one block of the message, not the whole message
+        uint32_t block = 0;
     };
     // What to transmit now (at most `room` datagrams): retransmissions that are
-    // due, then queued messages while the span last sent - watermark is below
-    // `max_span`. Events (timeouts) go to `events`.
+    // due, then blocks of larger messages already started and queued messages
+    // (in order) while the span last sent - watermark is below `max_span`.
+    // Events (timeouts) go to `events`.
     void collect_tx(mdp::time_point now,
                     size_t room,
                     size_t max_span,
@@ -92,6 +98,9 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     // The entries of a confirmation from the peer; events to publish are returned.
     mdp::sender_window::actions on_entries(std::span<const uint64_t> entries, mdp::time_point now);
+
+    // A blocks entry (progress of a message sent as blocks).
+    mdp::sender_window::actions on_block_entry(const mdp::wire::entry_view& e, mdp::time_point now);
 
     // Watermark to announce to the peer.
     uint64_t announce_watermark();
@@ -126,7 +135,9 @@ private:
 class peer_table
 {
 public:
-    explicit peer_table(const mdp::config& cfg) : cfg_(cfg) {}
+    peer_table(const mdp::config& cfg, std::shared_ptr<mdp::reassembly_budget> budget) : cfg_(cfg), budget_(std::move(budget))
+    {
+    }
 
     std::vector<std::shared_ptr<mdp_peer>> get_all_peers();
 
@@ -144,6 +155,7 @@ public:
 
 private:
     const mdp::config& cfg_;
+    std::shared_ptr<mdp::reassembly_budget> budget_;
     mdp::peer_id last_peer_id_ = 0;
     std::map<mdp::endpoint, std::shared_ptr<mdp_peer>> peer_by_addr_;
     std::map<mdp::peer_id, std::shared_ptr<mdp_peer>> peer_by_id_;

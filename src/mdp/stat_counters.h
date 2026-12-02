@@ -119,6 +119,9 @@ inline void count_rx(atomic_counters& c, pkt_class cls, malformed_reason why, ui
                 case malformed_reason::empty_message:
                     add(c.malformed_empty_message);
                     break;
+                case malformed_reason::block:
+                    add(c.malformed_block);
+                    break;
                 case malformed_reason::none:
                     break;
             }

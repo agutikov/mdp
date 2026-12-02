@@ -31,6 +31,79 @@ static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& a
     return peer;
 }
 
+// What follows a message that was queued for the application (under the peer lock).
+static void message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
+{
+    if (id < peer.max_id_seen) {
+        add(peer.ctrs.reordered_seen);
+        add(inst.ctrs.reordered_seen);
+    } else {
+        peer.max_id_seen = id;
+    }
+    // More pending confirmations than allowed: the peer does not acknowledge.
+    if (peer.rwin.confirmed() > inst.cfg.max_pending_confirmations) {
+        inst.fail({ error_code::confirmations_overflow,
+                    0,
+                    "confirmations are not trimming: over " + std::to_string(inst.cfg.max_pending_confirmations) +
+                        " pending for a peer" });
+    }
+}
+
+// A block of a message larger than one datagram. Returns false when the peer
+// was evicted meanwhile.
+static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+{
+    auto now = std::chrono::steady_clock::now();
+    add(peer->ctrs.blocks_received);
+    add(inst.ctrs.blocks_received);
+    std::lock_guard<std::mutex> lock(peer->mtx);
+    if (peer->evicted) {
+        return false;
+    }
+    using bv = receiver_window::block_verdict;
+    const msg_id id = p.h.id;
+    auto v = peer->rwin.add_block({ id, p.h.size, p.h.block, p.payload }, now, [&](buffer& complete) {
+        return inst.deliver(peer, id, std::move(complete));
+    });
+    auto count = [&](std::atomic<uint64_t> atomic_counters::* c) {
+        add(peer->ctrs.*c);
+        add(inst.ctrs.*c);
+    };
+    switch (v) {
+        case bv::accepted:
+            break;
+        case bv::completed:
+            message_accepted(inst, *peer, id);
+            break;
+        case bv::duplicate_block:
+            count(&atomic_counters::blocks_duplicate);
+            break;
+        case bv::duplicate_message:
+            count(&atomic_counters::blocks_duplicate);
+            count(&atomic_counters::duplicates_dropped);
+            break;
+        case bv::stale:
+            count(&atomic_counters::stale_dropped);
+            break;
+        case bv::oversized:
+            count(&atomic_counters::blocks_oversized);
+            SPDLOG_LOGGER_DEBUG(
+                inst.log, "[receiver] block of message {} from {}: size {} refused", id, to_string(peer->addr), p.h.size);
+            break;
+        case bv::mismatch:
+            count(&atomic_counters::blocks_mismatch);
+            break;
+        case bv::limit:
+            // Not confirmed: the sender retransmits when there is room.
+            count(&atomic_counters::blocks_dropped_limit);
+            break;
+        case bv::queue_full:
+            count(&atomic_counters::rx_queue_full);
+            break;
+    }
+    return true;
+}
+
 // Returns false when the peer was evicted meanwhile (the caller starts again
 // with the peer's new record).
 static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
@@ -54,36 +127,29 @@ static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>
         case receiver_window::verdict::fresh:
             break;
     }
-    if (!inst.deliver(peer, p.h.id, buffer(p.payload))) {
+    if (buffer msg(p.payload); !inst.deliver(peer, p.h.id, std::move(msg))) {
         // Not confirmed: the sender retransmits when there is room.
         add(peer->ctrs.rx_queue_full);
         add(inst.ctrs.rx_queue_full);
         return true;
     }
     peer->rwin.accept(p.h.id, now);
-    if (p.h.id < peer->max_id_seen) {
-        add(peer->ctrs.reordered_seen);
-        add(inst.ctrs.reordered_seen);
-    } else {
-        peer->max_id_seen = p.h.id;
-    }
-    // More pending confirmations than allowed: the peer does not acknowledge.
-    if (peer->rwin.confirmed() > inst.cfg.max_pending_confirmations) {
-        inst.fail({ error_code::confirmations_overflow,
-                    0,
-                    "confirmations are not trimming: over " + std::to_string(inst.cfg.max_pending_confirmations) +
-                        " pending for a peer" });
-    }
+    message_accepted(inst, *peer, p.h.id);
     return true;
 }
 
 static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     auto now = std::chrono::steady_clock::now();
-    std::vector<uint64_t> entries(p.entry_count());
-    for (size_t i = 0; i < entries.size(); i++) {
-        entries[i] = p.entry(i);
-    }
+    std::vector<uint64_t> entries;
+    std::vector<wire::entry_view> block_entries;
+    p.for_each_entry([&](const wire::entry_view& e) {
+        if (e.type == wire::entry_blocks) {
+            block_entries.push_back(e);
+        } else {
+            entries.push_back(e.word);
+        }
+    });
     // Consumer side (the peer sent the data): its watermark
     {
         std::lock_guard<std::mutex> lock(peer->mtx);
@@ -101,6 +167,14 @@ static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_pe
             add(inst.ctrs.confirmations_ignored, a.ignored_entries);
         }
         inst.note_anomalies(*peer);
+    }
+    for (const auto& e : block_entries) {
+        auto a = peer->on_block_entry(e, now);
+        inst.publish_events(*peer, a.events);
+        if (a.ignored_entries) {
+            add(peer->ctrs.confirmations_ignored, a.ignored_entries);
+            add(inst.ctrs.confirmations_ignored, a.ignored_entries);
+        }
     }
     return true;
 }
@@ -127,7 +201,9 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
         if (!peer || p.cls == pkt_class::malformed || peer->blacklisted.load(std::memory_order_relaxed)) {
             return;
         }
-        bool done = p.cls == pkt_class::data ? handle_data_msg(inst, peer, p) : handle_confirm_msg(inst, peer, p);
+        bool done = p.cls == pkt_class::data
+                        ? (p.h.flags == wire::flag_multipart ? handle_block_msg(inst, peer, p) : handle_data_msg(inst, peer, p))
+                        : handle_confirm_msg(inst, peer, p);
         if (done) {
             return;
         }

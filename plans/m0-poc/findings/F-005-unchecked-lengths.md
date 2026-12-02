@@ -35,3 +35,7 @@ also the source of the heap allocation of `msg_size_bytes` bytes in (a).
 Kind: bug.
 
 **Disposition: fixed in P1-S6.** Every datagram is validated (`wire::parse`); malformed ones are counted by reason and dropped. Moved to [regressions.md](regressions.md) with `tests/test_malformed.cc`.
+
+P1-S7 extended the rule to the sizes announced by block datagrams: the size of a
+message is compared with `max_message_size` and the reassembly limits before any
+allocation (`tests/test_reassembly.cc`).

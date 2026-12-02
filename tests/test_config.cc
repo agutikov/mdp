@@ -42,6 +42,9 @@ static void round_trip()
                        "max_message_size=512\n"
                        "min_packet_size=128\n"
                        "max_packet_size=1K\n"
+                       "max_incomplete_messages=7\n"
+                       "max_reassembly_bytes=2M\n"
+                       "reassembly_timeout=3s\n"
                        "max_enqueued_messages=10\n"
                        "max_enqueued_packets=2K\n"
                        "max_tracked_messages=20\n"
@@ -60,6 +63,9 @@ static void round_trip()
     CHECK_EQ(c.max_message_size, 512u);
     CHECK_EQ(c.min_packet_size, 128u);
     CHECK_EQ(c.max_packet_size, 1024u);
+    CHECK_EQ(c.max_incomplete_messages, 7u);
+    CHECK_EQ(c.max_reassembly_bytes, size_t(2) << 20);
+    CHECK(c.reassembly_timeout == 3s);
     CHECK_EQ(c.max_enqueued_messages, 10u);
     CHECK_EQ(c.max_enqueued_packets, 2048u);
     CHECK_EQ(c.max_tracked_messages, 20u);
@@ -95,6 +101,7 @@ static void key_list_is_the_parsers()
 
 static void refused()
 {
+    using namespace std::chrono_literals;
     CHECK(throws_invalid([] { mdp::config::from_string("no_such_key=1"); }));
     CHECK(throws_invalid([] { mdp::config::from_string("max_message_size"); }));
     CHECK(throws_invalid([] { mdp::config::from_string("max_message_size=1\nmax_message_size=2"); }));
@@ -111,10 +118,35 @@ static void refused()
     CHECK(throws_invalid([] { mdp::config::from_dict({ { "retransmission_retry_limit", "4294967296" } }); }));
 
     // Values the context cannot honour.
-    CHECK(throws_invalid([] {
-        mdp::config c;
-        c.max_message_size = 2000; // larger than one packet
-        mdp::context ctx(c);
+    auto refused_by_context = [](auto change) {
+        return throws_invalid([&] {
+            mdp::config c;
+            c.listen = mdp::resolve("127.0.0.1", "0");
+            change(c);
+            mdp::context ctx(c);
+        });
+    };
+    CHECK(refused_by_context([](mdp::config& c) { c.max_message_size = 0; }));
+    CHECK(refused_by_context([](mdp::config& c) { c.max_message_size = size_t(1) << 32; }));
+    CHECK(refused_by_context([](mdp::config& c) { c.max_packet_size = 65508; }));
+    CHECK(refused_by_context([](mdp::config& c) { c.min_packet_size = 51; }));
+    CHECK(refused_by_context([](mdp::config& c) { c.min_packet_size = c.max_packet_size + 1; }));
+    CHECK(refused_by_context([](mdp::config& c) { c.max_incomplete_messages = 0; }));
+    CHECK(refused_by_context([](mdp::config& c) { c.max_reassembly_bytes = c.max_message_size - 1; }));
+    CHECK(refused_by_context([](mdp::config& c) { c.reassembly_timeout = 0ms; }));
+    // Limits at the edges are accepted: 64 MiB messages, the largest datagram, the smallest one.
+    CHECK(!refused_by_context([](mdp::config& c) {
+        c.max_message_size = size_t(64) << 20;
+        c.max_reassembly_bytes = size_t(64) << 20;
+    }));
+    CHECK(!refused_by_context([](mdp::config& c) {
+        c.max_message_size = 0xFFFFFFFFull;
+        c.max_reassembly_bytes = 0xFFFFFFFFull;
+    }));
+    CHECK(!refused_by_context([](mdp::config& c) { c.max_packet_size = 65507; }));
+    CHECK(!refused_by_context([](mdp::config& c) {
+        c.min_packet_size = 52;
+        c.max_packet_size = 52;
     }));
     CHECK(throws_invalid([] {
         mdp::config c;

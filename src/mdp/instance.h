@@ -42,6 +42,7 @@ struct context::impl
 
     receiver_state rstate;
     sender_state sstate;
+    std::shared_ptr<reassembly_budget> budget; // memory of the messages being reassembled, all peers
     peer_table peers;
 
     // Messages waiting for receive(), and events waiting for poll_events().
@@ -72,9 +73,9 @@ struct context::impl
     // Appends to the events queue (dropping the oldest beyond the limit).
     void push_event(event_type type, peer_id peer, msg_id id);
 
-    // Queues a received message for receive(). False (and the message is not
-    // taken) when the delivery queue is full.
-    bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer payload);
+    // Queues a received message for receive(). False (and `payload` is not
+    // moved from) when the delivery queue is full.
+    bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload);
 
     // Counts and publishes what the sender window reported for `peer`.
     void publish_events(mdp_peer& peer, std::span<const sender_window::event> events);

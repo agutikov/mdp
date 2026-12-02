@@ -51,12 +51,12 @@ logging_exe = executable('test_logging', 'test_logging.cc',
 test('logging', logging_exe, timeout : 120)
 
 # Wire format on fixed byte vectors, parsing rules, buffer class.
-foreach t : ['wire', 'buffer', 'malformed', 'windows', 'properties']
+foreach t : ['wire', 'buffer', 'malformed', 'windows', 'blocks', 'properties']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc, internal_inc],
         cpp_args : werror_args,
         dependencies : external_deps + [mdp_dep])
-    test(t, exe, timeout : 60)
+    test(t, exe, timeout : (t == 'properties' ? 600 : 60)) # the property runs are slow under TSan
 endforeach
 
 # The full loss/duplication/reordering matrix with 100k messages per case:

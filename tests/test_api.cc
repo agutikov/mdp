@@ -127,6 +127,7 @@ static void send_errors_and_limits()
 {
     mdp::config cfg = loopback_config();
     cfg.max_enqueued_messages = 3;
+    cfg.max_message_size = 1024;
     mdp::context c(cfg); // not started: messages stay queued
     mdp::context other(loopback_config());
     mdp::peer_id p = c.connect(other.local_endpoint());

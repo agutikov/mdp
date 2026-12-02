@@ -14,22 +14,30 @@ sender_window::params sender_params(const mdp::config& c)
     p.retransmission_timeout = c.packet_retransmission_timeout;
     p.max_retries = c.retransmission_retry_limit;
     p.delivery_timeout = c.delivery_timeout;
+    p.block_payload = c.max_packet_size - mdp::wire::header_size;
     return p;
 }
 
-mdp::receiver_window::params receiver_params(const mdp::config& c)
+mdp::receiver_window::params receiver_params(const mdp::config& c, std::shared_ptr<mdp::reassembly_budget> budget)
 {
     mdp::receiver_window::params p;
     p.delay = c.peer_heartbeat_delay;
     p.max_retries = c.delivered_repeats;
+    p.max_message_size = c.max_message_size;
+    p.min_packet_size = c.min_packet_size;
+    p.reassembly_timeout = c.reassembly_timeout;
+    p.budget = std::move(budget);
     return p;
 }
 
 } // namespace
 
-mdp_peer::mdp_peer(mdp::peer_id id, const mdp::endpoint& addr, const mdp::config& cfg) :
+mdp_peer::mdp_peer(mdp::peer_id id,
+                   const mdp::endpoint& addr,
+                   const mdp::config& cfg,
+                   std::shared_ptr<mdp::reassembly_budget> budget) :
     id(id), addr(addr), created_ns(std::chrono::steady_clock::now().time_since_epoch().count()), swin(sender_params(cfg)),
-    rwin(receiver_params(cfg))
+    rwin(receiver_params(cfg, std::move(budget)))
 {
 }
 
@@ -102,16 +110,28 @@ void mdp_peer::collect_tx(mdp::time_point now,
         backlog.pop_front();
         room--;
     }
-    while (room > 0 && !out_queue.empty()) {
-        if (swin.last_sent() - swin.watermark() >= max_span) {
+    // Blocks of messages already started (retransmissions first), then the
+    // queued messages in order: a message is started only when the blocks of the
+    // earlier ones are all out or the room is used up.
+    for (;;) {
+        auto t = swin.take(now, room);
+        apply(t.events);
+        events.insert(events.end(), t.events.begin(), t.events.end());
+        for (auto& x : t.retransmit) {
+            items.push_back({ x.id, std::move(x.payload), x.attempt > 0, true, x.block });
+            room--;
+        }
+        if (room == 0 || out_queue.empty() || swin.last_sent() - swin.watermark() >= max_span) {
             break;
         }
         queued_message m = std::move(out_queue.front());
         out_queue.pop_front();
         swin.on_sent(m.id, m.payload, now);
         set_state(m.id, message_status::queued, message_status::sent);
-        items.push_back({ m.id, std::move(m.payload), false });
-        room--;
+        if (!swin.is_multipart(m.payload->size())) {
+            items.push_back({ m.id, std::move(m.payload), false });
+            room--;
+        }
     }
 }
 
@@ -119,6 +139,14 @@ sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, m
 {
     std::lock_guard<std::mutex> lock(mtx);
     auto a = swin.on_entries(entries, now);
+    apply(a.events);
+    return a;
+}
+
+sender_window::actions mdp_peer::on_block_entry(const mdp::wire::entry_view& e, mdp::time_point now)
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    auto a = swin.on_block_entry(e.id, e.first, e.count, e.bits, now);
     apply(a.events);
     return a;
 }
@@ -185,10 +213,11 @@ mdp::peer_stats mdp_peer::stats_snapshot()
         std::lock_guard<std::mutex> lock(mtx);
         s.gauges.pending_transmissions = swin.pending();
         s.gauges.pending_confirmations = rwin.confirmed() + rwin.delivered();
+        s.gauges.incomplete_messages = rwin.incomplete();
+        s.gauges.reassembly_bytes = rwin.reassembly_bytes();
         s.ccmid = swin.watermark();
         s.pccmid = rwin.pccmid();
     }
-    s.gauges.incomplete_messages = 0;
     s.gauges.delivery_queue_length = delivery_queue_length.load(std::memory_order_relaxed);
     return s;
 }
@@ -227,7 +256,7 @@ std::shared_ptr<mdp_peer> peer_table::get_or_create_peer(const mdp::endpoint& ad
         }
         return it->second;
     }
-    auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_);
+    auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_, budget_);
     peer_by_addr_.emplace(addr, peer);
     peer_by_id_.emplace(peer->id, peer);
     if (created) {

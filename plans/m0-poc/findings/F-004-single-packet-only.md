@@ -19,3 +19,12 @@ size limit in the only message builder: 576: if (size > sstate.payload_max_size)
 Receiving: the flag and block number are never read; a MULTIPART datagram is
 one complete message. Sending: the only message builder refuses sizes above
 `payload_max_size` (1024). Kind: unfinished feature.
+
+**Disposition: implemented in P1-S7.** Messages up to `max_message_size` are sent
+as blocks over the `MULTIPART` flag and the block sequence number, confirmed by
+bitmap windows, retransmitted per block and reassembled within configured
+limits; the single-packet path is unchanged. Design:
+[fragmentation-design.md](../open_questions/fragmentation-design.md); tests:
+`tests/test_blocks.cc` (units), `tests/test_large.cc` (size x loss x datagram
+size grid), `tests/test_reassembly.cc` (limits, flood), `tests/test_properties.cc`
+(multi-block sequences).

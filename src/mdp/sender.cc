@@ -2,6 +2,8 @@
 
 #include "instance.h"
 
+#include "blocks.h"
+
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -16,18 +18,19 @@ using namespace std::chrono_literals;
 // checksum is stored just before sending).
 std::byte* sstate_prepare_msg(sender_state& sstate,
                               const mdp::endpoint& addr,
-                              uint32_t size,
+                              uint32_t size_field,
+                              uint32_t payload_len,
                               uint8_t flags,
                               uint64_t id,
+                              uint32_t block,
                               tx_tag tag)
 {
     if (sstate.msg_count >= sstate.messages_capacity) {
         return nullptr;
     }
 
-    if (size > static_cast<uint32_t>(sstate.payload_max_size)) {
-        // Not implemented
-        return nullptr;
+    if (payload_len > static_cast<uint32_t>(sstate.payload_max_size)) {
+        return nullptr; // callers cut larger messages into blocks
     }
 
     int slot = sstate.msg_count;
@@ -41,10 +44,11 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
     mdp::wire::header h;
     h.flags = flags;
     h.id = id;
-    h.size = size;
+    h.size = size_field;
+    h.block = block;
     mdp::wire::encode_header(h, sstate.header_of(slot));
 
-    sstate.iovecs[slot].payload_iovec.iov_len = size;
+    sstate.iovecs[slot].payload_iovec.iov_len = payload_len;
     sstate.tags[slot] = tag;
     sstate.msg_count++;
 
@@ -53,12 +57,27 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
 
 std::byte* sstate_prepare_data_msg(sender_state& sstate, mdp_peer& peer, uint32_t size, uint64_t msg_id)
 {
-    return sstate_prepare_msg(sstate, peer.addr, size, 0, msg_id, tx_tag{ pkt_class::data, &peer, 0 });
+    return sstate_prepare_msg(sstate, peer.addr, size, size, 0, msg_id, 0, tx_tag{ pkt_class::data, &peer, 0 });
+}
+
+// One block of a message of `total` bytes: the payload area is the whole datagram payload.
+std::byte* sstate_prepare_block_msg(sender_state& sstate, mdp_peer& peer, uint32_t total, uint64_t msg_id, uint32_t block)
+{
+    tx_tag tag{ pkt_class::data, &peer, 0 };
+    tag.block = true;
+    return sstate_prepare_msg(sstate,
+                              peer.addr,
+                              total,
+                              static_cast<uint32_t>(sstate.payload_max_size),
+                              mdp::wire::flag_multipart,
+                              msg_id,
+                              block,
+                              tag);
 }
 
 std::byte* sstate_prepare_service_msg(sender_state& sstate, const mdp::endpoint& addr, uint8_t type, uint32_t size, tx_tag tag)
 {
-    return sstate_prepare_msg(sstate, addr, size, mdp::wire::flag_service | type, 0, tag);
+    return sstate_prepare_msg(sstate, addr, size, size, mdp::wire::flag_service | type, 0, 0, tag);
 }
 
 // Stores the checksum of every prepared datagram.
@@ -75,7 +94,7 @@ static void sstate_seal(mdp::context::impl& inst)
 }
 
 // Entries of one peer into confirmation datagrams (each carries the watermark);
-// the caller made sure there are enough free slots.
+// an entry is never split. The caller made sure there are enough free slots.
 static void sstate_prepare_confirmations(sender_state& sstate,
                                          mdp_peer& peer,
                                          uint64_t watermark,
@@ -83,22 +102,28 @@ static void sstate_prepare_confirmations(sender_state& sstate,
 {
     size_t next = 0;
     while (next < entries.size()) {
-        size_t n = std::min<size_t>(entries.size() - next, sstate.msg_confirms_capacity);
-        uint32_t repeats = 0;
         std::vector<uint64_t> words;
-        words.reserve(n);
-        for (size_t i = next; i < next + n; i++) {
-            words.push_back(entries[i].word);
-            repeats += entries[i].repeat ? 1 : 0;
+        uint32_t repeats = 0;
+        while (next < entries.size() &&
+               words.size() + entries[next].words() <= static_cast<size_t>(sstate.msg_confirms_capacity)) {
+            const auto& e = entries[next++];
+            if (e.bits) {
+                mdp::wire::append_blocks_entry(words, mdp::wire::entry_id(e.word), e.first, e.count, e.bits->cspan());
+            } else {
+                words.push_back(e.word);
+            }
+            repeats += e.repeat ? 1 : 0;
         }
-        uint32_t size = static_cast<uint32_t>((n + 1) * sizeof(uint64_t));
+        if (words.empty()) {
+            return; // an entry larger than a datagram cannot be sent (poll() does not produce one)
+        }
+        uint32_t size = static_cast<uint32_t>((words.size() + 1) * sizeof(uint64_t));
         std::byte* out = sstate_prepare_service_msg(
             sstate, peer.addr, mdp::wire::service_confirmation, size, tx_tag{ pkt_class::confirmation, &peer, repeats });
         if (out == nullptr) {
             return;
         }
         mdp::wire::encode_confirmation(std::span<std::byte>(out, size), watermark, words);
-        next += n;
     }
 }
 
@@ -122,6 +147,22 @@ static void sender_prepare_service_messages(mdp::context::impl& inst, mdp_peer& 
         watermark = peer.swin.watermark();
     }
     inst.note_anomalies(peer);
+
+    // Incomplete messages that got no new block for too long are released.
+    size_t expired;
+    {
+        std::lock_guard<std::mutex> lock(peer.mtx);
+        expired = peer.rwin.expire(now);
+    }
+    if (expired) {
+        add(peer.ctrs.reassemblies_expired, expired);
+        add(inst.ctrs.reassemblies_expired, expired);
+        SPDLOG_LOGGER_DEBUG(inst.log,
+                            "[receiver] {} incomplete message(s) from {} released: no new block for {}ms",
+                            expired,
+                            mdp::to_string(peer.addr),
+                            inst.cfg.reassembly_timeout.count());
+    }
 
     // At most 32 datagrams of entries per peer per round, the peer lock taken
     // for one datagram at a time so that the receiver thread is not starved.
@@ -160,10 +201,25 @@ static void sender_prepare_data_messages(mdp::context::impl& inst, mdp_peer& pee
     peer.collect_tx(now, std::min(room, 32), inst.cfg.max_enqueued_packets, items, events);
     inst.publish_events(peer, events);
     inst.note_anomalies(peer);
+    const uint64_t p = static_cast<uint64_t>(sstate.payload_max_size);
     for (auto& m : items) {
-        std::byte* data = sstate_prepare_data_msg(sstate, peer, static_cast<uint32_t>(m.payload->size()), m.id);
+        std::byte* data;
+        if (m.multipart) {
+            // One copy of the block's slice into the datagram; the last block is padded with zeros.
+            uint64_t n = m.payload->size();
+            data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), m.id, m.block);
+            if (data) {
+                uint64_t len = mdp::blocks::block_length(n, p, m.block);
+                memcpy(data, m.payload->data() + mdp::blocks::block_offset(m.block, p), len);
+                memset(data + len, 0, p - len);
+            }
+        } else {
+            data = sstate_prepare_data_msg(sstate, peer, static_cast<uint32_t>(m.payload->size()), m.id);
+            if (data) {
+                memcpy(data, m.payload->data(), m.payload->size());
+            }
+        }
         if (data) {
-            memcpy(data, m.payload->data(), m.payload->size());
             sstate.tags[sstate.msg_count - 1].retransmission = m.retransmission;
         }
     }
@@ -200,8 +256,7 @@ static void sender_build_batch(mdp::context::impl& inst, std::chrono::steady_clo
     const int prepared = sstate.msg_count;
     for (int i = 0; i < prepared; i++) {
         if (inst.cfg.filter) {
-            std::array<std::byte, mdp::wire::header_size + mdp::wire::max_payload> bytes;
-            auto datagram = slot_datagram(sstate, i, bytes);
+            auto datagram = slot_datagram(sstate, i, sstate.scratch.span());
             const tx_tag& tag = sstate.tags[i];
             auto v = inst.cfg.filter(mdp::filter_direction::tx, tag.peer->addr, datagram);
             if (v.drop) {
@@ -292,6 +347,14 @@ static void sender_send_messages(mdp::context::impl& inst, std::chrono::steady_c
                 add(inst.ctrs.retransmissions_data);
                 if (tag.peer) {
                     add(tag.peer->ctrs.retransmissions_data);
+                }
+            }
+            if (tag.block) {
+                add(inst.ctrs.blocks_sent);
+                add(inst.ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
+                if (tag.peer) {
+                    add(tag.peer->ctrs.blocks_sent);
+                    add(tag.peer->ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
                 }
             }
             if (tag.retransmitted_entries) {

@@ -27,6 +27,7 @@ struct tx_tag
     mdp_peer* peer = nullptr;
     uint32_t retransmitted_entries = 0;
     bool retransmission = false; // a data datagram sent again
+    bool block = false;          // a block of a message larger than one datagram
 };
 
 struct sender_state
@@ -37,7 +38,11 @@ struct sender_state
     int msg_sent = 0;
     std::vector<struct mmsghdr> messages;
 
-    int payload_max_size = static_cast<int>(mdp::wire::max_payload);
+    // Payload of one datagram (max_packet_size less the header).
+    int payload_max_size;
+
+    // Scratch space for one whole datagram (the packet filter reads datagrams).
+    mdp::buffer scratch;
 
     // Per datagram slot: its serialized header and its payload area.
     mdp::buffer header_store;
@@ -80,9 +85,10 @@ struct sender_state
     sender_state(const sender_state&) = delete;
     sender_state& operator=(const sender_state&) = delete;
 
-    sender_state() :
-        messages(messages_capacity), header_store(static_cast<size_t>(messages_capacity) * mdp::wire::header_size),
-        payload_store(static_cast<size_t>(messages_capacity) * mdp::wire::max_payload), iovecs(messages_capacity),
+    explicit sender_state(const mdp::config& cfg) :
+        messages(messages_capacity), payload_max_size(static_cast<int>(cfg.max_packet_size - mdp::wire::header_size)),
+        scratch(cfg.max_packet_size), header_store(static_cast<size_t>(messages_capacity) * mdp::wire::header_size),
+        payload_store(static_cast<size_t>(messages_capacity) * payload_max_size), iovecs(messages_capacity),
         tags(messages_capacity)
     {
         msg_confirms_capacity = payload_max_size / sizeof(uint64_t) - 1;

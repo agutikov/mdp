@@ -25,16 +25,28 @@ endpoint resolve(const std::string& host, const std::string& service)
 
 namespace {
 
-// Largest payload of one packet; larger messages need fragmentation.
-constexpr size_t single_packet_payload = 1024;
-
 const config& validated(const config& c)
 {
     if (!c.listen.address().is_v4()) {
         throw std::invalid_argument("mdp::config::listen: only IPv4 is supported");
     }
-    if (c.max_message_size == 0 || c.max_message_size > single_packet_payload) {
-        throw std::invalid_argument("mdp::config::max_message_size: must be 1.." + std::to_string(single_packet_payload));
+    if (c.max_message_size == 0 || c.max_message_size > 0xFFFFFFFFull) {
+        throw std::invalid_argument("mdp::config::max_message_size: must be 1..4294967295");
+    }
+    // A confirmation datagram must hold the header, the watermark and a blocks entry of one word of bitmap.
+    constexpr size_t smallest_packet = wire::header_size + 8 + 16 + 8;
+    if (c.min_packet_size < smallest_packet || c.min_packet_size > c.max_packet_size ||
+        c.max_packet_size > wire::max_udp_payload) {
+        throw std::invalid_argument("mdp::config: min_packet_size and max_packet_size must satisfy " +
+                                    std::to_string(smallest_packet) +
+                                    " <= min_packet_size <= max_packet_size <= " + std::to_string(wire::max_udp_payload));
+    }
+    if (c.max_incomplete_messages == 0 || c.max_reassembly_bytes < c.max_message_size) {
+        throw std::invalid_argument("mdp::config: max_incomplete_messages must be at least 1 and max_reassembly_bytes at "
+                                    "least max_message_size");
+    }
+    if (c.reassembly_timeout.count() <= 0) {
+        throw std::invalid_argument("mdp::config: reassembly_timeout must be positive");
     }
     if (c.max_enqueued_messages == 0 || c.max_tracked_messages == 0 || c.max_pending_events == 0) {
         throw std::invalid_argument("mdp::config: queue limits must be at least 1");
@@ -57,7 +69,9 @@ int clamp_buffer(size_t n)
 
 } // namespace
 
-context::impl::impl(config c) : cfg(validated(c)), sock(io), peers(cfg)
+context::impl::impl(config c) :
+    cfg(validated(c)), sock(io), rstate(cfg), sstate(cfg),
+    budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)), peers(cfg, budget)
 {
     sock.open(cfg.listen.protocol());
     sock.bind(cfg.listen);
@@ -74,6 +88,13 @@ context::impl::impl(config c) : cfg(validated(c)), sock(io), peers(cfg)
     }
     log = base->clone(to_string(sock.local_endpoint()));
     log->set_level(cfg.log.level);
+    if (cfg.reassembly_timeout < 64 * cfg.packet_retransmission_timeout) {
+        SPDLOG_LOGGER_WARN(log,
+                           "[context] reassembly_timeout ({}ms) is below 64 times packet_retransmission_timeout ({}ms): "
+                           "a large message that stalls that long may not complete",
+                           cfg.reassembly_timeout.count(),
+                           cfg.packet_retransmission_timeout.count());
+    }
 }
 
 void context::impl::push_event(event_type type, peer_id peer, msg_id id)
@@ -92,7 +113,7 @@ void context::impl::push_event(event_type type, peer_id peer, msg_id id)
     event_cv.notify_all();
 }
 
-bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer payload)
+bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload)
 {
     {
         std::lock_guard<std::mutex> lock(rx_mutex);

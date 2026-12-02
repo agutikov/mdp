@@ -7,9 +7,16 @@
 //   pending            transmitted, no received-confirmation yet (retransmitted)
 //   awaiting_delivery  received-confirmed, no delivered-confirmation yet
 //
+// A message larger than one datagram (`params::block_payload`) is pending until
+// every one of its blocks is confirmed. Its blocks are handed out by take(), at
+// most as many as the caller has room for, first those whose own deadline
+// passed (selective retransmission: a block the peer's bitmap confirmed is
+// never sent again), then blocks never sent, messages in order of their ids.
+//
 // The watermark announced to the peer is (smallest pending id) - 1, or the last
 // transmitted id when nothing is pending; it never decreases.
 
+#include "blocks.h"
 #include "mdp/buffer.h"
 #include "mdp/messages.h"
 #include "wire.h"
@@ -17,10 +24,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <deque>
+#include <limits>
 #include <map>
 #include <memory>
 #include <set>
 #include <span>
+#include <tuple>
 #include <vector>
 
 namespace mdp {
@@ -46,13 +56,17 @@ public:
         std::chrono::milliseconds retransmission_timeout{ 200 };
         uint32_t max_retries = 10;
         std::chrono::milliseconds delivery_timeout{ 60'000 };
+        // Payload of a datagram: a message larger than this is sent as blocks.
+        uint64_t block_payload = std::numeric_limits<uint64_t>::max();
     };
 
     struct transmission
     {
         msg_id id;
         payload_ptr payload;
-        uint32_t attempt; // 0 is never returned; 1 is the first retransmission
+        uint32_t attempt; // poll(): 1 is the first retransmission; take(): 0 is a first transmission
+        uint32_t block = 0;
+        bool multipart = false;
     };
 
     enum class event_kind
@@ -78,14 +92,34 @@ public:
 
     explicit sender_window(params p) : params_(p) {}
 
+    // True when a message of `size` bytes is sent as blocks.
+    bool is_multipart(size_t size) const { return size > params_.block_payload; }
+
     // The first transmission of `id` (ids are strictly increasing) happens now.
+    // For a message sent as blocks nothing is transmitted yet: take() hands out
+    // its blocks.
     void on_sent(msg_id id, payload_ptr payload, time_point now);
 
-    // Entry words of a confirmation (wire::make_entry).
+    // Entry words of a confirmation (wire::make_entry): received, delivered.
     actions on_entries(std::span<const uint64_t> entries, time_point now);
 
-    // Retransmissions that are due and messages to abandon.
+    // A blocks entry: of the blocks first .. first + count - 1 those with a bit
+    // set in `bits` are present at the peer. An entry that does not fit the
+    // message is ignored (counted in ignored_entries).
+    actions on_block_entry(msg_id id, uint32_t first, uint32_t count, std::span<const std::byte> bits, time_point now);
+
+    // Retransmissions of single-packet messages that are due and messages to
+    // abandon (events).
     actions poll(time_point now);
+
+    // At most `max` blocks to transmit now: those whose deadline passed
+    // (retransmissions), then never-sent ones (`retransmit`, attempt 0). Their
+    // deadlines start now. A message with a due block whose retries are used up
+    // is abandoned (event `timeout`, all its state erased) when that block is reached.
+    actions take(time_point now, size_t max);
+
+    // True while `block` of message `id` is waiting for a confirmation.
+    bool block_wanted(msg_id id, uint32_t block) const;
 
     // The watermark to announce. Non-decreasing: when the computed value would
     // decrease (which means the window was misused) the earlier value is kept
@@ -101,17 +135,34 @@ public:
     // The earliest time at which poll() has something to do; time_point::max() if none.
     time_point next_deadline() const;
 
+    // Blocks of pending messages never transmitted yet.
+    size_t blocks_unsent() const;
+
 private:
+    // State of a message sent as blocks.
+    struct block_state
+    {
+        uint32_t count = 0;
+        uint32_t next_new = 0; // blocks below it were transmitted at least once
+        uint32_t confirmed = 0;
+        buffer bits; // confirmed blocks, bit i of byte j = block 8j + i
+        std::vector<uint32_t> attempts;
+        std::vector<time_point> deadline;
+    };
+
     struct entry
     {
         payload_ptr payload;
         uint32_t attempts = 0;
         time_point deadline;
+        std::unique_ptr<block_state> blocks; // null for a single-packet message
     };
 
     params params_;
     std::map<msg_id, entry> pending_;
-    std::set<std::pair<time_point, msg_id>> by_deadline_;
+    std::set<std::pair<time_point, msg_id>> by_deadline_; // single-packet messages
+    std::set<std::tuple<time_point, msg_id, uint32_t>> block_deadlines_;
+    std::deque<msg_id> emit_queue_; // messages with blocks never sent, in order
     std::map<msg_id, time_point> awaiting_;
     std::set<std::pair<time_point, msg_id>> awaiting_by_deadline_;
     uint64_t last_sent_ = 0;
@@ -119,6 +170,8 @@ private:
     uint64_t anomalies_ = 0;
 
     void settle(msg_id id, time_point now, actions& a); // pending -> awaiting_delivery
+    void erase_deadlines(msg_id id, entry& e);
+    void abandon(msg_id id, actions& a);
 };
 
 } // namespace mdp

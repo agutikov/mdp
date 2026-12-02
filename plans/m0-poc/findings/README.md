@@ -11,7 +11,7 @@ is not a requirement; the stage briefs say what is built.
 | [F-001](F-001-watermark-stub.md) | Watermark uses max, not min-pending | bug | fixed in P1-S6, regression ([regressions.md](regressions.md)); witness `tools/witnesses/F-001` |
 | [F-002](F-002-no-data-retransmit.md) | Data is never retransmitted | unfinished feature | done in P1-S6; witness `tools/witnesses/F-002` |
 | [F-003](F-003-no-delivery-queue.md) | Received messages are dropped, not queued | unfinished feature | done in P1-S6; witness `tools/witnesses/F-003` |
-| [F-004](F-004-single-packet-only.md) | Only single-packet messages | unfinished feature | confirmed (`tools/witnesses/F-004`) |
+| [F-004](F-004-single-packet-only.md) | Only single-packet messages | unfinished feature | confirmed (`tools/witnesses/F-004`); implemented in P1-S7 |
 | [F-005](F-005-unchecked-lengths.md) | Sizes from the wire are not checked against bytes received | bug | fixed in P1-S6, regression ([regressions.md](regressions.md)); witness `tools/witnesses/F-005` |
 | [F-006](F-006-global-state.md) | Process-global state; load generator inside the library | design limit | confirmed (`tools/witnesses/F-006`) |
 | [F-007](F-007-peer-lifecycle.md) | Peers never removed; created by any packet | design limit | confirmed (`tools/witnesses/F-007`) |

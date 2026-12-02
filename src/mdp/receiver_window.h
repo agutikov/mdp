@@ -8,27 +8,88 @@
 //   confirmed     ids accepted and confirmed (received entry) that pccmid has
 //                 not passed yet; they also are the duplicate-detection set
 //   delivered     delivered entries still being repeated (bounded retries)
+//   reassembly    messages larger than one datagram that are not complete: the
+//                 buffer, the bitmap of the blocks present, and when the next
+//                 progress report (blocks entry) is due
+//
+// A message that is complete becomes an ordinary `confirmed` id, so that
+// everything after the last block is the path of a single-packet message.
 
+#include "mdp/buffer.h"
 #include "mdp/messages.h"
 #include "sender_window.h"
 #include "wire.h"
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <set>
+#include <span>
 #include <tuple>
 #include <vector>
 
 namespace mdp {
+
+// The memory of the messages being reassembled, shared by the windows of all
+// peers of an instance: a reservation is made before anything is allocated.
+class reassembly_budget
+{
+public:
+    reassembly_budget(size_t max_bytes, size_t max_messages) : max_bytes_(max_bytes), max_messages_(max_messages) {}
+
+    // One more message of `bytes`; false (nothing changes) when a limit would be exceeded.
+    bool reserve(size_t bytes)
+    {
+        std::lock_guard<std::mutex> l(m_);
+        if (messages_ >= max_messages_ || bytes > max_bytes_ - std::min(bytes_, max_bytes_)) {
+            return false;
+        }
+        messages_++;
+        bytes_ += bytes;
+        return true;
+    }
+    void release(size_t bytes)
+    {
+        std::lock_guard<std::mutex> l(m_);
+        messages_--;
+        bytes_ -= bytes;
+    }
+    size_t bytes() const
+    {
+        std::lock_guard<std::mutex> l(m_);
+        return bytes_;
+    }
+    size_t messages() const
+    {
+        std::lock_guard<std::mutex> l(m_);
+        return messages_;
+    }
+    size_t max_bytes() const { return max_bytes_; }
+    size_t max_messages() const { return max_messages_; }
+
+private:
+    mutable std::mutex m_;
+    size_t bytes_ = 0;
+    size_t messages_ = 0;
+    const size_t max_bytes_;
+    const size_t max_messages_;
+};
 
 class receiver_window
 {
 public:
     struct params
     {
-        std::chrono::milliseconds delay{ 100 }; // base of the entry back-off
+        std::chrono::milliseconds delay{ 100 }; // base of the entry back-off; period of block reports
         uint32_t max_retries = 10;              // repeats of a delivered entry
+        // Reassembly.
+        size_t max_message_size = 16u << 20;
+        size_t min_packet_size = 64; // smallest datagram accepted as a block
+        std::chrono::milliseconds reassembly_timeout{ 30'000 };
+        std::shared_ptr<reassembly_budget> budget; // null: a private one (64 MiB, 1024 messages)
     };
 
     enum class verdict
@@ -38,13 +99,50 @@ public:
         stale,     // settled at the sender (id <= pccmid): drop
     };
 
+    // One block of a message larger than one datagram: `total` is the size of
+    // the whole message, `data` the payload of the datagram (every block has
+    // the same length; the last is padded).
+    struct block_in
+    {
+        msg_id id;
+        uint32_t total;
+        uint32_t block;
+        std::span<const std::byte> data;
+    };
+
+    enum class block_verdict
+    {
+        accepted,          // stored (or a first block that started the message)
+        completed,         // the last block: delivered, confirmed (a plain received entry is due)
+        duplicate_block,   // the block was present: dropped, the report is repeated
+        duplicate_message, // the message is complete already: dropped, its entry is re-armed
+        stale,             // id <= pccmid
+        oversized,         // size above the limit, or a datagram below the minimum: dropped
+        mismatch,          // size or block length differs from the earlier blocks: dropped
+        limit,             // a reassembly limit would be exceeded: dropped unconfirmed
+        queue_full,        // complete, but the delivery refused it: the block is not recorded
+    };
+
+    // The delivery of a complete message (the buffer is taken, i.e. moved from,
+    // only when it returns true).
+    using deliver_fn = std::function<bool(buffer&)>;
+
     struct entry_out
     {
         uint64_t word; // wire::make_entry
         bool repeat;   // not the first send of this entry
+        // Blocks entry (type wire::entry_blocks): window and bitmap.
+        uint32_t first = 0;
+        uint32_t count = 0;
+        std::shared_ptr<const buffer> bits = nullptr;
+
+        size_t words() const { return bits ? 2 + bits->size() / 8 : 1; }
     };
 
-    explicit receiver_window(params p) : params_(p) {}
+    explicit receiver_window(params p);
+    ~receiver_window();
+    receiver_window(const receiver_window&) = delete;
+    receiver_window& operator=(const receiver_window&) = delete;
 
     verdict classify(msg_id id) const;
 
@@ -55,22 +153,34 @@ public:
     // A duplicate arrived: its received entry is due now.
     void rearm(msg_id id, time_point now);
 
-    // The peer announced a watermark; older announcements (reordering) are ignored.
+    // A block of a message larger than one datagram (see block_verdict). All
+    // limits are checked before any memory is obtained.
+    block_verdict add_block(const block_in& b, time_point now, const deliver_fn& deliver);
+
+    // The peer announced a watermark; older announcements (reordering) are
+    // ignored. Incomplete messages up to it are released (the sender gave up).
     void on_watermark(uint64_t w);
 
     // The application took message `id`: its delivered entry is due now.
     void on_delivered(msg_id id, time_point now);
 
-    // Up to `max` entries that are due, each returned once per call; schedules
-    // their next send.
-    std::vector<entry_out> poll(time_point now, size_t max);
+    // Releases the incomplete messages that got no new block for the reassembly
+    // timeout; returns how many.
+    size_t expire(time_point now);
+
+    // Entries that are due, in at most `max_words` words (a single entry is one
+    // word, a blocks entry 2 + the bitmap words), each returned once per call;
+    // schedules their next send.
+    std::vector<entry_out> poll(time_point now, size_t max_words);
 
     uint64_t pccmid() const { return pccmid_; }
     size_t confirmed() const { return confirmed_.size(); }
     size_t delivered() const { return delivered_.size(); }
+    size_t incomplete() const { return rasm_.size(); }
+    size_t reassembly_bytes() const { return rasm_bytes_; }
     // Entries not yet sent for the first time.
     size_t unsent() const { return unsent_; }
-    bool empty() const { return confirmed_.empty() && delivered_.empty(); }
+    bool empty() const { return confirmed_.empty() && delivered_.empty() && rasm_.empty(); }
     time_point next_due() const;
 
 private:
@@ -82,14 +192,42 @@ private:
     // (due, type, id)
     using key = std::tuple<time_point, uint8_t, msg_id>;
 
+    struct reassembly
+    {
+        uint32_t total = 0;
+        uint32_t p = 0;
+        uint32_t count = 0;
+        uint32_t have = 0;
+        uint32_t highest = 0; // highest block present
+        buffer data;
+        buffer bits;
+        size_t cost = 0;
+        time_point last_progress;
+        // Progress report: due time while dirty; `cursor` = first block of the
+        // next window of a report under way; `next_report` = earliest start.
+        bool dirty = false;
+        bool changed_during = false;
+        uint32_t cursor = 0;
+        time_point report_due;
+        time_point next_report;
+    };
+
     params params_;
+    std::shared_ptr<reassembly_budget> budget_;
     uint64_t pccmid_ = 0;
     std::map<msg_id, rec> confirmed_;
     std::map<msg_id, rec> delivered_;
     std::set<key> by_due_;
     size_t unsent_ = 0;
+    std::map<msg_id, reassembly> rasm_;
+    std::set<std::pair<time_point, msg_id>> expiry_;
+    std::set<std::pair<time_point, msg_id>> report_due_;
+    size_t rasm_bytes_ = 0;
 
     void set_due(std::map<msg_id, rec>& m, uint8_t type, msg_id id, time_point due);
+    void mark_dirty(msg_id id, reassembly& r, time_point now);
+    void touch(msg_id id, reassembly& r, time_point now);
+    void drop(std::map<msg_id, reassembly>::iterator it);
 };
 
 } // namespace mdp

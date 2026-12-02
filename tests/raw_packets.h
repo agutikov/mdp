@@ -20,18 +20,30 @@ using bytes = std::span<const std::byte>;
 
 // Header plus payload; `size_field` (when >= 0) replaces the declared size and
 // `checksum` stores the crc (otherwise 0).
-inline mdp::buffer datagram(uint8_t flags, uint64_t id, bytes payload, int64_t size_field = -1, bool checksum = true)
+inline mdp::buffer datagram(uint8_t flags,
+                            uint64_t id,
+                            bytes payload,
+                            int64_t size_field = -1,
+                            bool checksum = true,
+                            uint32_t block = 0)
 {
     mdp::buffer d(mdp::wire::header_size + payload.size());
     mdp::wire::header h;
     h.flags = flags;
     h.id = id;
     h.size = size_field >= 0 ? static_cast<uint32_t>(size_field) : static_cast<uint32_t>(payload.size());
+    h.block = block;
     std::span<std::byte, mdp::wire::header_size> hb(d.data(), mdp::wire::header_size);
     mdp::wire::encode_header(h, hb);
     std::copy(payload.begin(), payload.end(), d.data() + mdp::wire::header_size);
     mdp::wire::seal(hb, payload, checksum);
     return d;
+}
+
+// Block `block` of a message of `total` bytes; `payload` is the whole datagram payload.
+inline mdp::buffer block_datagram(uint64_t id, uint32_t total, uint32_t block, bytes payload, bool checksum = true)
+{
+    return datagram(mdp::wire::flag_multipart, id, payload, total, checksum, block);
 }
 
 // A payload of `n` bytes, all `fill`.

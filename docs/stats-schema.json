@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP statistics snapshot (mdp::stats_to_json)",
   "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
-  "x-schema-version": 4,
+  "x-schema-version": 5,
   "x-csv-columns": [
     "schema",
     "t_ms",
@@ -36,8 +36,17 @@
     "malformed_checksum",
     "malformed_id",
     "malformed_empty_message",
+    "malformed_block",
     "messages_sent",
     "messages_received",
+    "blocks_sent",
+    "blocks_retransmitted",
+    "blocks_received",
+    "blocks_duplicate",
+    "blocks_mismatch",
+    "blocks_oversized",
+    "blocks_dropped_limit",
+    "reassemblies_expired",
     "messages_delivered",
     "messages_confirmed_received",
     "messages_confirmed_delivered",
@@ -59,6 +68,7 @@
     "pending_transmissions",
     "pending_confirmations",
     "incomplete_messages",
+    "reassembly_bytes",
     "delivery_queue_length",
     "ccmid",
     "pccmid",
@@ -80,7 +90,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 4,
+      "const": 5,
       "description": "Schema version"
     },
     "peer_count": {
@@ -136,8 +146,17 @@
         "malformed_checksum",
         "malformed_id",
         "malformed_empty_message",
+        "malformed_block",
         "messages_sent",
         "messages_received",
+        "blocks_sent",
+        "blocks_retransmitted",
+        "blocks_received",
+        "blocks_duplicate",
+        "blocks_mismatch",
+        "blocks_oversized",
+        "blocks_dropped_limit",
+        "reassemblies_expired",
         "messages_delivered",
         "messages_confirmed_received",
         "messages_confirmed_delivered",
@@ -171,7 +190,7 @@
         "tx_data_packets": {
           "type": "integer",
           "minimum": 0,
-          "description": "Data datagrams sent"
+          "description": "Data datagrams sent (messages that fit one datagram, and blocks of larger ones)"
         },
         "tx_data_bytes": {
           "type": "integer",
@@ -293,15 +312,60 @@
           "minimum": 0,
           "description": "Malformed: data message of size 0"
         },
+        "malformed_block": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Malformed: block datagram or blocks entry that contradicts itself (empty block, block index beyond the message, bitmap beyond the datagram)"
+        },
         "messages_sent": {
           "type": "integer",
           "minimum": 0,
-          "description": "Data messages handed to the kernel"
+          "description": "Data datagrams handed to the kernel (a large message is one per block)"
         },
         "messages_received": {
           "type": "integer",
           "minimum": 0,
-          "description": "Data messages received, packet level (duplicates included)"
+          "description": "Data datagrams received, packet level (duplicates and blocks included)"
+        },
+        "blocks_sent": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Block datagrams of larger messages handed to the kernel, retransmissions included"
+        },
+        "blocks_retransmitted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Block datagrams sent again (a subset of blocks_sent)"
+        },
+        "blocks_received": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Well-formed block datagrams received"
+        },
+        "blocks_duplicate": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Blocks dropped because the block was already present (the progress report is repeated)"
+        },
+        "blocks_mismatch": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Blocks dropped because the message size or block length differs from the earlier blocks of the message"
+        },
+        "blocks_oversized": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Blocks of a new message dropped because it exceeds max_message_size or the datagram is below min_packet_size"
+        },
+        "blocks_dropped_limit": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Blocks of a new message dropped unconfirmed because max_incomplete_messages or max_reassembly_bytes was reached"
+        },
+        "reassemblies_expired": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Incomplete messages released after reassembly_timeout without a new block"
         },
         "messages_delivered": {
           "type": "integer",
@@ -434,6 +498,7 @@
         "pending_transmissions",
         "pending_confirmations",
         "incomplete_messages",
+        "reassembly_bytes",
         "delivery_queue_length"
       ],
       "properties": {
@@ -450,7 +515,12 @@
         "incomplete_messages": {
           "type": "integer",
           "minimum": 0,
-          "description": "Messages being reassembled (single-packet messages only)"
+          "description": "Messages being reassembled (received in part, not complete)"
+        },
+        "reassembly_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Memory held by the messages being reassembled: message sizes and bitmaps"
         },
         "delivery_queue_length": {
           "type": "integer",
