@@ -9,5 +9,22 @@ delivery (delete transmission)". Only confirmations are retransmitted
 **Consequence.** A lost data packet is lost. Measured rates of the original
 are packet rates, not reliable goodput (R-8, Q-003).
 
-**Witness to build.** Loopback with a 10 % drop filter: count ids generated vs
-ids confirmed vs ids received.
+**Witness.** `tools/witnesses/F-002/run.sh`: sender, 10 % seeded drop in the
+shim (`tools/udp_shim.py --drop-fwd 0.1 --seed 7`), receiver; the shim's trace
+lists every data id and every confirmation entry.
+
+**Status: confirmed.** Output of `tools/witnesses/F-002/run.sh` (also `expected.txt`):
+
+```
+data packets dropped by the shim: some
+data ids the sender sent more than once (retransmissions): 0
+dropped ids that were forwarded later: 0
+dropped ids that the receiver confirmed: 0
+dropped ids still unconfirmed when the run ended: all
+source references to the transmissions map or struct (declarations only): 3
+```
+
+One observed run (numbers vary, they go to stderr): the shim saw 575790 data
+ids, dropped 57337 (10 %), none of the ids was sent twice and none of the
+dropped ones reappeared. The sender's `transmissions` map exists in three source
+lines and is never filled. Kind: unfinished feature.

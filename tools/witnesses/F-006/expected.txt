@@ -1,0 +1,6 @@
+exported global data symbols present: sock, io_context, rstate, sstate, peer_by_addr, last_peer_id, number_of_load_messages, receiver_thread, sender_thread
+exported global data symbols missing: none
+first instance started
+second instance in the same process: exception: open: Already open
+source: the call that sets the destination also enables the generator: 840: sstate.gen_load = true;
+public header declares a send-message function: no

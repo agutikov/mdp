@@ -8,3 +8,22 @@ limit; other errors `exit()` the process.
 
 **Consequence.** Latency floor for confirmation time; CPU spin when the peer is
 down. Matters for P2 latency numbers: measure, do not "fix" in P1 (Q-002).
+
+**Status: confirmed for the latency floor; the error-spin part was not reproduced.** Output of `tools/witnesses/F-008/run.sh` (also `expected.txt`):
+
+```
+at least 100 confirmation latencies measured: yes
+median confirmation latency above 0.3 ms: yes
+median confirmation latency at least 2x the plain echo median: yes
+p90 confirmation latency above 0.8 ms (1 ms loop sleep): yes
+sender to a closed port printed ECONNREFUSED/EAGAIN retries: no
+sender to a closed port keeps sending (no back-off or error): yes
+```
+
+Confirmation latency of an idle receiver: median about 1.0 ms, p90 about
+1.5 ms against about 0.3 ms for a plain UDP echo in the same process (numbers on
+stderr; one machine, powersave governor). The retry paths for
+ECONNREFUSED/EAGAIN are not reachable on this socket: sending to a closed
+loopback port reports nothing (unconnected UDP socket without error queue), so
+the sender simply keeps sending at full rate. The unbounded retry stays a
+reading of the code. Kind: performance.

@@ -8,3 +8,21 @@ cannot clear bits.
 **Consequence.** Not portable across endianness, no corruption detection
 (integrity tests in P2 must carry their own check), no protocol versioning.
 Wire changes are limited by Q-001.
+
+**Status: confirmed.** Output of `tools/witnesses/F-009/run.sh` (also `expected.txt`):
+
+```
+captured datagrams: yes
+header length (datagram length - payload size field): 20
+id field stored little-endian (first 8 bytes == pack('<Q', id)): yes
+crc32 field values on the wire: 0xcccccccc
+magic or version byte: none (flags occupy the top byte of the id word; bits seen: 0x00)
+datagram with crc32 = 0x12345678 (not a checksum of anything): accepted and confirmed: yes
+source lines using the id-space limit: 1 (the definition only)
+set_flags: 39: inline void set_flags(uint8_t flags) { flags_and_id |= ((uint64_t)flags) << 56; }
+```
+
+The header is 20 little-endian bytes (host order); `crc32` is the constant
+`0xcccccccc` on the wire and any value is accepted; there is no version or
+magic; the 54-bit id limit is defined and never used (no wrap handling).
+Kind: design limit.

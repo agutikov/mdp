@@ -1,0 +1,5 @@
+receiver took in at least 100000 data packets: yes
+receiver memory growth below a quarter of the payload received: yes
+uncommented source lines that append to the per-peer received list: none
+commented-out append: 374: // peer->rcvd.push_back(std::move(v));
+public functions of the original header: mdp_print_state, mdp_start_receiver, mdp_start_sender

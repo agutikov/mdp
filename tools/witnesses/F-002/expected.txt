@@ -1,0 +1,6 @@
+data packets dropped by the shim: some
+data ids the sender sent more than once (retransmissions): 0
+dropped ids that were forwarded later: 0
+dropped ids that the receiver confirmed: 0
+dropped ids still unconfirmed when the run ended: all
+source references to the transmissions map or struct (declarations only): 3

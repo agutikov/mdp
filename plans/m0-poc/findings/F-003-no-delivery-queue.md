@@ -6,3 +6,19 @@
 
 **Consequence.** No application delivery exists to verify; "delivered" cannot
 be separated from "received" (see TODO.md "received and delivered").
+
+**Status: confirmed.** Output of `tools/witnesses/F-003/run.sh` (also `expected.txt`):
+
+```
+receiver took in at least 100000 data packets: yes
+receiver memory growth below a quarter of the payload received: yes
+uncommented source lines that append to the per-peer received list: none
+commented-out append: 374: // peer->rcvd.push_back(std::move(v));
+public functions of the original header: mdp_print_state, mdp_start_receiver, mdp_start_sender
+```
+
+One observed run: 1.65 M data packets (1616 MiB of payload) received, the
+receiver's resident memory grew from 5.6 to 11.9 MiB. The only append to the
+per-peer list is commented out (`mdp.cc:374`) and the public header offers no
+call that returns a received message. "Delivered" cannot be told from
+"received". Kind: unfinished feature.

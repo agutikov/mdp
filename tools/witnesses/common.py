@@ -107,12 +107,26 @@ def cleanup():
     _children.clear()
 
 
-def peer_proc(binary, listen_port, target_port=None, line_buffered=True):
+def asan_line_buffered_env():
+    """Line-buffered stdout for an ASan peer: stdbuf's library must come after the
+    ASan runtime in LD_PRELOAD. None when the libraries are not where expected."""
+    asan = subprocess.run(["g++", "-print-file-name=libasan.so"], capture_output=True, text=True).stdout.strip()
+    asan = os.path.realpath(asan)
+    sb = "/usr/lib/coreutils/libstdbuf.so"
+    if not (os.path.exists(asan) and os.path.exists(sb)):
+        return None
+    env = dict(os.environ)
+    env["LD_PRELOAD"] = asan + ":" + sb
+    env["_STDBUF_O"] = "L"
+    return env
+
+
+def peer_proc(binary, listen_port, target_port=None, line_buffered=True, env=None):
     # stdbuf preloads a library and cannot be combined with the AddressSanitizer runtime
     argv = (["stdbuf", "-oL", "-eL"] if line_buffered else []) + [binary, LOOP, str(listen_port)]
     if target_port is not None:
         argv += [LOOP, str(target_port)]
-    return Proc(argv)
+    return Proc(argv, env)
 
 
 def shim_proc(listen_port, target_port, *extra):

@@ -34,6 +34,9 @@ for cfg in "asan:address,undefined" "tsan:thread"; do
     meson test -C $dir --print-errorlogs
 done
 
+step "udp_shim invariance (drop probability 0 changes nothing)"
+python3 tools/udp_shim.py --selftest
+
 step "release voice"
 tools/release_voice.sh
 

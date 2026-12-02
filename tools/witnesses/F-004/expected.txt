@@ -1,0 +1,4 @@
+datagram flagged MULTIPART, block 7: confirmed as a complete message: yes
+source lines naming the MULTIPART flag: 22: #define MDP_MSG_FLAG_MULTIPART (0x20)
+source lines naming the block number: 4 (two declarations, two stores of 0, no reads)
+size limit in the only message builder: 576: if (size > sstate.payload_max_size) {

@@ -1,0 +1,5 @@
+peers created by 20 heartbeat-shaped datagrams: 20
+peers still listed 11 s after the senders went silent: 20
+silent peer still receives heartbeats (at least 5 in a second): yes
+receiver prints 'Confirmations not trimming' and dies: yes
+how it dies: exit(1) runs the destructor of a joinable std::thread -> terminate called (SIGABRT)
