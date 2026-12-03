@@ -143,3 +143,63 @@ coverage: ok
 reverse), scenario `answer_size` of `tests/peer/run_peer_tests.py` and its refusals. A run of the read form, 5000 requests with
 64 B requests and 4 KiB answers: requester `responses_received` 5000, `rx_verified_bytes` 20480000 (5000 x 4096), responder
 `rx_verified_bytes` 320000 (5000 x 64), both sides eligible with no verdict failed.
+
+### S4 Runner
+
+Done. [tools/bench/README.md](../../../tools/bench/README.md) ("Runner"): `tools/bench/run.py SWEEP` refuses a run whose `tools/env`
+check does not hold (a network row: `needs owner environment`), records the power state and marks every run `orientation_only`
+unless the host is on mains power in the performance profile with the performance governor (never changes it), pins every
+process to the run's CPU set with `taskset` behind `setpriv --pdeathsig KILL`, attaches the collectors, runs the drivers
+(`calibrate`, `restart`; `outage` written, `heterogeneous` refused), kills every child on any error, writes
+`runs/<sweep>/<run-id>/` (git-ignored: `status.json`, `bench.json`, `plan.json`, `commands.txt`, `run.json`, `series.csv`, logs)
+with the fingerprint (dirty flag included), the verdicts and a `bench` section (flags, eligibility), and skips complete runs
+when run again. Defaults O-075..O-081. Held by `meson test -C build bench_runner` (stand-in peer for the orchestration, the real
+programs for the structure of the record), no timing assertion.
+
+Exit criteria, on this host (AC on, profile `balanced`, governor `powersave`: **orientation only, not results**; the sweep is
+shortened by `--quick`, which every run records and flags):
+
+```
+$ tools/bench/run.py reqresp_outstanding_mtu9000 --quick --only value=16,256 --runs-dir /tmp/inv/A    # invocation A, 18 runs
+$ tools/bench/run.py reqresp_outstanding_mtu9000 --quick --only value=16,256 --runs-dir /tmp/inv/B    # invocation B, 18 runs
+$ tools/bench/run.py reqresp_outstanding_mtu9000 --compare /tmp/inv/A/reqresp_outstanding_mtu9000 /tmp/inv/B/reqresp_outstanding_mtu9000
+variant      value    invocation A: median (n, spread) invocation B: median (n, spread)      A vs B   limit
+tcp_framed   16              87611.1 (3,   3.8%)        89925.9 (3,   1.3%)       2.61%     10%  within
+tcp_framed   256            102129.1 (3,   0.2%)       102255.6 (3,   1.0%)       0.12%     10%  within
+udp_mmsg     16             121721.4 (3,   5.8%)       126634.5 (3,  15.0%)       3.96%     10%  within
+udp_mmsg     256            131684.9 (3,   0.2%)       131447.6 (3,   0.5%)       0.18%     10%  within
+unoptimized  16              11314.4 (3,   5.6%)        11650.0 (3,   2.6%)       2.92%     10%  within
+unoptimized  256             85152.0 (3,   1.0%)        85888.3 (3,   1.3%)       0.86%     10%  within
+two invocations of reqresp_outstanding_mtu9000: agree within range_over_median 10%
+```
+
+Both invocations ran on the clean tree (every run: `ORIENTATION ONLY`, flags `power_state`, `quick_override`, not eligible). The
+medians of the 3 repeats of the two invocations agree at every point within the sweep's 10 % (the largest difference 3.96 %, `udp_mmsg`
+at 16 outstanding, whose repeats themselves spread 15 % in B: the comparison is of medians). A short run is noisy: this is the
+reproducibility of the harness on a `balanced` laptop, not a measurement.
+
+A run with a dirty tree (an uncommitted edit of a tracked file), `--only variant=unoptimized --only value=16 --only repeat=1`:
+
+```
+tree 99bed323dbf2 DIRTY (flagged in every run)
+fingerprint.git = {'available': True, 'commit': '99bed323dbf225deb6185f31c6107c459c131660', 'dirty': True}
+fingerprint.label = orientation only: profile=balanced, ac=True, governor=powersave
+bench.flags = ['dirty_tree', 'power_state', 'quick_override']
+```
+
+The test builds the same from temporary repositories (clean and modified) and also holds the broken peer (`mdp_peer
+--corrupt-rate`: integrity verdict failed, `verdict_failed`, ineligible, record still valid), the kill of the runner (SIGKILL:
+the kernel kills both processes; SIGTERM: exit 130, run `incomplete`; a crashed or hung run: children killed) and the refusals:
+
+```
+$ tools/bench/run.py reqresp_outstanding_netns --only variant=unoptimized --only value=1 --only repeat=1 --runs-dir /tmp/r
+[1/1] unoptimized.outstanding=1.r1.14e2a36214: REFUSED: needs owner environment (O-067): tools/env/netns.sh --mtu 9000 check differs (exit 1): FAIL: namespace mdp-a is absent
+reqresp_outstanding_netns: 1 refused
+exit 0
+$ tools/bench/run.py reqresp_outstanding_mtu9000 --require-performance --only variant=unoptimized --only value=16 --only repeat=1
+[1/1] unoptimized.outstanding=16.r1.c037457c94: REFUSED: environment check failed: tools/env/loopback.sh check differs (exit 1): FAIL: governor is powersave x32, expected performance on every online CPU; set it: cpupower frequency-set -g performance (as root)
+reqresp_outstanding_mtu9000: 1 refused
+[1/8] unoptimized.heterogeneous=none.r1.c7de63f704: REFUSED: needs owner environment (O-067): tools/env/netns.sh --mtu 9000 check differs (exit 1): FAIL: namespace mdp-a is absent
+[2/8] tcp_framed.heterogeneous=none.r1.525c00f2df: REFUSED: needs owner environment (O-067): tools/env/netns.sh --mtu 9000 check differs (exit 1): FAIL: namespace mdp-a is absent
+[1/1] unoptimized.outstanding=1.r1.8b0f174d0f: REFUSED: physical environment: the hosts are the owner's (O-005); the runner starts no process on another host
+```

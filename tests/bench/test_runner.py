@@ -462,6 +462,10 @@ def test_real(tmp, peer, tcp_framed, udp_mmsg):
         check(b is not None and b["run_id"] == d and b["cpu_budget"] == 2, "%s: the record carries the bench section" % d)
         check(rec["fingerprint"]["git"]["dirty"] is True, "%s: the fingerprint flags the dirty tree" % d)
         check(any(f["flag"] == "dirty_tree" for f in b["flags"]), "%s: the dirty tree is a flag of the run" % d)
+        cmds = open(os.path.join(base, "commands.txt")).read()
+        if d.startswith("unoptimized"):
+            from lib import execute
+            check(("--rss-slack" in cmds) == execute.sanitizer_build(os.path.abspath(peer)), "%s: --rss-slack is passed to a sanitizer build and to no other" % d)
         names = [p["name"] for p in rec["peers"]]
         check(names == ["req", "resp"] or sorted(names) == ["req", "resp"], "%s: the peers of the record are the run's processes: %s" % (d, names))
         for p in rec["peers"]:
