@@ -35,8 +35,6 @@ The inventory (tools/architecture_inventory.txt, one record per line, fields sep
   loop | file | function | picture | token | role        the function must be defined in the file
   ignore | file | name | reason                           a declaration the scan finds that is not a structure of
                                                           the data path (a local variable)
-  fact | file | regex | value | shown-in | what           the regex (one group) must match `value` in the file, and
-                                                          the file `shown-in` must contain `value`
 """
 import argparse
 import hashlib
@@ -268,11 +266,6 @@ def parse_inventory(root):
                 errors.append(f"{INVENTORY}:{n}: ignore needs 4 fields (ignore | file | name | reason)")
                 continue
             records.append(dict(kind=kind, file=f[1], name=f[2], role=f[3], line=n))
-        elif kind == "fact":
-            if len(f) != 6:
-                errors.append(f"{INVENTORY}:{n}: fact needs 6 fields (fact | file | regex | value | shown-in | what)")
-                continue
-            records.append(dict(kind=kind, file=f[1], regex=f[2], value=f[3], shown=f[4], role=f[5], line=n))
         else:
             errors.append(f"{INVENTORY}:{n}: unknown kind '{kind}'")
     return records, errors
@@ -315,18 +308,6 @@ def check_inventory(root):
             continue
         body = read(path)
         k = r["kind"]
-        if k == "fact":
-            m = re.search(r["regex"], body)
-            if not m:
-                errors.append(f"{where}: regex {r['regex']!r} does not match in {r['file']}")
-            elif m.group(1) != r["value"]:
-                errors.append(f"{where}: {r['file']} says {m.group(1)}, the inventory says {r['value']}")
-            shown = os.path.join(root, r["shown"])
-            if not os.path.isfile(shown):
-                errors.append(f"{where}: no such file {r['shown']}")
-            elif r["value"] not in read(shown):
-                errors.append(f"{where}: {r['shown']} does not show {r['value']}")
-            continue
         if k == "ignore":
             if scanned.get((r["file"], r["name"])) is None:
                 errors.append(f"{where}: ignore {r['name']}: the scan of {r['file']} finds no such declaration")
@@ -369,12 +350,6 @@ def inventory_page(root):
         for r in rows:
             pic = os.path.relpath(os.path.join(root, r["picture"]), os.path.join(root, PAGES_DIR)).replace(os.sep, "/")
             out.append(f"| `{r['name']}` | `{r['file']}` | {r['role']} | [{os.path.basename(pic)}]({svg_of(pic)}) |")
-        out.append("")
-    facts = [r for r in records if r["kind"] == "fact"]
-    if facts:
-        out += ["## Numbers the pictures show", "", "| Value | Where in the source | Meaning |", "| --- | --- | --- |"]
-        for r in facts:
-            out.append(f"| {r['value']} | `{r['file']}` | {r['role']} |")
         out.append("")
     return "\n".join(out)
 

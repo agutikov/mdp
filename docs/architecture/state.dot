@@ -71,7 +71,7 @@ digraph state {
       <TR><TD ALIGN="LEFT">on_delivered (receive); poll, expire, poll_refused (mdp-send)</TD></TR>
     </TABLE>>];
 
-  clock [shape=note, label="No timer thread: every deadline above is an ordered set.\lmdp-send looks at the front of each set on every round\l(swin.poll, swin.take, rwin.poll, rwin.expire,\lsender_evict_idle_peers) and acts on what is due.\lBack-off: wait after the k-th send is base * 2^min(k, 6).\l", style=filled, fillcolor="#ffffff"];
+  clock [shape=note, label="No timer thread: every deadline above is an ordered set.\lmdp-send looks at the front of each set on every round\l(swin.poll, swin.take, rwin.poll, rwin.expire,\lsender_evict_idle_peers) and acts on what is due.\lBack-off: wait after the k-th send is base * 2^min(k, cap), the cap is backoff_cap_exponent.\l", style=filled, fillcolor="#ffffff"];
 
   table -> peer [label="shared_ptr"];
   peer -> swin [label="swin"];

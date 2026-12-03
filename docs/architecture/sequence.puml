@@ -46,7 +46,7 @@ BR -> BW : ids up to w leave confirmed_ (their entries are no longer repeated)
 note over AS, BW
 The received entry is lost: id stays in pending_, its deadline passes, swin.poll returns it (attempt 1),
 collect_tx puts it in backlog and then a slot; sendmmsg sends the data again (after packet_retransmission_timeout,
-each further wait doubles up to 64 times that). B: classify(id) = duplicate, rwin.rearm(id): the received entry is
+each further wait doubles, up to a cap). B: classify(id) = duplicate, rwin.rearm(id): the received entry is
 due now. After retransmission_retry_limit retransmissions A ends the message as timeout.
 end note
 @enduml

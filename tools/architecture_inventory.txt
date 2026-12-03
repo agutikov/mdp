@@ -2,7 +2,7 @@
 # tools/gen_diagrams.py --check scans src/mdp/ for threads, mutexes, condition variables, sockets, queues,
 # maps, slot arrays, rings and histograms and fails on one that is not listed here; it checks that every
 # listed name is found by that scan (or, for loops, defined as a function), that its token is in its
-# picture, and that every fact still matches the source. See the header of tools/gen_diagrams.py for the format.
+# picture. See the header of tools/gen_diagrams.py for the format.
 # kind | file | name | picture | token (blank: the name) | role
 
 # ---- threads, loops, sockets
@@ -89,14 +89,3 @@ ignore | src/mdp/config.cc | dict | local of the configuration parser
 ignore | src/mdp/config.cc | d | local of the configuration printer
 ignore | src/mdp/context.cc | left | local of drop_unread
 ignore | src/mdp/context.cc | io | local io_context of resolve(), address resolution only
-
-# ---- numbers the pictures show
-fact | src/mdp/protocol.h | MAX_MSG = (\d+) | 1024 | docs/architecture/threads.dot | datagrams one recvmmsg call can take: the receive slot count
-fact | src/mdp/sender.h | messages_capacity = (\d+) | 1024 | docs/architecture/threads.dot | datagram slots of the sender: the largest sendmmsg batch
-fact | src/mdp/sender.cc | std::min\(room, (\d+)\) | 32 | docs/architecture/threads.dot | data datagrams per peer per round
-fact | src/mdp/sender.cc | i < (\d+) && sstate\.msg_count < sstate\.messages_capacity; i\+\+\) \{\s*std::vector<mdp::receiver_window::entry_out> | 32 | docs/architecture/threads.dot | confirmation datagrams per peer per round
-fact | src/mdp/sender.cc | next_eviction_check = now \+ (\d+)ms | 100 | docs/architecture/threads.dot | milliseconds between scans for idle peers
-fact | src/mdp/sender.cc | sleep_for\((\d+ms)\) | 1ms | docs/architecture/threads.dot | sleep of a round with nothing to send
-fact | src/mdp/context.cc | timeval tv\{ 0, (\d+) \} | 1000 | docs/architecture/threads.dot | receive timeout in microseconds, set only with a packet filter
-fact | src/mdp/receiver.cc | max_held = (\d+'\d+) | 100'000 | docs/architecture/instance.dot | datagrams the receive filter may hold back
-fact | src/mdp/sender_window.h | backoff_cap_exponent = (\d+) | 6 | docs/architecture/state.dot | the back-off doubles up to this power of two

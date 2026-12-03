@@ -15,7 +15,7 @@ digraph threads {
       label="thread mdp-recv   receiver_thread (receiver_thread_loop)\nsteps 1-3 repeat while not stopping(); pinned to config::receiver_cpu when set";
       style="rounded,filled"; fillcolor="#e6f0fb"; color="#3366aa"; fontsize=10;
       r_held [label="1  release_held (only when rstate.held is not empty)\l    datagrams a packet filter delayed and that are due\l"];
-      r_wait [label="2  receiver_thread_task: recvmmsg(sock, rstate.messages)\l    BLOCKS until at least one datagram (MSG_WAITFORONE),\l    takes what is queued, up to MAX_MSG (1024) slots\l    with a packet filter: SO_RCVTIMEO 1000 microseconds\l", fillcolor="#fff4d6"];
+      r_wait [label="2  receiver_thread_task: recvmmsg(sock, rstate.messages)\l    BLOCKS until at least one datagram (MSG_WAITFORONE),\l    takes what is queued, up to MAX_MSG slots\l    with a packet filter: a short SO_RCVTIMEO\l", fillcolor="#fff4d6"];
       r_each [label="3  handle_rcvd_msgs: for each datagram\l    filter_rx (if configured) then handle_datagram:\l    parse, peer_for, handle_data_msg / handle_block_msg /\l    handle_confirm_msg / handle_closing_msg\l"];
       r_held -> r_wait -> r_each;
     }
@@ -23,10 +23,10 @@ digraph threads {
     subgraph cluster_send {
       label="thread mdp-send   sender_thread (sender_thread_loop)\nsteps 1-4 repeat while not stopping(); pinned to config::sender_cpu when set";
       style="rounded,filled"; fillcolor="#e6f0fb"; color="#3366aa"; fontsize=10;
-      s_evict [label="1  sender_thread_task: msg_count = 0\l    sender_evict_idle_peers  (at most every 100 ms)\l    id_exhausted check per peer\l"];
-      s_serv  [label="2  sender_prepare_service_messages, per peer\l    reassembly expiry, confirmations rwin.poll\l    (at most 32 datagrams per peer per round),\l    heartbeat, closing notice\l"];
-      s_data  [label="3  sender_prepare_data_messages, per peer\l    collect_tx: retransmissions, then queued messages\l    (at most 32 datagrams per peer per round)\l"];
-      s_send  [label="4  sender_send_messages\l    sstate_seal (checksum), sender_build_batch (filter tx),\l    sendmmsg(batch) until all are sent;\l    an empty batch: sleep 1ms.  No other wait:\l    the loop runs again at once (it polls the deadlines)\l", fillcolor="#fff4d6"];
+      s_evict [label="1  sender_thread_task: msg_count = 0\l    sender_evict_idle_peers  (not every round: a time check)\l    id_exhausted check per peer\l"];
+      s_serv  [label="2  sender_prepare_service_messages, per peer\l    reassembly expiry, confirmations rwin.poll\l    (a bounded number of datagrams per peer per round),\l    heartbeat, closing notice\l"];
+      s_data  [label="3  sender_prepare_data_messages, per peer\l    collect_tx: retransmissions, then queued messages\l    (a bounded number of datagrams per peer per round)\l"];
+      s_send  [label="4  sender_send_messages\l    sstate_seal (checksum), sender_build_batch (filter tx),\l    sendmmsg(batch) until all are sent;\l    an empty batch: a short sleep.  No other wait:\l    the loop runs again at once (it polls the deadlines)\l", fillcolor="#fff4d6"];
       s_evict -> s_serv -> s_data -> s_send;
     }
 
@@ -50,7 +50,7 @@ digraph threads {
 
   {rank=same; r_held; s_evict;}
   udp -> r_wait [label="recvmmsg: 1 call takes\n1 .. MAX_MSG datagrams", color="#aa5500", fontcolor="#aa5500"];
-  udp -> s_send [dir=back, label="sendmmsg: batch of up to messages_capacity (1024),\nresumed after a partial send", color="#aa5500", fontcolor="#aa5500"];
+  udp -> s_send [dir=back, label="sendmmsg: batch of up to messages_capacity,\nresumed after a partial send", color="#aa5500", fontcolor="#aa5500"];
 
   r_each -> peers [label="lookup / create;\nmtx: rwin, swin, state"];
   r_each -> rxq [label="deliver:\npush_back"];

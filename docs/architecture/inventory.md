@@ -118,17 +118,3 @@ the source declares one that is not listed, and when a listed name or a picture'
 | Name | Declared in | What it is | Picture |
 | --- | --- | --- | --- |
 | `h_` | `src/mdp/timing.h` | latency and recovery histograms: relaxed atomics, no lock | [instance.dot](instance.svg) |
-
-## Numbers the pictures show
-
-| Value | Where in the source | Meaning |
-| --- | --- | --- |
-| 1024 | `src/mdp/protocol.h` | datagrams one recvmmsg call can take: the receive slot count |
-| 1024 | `src/mdp/sender.h` | datagram slots of the sender: the largest sendmmsg batch |
-| 32 | `src/mdp/sender.cc` | data datagrams per peer per round |
-| 32 | `src/mdp/sender.cc` | confirmation datagrams per peer per round |
-| 100 | `src/mdp/sender.cc` | milliseconds between scans for idle peers |
-| 1ms | `src/mdp/sender.cc` | sleep of a round with nothing to send |
-| 1000 | `src/mdp/context.cc` | receive timeout in microseconds, set only with a packet filter |
-| 100'000 | `src/mdp/receiver.cc` | datagrams the receive filter may hold back |
-| 6 | `src/mdp/sender_window.h` | the back-off doubles up to this power of two |

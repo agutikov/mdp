@@ -58,7 +58,6 @@ thread | src/mdp/state.h | worker | docs/architecture/flow.dot | | the worker th
 loop | src/mdp/state.cc | worker_loop | docs/architecture/flow.dot | | its loop
 queue | src/mdp/state.h | rx_queue | docs/architecture/flow.dot | | the queue
 mutex | src/mdp/state.h | rx_mutex | docs/architecture/flow.dot | | its mutex
-fact | src/mdp/state.h | slots = (\\d+) | 16 | docs/architecture/flow.dot | slot count
 """
 
 
@@ -214,15 +213,6 @@ class Inventory(Tree):
         self.edit("docs/architecture/flow.dot", "rx_queue under rx_mutex", "the queue under rx_mutex")
         self.run_gen().check_returncode()
         self.check_fails("does not show 'rx_queue'")
-
-    def test_fact_changes_in_the_source(self):
-        self.edit("src/mdp/state.h", "slots = 16", "slots = 32")
-        self.check_fails("says 32, the inventory says 16")
-
-    def test_fact_not_shown(self):
-        self.edit("docs/architecture/flow.dot", "16 slots", "some slots")
-        self.run_gen().check_returncode()
-        self.check_fails("does not show 16")
 
     def test_inventory_page_edited_by_hand(self):
         self.edit("docs/architecture/inventory.md", "the worker thread", "a hand edit")
