@@ -274,3 +274,26 @@ removed). The first block of every page is the environment fingerprint of the ru
 The committed example, `tests/bench/fixtures/`, is made up: `make_report_fixtures.py` writes synthetic run folders (a seeded
 generator; every record says "not a measurement") with each case on purpose, `results/` beside them is the report of them
 (`--orientation`), and both are checked by the generators of the gate.
+
+# Validation of the harness
+
+Known-answer checks that the harness measures what it claims, in `tools/bench/validate/` (the report with the commands and their
+output: `plans/m0-poc/p3-bench-infra/harness-validation.md`). They run by name, never in the gate: they read the clock.
+
+```
+python3 tools/bench/validate/validate.py calibrate   # a responder of known cost (tcp_framed --work-ns): the cost per request is recovered, the CPU equals /proc
+python3 tools/bench/validate/validate.py loss        # library filter and udp_shim at 1, 5 and 20 % read back within a binomial bound; the shim's drops replay from its seed
+python3 tools/bench/validate/validate.py placement   # Cpus_allowed_list and the CPUs the threads ran on, from /proc, are the sweep's budget; runs that cannot be placed are refused
+python3 tools/bench/validate/validate.py warmup      # removing the warm-up changes the number only for a source with a ramp
+python3 tools/bench/validate/validate.py repro       # two invocations of an iops sweep and of a loss row agree within the sweep's spread; the noise floor
+python3 tools/bench/validate/validate.py netem        # the root-only netem read-back: its dry run
+python3 tools/bench/validate/netem_readback.py --dry-run   # the commands the owner runs as root (needs tools/env/netns.sh up); no --dry-run: runs them
+python3 tests/bench/test_validate.py                  # the deterministic part: the gate step
+```
+
+`--work-ns N` (and `--work-initial-ns N --work-initial-for T`, a ramp) of `tcp_framed` and `udp_mmsg`: a responder spends N ns of its
+thread's CPU clock on every request before it answers, and records how many requests it worked on and what the clock says it spent
+(`work_*` in `library_config`). The harness has no sweep parameter for it: the checks put a generated `tcp_framed` that adds the
+flag to the responder where the runner looks for the programs (`run.py --bench-dir`). `Watch` (`tools/bench/validate/vlib.py`) reads
+`/proc` of the processes of a run by itself, apart from the runner and the collectors. Every number of a check is labelled
+`ORIENTATION ONLY` unless the host is on mains power in the `performance` platform profile.

@@ -81,7 +81,8 @@ def invoke(r, sweep, runs_dir, only=(), bench_dir=None, args=(), tag=""):
     inv = c.Invocation(sweep, runs_dir, a, bench_dir=bench_dir, tag=tag)
     t = time.monotonic()
     inv.go()
-    cmd = "run.py %s --runs-dir %s %s" % (os.path.relpath(inv.sweep, ROOT), os.path.relpath(runs_dir, ROOT), " ".join(shlex.quote(x) for x in inv.args))
+    sweep = os.path.relpath(inv.sweep, ROOT) if os.path.isabs(inv.sweep) else inv.sweep
+    cmd = "tools/bench/run.py %s --runs-dir %s %s" % (sweep, os.path.relpath(runs_dir, ROOT), " ".join(shlex.quote(os.path.relpath(x, ROOT) if os.path.isabs(x) else x) for x in inv.args))
     r.say("$ %s    # exit %s, %.0f s" % (cmd, inv.code, time.monotonic() - t))
     if inv.code not in (0,):
         r.check(False, "the invocation ended with exit %s: %s" % (inv.code, inv.output[-600:].strip()))
@@ -106,8 +107,11 @@ def calibrate(a):
     r.say("one clock read). The harness must recover S: from CPU per request (all processes, the report's metric) and from the rate.")
     r.say("Stated bound: within %d %% of S (the sweep's own spread limit); the CPU of a process read from /proc by the collectors,"
           % round(COST_BOUND * 100))
-    r.say("by the peer (getrusage) and by the observer of this script differs by at most %d clock tick (%g ms) per process, 2 for the peer."
-          % (TICKS, 1000 * TICKS / c.TICK))
+    r.say("(utime + stime, whole clock ticks of %g ms), by the observer of this script, and the peer's own getrusage against the scheduler's run"
+          % (1000 / c.TICK))
+    r.say("time in ns (summed over the threads, read by the observer) differ by at most %d tick per process; ticks against the scheduler's"
+          " time by at most 2 (utime and stime are each cut to a whole tick); the report's CPU per request against the observer's by at most 0.5 %%."
+          % TICKS)
     r.say("")
     base = os.path.join(a.runs_dir, "calibrate")
     data = {}
@@ -167,8 +171,7 @@ def calibrate(a):
         if p["watch"] is None:
             missing += 1
             continue
-        dc, dp = abs(p["collectors"] - p["watch"]), abs(p["peer"] - p["watch"])
-        ds = abs(p["sched"] - p["watch"])
+        dc, dp, ds = abs(p["collectors"] - p["watch"]), abs(p["peer"] - p["sched"]), abs(p["sched"] - p["watch"])
         worst_c, worst_p, worst_s = max(worst_c, dc), max(worst_p, dp), max(worst_s, ds)
         rows.append([p["work"], p["run"][:34], p["name"], "%.3f" % p["collectors"], "%.3f" % p["peer"], "%.2f" % p["watch"], "%.4f" % p["sched"],
                      "%.0f" % (1e9 * p["collectors"] / p["msgs"]), "%.0f" % (1e9 * p["watch"] / p["msgs"])])
@@ -176,13 +179,12 @@ def calibrate(a):
     r.say("... (%d processes in all; the rest in the runs' folders)" % len(rows))
     tick = 1.0 / c.TICK
     r.check(missing == 0, "the observer saw every process (%d not seen)" % missing)
-    r.check(worst_c <= TICKS * tick + 1e-9, "collectors' CPU equals /proc read independently: the largest difference %.3f s (bound %.3f s), per message identical to within the same" % (worst_c, TICKS * tick))
-    r.check(worst_p <= 2 * tick + 1e-9, "the peer's own CPU (getrusage) agrees with /proc: the largest difference %.3f s (bound %.3f s)" % (worst_p, 2 * tick))
-    r.check(worst_s <= 0.03 * max(p["watch"] for p in procs if p["watch"]) + 2 * tick, "the scheduler's run time agrees with utime + stime: the largest difference %.3f s" % worst_s)
+    r.check(worst_c <= TICKS * tick + 1e-9, "collectors' CPU equals /proc read independently: the largest difference %.3f s (bound %.3f s); per message identical" % (worst_c, TICKS * tick))
+    r.check(worst_p <= TICKS * tick + 1e-9, "the peer's own CPU (getrusage) equals the scheduler's run time: the largest difference %.4f s (bound %.3f s)" % (worst_p, TICKS * tick))
+    r.check(worst_s <= 2 * tick + 1e-9, "utime + stime of /proc is within two ticks of the scheduler's run time: the largest difference %.3f s (bound %.3f s)" % (worst_s, 2 * tick))
     spent_ok = all(p["sched"] is None or p["spent"] / 1e9 <= p["sched"] + tick for p in procs if p["name"] == "resp")
     r.check(spent_ok, "the work the stub says it spent never exceeds the CPU the scheduler gave the responder (work_spent_ns <= run time)")
     # CPU per request of the report against the observer's
-    r.say("")
     worst = 0.0
     by_run = {}
     for p in procs:
@@ -192,9 +194,9 @@ def calibrate(a):
             continue
         reqs = [p["requests"] for p in ps if p["name"] == "req"][0]
         report = sum(p["peer"] for p in ps) * 1e9 / reqs
-        indep = sum(p["watch"] for p in ps) * 1e9 / reqs
+        indep = sum(p["sched"] for p in ps) * 1e9 / reqs
         worst = max(worst, abs(report - indep) / indep)
-    r.check(worst <= 0.01 + 4 * tick * 1e9 / max(1, min(p["requests"] for p in procs if p["name"] == "req")) / 1, "the report's CPU per request equals the observer's (utime + stime of every process over requests sent): the largest difference %.2f %%" % (100 * worst))
+    r.check(worst <= 0.005, "the report's CPU per request equals the observer's (the scheduler's run time of every process over requests sent): the largest difference %.2f %% (bound 0.5 %%)" % (100 * worst))
     return r
 
 
@@ -492,6 +494,10 @@ def main(argv=None):
     ap.add_argument("--out")
     a = ap.parse_args(argv)
     a.runs_dir = os.path.abspath(a.runs_dir)
+    if subprocess.run(["git", "-C", ROOT, "diff", "--quiet", "HEAD"]).returncode != 0:
+        # the report leaves out every run of a dirty tree (flag dirty_tree), and a check would find no run to judge
+        print("validate.py: tracked files differ from HEAD: commit or stash first (the runs of a dirty tree are flagged and left out)", file=sys.stderr)
+        return 2
     names = list(CHECKS) if "all" in a.checks else a.checks
     bad = 0
     for n in names:
