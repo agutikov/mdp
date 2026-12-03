@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """run_collected.py MDP_PEER [--out DIR] [--alloc-lib LIB] [--count N] [--size S] [--outstanding N] [--pattern P]
+                   [--config KEY=VALUE,...] [--sender-args "..."] [--receiver-args "..."]
 
 Runs one sender and one receiver of mdp_peer on loopback with the collectors attached to both, and writes the run record
 DIR/run.json and DIR/series.csv (docs/run-record.md: the fingerprint, and for each peer its summary, its collectors'
@@ -7,12 +8,15 @@ document and its verdicts, and the verdicts of the run; the statistics time seri
 report. The record is checked against docs/run-schema.json (tools/validate_run.py) before the tool says it is written. With --alloc-lib (libmdp_count_allocs.so of a -Dcount_allocs=true build) both peers count their
 allocations. Writes nothing outside DIR; reads /proc and runs unprivileged tools only (perf stat only where the host
 permits it: otherwise the counters are reported unavailable, with the command the owner may run).
+The libraries' timing and recovery histograms are off by default: --config latency_histograms=true,recovery_histograms=true
+adds keys to the configuration of both peers; --sender-args and --receiver-args add mdp_peer flags to one side.
 """
 import argparse
 import csv
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -142,11 +146,17 @@ def main():
     ap.add_argument("--size", default="4KiB")
     ap.add_argument("--outstanding", default="16")
     ap.add_argument("--pattern", default="reqresp")
+    ap.add_argument("--config", default="", help="library keys added to both peers (key=value,...)")
+    ap.add_argument("--sender-args", default="", help="mdp_peer flags added to the sender (one string)")
+    ap.add_argument("--receiver-args", default="", help="mdp_peer flags added to the receiver (one string)")
     a = ap.parse_args()
+    global CONFIG
+    if a.config:
+        CONFIG += "," + a.config
     os.makedirs(a.out, exist_ok=True)
     work = tempfile.mkdtemp(prefix="mdp_collected_work_")
     args = ["--pattern", a.pattern, "--size", a.size, "--count", a.count, "--outstanding", a.outstanding]
-    results, codes = run_pair(a.peer, work, args, alloc_lib=a.alloc_lib)
+    results, codes = run_pair(a.peer, work, args + shlex.split(a.sender_args), shlex.split(a.receiver_args), alloc_lib=a.alloc_lib)
     fp = fingerprint.fingerprint(a.build_dir)
     record, series = run_record.build([proc.entry(doc) for proc, _, doc in results], fp, a.peer)
     path = run_record.write(a.out, record, series)
