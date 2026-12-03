@@ -1,4 +1,6 @@
 option('mdp_trace', type : 'boolean', value : false,
     description : 'Compile the trace log level (per-packet lines) into the library')
+option('mutations', type : 'boolean', value : false,
+    description : 'Test build: compile the mutations of the verification tests (tests/mutation) into the library and mdp_peer; the default build contains none')
 option('count_allocs', type : 'boolean', value : false,
     description : 'Test build: also build the preloadable allocation counter (tests/collect); the library and the release build are untouched')

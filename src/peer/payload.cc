@@ -1,5 +1,7 @@
 #include "payload.h"
 
+#include "mutation.h"
+
 #include <array>
 #include <cstring>
 
@@ -157,6 +159,11 @@ void build(std::span<std::byte> out, header h, bool verify)
     if (verify) {
         write_fill(out.subspan(header_size), h);
         put32(p + 52, payload_crc(out));
+#ifdef MDP_MUTATIONS
+        if (mutation::active("corrupt_after_crc") && h.k != kind::eos && h.seq % 7 == 0 && out.size() > header_size) {
+            out[header_size] ^= std::byte{ 1 }; // after the checksum was computed
+        }
+#endif
     }
 }
 

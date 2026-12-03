@@ -1,6 +1,7 @@
 #include "mdp/context.h"
 
 #include "instance.h"
+#include "mutation.h"
 
 #include <spdlog/sinks/stdout_color_sinks.h>
 
@@ -160,6 +161,14 @@ void context::impl::push_event(event_type type, peer_id peer, msg_id id)
 
 bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload)
 {
+#ifdef MDP_MUTATIONS
+    if (mutation::active("leak_buffer")) {
+        const size_t n = std::max<size_t>(payload.size(), 4096);
+        std::byte* leaked = new std::byte[n];
+        std::memset(leaked, 0xA5, n);
+        asm volatile("" : : "r"(leaked) : "memory"); // the buffer is never freed and never optimised away
+    }
+#endif
     {
         std::lock_guard<std::mutex> lock(rx_mutex);
         if (rx_queue.size() >= cfg.max_rx_queue) {
@@ -213,6 +222,11 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
                 add(peer.ctrs.messages_confirmed_received);
                 add(ctrs.messages_confirmed_received);
                 time_outcome(peer, e, record_kind::confirmed, now);
+#ifdef MDP_MUTATIONS
+                if (mutation::active("stall_drain") && e.id % 100 == 0) {
+                    break; // the application is never told: what it waits for never comes
+                }
+#endif
                 push_event(event_type::received_by_peer, peer.id, e.id);
                 break;
             case sender_window::event_kind::delivered:

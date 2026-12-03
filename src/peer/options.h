@@ -124,6 +124,14 @@ struct options
     int64_t linger_ns = 500'000'000;
     int expect_sources = 0;
     std::optional<uint32_t> id;
+
+    // Verdicts (verdicts.h): the file the verdict document is written to, the limits of the memory and clock
+    // verdicts, and --evaluate, which reads a verdict document, evaluates its evidence again and exits.
+    std::string verdicts_path;
+    std::string evaluate_path;
+    std::optional<uint64_t> rss_slack; // bytes; default 16 MiB plus 4 largest messages
+    uint64_t rss_limit = 0;            // bytes; 0: derived from the configured limits
+    int64_t clock_step_limit_ns = 50'000'000;
 };
 
 // Throws std::invalid_argument with a message for the user. Sets `help` when

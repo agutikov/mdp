@@ -2,8 +2,10 @@
 
 #include "cpu.h"
 #include "payload.h"
+#include "series.h"
 #include "state_printer.h"
 #include "summary.h"
+#include "verdicts.h"
 #include "verifier.h"
 
 #include "mdp/context.h"
@@ -126,10 +128,12 @@ private:
     snap take_snapshot();
     void maybe_begin_window(int64_t now);
     void tick(int64_t now, bool force);
+    void sample_series(bool force);
+    void note_size(uint64_t bytes);
     void fail(const std::string& why);
     // end
     void finish();
-    summary build_summary(const mdp::stats& st, std::vector<source_row>& rows);
+    summary build_summary(const mdp::stats& st, std::vector<source_row>& rows, verdict_document& verdicts);
 
     options opt_;
     std::shared_ptr<spdlog::logger> log_;
@@ -185,6 +189,14 @@ private:
     std::atomic<uint64_t> rx_messages_{ 0 }, rx_ok_{ 0 }, rx_bytes_{ 0 };
     std::atomic<int64_t> last_rx_ns_{ 0 }, last_tx_conf_ns_{ 0 }, first_rx_ns_{ 0 };
     std::atomic<uint64_t> reassembly_peak_{ 0 };
+    // What the verdicts rest on: every message the application sent and every confirmation it saw, the largest
+    // message, the series of memory and clock samples, the library's gauges at the end of the drain.
+    std::atomic<uint64_t> app_sent_{ 0 }, app_confirmed_{ 0 }, max_message_bytes_{ 0 };
+    series_recorder series_;
+    std::mutex series_m_;
+    std::atomic<uint64_t> series_next_progress_{ 0 };
+    std::atomic<int64_t> series_next_ns_{ 0 };
+    mdp::stats drain_stats_;
     std::atomic<int64_t> slow_completion_ns_{
         0
     }; // reqresp: latest completion of a request that took a retransmission timeout or more
@@ -366,9 +378,37 @@ void runner::maybe_begin_window(int64_t now)
     }
 }
 
+void runner::note_size(uint64_t bytes)
+{
+    uint64_t prev = max_message_bytes_.load(std::memory_order_relaxed);
+    while (bytes > prev && !max_message_bytes_.compare_exchange_weak(prev, bytes, std::memory_order_relaxed)) {
+    }
+}
+
+// One sample of the series the memory and clock verdicts are judged on: every 1024 messages of progress, or every
+// 50 ms. Called from every thread that makes progress; a thread that finds the recorder busy does not wait.
+void runner::sample_series(bool force)
+{
+    const uint64_t progress = tx_msgs_.load(std::memory_order_relaxed) + rx_ok_.load(std::memory_order_relaxed);
+    if (!force && progress < series_next_progress_.load(std::memory_order_relaxed) &&
+        now_ns() < series_next_ns_.load(std::memory_order_relaxed)) {
+        return;
+    }
+    std::unique_lock<std::mutex> lock(series_m_, std::defer_lock);
+    if (force) {
+        lock.lock();
+    } else if (!lock.try_lock()) {
+        return;
+    }
+    series_.take(progress, ctx_->stats_snapshot());
+    series_next_progress_ = progress + series_.stride();
+    series_next_ns_ = now_ns() + series_.interval_ns();
+}
+
 void runner::tick(int64_t now, bool force)
 {
     maybe_begin_window(now);
+    sample_series(force);
     if (now >= next_sample_ns_ || force) {
         next_sample_ns_ = now + 20'000'000;
         auto st = ctx_->stats_snapshot();
@@ -406,6 +446,7 @@ void runner::handle_terminal(mdp::peer_id peer, const record& r, mdp::event_type
 {
     bool load = r.k == payload::kind::data || r.k == payload::kind::request;
     if (type == mdp::event_type::received_by_peer) {
+        app_confirmed_++;
         if (load) {
             tx_conf_++;
             tx_conf_bytes_ += r.size;
@@ -516,6 +557,8 @@ bool runner::send_one(mdp::peer_id peer,
     for (;;) {
         mdp::sent_message sm = ctx_->send(peer, scratch.cspan().first(size));
         if (sm.status == mdp::send_status::ok) {
+            app_sent_++;
+            note_size(size);
             track(peer, sm.id, r);
             return true;
         }
@@ -637,6 +680,7 @@ void runner::generate()
         if (request) {
             requests_sent_++;
         }
+        sample_series(false);
     }
     gen_end_ns_ = now_ns();
     if (n > 0 && have_duration_ && !(have_count_ && n >= count_)) {
@@ -689,6 +733,8 @@ void runner::flush_jobs()
             return;
         }
         resp_seq_[job.peer]++;
+        app_sent_++;
+        note_size(job.size);
         record r;
         r.sent_ns = static_cast<int64_t>(h.send_ts);
         r.k = payload::kind::response;
@@ -705,6 +751,8 @@ void runner::on_message(const mdp::received_message& m)
 {
     int64_t now = now_ns();
     rx_messages_++;
+    note_size(m.payload.size());
+    sample_series(false);
     payload::header h;
     verdict v = verifier_.check(m.peer, m.payload.cspan(), h);
     if (v == verdict::mismatch) {
@@ -786,7 +834,7 @@ void runner::start_threads()
     }
 }
 
-summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& rows)
+summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& rows, verdict_document& verdicts)
 {
     summary s;
     auto vt = verifier_.totals();
@@ -877,8 +925,6 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.delivered_digest = hex64(vt.digest);
 
     bool expected_met = opt_.expect_sources == 0 || verifier_.complete(static_cast<uint64_t>(opt_.expect_sources));
-    s.verification_clean =
-        verify_ && vt.mismatches == 0 && vt.duplicates == 0 && missing == 0 && tx_timed_out_ == 0 && tx_peer_restarted_ == 0;
 
     // The window of the rates.
     snap a = w0_taken_ ? w0_ : start_snap_;
@@ -978,39 +1024,76 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.reassembly_bytes_peak = reassembly_peak_;
 
     s.drain_completed = drain_completed_ && library_quiet_;
-    std::vector<std::string> why;
+
+    // The verdicts: the exit status, the failure text and the label of the rates are all derived from them.
+    run_evidence ev;
+    ev.role = s.role;
+    ev.verify = verify_;
+    ev.receives_load = s.role != "sender";
+    ev.completion_defined = !dests_.empty() || opt_.expect_sources > 0;
+    ev.expect_sources = static_cast<uint64_t>(std::max(0, opt_.expect_sources));
+    ev.expected_sources_met = expected_met;
+    ev.rx_messages = rx_messages_;
+    ev.rx_verified = vt.ok;
+    ev.rx_mismatches = vt.mismatches;
+    ev.rx_duplicates = vt.duplicates;
+    ev.rx_control = vt.eos_sources;
+    ev.rx_missing = missing;
+    ev.app_sent = app_sent_;
+    ev.app_confirmed = app_confirmed_;
+    ev.app_timed_out = tx_timed_out_;
+    ev.app_restarted = tx_peer_restarted_;
+    {
+        std::lock_guard<std::mutex> lock(tm_);
+        ev.outstanding_at_stop = pending_count_;
+    }
+    ev.requests_sent = requests_sent_;
+    ev.responses_received = responses_received_;
+    ev.lib_messages_delivered = st.counters.messages_delivered;
+    ev.lib_confirmed_received = st.counters.messages_confirmed_received;
+    ev.lib_timed_out = st.counters.messages_timed_out;
+    ev.lib_peer_restarted = st.counters.messages_peer_restarted;
+    ev.lib_window_anomalies = st.counters.window_anomalies;
+    ev.drain_completed = drain_completed_;
+    ev.library_quiet = library_quiet_;
+    ev.drain_pending_transmissions = drain_stats_.gauges.pending_transmissions;
+    ev.drain_incomplete_messages = drain_stats_.gauges.incomplete_messages;
+    ev.drain_reassembly_bytes = drain_stats_.gauges.reassembly_bytes;
+    ev.drain_delivery_queue_length = drain_stats_.gauges.delivery_queue_length;
+    ev.library_failed = ctx_->failed();
     {
         std::lock_guard<std::mutex> lock(fail_m_);
-        why = failures_;
+        std::set<std::string> seen;
+        for (const auto& f : failures_) {
+            if (seen.insert(f).second) {
+                ev.library_errors += (ev.library_errors.empty() ? "" : "; ") + f;
+            }
+        }
     }
-    if (vt.mismatches) {
-        why.push_back(std::to_string(vt.mismatches) + " messages failed verification");
+    ev.limit_rx_queue = cfg_.max_rx_queue;
+    ev.limit_reassembly_bytes = cfg_.reassembly_limit();
+    ev.limit_incomplete_messages = cfg_.max_incomplete_messages;
+    ev.limit_enqueued_messages = cfg_.max_enqueued_messages;
+    ev.message_bytes_max = max_message_bytes_;
+    ev.rss_slack_bytes = opt_.rss_slack.value_or(uint64_t{ 16 } * 1024 * 1024 + 4 * ev.message_bytes_max);
+    ev.rss_limit_bytes = opt_.rss_limit;
+    const uint64_t load_messages = tx_msgs_ + vt.ok;
+    ev.message_bytes_mean = load_messages ? (tx_bytes_ + vt.ok_bytes) / load_messages : 0;
+    ev.clock_step_limit_ns = static_cast<uint64_t>(opt_.clock_step_limit_ns);
+    {
+        std::lock_guard<std::mutex> lock(series_m_);
+        ev.rss_available = series_.rss_available();
+        ev.series = series_.samples();
     }
-    if (vt.duplicates) {
-        why.push_back(std::to_string(vt.duplicates) + " duplicate messages");
-    }
-    if (missing) {
-        why.push_back(std::to_string(missing) + " messages missing");
-    }
-    if (tx_timed_out_) {
-        why.push_back(std::to_string(tx_timed_out_.load()) + " messages given up by the library (outcome unknown)");
-    }
-    if (tx_peer_restarted_) {
-        why.push_back(std::to_string(tx_peer_restarted_.load()) + " messages ended by a restart of the peer (outcome unknown)");
-    }
-    if (!expected_met) {
-        why.push_back("fewer sources than expected announced their end");
-    }
-    if (!s.drain_completed) {
-        why.push_back("the drain did not complete");
-    }
-    for (size_t i = 0; i < why.size(); i++) {
-        s.failure += (i ? "; " : "") + why[i];
-    }
-    s.exit_status = why.empty() ? 0 : 1;
+    verdicts = evaluate(ev);
+    s.failure = failure_text(verdicts);
+    s.exit_status = static_cast<uint64_t>(exit_status_of(verdicts));
+    s.verification_clean = verify_ && verdicts.verdicts.integrity.status != "fail" &&
+                           verdicts.verdicts.unique_delivery.status != "fail" &&
+                           verdicts.verdicts.loss_accounting.status != "fail";
 
     // Goodput only for verified, drained, clean messages counted at the receiver (unverified numbers are wire rates).
-    bool good = from_rx && verify_ && s.verification_clean && s.drain_completed && s.exit_status == 0;
+    bool good = from_rx && verify_ && s.verification_clean && s.drain_completed && s.exit_status == 0 && verdicts.eligible;
     s.primary_label = good ? "goodput" : "wire rate";
     return s;
 }
@@ -1146,6 +1229,7 @@ int runner::run()
     }
     drain_end_ns_ = now_ns();
     threads_at_end_ = thread_cpu_now();
+    drain_stats_ = ctx_->stats_snapshot();
     tick(now_ns(), true);
 
     // Stop the application threads, then the library (which drains once more).
@@ -1164,7 +1248,12 @@ int runner::run()
     }
 
     std::vector<source_row> rows;
-    summary s = build_summary(st, rows);
+    verdict_document verdicts;
+    summary s = build_summary(st, rows, verdicts);
+    if (!opt_.verdicts_path.empty()) {
+        std::ofstream f(opt_.verdicts_path);
+        f << write_verdicts(verdicts) << "\n";
+    }
     if (!opt_.json_path.empty()) {
         std::ofstream f(opt_.json_path);
         f << summary_to_json(s, rows, mdp::stats_to_json(st)) << "\n";
@@ -1200,6 +1289,7 @@ int runner::run()
                static_cast<unsigned long long>(s.rx_mismatches),
                static_cast<unsigned long long>(s.rx_duplicates),
                static_cast<unsigned long long>(s.rx_missing));
+        printf("  verdicts: %s\n", verdict_line(verdicts).c_str());
         if (!s.failure.empty()) {
             printf("  FAILED: %s\n", s.failure.c_str());
         }
@@ -1213,8 +1303,31 @@ int runner::run()
 
 } // namespace
 
+// --evaluate: the verdicts of the evidence stored in a verdict document, printed as a verdict document.
+static int evaluate_file(const std::string& path)
+{
+    std::ifstream f(path);
+    if (!f) {
+        fprintf(stderr, "mdp_peer: cannot read %s\n", path.c_str());
+        return 2;
+    }
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    run_evidence ev;
+    std::string error;
+    if (!read_evidence(text, ev, error)) {
+        fprintf(stderr, "mdp_peer: %s: %s\n", path.c_str(), error.c_str());
+        return 2;
+    }
+    verdict_document d = evaluate(ev);
+    printf("%s\n", write_verdicts(d).c_str());
+    return exit_status_of(d) != 0 || !d.eligible ? 1 : 0;
+}
+
 int run(const options& opt)
 {
+    if (!opt.evaluate_path.empty()) {
+        return evaluate_file(opt.evaluate_path);
+    }
     try {
         runner r(opt);
         return r.run();

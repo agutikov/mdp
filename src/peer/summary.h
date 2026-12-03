@@ -77,7 +77,7 @@
     X(rx_sources, u, "Sources seen") \
     X(rx_sources_ended, u, "Sources that announced their end of stream") \
     X(delivered_digest, s, "Order-independent digest of the good messages received, hexadecimal: equal runs deliver equal sets") \
-    X(verification_clean, b, "Verification on, and no mismatch, duplicate, missing message or unknown outcome") \
+    X(verification_clean, b, "Verification on, and none of the verdicts integrity, unique_delivery and loss_accounting failed (no mismatch, duplicate, missing message, unknown outcome or broken count)") \
     X(msgs_per_s, d, "Messages per second over the window") \
     X(payload_gbytes_per_s, d, "Payload gigabytes (10^9 bytes) per second over the window") \
     X(payload_gbit_per_s, d, "Payload gigabits per second over the window") \
@@ -87,7 +87,7 @@
     X(primary_metric, s, "The primary metric of the profile: messages_per_s (iops) or payload_gbytes_per_s (bulk)") \
     X(primary_value, d, "Its value") \
     X(primary_unit, s, "Its unit: msg/s or GB/s") \
-    X(primary_label, s, "goodput when verified, drained and clean and counted at the receiver; otherwise wire rate") \
+    X(primary_label, s, "goodput when verified, drained and clean, no verdict failed, the run eligible for goodput claims and counted at the receiver; otherwise wire rate") \
     X(cpu_user_s, d, "Process user CPU time over the run (getrusage), seconds") \
     X(cpu_system_s, d, "Process system CPU time over the run (getrusage), seconds") \
     X(cpu_ns_per_msg, d, "Process CPU nanoseconds per message sent plus message received, over the window") \
@@ -106,8 +106,8 @@
     X(request_recovery_ms, d, "Milliseconds from the last datagram the fault filter dropped to the completion of the latest request that took a retransmission timeout or more (never negative when known)") \
     X(reassembly_bytes_peak, u, "Highest reassembly memory seen in a statistics sample, bytes") \
     X(drain_completed, b, "Nothing was pending when the drain ended and the library was quiet") \
-    X(exit_status, u, "Process exit status: 0 only if clean and drained") \
-    X(failure, s, "Why the exit status is not 0 (semicolon separated), empty when it is")
+    X(exit_status, u, "Process exit status: 0 unless a verdict failed (the verdicts of the run, written by --verdicts)") \
+    X(failure, s, "The details of the failed verdicts (semicolon separated), empty when the exit status is 0")
 
 // clang-format on
 

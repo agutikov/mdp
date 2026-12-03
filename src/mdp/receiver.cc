@@ -1,6 +1,7 @@
 #include "receiver.h"
 
 #include "instance.h"
+#include "mutation.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -146,6 +147,12 @@ static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>
             note_stale(inst, *peer);
             return true;
         case receiver_window::verdict::duplicate:
+#ifdef MDP_MUTATIONS
+            if (mutation::active("skip_dedup")) {
+                buffer again(p.payload);
+                inst.deliver(peer, p.h.id, std::move(again));
+            }
+#endif
             // The sender sent it again: our confirmation probably got lost.
             peer->rwin.rearm(p.h.id, now);
             add(peer->ctrs.duplicates_dropped);

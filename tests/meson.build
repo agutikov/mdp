@@ -107,6 +107,14 @@ peer_units = executable('test_peer_units', 'peer/test_peer_units.cc',
     link_with : [peer_core],
     dependencies : external_deps + [mdp_dep])
 test('peer_units', peer_units, timeout : 60)
+# The run-level verdicts: every rule, the memory and clock series, the JSON round trip, and the receiver's accounting
+# against the oracle.
+test('verdicts', executable('test_verdicts', 'peer/test_verdicts.cc',
+        include_directories : [inc, tests_inc],
+        cpp_args : werror_args,
+        link_with : [peer_core],
+        dependencies : external_deps + [mdp_dep]),
+    timeout : 120)
 test('peer', find_program('python3'), timeout : 900,
     args : [files('peer/run_peer_tests.py'), mdp_peer_exe,
             files('../docs/peer-summary-schema.json'), files('../docs/stats-schema.json')],

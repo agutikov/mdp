@@ -553,6 +553,27 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
     app->add_option("--summary-csv", o.summary_csv_path, "Summary of the run, one CSV row")->group(reporting);
     app->add_flag("--quiet", o.quiet, "No progress output")->group(reporting);
 
+    const char* verdicts = "Verdicts";
+    app->add_option("--verdicts", o.verdicts_path, "Verdicts of the run and the evidence they rest on (JSON)")->group(verdicts);
+    app->add_option(
+           "--evaluate",
+           o.evaluate_path,
+           "Read a verdict document, evaluate its evidence again, print the verdicts; exit 1 when the run is not eligible")
+        ->group(verdicts);
+    app->add_option(
+           "--rss-slack", o.rss_slack, "Slack of the memory verdict (SIZE; default 16MiB plus four of the largest messages)")
+        ->group(verdicts)
+        ->transform(bytes);
+    app->add_option(
+           "--rss-limit", o.rss_limit, "Hard limit of the resident memory (SIZE; default: derived from the library limits)")
+        ->group(verdicts)
+        ->transform(bytes);
+    app->add_option("--clock-step-limit",
+                    o.clock_step_limit_ns,
+                    "Largest step of the real-time clock against the monotonic one between two samples (default 50ms)")
+        ->group(verdicts)
+        ->transform(duration);
+
     const char* faults = "Faults (seeded filter on what this peer sends)";
     app->add_option("--drop-rate", o.drop_rate, "Probability 0..1")->group(faults)->check(prob);
     app->add_option("--dup-rate", o.dup_rate, "Probability 0..1")->group(faults)->check(prob);

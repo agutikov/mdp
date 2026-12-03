@@ -60,7 +60,7 @@ this order. The machine-readable form is [peer-summary-schema.json](peer-summary
 | `rx_sources` | integer | Sources seen |
 | `rx_sources_ended` | integer | Sources that announced their end of stream |
 | `delivered_digest` | string | Order-independent digest of the good messages received, hexadecimal: equal runs deliver equal sets |
-| `verification_clean` | boolean | Verification on, and no mismatch, duplicate, missing message or unknown outcome |
+| `verification_clean` | boolean | Verification on, and none of the verdicts integrity, unique_delivery and loss_accounting failed (no mismatch, duplicate, missing message, unknown outcome or broken count) |
 | `msgs_per_s` | number | Messages per second over the window |
 | `payload_gbytes_per_s` | number | Payload gigabytes (10^9 bytes) per second over the window |
 | `payload_gbit_per_s` | number | Payload gigabits per second over the window |
@@ -70,7 +70,7 @@ this order. The machine-readable form is [peer-summary-schema.json](peer-summary
 | `primary_metric` | string | The primary metric of the profile: messages_per_s (iops) or payload_gbytes_per_s (bulk) |
 | `primary_value` | number | Its value |
 | `primary_unit` | string | Its unit: msg/s or GB/s |
-| `primary_label` | string | goodput when verified, drained and clean and counted at the receiver; otherwise wire rate |
+| `primary_label` | string | goodput when verified, drained and clean, no verdict failed, the run eligible for goodput claims and counted at the receiver; otherwise wire rate |
 | `cpu_user_s` | number | Process user CPU time over the run (getrusage), seconds |
 | `cpu_system_s` | number | Process system CPU time over the run (getrusage), seconds |
 | `cpu_ns_per_msg` | number | Process CPU nanoseconds per message sent plus message received, over the window |
@@ -124,5 +124,5 @@ this order. The machine-readable form is [peer-summary-schema.json](peer-summary
 | `request_recovery_ms` | number | Milliseconds from the last datagram the fault filter dropped to the completion of the latest request that took a retransmission timeout or more (never negative when known) |
 | `reassembly_bytes_peak` | integer | Highest reassembly memory seen in a statistics sample, bytes |
 | `drain_completed` | boolean | Nothing was pending when the drain ended and the library was quiet |
-| `exit_status` | integer | Process exit status: 0 only if clean and drained |
-| `failure` | string | Why the exit status is not 0 (semicolon separated), empty when it is |
+| `exit_status` | integer | Process exit status: 0 unless a verdict failed (the verdicts of the run, written by --verdicts) |
+| `failure` | string | The details of the failed verdicts (semicolon separated), empty when the exit status is 0 |

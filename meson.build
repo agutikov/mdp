@@ -43,6 +43,12 @@ if get_option('mdp_trace')
     trace_args = ['-DMDP_TRACE', '-DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_TRACE']
 endif
 
+# Mutations are compiled in only with -Dmutations=true (tests/mutation); each is inside #ifdef MDP_MUTATIONS.
+mutation_args = []
+if get_option('mutations')
+    mutation_args = ['-DMDP_MUTATIONS']
+endif
+
 # Programs that use the library (mdp_peer, examples) are compiled against a
 # directory that holds nothing but copies of the public headers
 # (build/include/mdp/*.h), to prove that they need nothing else.

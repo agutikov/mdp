@@ -484,7 +484,7 @@
     },
     "verification_clean": {
       "type": "boolean",
-      "description": "Verification on, and no mismatch, duplicate, missing message or unknown outcome"
+      "description": "Verification on, and none of the verdicts integrity, unique_delivery and loss_accounting failed (no mismatch, duplicate, missing message, unknown outcome or broken count)"
     },
     "msgs_per_s": {
       "type": "number",
@@ -524,7 +524,7 @@
     },
     "primary_label": {
       "type": "string",
-      "description": "goodput when verified, drained and clean and counted at the receiver; otherwise wire rate"
+      "description": "goodput when verified, drained and clean, no verdict failed, the run eligible for goodput claims and counted at the receiver; otherwise wire rate"
     },
     "cpu_user_s": {
       "type": "number",
@@ -746,12 +746,12 @@
     },
     "exit_status": {
       "type": "integer",
-      "description": "Process exit status: 0 only if clean and drained",
+      "description": "Process exit status: 0 unless a verdict failed (the verdicts of the run, written by --verdicts)",
       "minimum": 0
     },
     "failure": {
       "type": "string",
-      "description": "Why the exit status is not 0 (semicolon separated), empty when it is"
+      "description": "The details of the failed verdicts (semicolon separated), empty when the exit status is 0"
     },
     "sources": {
       "type": "array",
