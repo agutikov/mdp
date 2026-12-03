@@ -445,11 +445,14 @@ def repro(a):
         cmp = subprocess.run([sys.executable, c.RUN_PY, name, "--compare", os.path.join(base, "A", name), os.path.join(base, "B", name)], capture_output=True, text=True)
         r.say("$ run.py %s --compare A/%s B/%s    # exit %d" % (name, name, name, cmp.returncode))
         r.say(cmp.stdout.rstrip())
-        rows, ok = [], True
+        rows, ok, excluded = [], True, []
         for key in sorted(pts["A"], key=lambda k: (k[0], k[1])):
             pa, pb = pts["A"][key], pts["B"].get(key)
             if pb is None or not pa["stats"] or not pb["stats"]:
-                ok = False
+                # a point whose runs the report leaves out has no numbers to compare: its reason is shown (run.py --compare, which
+                # reads every complete run, still judges it above)
+                why = sorted({x for p in (pa, pb) if p for r in p["runs"] for x in r["reasons"]})
+                excluded.append((pa["variant"], ag.value_text(doc["vary"]["parameter"], pa["value"]), "; ".join(why)[:90]))
                 continue
             prim = ag.PRIMARY[doc["class"]]
             ma, mb = pa["stats"][prim], pb["stats"][prim]
@@ -463,7 +466,10 @@ def repro(a):
                          "%.0f (n %d, %.1f%%)" % (mb["median"], mb["n"], 100 * (sb or 0)), "%.1f%%" % (100 * (diff or 0)), "%.1f%%" % (100 * max(cvs) if cvs else 0),
                          "within" if diff is not None and diff <= limit else "OUTSIDE"])
         r.lines += c.table(rows, ["variant", "value", "A: median (n, spread)", "B: median (n, spread)", "A vs B", "CV of repeats (worst)", "limit %d%%" % round(limit * 100)])
-        r.check(ok and len(rows) == len(pts["A"]), "%s: the two invocations agree at every point within the sweep's %s %g %%" % (name, stat, limit * 100))
+        for variant, value, why in excluded:
+            r.say("not in the report's numbers (both invocations): %s at %s: %s" % (variant, value, why))
+        r.check(ok and rows and len(rows) + len(excluded) == len(pts["A"]), "%s: the two invocations agree at every point that has numbers (%d of %d) within the sweep's %s %g %%" % (
+            name, len(rows), len(pts["A"]), stat, limit * 100))
         r.check(cmp.returncode == 0, "%s: run.py --compare exits 0" % name)
         r.say("")
     if floor:
