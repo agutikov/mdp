@@ -295,7 +295,7 @@ class Invocation:
         self.watcher = Watch(self.runs_dir) if watch else None
         self.output = ""
         self.code = None
-        self.runner_allowed = set()  # the Cpus_allowed_list the runner itself was last seen with (it pins itself when it starts)
+        self.runner_allowed = set()  # the Cpus_allowed_list the runner itself had while processes of a run were alive
 
     def command(self):
         return [sys.executable, RUN_PY, self.sweep, "--runs-dir", self.runs_dir] + self.args
@@ -310,13 +310,17 @@ class Invocation:
             reader = threading.Thread(target=lambda: out.append(p.stdout.read()), daemon=True)
             reader.start()
             end = time.monotonic() + self.timeout
+            seen = 0
             while p.poll() is None:
                 if time.monotonic() > end:
                     p.kill()
                     break
-                for line in (read("/proc/%d/status" % p.pid) or "").splitlines():
-                    if line.startswith("Cpus_allowed_list:"):
-                        self.runner_allowed = {line.split(":", 1)[1].strip()}
+                now = sum(r["samples"] for r in self.watcher.procs.values()) if self.watcher else 0
+                if now > seen:  # processes of a run were sampled since the last look: the runner's pinning is the one that matters
+                    for line in (read("/proc/%d/status" % p.pid) or "").splitlines():
+                        if line.startswith("Cpus_allowed_list:"):
+                            self.runner_allowed.add(line.split(":", 1)[1].strip())
+                seen = now
                 time.sleep(0.1)
             p.wait()
             reader.join(5)
