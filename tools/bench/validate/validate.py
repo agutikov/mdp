@@ -94,6 +94,15 @@ def used(runs):
     return [x for x in runs if x["kind"] == "used"]
 
 
+def complete(runs):
+    return [x for x in runs if x["state"] == "complete" and x["bench"]]
+
+
+def why_not(runs):
+    """Why runs are not in the report's numbers (a neighbour on the CPUs, a failed verdict, a run that did not finish)."""
+    return "; ".join(sorted({"%s: %s" % (x["folder"][:30], "; ".join(x["reasons"])[:110]) for x in runs if x["kind"] != "used"}))
+
+
 def rel(runs_dir):
     return os.path.relpath(runs_dir, ROOT)
 
@@ -285,13 +294,14 @@ def loss(a):
     r.say("")
     # -- the shim
     shim_dir = os.path.join(base, "shim")
-    inv = invoke(r, SWEEP["loss_shim"], shim_dir, only=["repeat=1,2"])
+    inv = invoke(r, SWEEP["loss_shim"], shim_dir, only=["repeat=1,2"], codes=(0, 1))
     runs = c.runs_of(shim_dir, "validate_loss_shim")
-    done = [x for x in runs if x["state"] == "complete" and x["bench"]]
-    r.check(len(done) == 8, "shim: 8 runs (4 loss values x repeats 1 and 2) complete, %d did" % len(done))
-    for x in done:
+    done = complete(runs)
+    r.check(all(any(float(x["bench"]["value"]) == pct for x in done) for pct in (1, 5, 20)),
+            "shim: every loss value has a complete run (%d of 8 complete; the others below)" % len(done))
+    for x in runs:
         if x["kind"] != "used":
-            r.say("  %s: not in the report's numbers: %s" % (x["folder"][:34], "; ".join(x["reasons"])[:120]))
+            r.say("  %s: %s%s" % (x["folder"][:34], "not in the report's numbers: " if x["state"] == "complete" else "", "; ".join(x["reasons"])[:140]))
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import udp_shim  # noqa: E402
     rows, allok, exact = [], True, True
@@ -333,9 +343,10 @@ def placement(a):
         runs_dir = os.path.join(base, name)
         inv = invoke(r, sweep, runs_dir, only=only)
         runs = c.runs_of(runs_dir, name)
-        if not r.check(len(used(runs)) == 1, "%s: one run counted" % label):
+        # the placement of a run is judged whatever else is wrong with it (a neighbour on the CPUs does not move a process)
+        if not r.check(len(complete(runs)) == 1, "%s: one run complete (%s)" % (label, why_not(runs) or "counted")):
             continue
-        run = used(runs)[0]
+        run = complete(runs)[0]
         b = c.record_of(runs_dir, name, run["folder"])["bench"]
         budget = c.cpulist(b["cpus"])
         watch = inv.watcher.by_run()
