@@ -100,4 +100,4 @@ as a median; the fast cluster is above iperf2's TCP, so it is not a ceiling. Plo
 
 ## Found
 
-F-030 (the 512 B read buffer of the framed TCP in two clusters, open). Open, met again: F-027 (`udp_mmsg` at 4 MiB fails `bounded_memory`, so the UDP bulk curve stops at 1 MiB), F-029 (did not appear in this stage's 80 runs), F-022 (library, not taken here). Defaults: O-104.
+F-030 (the 512 B read buffer of the framed TCP in two clusters, open). Open, met again: F-027 (`udp_mmsg` at 4 MiB fails `bounded_memory`, so the UDP bulk curve stops at 1 MiB), F-029 (did not appear in this stage's 80 runs), F-022 (library, not taken here). Defaults: O-107.
