@@ -1,0 +1,37 @@
+# N requesters on one responder, each offered 150 % of the closed-loop rate of its own (the runner calibrates it): the shares the responder
+# completes per source under overload (jain index from the per-source counts).
+name = "reqresp_fairness_overload"
+description = "N requesters on one responder, each offered 150 % of its calibrated closed-loop rate: the shares per source."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized", "tcp_framed"]
+
+[vary]
+parameter = "peers"
+values = [2, 4, 8, 16]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 16
+cores = 8
+topology = "N:1"
+offered_load = "overload"
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"
