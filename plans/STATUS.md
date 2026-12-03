@@ -6,7 +6,7 @@ Single place for state. Rules files carry none of it.
 | --- | --- | --- |
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
 | M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | **closed** (report: [p1a-refinements/report.md](m0-poc/p1a-refinements/report.md)) |
-| M0 PoC | P2 metrics and correctness | in progress: S1, S2, S3 done |
+| M0 PoC | P2 metrics and correctness | in progress: S1, S2, S3, S4 done |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
 | M0 PoC | P5 minimal optimizations | planned, not started |
@@ -56,4 +56,6 @@ P2-S2 done (timing in the library: stamps the library already took feed `latency
 
 P2-S3 done (recovery and reliability metrics: F-014 fixed (the library counts `tx_decided_*` before the packet filter, the peer's share reads them; witness `tools/witnesses/F-014` now in `tests/peer` as `retransmitted_share_with_filter`, row moved to `findings/regressions.md`, O-039 stands); `recovery_histograms` (off by default) gives per peer and instance `retransmission_latency`, `retry_count`, `block_retry_count`, `recovery_time`, `episodes_unrecovered` and `reorder_distance`, five fixed histograms, nothing tracked off (`timing_alloc` checks both); scripted faults in `loss_filter` and `mdp_peer --script/--outage`; `test_recovery` asserts counts and bounds derived from the timeout and back-off for single drop, burst, periodic, outage, duplicates, reorder window, spurious and blocks, with no machine-speed assertion; catalogue Status updated, predicates turned into seven run checks, three scripted scenarios; stats schema 10, peer summary schema bumped; O-041..O-044).
 
-Next: P2-S4 (planned; nothing starts without the owner's word).
+P2-S4 done (collectors in `tools/collect/`, python3 stdlib, read `/proc` and run unprivileged tools only, a missing source is `available: false` with a reason, never 0: per-thread CPU as a series, resident memory and peak, context switches, faults, per-socket drops and queues, host UDP/IP counters, softirq shares, `ss -uamn`, `perf stat -p` where `perf_event_paranoid` permits (user-space counters only here), derived figures, stability from the CSV; `fingerprint.py` records kernel, CPU, SMT, governor, turbo, power profile, sysctls, interface qdisc/offloads, build, commit and dirty flag, read-only, with an example in `tools/collect/example/` labelled orientation only; `run_collected.py` runs a real pair on loopback; `-Dcount_allocs=true` builds a preloadable counting `operator new` sharing `tests/count_new.h` with `test_timing_alloc`, `src/mdp` and release untouched; self-tests `collect_threads` (pinned busy thread against its own CPU clock), `collect_kernel` (socket-buffer overrun: sent = queued + dropped), `collect_fingerprint`, `collect_figures`, `collect_pair`, `collect_allocs`; catalogue Status updated for resources, CPU efficiency, kernel (three new metrics) and stability, the three predicate checks are nine run checks with mutations; gate step for the allocation build; `release_voice.sh` skips binary files; O-045..O-047).
+
+Next: P2-S5 (planned; nothing starts without the owner's word).
