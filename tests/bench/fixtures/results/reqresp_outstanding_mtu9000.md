@@ -40,15 +40,15 @@ Median, min, max and IQR are of `messages_per_s`. Every column is in `reqresp_ou
 
 ## Comparison with the reference variant
 
-Ratio of the medians of `messages_per_s` against `unoptimized` at the same value. A ratio within 10 % of 1 (the sweep's spread limit, until a measured noise floor replaces it) is printed as "within noise".
+Ratio of the medians of `messages_per_s` against `unoptimized` at the same value. A ratio within the measured noise bound of 1 is printed as "within noise": 8 % for class `reqresp`, or the larger bound of a point that `noise.json` lists as noisier than its class (the column `bound`). The bound was taken: synthetic fixture: not a measurement.
 
-| value | variant | against | ratio | spread (variant) | spread (reference) | verdict |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | tcp_framed | unoptimized | 7.002 | 5.4% | 4.1% | higher |
-| 16 | tcp_framed | unoptimized | 3.232 | 4.2% | 5.0% | higher |
-| 256 | tcp_framed | unoptimized | 1.747 | 3.9% | 5.1% | higher |
-| 1 | udp_mmsg | unoptimized | 7.522 | 5.2% | 4.1% | higher |
-| 16 | udp_mmsg | unoptimized | 4.101 | 2.7% | 5.0% | higher |
+| value | variant | against | ratio | bound | spread (variant) | spread (reference) | verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | tcp_framed | unoptimized | 7.002 | 700 % | 5.4% | 4.1% | within noise |
+| 16 | tcp_framed | unoptimized | 3.232 | 8 % | 4.2% | 5.0% | higher |
+| 256 | tcp_framed | unoptimized | 1.747 | 8 % | 3.9% | 5.1% | higher |
+| 1 | udp_mmsg | unoptimized | 7.522 | 8 % | 5.2% | 4.1% | higher |
+| 16 | udp_mmsg | unoptimized | 4.101 | 8 % | 2.7% | 5.0% | higher |
 
 ## Runs not in the numbers
 

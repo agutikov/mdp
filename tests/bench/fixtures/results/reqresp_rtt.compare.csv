@@ -1,4 +1,4 @@
-sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
-reqresp_rtt,rtt,native,tcp_framed,unoptimized,1.03079394,yes,10,0.0474339515,0.00203116779,range_over_median,3,3,result
-reqresp_rtt,rtt,0.001,tcp_framed,unoptimized,1.03322626,yes,10,0.0326902316,0.0420249988,range_over_median,3,3,result
-reqresp_rtt,rtt,0.01,tcp_framed,unoptimized,1.0589736,yes,10,0.0442301723,0.0540989505,range_over_median,3,3,result
+sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,noise_bound_source,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
+reqresp_rtt,rtt,native,tcp_framed,unoptimized,1.03079394,yes,8,class reqresp,0.0474339515,0.00203116779,range_over_median,3,3,result
+reqresp_rtt,rtt,0.001,tcp_framed,unoptimized,1.03322626,yes,8,class reqresp,0.0326902316,0.0420249988,range_over_median,3,3,result
+reqresp_rtt,rtt,0.01,tcp_framed,unoptimized,1.0589736,yes,8,class reqresp,0.0442301723,0.0540989505,range_over_median,3,3,result

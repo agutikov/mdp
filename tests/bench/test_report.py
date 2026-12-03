@@ -6,6 +6,8 @@
   * every reason a run is left out, one case each: the numbers are those of the good runs, the reason is listed
   * orientation mode: only the power state and the quick override are let in, labelled, on the tables and on the plots
   * a damaged or missing record, a status that is not complete: reported, counted, exit status 1, in no number
+  * the noise bound: the class's bound of `noise.json`, a listed point's own on either side of a comparison, `--noise-bound` over both,
+    the sweep's limit when there is no file, a file that is not valid is a usage error, the file under --out is the default
   * the same runs give the same bytes; --check finds a changed, missing or stale file and a picture that does not match its source
   * the classes never share a page table or an axis; the fingerprint is the first block of every page
   * the fixtures are those the generator makes, and read like the schemas of the record
@@ -28,6 +30,7 @@ sys.path.insert(0, HERE)
 import make_report_fixtures as fx  # noqa: E402
 import report  # noqa: E402
 from lib import aggregate as ag  # noqa: E402
+from lib import noisebound as nz  # noqa: E402
 from lib import plots  # noqa: E402
 
 REPORT_PY = os.path.join(ROOT, "tools", "bench", "report.py")
@@ -297,6 +300,82 @@ def test_comparison(tmp):
     check(all(r["reference"] == "udp_mmsg" for r in csv_rows(files["swp.compare.csv"])), "--reference")
 
 
+# ------------------------------------------------------------------------------------------------------- the noise bound
+def noise_doc(reqresp=8.0, points=()):
+    return {"schema": 1, "state": "synthetic test state", "source": "test", "method": "test",
+            "classes": {"reqresp": {"bound_percent": reqresp}, "iops": {"bound_percent": 12.0}, "bulk": {"bound_percent": 6.0}},
+            "points": list(points)}
+
+
+def test_noise_bound(tmp):
+    base = make(tmp)
+    point(base, "swp", "unoptimized", 16, [100, 100, 100])
+    point(base, "swp", "tcp_framed", 16, [105, 105, 105])      # 5 %
+    point(base, "swp", "udp_mmsg", 16, [112, 112, 112])        # 12 %
+    point(base, "swp", "udp_raw", 16, [130, 130, 130])         # 30 %
+    point(base, "swp", "unoptimized", 256, [200, 200, 200])
+    point(base, "swp", "tcp_framed", 256, [224, 224, 224])     # 12 %
+    # no file: the sweep's own spread limit, said so
+    files, _p, sw = sweep_of(base, "swp")
+    rows = csv_rows(files["swp.compare.csv"])
+    check(all(r["noise_bound_percent"] == "10" and "spread limit" in r["noise_bound_source"] for r in rows), "no noise file: the sweep's limit, named as such")
+    check("no measured noise bound" in files["swp.md"].decode(), "and the page says it is not measured")
+    # the class's bound, and a listed point's own bound on either side of a comparison
+    n = nz.Noise(noise_doc(8.0, [{"sweep": "swp", "variant": "udp_mmsg", "value": "16", "bound_percent": 15.0},
+                                  {"sweep": "swp", "variant": "unoptimized", "value": "256", "bound_percent": 13.0}]), "t")
+    files, _p, sw = sweep_of(base, "swp", noise=n)
+    rows = {(r["value"], r["variant"]): r for r in csv_rows(files["swp.compare.csv"])}
+    check(rows[("16", "tcp_framed")]["within_noise"] == "yes" and rows[("16", "tcp_framed")]["noise_bound_percent"] == "8", "5 % is within the class bound of 8")
+    check(rows[("16", "udp_mmsg")]["within_noise"] == "yes" and rows[("16", "udp_mmsg")]["noise_bound_percent"] == "15"
+          and rows[("16", "udp_mmsg")]["noise_bound_source"] == "point udp_mmsg/16", "12 % is within the listed point's 15, which is named")
+    check(rows[("16", "udp_raw")]["within_noise"] == "no" and rows[("16", "udp_raw")]["noise_bound_percent"] == "8", "30 % is not, and gets the class's bound")
+    check(rows[("256", "tcp_framed")]["within_noise"] == "yes" and rows[("256", "tcp_framed")]["noise_bound_source"] == "point unoptimized/256",
+          "the reference's listed point takes in 12 % (bound 13)")
+    page = files["swp.md"].decode()
+    check("synthetic test state" in page and "| bound |" in page and "15 %" in page, "the page names the state of the measurement and shows each bound")
+    # --noise-bound overrides the file
+    files, _p, sw = sweep_of(base, "swp", noise=n, bound=40.0)
+    rows = csv_rows(files["swp.compare.csv"])
+    check(all(r["noise_bound_percent"] == "40" and r["noise_bound_source"] == "--noise-bound" and r["within_noise"] == "yes" for r in rows),
+          "--noise-bound overrides the measured bound")
+    # a bound is a bound: exactly on it is within
+    files, _p, sw = sweep_of(base, "swp", noise=nz.Noise(noise_doc(5.0), "t"))
+    rows = {(r["value"], r["variant"]): r for r in csv_rows(files["swp.compare.csv"])}
+    check(rows[("16", "tcp_framed")]["within_noise"] == "yes", "a ratio of exactly 1 + the bound is within")
+    # command line: noise.json under --out is read, --noise names another, a bad file is a usage error
+    out = os.path.join(tmp, "out")
+    os.makedirs(out)
+    runs = os.path.join(tmp, "runs-cli")
+    shutil.copytree(base, runs)
+    good = os.path.join(tmp, "noise-good.json")
+    with open(good, "w") as f:
+        json.dump(noise_doc(8.0), f)
+    rc, _o, err = cli(runs, "--out", out, "--no-plots", "--noise", good)
+    check(rc == 0 and csv_rows(read_bytes(os.path.join(out, "swp.compare.csv")))[0]["noise_bound_percent"] == "8", "--noise FILE: its bound is used: %s" % err)
+    shutil.copy(good, os.path.join(out, "noise.json"))
+    rc, _o, err = cli(runs, "--out", out, "--no-plots", "--check", "--noise", good)
+    check(rc == 0, "--check with the same file agrees: %s" % err)
+    with open(os.path.join(out, "noise.json"), "w") as f:
+        json.dump(noise_doc(25.0), f)
+    rc, _o, err = cli(runs, "--out", out, "--no-plots")
+    check(rc == 0 and csv_rows(read_bytes(os.path.join(out, "swp.compare.csv")))[0]["noise_bound_percent"] == "25", "noise.json under --out is the default")
+    for text, word in (("{", "not JSON"), (json.dumps(dict(noise_doc(), schema=9)), "schema")):
+        with open(os.path.join(out, "noise.json"), "w") as f:
+            f.write(text)
+        rc, _o, err = cli(runs, "--out", out, "--no-plots")
+        check(rc == 2 and word in err, "a noise file that is not valid is a usage error (%s): exit %d %s" % (word, rc, err))
+    rc, _o, err = cli(runs, "--out", out, "--no-plots", "--noise", os.path.join(tmp, "absent.json"))
+    check(rc == 2, "--noise with a file that is not there is a usage error")
+    # the committed fixture's file is valid and is what the fixtures' pages cite
+    n = nz.load(os.path.join(FIXTURE_RESULTS, "noise.json"))
+    check(n.state in read_bytes(os.path.join(FIXTURE_RESULTS, "reqresp_loss.md")).decode(), "the fixtures' pages name the state of the committed noise file")
+
+
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 # ---------------------------------------------------------------------------------------------------------- determinism
 def tree(path):
     out = {}
@@ -465,6 +544,7 @@ def main():
         test_orientation(sub("t3"))
         test_damage(sub("t4"))
         test_comparison(sub("t5"))
+        test_noise_bound(sub("t5b"))
         test_determinism(sub("t6"))
         test_classes_and_pages(sub("t7"))
         test_fixtures_current()

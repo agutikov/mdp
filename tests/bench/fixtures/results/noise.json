@@ -1,0 +1,14 @@
+{
+ "schema": 1,
+ "state": "synthetic fixture: not a measurement",
+ "source": "written by hand for tests/bench/test_report.py; the real file is tools/bench/noise.py's",
+ "method": "A made-up bound per class and one made-up noisier point, so that the report's use of the file is held by the fixtures.",
+ "classes": {
+  "reqresp": {"bound_percent": 8},
+  "iops": {"bound_percent": 12},
+  "bulk": {"bound_percent": 6}
+ },
+ "points": [
+  {"sweep": "reqresp_outstanding_mtu9000", "variant": "tcp_framed", "value": "1", "bound_percent": 700, "note": "fixture: large enough to take in the synthetic ratio of 7"}
+ ]
+}

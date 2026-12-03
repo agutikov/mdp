@@ -105,7 +105,7 @@ def any_orientation(points):
 
 # -------------------------------------------------------------------------------------------------------------- one sweep
 class Sweep:
-    def __init__(self, name, runs, orientation_mode, reference=None, bound=None):
+    def __init__(self, name, runs, orientation_mode, reference=None, bound=None, noise=None):
         self.name = name
         self.runs = runs
         self.orientation_mode = orientation_mode
@@ -116,11 +116,22 @@ class Sweep:
         self.param = params[0] if params else "value"
         self.file, self.statistic, self.limit, self.spread_note = sweep_info(name)
         self.reference = reference or ag.reference_variant(self.points)
-        self.bound = self.limit if bound is None else bound
+        self.noise = noise
+        self.bound, self.bound_source = self.limit, "the sweep's spread limit (no measured noise bound)"
+        if bound is not None:
+            self.bound, self.bound_source = bound, "--noise-bound"
+        elif noise is not None and self.klass:
+            self.bound, self.bound_source = noise.classes[self.klass], "measured, class %s" % self.klass
         self.ordered = ag.ordered(self.points)
         self.counts = {k: sum(1 for r in runs if r["kind"] == k) for k in ("used", "excluded", "not run", "damaged")}
         self.orientation = any_orientation(self.ordered)
-        self.compared = ag.compare(self.points, self.klass, self.reference, self.bound, self.statistic) if self.klass and self.reference else []
+        self.compared = ag.compare(self.points, self.klass, self.reference, self.bound_of(), self.statistic) if self.klass and self.reference else []
+
+    def bound_of(self):
+        """The bound of a comparison: a percent, or (measured) a function of the point: the class's, or a listed point's own."""
+        if self.noise is None or self.bound_source == "--noise-bound" or not self.klass:
+            return self.bound
+        return lambda variant, reference, value: self.noise.bound(self.name, self.klass, variant, reference, ag.value_text(self.param, value))
 
     def primary(self):
         return ag.PRIMARY[self.klass]
@@ -172,12 +183,12 @@ def runs_csv(sw):
 
 
 def compare_csv(sw):
-    header = ["sweep", "parameter", "value", "variant", "reference", "ratio", "within_noise", "noise_bound_percent", "spread", "reference_spread",
+    header = ["sweep", "parameter", "value", "variant", "reference", "ratio", "within_noise", "noise_bound_percent", "noise_bound_source", "spread", "reference_spread",
               "spread_statistic", "repeats", "reference_repeats", "status"]
     rows = []
     for c in sw.compared:
         rows.append([sw.name, sw.param, ag.value_text(sw.param, c["value"]), c["variant"], c["reference"], num(c["ratio"]),
-                     "yes" if c["within_noise"] else "no", "%g" % sw.bound, num(c["spread"]), num(c["reference_spread"]), sw.statistic,
+                     "yes" if c["within_noise"] else "no", "%g" % c["bound"], c["bound_what"] or sw.bound_source, num(c["spread"]), num(c["reference_spread"]), sw.statistic,
                      c["n"], c["reference_n"], "orientation only" if c["orientation"] else "result"])
     return csv_bytes(header, rows)
 
@@ -216,10 +227,15 @@ def sweep_page(sw, plot_kinds):
         out.append("Median, min, max and IQR are of `%s`. Every column is in `%s.csv`.\n" % (pm, sw.name))
     out.append("## Comparison with the reference variant\n")
     if sw.compared:
-        out.append("Ratio of the medians of `%s` against `%s` at the same value. A ratio within %g %% of 1 (the sweep's spread limit, "
-                   "until a measured noise floor replaces it) is printed as \"within noise\".\n" % (sw.primary(), sw.reference, sw.bound))
-        out.append(md_table(["value", "variant", "against", "ratio", "spread (variant)", "spread (reference)", "verdict"],
-                            [[ag.value_text(sw.param, c["value"]), c["variant"], c["reference"], "%.3f" % c["ratio"], pct(c["spread"]),
+        if sw.noise is not None and sw.bound_source != "--noise-bound":
+            out.append("Ratio of the medians of `%s` against `%s` at the same value. A ratio within the measured noise bound of 1 is printed as "
+                       "\"within noise\": %g %% for class `%s`, or the larger bound of a point that `noise.json` lists as noisier than its class "
+                       "(the column `bound`). The bound was taken: %s.\n" % (sw.primary(), sw.reference, sw.bound, sw.klass, sw.noise.state))
+        else:
+            out.append("Ratio of the medians of `%s` against `%s` at the same value. A ratio within %g %% of 1 (%s) is printed as "
+                       "\"within noise\".\n" % (sw.primary(), sw.reference, sw.bound, sw.bound_source))
+        out.append(md_table(["value", "variant", "against", "ratio", "bound", "spread (variant)", "spread (reference)", "verdict"],
+                            [[ag.value_text(sw.param, c["value"]), c["variant"], c["reference"], "%.3f" % c["ratio"], "%g %%" % c["bound"], pct(c["spread"]),
                               pct(c["reference_spread"]), ("within noise" if c["within_noise"] else ("higher" if c["ratio"] > 1 else "lower"))
                               + (" (orientation only)" if c["orientation"] else "")] for c in sw.compared]))
     else:

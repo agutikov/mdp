@@ -37,12 +37,12 @@ Median, min, max and IQR are of `payload_gbytes_per_s`. Every column is in `msgs
 
 ## Comparison with the reference variant
 
-Ratio of the medians of `payload_gbytes_per_s` against `unoptimized` at the same value. A ratio within 10 % of 1 (the sweep's spread limit, until a measured noise floor replaces it) is printed as "within noise".
+Ratio of the medians of `payload_gbytes_per_s` against `unoptimized` at the same value. A ratio within the measured noise bound of 1 is printed as "within noise": 6 % for class `bulk`, or the larger bound of a point that `noise.json` lists as noisier than its class (the column `bound`). The bound was taken: synthetic fixture: not a measurement.
 
-| value | variant | against | ratio | spread (variant) | spread (reference) | verdict |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1MiB | tcp_framed | unoptimized | 2.152 | 6.2% | 5.5% | higher (orientation only) |
-| 4MiB | tcp_framed | unoptimized | 2.154 | 9.0% | 4.5% | higher (orientation only) |
+| value | variant | against | ratio | bound | spread (variant) | spread (reference) | verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1MiB | tcp_framed | unoptimized | 2.152 | 6 % | 6.2% | 5.5% | higher (orientation only) |
+| 4MiB | tcp_framed | unoptimized | 2.154 | 6 % | 9.0% | 4.5% | higher (orientation only) |
 
 ## Runs not in the numbers
 

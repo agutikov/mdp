@@ -328,9 +328,10 @@ def spread_of(stat, name):
     raise ValueError(name)
 
 
-def compare(points, klass, reference, bound_percent, statistic):
+def compare(points, klass, reference, bound, statistic):
     """One row per value and variant (other than the reference) that has numbers where the reference has: the ratio of the
-    medians of the primary metric, the spread of each side, and whether the ratio is within the noise bound of 1."""
+    medians of the primary metric, the spread of each side, and whether the ratio is within the noise bound of 1. `bound` is a
+    percent, or a function (variant, reference, value) -> (percent, what it is) for a bound that depends on the point."""
     primary = PRIMARY[klass]
     by = {(p["variant"], json.dumps(p["value"], sort_keys=True)): p for p in points.values()}
     rows = []
@@ -341,8 +342,9 @@ def compare(points, klass, reference, bound_percent, statistic):
         if ref is None or primary not in ref["stats"] or ref["stats"][primary]["median"] == 0:
             continue
         ratio = p["stats"][primary]["median"] / ref["stats"][primary]["median"]
+        percent, what = bound(p["variant"], reference, p["value"]) if callable(bound) else (bound, "")
         rows.append({"value": p["value"], "variant": p["variant"], "reference": reference, "ratio": ratio,
-                     "within_noise": abs(ratio - 1) * 100 <= bound_percent,
+                     "within_noise": round(abs(ratio - 1) * 100, 6) <= percent, "bound": percent, "bound_what": what,
                      "spread": spread_of(p["stats"][primary], statistic), "reference_spread": spread_of(ref["stats"][primary], statistic),
                      "n": p["stats"][primary]["n"], "reference_n": ref["stats"][primary]["n"],
                      "orientation": p["orientation"] or ref["orientation"]})

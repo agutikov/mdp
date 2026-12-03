@@ -5,7 +5,7 @@ RUNS_DIR holds one folder per sweep, as tools/bench/run.py writes them (runs/<sw
 report writes, under --out (default results):
 
     <sweep>.md          the page: environment fingerprint, one row per point (median, min .. max, IQR, spread, repeats),
-                        the comparison of the variants with a reference (ratio, spread, "within noise"), the runs left out
+                        the comparison of the variants with a reference (ratio, noise bound, spread, "within noise"), the runs left out
     <sweep>.csv         one row per point: build commit, sweep file, repeat count, spread, fingerprint, eligible / ineligible,
                         median, min, max and quartiles of every metric
     <sweep>.runs.csv    one row per run folder: what it is, whether it counts, why not, its metrics
@@ -19,6 +19,10 @@ A run counts only when it has no flag and no failed verdict (aggregate.py); a ru
 profile or with --quick is left out and listed, unless --orientation asks for it, and then everything that holds one says
 "orientation only". A damaged or missing record is listed and makes the exit status 1; nothing is dropped silently.
 
+"Within noise" uses the measured noise bound of `noise.json` (tools/bench/noise.py; --noise FILE, default the one under --out):
+the bound of the sweep's class, or the larger bound of a point the file lists as noisier. Without the file the bound is the
+sweep's own spread limit; --noise-bound PERCENT overrides both.
+
 --check writes nothing: it makes the report in memory and compares it, byte for byte, with what is under --out (and the files
 the manifest lists with what exists). Exit status 0 identical, 1 different or damaged records, 2 usage.
 """
@@ -29,6 +33,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lib import aggregate as ag  # noqa: E402
+from lib import noisebound as nz  # noqa: E402
 from lib import plots, render  # noqa: E402
 
 MANIFEST = "report-files.txt"
@@ -46,7 +51,7 @@ def sweep_names(runs_dir, wanted):
     return names
 
 
-def generate(runs_dir, orientation=False, wanted=None, reference=None, bound=None, with_plots=True, svg=True):
+def generate(runs_dir, orientation=False, wanted=None, reference=None, bound=None, with_plots=True, svg=True, noise=None):
     """({path: bytes}, [(sweep, run, problem)], [Sweep]). `svg` False: the pictures are None (no matplotlib here)."""
     files = {}
     problems = []
@@ -55,7 +60,7 @@ def generate(runs_dir, orientation=False, wanted=None, reference=None, bound=Non
         runs = ag.read_sweep(runs_dir, name, orientation)
         if not runs:
             continue
-        sw = render.Sweep(name, runs, orientation, reference, bound)
+        sw = render.Sweep(name, runs, orientation, reference, bound, noise)
         sweeps.append(sw)
         problems += [(name, f, p) for f, p in sw.problems()]
         specs = plots.specs_of(name, sw.klass, sw.param, sw.ordered) if (with_plots and sw.klass) else {}
@@ -141,7 +146,9 @@ def main(argv=None):
     ap.add_argument("--orientation", action="store_true",
                     help="let runs whose only flags are the power state and the quick override into the numbers, labelled orientation only")
     ap.add_argument("--reference", help="the variant the others are compared with (default: unoptimized, else original, else tcp_framed)")
-    ap.add_argument("--noise-bound", type=float, help="percent within which a ratio is \"within noise\" (default: the sweep's spread limit)")
+    ap.add_argument("--noise", metavar="FILE", help="the measured noise bound (tools/bench/noise.py writes it; default: noise.json under --out when it is there)")
+    ap.add_argument("--noise-bound", type=float, help="percent within which a ratio is \"within noise\", for every sweep (overrides the noise file; "
+                    "without both: the sweep's spread limit)")
     ap.add_argument("--no-plots", action="store_true", help="tables only")
     ap.add_argument("--check", action="store_true", help="write nothing; fail when the files under --out are not what these runs give")
     a = ap.parse_args(argv)
@@ -155,7 +162,15 @@ def main(argv=None):
         print("report.py: matplotlib %s is installed, tools/requirements.txt pins %s: the pictures cannot be compared byte for byte" % (
             version, pinned), file=sys.stderr)
         return 1
-    files, problems, sweeps = generate(a.runs_dir, a.orientation, a.sweep, a.reference, a.noise_bound, not a.no_plots, svg)
+    noise_file = a.noise or os.path.join(a.out, "noise.json")
+    noise = None
+    if a.noise or os.path.exists(noise_file):
+        try:
+            noise = nz.load(noise_file)
+        except nz.NoiseError as e:
+            print("report.py: %s" % e, file=sys.stderr)
+            return 2
+    files, problems, sweeps = generate(a.runs_dir, a.orientation, a.sweep, a.reference, a.noise_bound, not a.no_plots, svg, noise)
     if not sweeps:
         print("report.py: no run folder under %s" % a.runs_dir, file=sys.stderr)
         return 2

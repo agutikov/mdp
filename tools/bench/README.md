@@ -283,7 +283,11 @@ removed). The first block of every page is the environment fingerprint of the ru
   sources sent. The primary metric of a class is `messages_per_s` (`reqresp`, `iops`) or `payload_gbytes_per_s` (`bulk`).
 * **Comparison.** Every variant against a reference (`unoptimized`, else `original`, else `tcp_framed`, or `--reference`): the ratio of
   the medians of the primary metric and the spread of each side; a ratio within the noise bound of 1 is printed "within noise". The bound
-  is the sweep's spread limit (`--noise-bound` overrides) until a measured noise floor replaces it.
+  is the measured one of `noise.json` (below): the bound of the sweep's class, or the larger bound of a point that the file lists as
+  noisier than its class, on either side of the comparison; `--noise FILE` names another file (default: `noise.json` under `--out`),
+  `--noise-bound PERCENT` overrides it for every sweep, and without a file the bound is the sweep's own spread limit (the page says
+  which). A file that is not valid is a usage error, never a default. Each row of `<sweep>.compare.csv` carries its bound and where it
+  came from.
 * **Classes.** `reqresp`, `iops` and `bulk` have separate pages, separate primary metrics and separate plots: one plot is one sweep
   and a sweep has one class.
 * **Plots**, one set per sweep: `throughput` against the parameter, `latency` (round-trip p50, p99, p99.9 against throughput, points
@@ -297,6 +301,25 @@ removed). The first block of every page is the environment fingerprint of the ru
 The committed example, `tests/bench/fixtures/`, is made up: `make_report_fixtures.py` writes synthetic run folders (a seeded
 generator; every record says "not a measurement") with each case on purpose, `results/` beside them is the report of them
 (`--orientation`), and both are checked by the generators of the gate.
+
+# Noise bound and ceilings
+
+`tools/bench/noise.py` turns repeated runs into the file the report reads (`results/noise.json`), `tools/bench/ceilings.py` prints the
+raw-transport ceilings and the runner's calibrated reference rates of the runs. The method is in the first lines of each program and in
+`noise.json` itself.
+
+```
+python3 tools/bench/noise.py TAKE_A TAKE_B --confirm TAKE_C --state TEXT --source TEXT --out results/noise.json    # TAKE: a runs folder of one invocation
+python3 tools/bench/noise.py TAKE_A TAKE_B --confirm TAKE_C --state TEXT --source TEXT --out results/noise.json --check   # derived again, byte for byte
+python3 tools/bench/ceilings.py runs msgsize_iops cores_iops --variants tcp_framed,udp_mmsg,iperf_tcp,iperf_udp   # ceilings, iperf2 included
+python3 tools/bench/ceilings.py runs reqresp_offered_load offered_load_iops --calibration                          # the calibrate driver's references
+python3 tests/bench/test_noise.py                       # the gate step: known spreads and drifts, the confirming take, the file's refusals
+```
+
+The bound of a class is the larger of the 95th percentiles (nearest rank) of its points' spreads (range / median of the repeats of one
+take) and of the drifts of their medians between takes, rounded up to a whole percent; a point above it is listed with its own bound;
+a confirming take that is not in the bound is held to it. `ceilings.py` reads runs the report leaves out (iperf2's flags) and none with
+another flag or a failed verdict.
 
 # Validation of the harness
 
