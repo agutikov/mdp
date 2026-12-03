@@ -11,8 +11,8 @@ two invocations within 2 % and have a spread of repeats of 0.4 % to 4.6 %.
 
 ```
 $ tools/witnesses/F-022/run.sh
-FAIL: the repeats of this point agree within the sweep's 10 % range / median (N %)
 range / median over the 9 repeats: rate N %; rate per MHz N %
+FAIL: the repeats of this point agree within the sweep's 10 % range / median (N %)
 the frequency does not explain the spread of the rate (N % -> N % when divided by it)
 ```
 What was found: the rate runs from 250 thousand to 307 thousand messages per second; the mean frequency of the CPUs the threads ran on
