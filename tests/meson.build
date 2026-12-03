@@ -123,6 +123,12 @@ test('lossy_heavy', executable('test_lossy_heavy', 'test_lossy.cc',
         dependencies : external_deps + [mdp_dep]),
     args : ['--heavy'], timeout : 3600, suite : ['heavy'])
 
+# The oracle itself: a receive recorded before its send is the same verdict as the other order (F-025).
+test('oracle', executable('test_oracle', 'test_oracle.cc',
+        include_directories : [inc, tests_inc],
+        cpp_args : werror_args),
+    timeout : 60)
+
 # mdp_peer: its pieces, and its scenarios on loopback (run_peer_tests.py runs
 # processes and checks their JSON and CSV against the generated schemas).
 peer_units = executable('test_peer_units', 'peer/test_peer_units.cc',

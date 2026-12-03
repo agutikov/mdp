@@ -1,7 +1,7 @@
 # F-025 — the oracle of the lossy tests reports "received a message that was never sent" when the receiver is faster than the sender's bookkeeping
 
-**Kind:** test sensitivity (not a wrong answer of the library). **Status:** found by the gate of the P3 close, in the plain test step: `meson
-test -C build large` failed once.
+**Kind:** test sensitivity (not a wrong answer of the library). **Status:** found by the gate of the P3 close, in the plain test step (`meson
+test -C build large` failed once), fixed, regression ([regressions.md](regressions.md)).
 
 ```
 case 'size 65536 loss 0% block 1024': oracle: received a message that was never sent: peer 0 id 7

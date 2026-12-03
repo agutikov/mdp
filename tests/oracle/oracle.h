@@ -3,6 +3,9 @@
 // the implementation under test behaved like a reliable message channel:
 //
 //   - every message received by the application was sent, with the same payload
+//     (the two events are recorded by different threads, so a message may be
+//     recorded as received before the sender has recorded it as sent: it is
+//     judged when the send is recorded, or at verify(true), never before)
 //   - no message was received by the application twice
 //   - once the system has quiesced, every message that was sent and not
 //     reported as timed out was received by the application
@@ -42,6 +45,14 @@ public:
         std::lock_guard<std::mutex> l(m_);
         if (!sent_.emplace(key{ peer, id }, entry{ fnv(payload), payload.size() }).second) {
             problems_.push_back("oracle: message sent twice with the same id " + name(peer, id));
+            return;
+        }
+        auto early = early_.find({ peer, id });
+        if (early != early_.end()) {
+            if (early->second.hash != fnv(payload) || early->second.size != payload.size()) {
+                problems_.push_back("payload differs from what was sent: " + name(peer, id));
+            }
+            early_.erase(early);
         }
     }
 
@@ -50,7 +61,7 @@ public:
         std::lock_guard<std::mutex> l(m_);
         auto it = sent_.find({ peer, id });
         if (it == sent_.end()) {
-            problems_.push_back("received a message that was never sent: " + name(peer, id));
+            early_.emplace(key{ peer, id }, entry{ fnv(payload), payload.size() }); // judged when sent() or verify() comes
         } else if (it->second.hash != fnv(payload) || it->second.size != payload.size()) {
             problems_.push_back("payload differs from what was sent: " + name(peer, id));
         }
@@ -71,6 +82,9 @@ public:
         std::lock_guard<std::mutex> l(m_);
         std::vector<std::string> p = problems_;
         if (quiesced) {
+            for (const auto& e : early_) {
+                p.push_back("received a message that was never sent: " + name(e.first.first, e.first.second));
+            }
             for (const auto& s : sent_) {
                 if (!received_.count(s.first) && !timed_out_.count(s.first)) {
                     p.push_back("lost: " + name(s.first.first, s.first.second));
@@ -113,6 +127,7 @@ private:
     std::map<key, entry> sent_;
     std::set<key> received_;
     std::set<key> timed_out_;
+    std::map<key, entry> early_; // received, not (yet) recorded as sent
     std::vector<std::string> problems_;
 };
 
