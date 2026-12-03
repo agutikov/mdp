@@ -453,6 +453,7 @@ private:
                 open_.erase(it);
             }
         } else if (r.h.k == payload::kind::request && o_.responder()) {
+            acc_.spend_work();
             const uint64_t seq = ++resp_seq_;
             auto buf = next_slot(msg.size());
             acc_.build(buf, payload::kind::response, seq, r.h.seq, r.h.send_ts);

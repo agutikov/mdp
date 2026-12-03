@@ -12,6 +12,8 @@
 #include <fstream>
 #include <set>
 
+#include <time.h>
+
 #include <unistd.h>
 
 namespace bench {
@@ -103,6 +105,12 @@ void add_common_options(CLI::App& app, options& o)
                    o.inject_corruption,
                    "Flip one bit of every Nth message after its checksum (a negative test: the receiver must fail integrity)");
     app.add_option("--cpu", o.cpu, "Pin the process to these CPUs");
+    app.add_option("--work-ns",
+                   o.work_ns,
+                   "reqresp responder: CPU time in ns spent on each request before it is answered (a responder of known cost)");
+    app.add_option(
+        "--work-initial-ns", o.work_initial_ns, "--work-ns for the first --work-initial-for after the first request (a ramp)");
+    app.add_option("--work-initial-for", o.work_initial_for_text, "How long --work-initial-ns lasts")->capture_default_str();
 }
 
 void finalize(options& o)
@@ -122,6 +130,7 @@ void finalize(options& o)
     o.warmup_ns = o.warmup_text.empty() ? 0 : parse_duration_ns(o.warmup_text);
     o.drain_timeout_ns = parse_duration_ns(o.drain_timeout_text);
     o.linger_ns = parse_duration_ns(o.linger_text);
+    o.work_initial_for_ns = parse_duration_ns(o.work_initial_for_text);
     o.request_timeout_ns = parse_duration_ns(o.request_timeout_text);
     o.stats_interval_ns =
         o.stats_interval_text.empty() ? (bulk ? 1'000'000'000 : 100'000'000) : parse_duration_ns(o.stats_interval_text);
@@ -369,6 +378,40 @@ account::snap account::take_snapshot() const
     return s;
 }
 
+namespace {
+int64_t thread_cpu_ns()
+{
+    timespec ts{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return static_cast<int64_t>(ts.tv_sec) * 1'000'000'000 + ts.tv_nsec;
+}
+} // namespace
+
+void account::spend_work()
+{
+    uint64_t ns = o_.work_ns;
+    if (o_.work_initial_ns > 0) {
+        const int64_t now = now_ns();
+        if (work_first_ns_ == 0) {
+            work_first_ns_ = now;
+        }
+        if (now - work_first_ns_ < o_.work_initial_for_ns) {
+            ns = o_.work_initial_ns;
+        }
+    }
+    if (ns == 0) {
+        return;
+    }
+    const int64_t start = thread_cpu_ns();
+    const int64_t end = start + static_cast<int64_t>(ns);
+    int64_t t = start;
+    while (t < end) {
+        t = thread_cpu_ns();
+    }
+    work_requests_++;
+    work_spent_ns_ += static_cast<uint64_t>(t - start); // what the thread's own CPU clock says was spent, the known answer
+}
+
 void account::sample_series()
 {
     peer::sample s = series_.now(tx_msgs_ + resp_msgs_ + rx_ok_);
@@ -575,6 +618,18 @@ int account::finish(const finish_info& f)
     s.verify = o_.verify;
     s.checksum = "off";
     s.library_config = f.settings;
+    if (o_.work_ns > 0 || o_.work_initial_ns > 0) {
+        char w[160];
+        snprintf(w,
+                 sizeof(w),
+                 ";work_ns=%llu;work_initial_ns=%llu;work_initial_for_ns=%lld;work_requests=%llu;work_spent_ns=%llu",
+                 static_cast<unsigned long long>(o_.work_ns),
+                 static_cast<unsigned long long>(o_.work_initial_ns),
+                 static_cast<long long>(o_.work_initial_for_ns),
+                 static_cast<unsigned long long>(work_requests_),
+                 static_cast<unsigned long long>(work_spent_ns_));
+        s.library_config += w;
+    }
     s.requested_duration_s = static_cast<double>(o_.duration_ns) / 1e9;
     s.requested_count = static_cast<uint64_t>(o_.count);
     s.warmup_s = w0_taken_ && w0_.t > start_snap_.t && o_.sends() ? static_cast<double>(w0_.t - start_snap_.t) / 1e9 : 0;

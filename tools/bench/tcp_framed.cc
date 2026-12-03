@@ -338,6 +338,7 @@ private:
                 acc_.late_response();
             }
         } else if (r.h.k == payload::kind::request && o_.responder()) {
+            acc_.spend_work();
             frame fr = make_frame(msg.size());
             acc_.build(
                 std::span<std::byte>(fr.mem.get(), msg.size()), payload::kind::response, ++resp_seq_, r.h.seq, r.h.send_ts);

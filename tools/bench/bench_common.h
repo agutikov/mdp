@@ -59,10 +59,15 @@ struct options
     std::string request_timeout_text = "1s";
     std::string stats_interval_text;
     uint64_t inject_corruption = 0; // every Nth message built has one bit flipped after its checksum (a negative test)
+    // A responder of known cost (the harness's known-answer checks): each request answered first spends `work_ns` of the
+    // thread's CPU time; for the first `work_initial_for` after the first request, `work_initial_ns` instead (a ramp)
+    uint64_t work_ns = 0, work_initial_ns = 0;
+    std::string work_initial_for_text = "0s";
     std::vector<int> cpu;
 
     // Derived by finalize()
     bool verify = true;
+    int64_t work_initial_for_ns = 0;
     int64_t duration_ns = 0, warmup_ns = 0, drain_timeout_ns = 0, linger_ns = 0, request_timeout_ns = 0, stats_interval_ns = 0;
     bool requester() const { return !dest.empty() && pattern == "reqresp"; }
     bool responder() const { return dest.empty() && pattern == "reqresp"; }
@@ -131,6 +136,9 @@ public:
     void build(std::span<std::byte> buf, payload::kind k, uint64_t seq, uint64_t ref_seq, uint64_t ref_ts);
     void sent_load(uint64_t bytes, bool request);
     void sent_response(uint64_t bytes);
+    // The configured cost of answering one request: spins until the calling thread has used that much CPU time (the
+    // thread's CPU clock, so a preemption does not count and the frequency does not change the cost asked for).
+    void spend_work();
     void sent_eos();
     void request_timed_out() { requests_timed_out_++; }
 
@@ -230,6 +238,8 @@ private:
     int64_t first_rx_ns_ = 0, last_rx_ns_ = 0, last_progress_ns_ = 0;
     snap start_snap_, w0_, w1_;
     bool w0_taken_ = false;
+    int64_t work_first_ns_ = 0;
+    uint64_t work_requests_ = 0, work_spent_ns_ = 0;
     peer::sample_buffer series_;
     uint64_t next_sample_progress_ = 0;
     int64_t next_sample_ns_ = 0;

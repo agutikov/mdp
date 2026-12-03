@@ -13,6 +13,8 @@ only.
   * the run record of one pair of each baseline (collectors attached) validates, and the cpu_ns_per_msg of every process is
     in relation with its CPU and the messages it sent and received (the check of mdp_peer's run checks that holds the
     responder's figure);
+  * the responder of known cost (`--work-ns`): the configured CPU time is spent on every request (a lower bound that holds by
+    construction) and the record says so; the harness's known-answer checks (tools/bench/validate) are built on it;
   * iperf2: the parser against recorded lines, the wrapper says `unavailable (reason)` and writes nothing when there is no
     iperf2 (a missing program, iperf3), and with iperf2 present a run is written, not verified, labelled wire rate and not
     eligible, with its version in the fingerprint.
@@ -263,6 +265,34 @@ def corruption():
                       "%s: without verification integrity is unavailable and the run not eligible" % name)
 
 
+def known_cost():
+    """The responder of known cost (--work-ns, --work-initial-ns): every request answered spends the configured CPU time first.
+    What is asserted is a count and a lower bound that holds by construction (the loop ends when the thread's CPU clock has
+    advanced by the work), never a speed: the number of requests worked, the work the process says it spent (at least the
+    configured work for every request), and the CPU the process used (at least what it says it spent)."""
+    for name, exe, rate in (("udp_mmsg", UDP, UDP_PACE), ("tcp_framed", TCP, 0)):
+        print("== %s known cost" % name)
+        n, w = 300, 20000
+        run = pair(exe, load(pattern="reqresp", size="256", count=n, rate=rate, outstanding=8), receiver_extra=["--work-ns", str(w)])
+        if not run:
+            continue
+        tx, rx = run
+        validate(rx, name + " responder of known cost")
+        cfg = dict(kv.split("=") for kv in rx["s"]["library_config"].split(";") if "=" in kv)
+        check(cfg.get("work_ns") == str(w), "%s: the record says the work configured: %s" % (name, rx["s"]["library_config"]))
+        done = int(cfg.get("work_requests", -1))
+        check(done == rx["s"]["responses_sent"] if "responses_sent" in rx["s"] else done >= n, "%s: every request answered was worked on (%s)" % (name, done))
+        check(int(cfg.get("work_spent_ns", 0)) >= done * w, "%s: the work spent is at least %d x %d ns: %s" % (name, done, w, cfg.get("work_spent_ns")))
+        cpu_ns = (rx["s"]["cpu_user_s"] + rx["s"]["cpu_system_s"]) * 1e9
+        check(cpu_ns >= 0.9 * int(cfg.get("work_spent_ns", 0)), "%s: the process used at least the CPU it spent on work (%d ns of %s)" % (name, cpu_ns, cfg.get("work_spent_ns")))
+        check("work_ns" not in tx["s"]["library_config"], "%s: the requester spends no work" % name)
+    print("== ramp")
+    run = pair(TCP, load(pattern="reqresp", size="256", count=200, outstanding=8), receiver_extra=["--work-ns", "1000", "--work-initial-ns", "30000", "--work-initial-for", "3600s"])
+    if run:
+        cfg = dict(kv.split("=") for kv in run[1]["s"]["library_config"].split(";") if "=" in kv)
+        check(int(cfg["work_spent_ns"]) >= 200 * 30000, "a ramp as long as the run: every request pays the initial work (%s)" % cfg["work_spent_ns"])
+
+
 def records():
     """A pair of each baseline as a run record with the collectors: it validates, the record's verdicts are the peers' put
     together, the fingerprint is there."""
@@ -354,6 +384,7 @@ def iperf_checks():
 def main():
     native_matrix()
     corruption()
+    known_cost()
     cpu_figures()
     records()
     iperf_checks()
