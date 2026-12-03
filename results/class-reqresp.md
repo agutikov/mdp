@@ -13,6 +13,18 @@ What the runs in the numbers ran on.
 | kernel | 7.3.4-3-MANJARO |
 | cpu | Intel(R) Core(TM) i9-14900HX, 32 logical |
 | governor | powersave x32 |
+| power | profile balanced, mains on |
+| build | release O3 |
+| interfaces | lo mtu 65536 |
+| label | orientation only: profile=balanced, ac=True, governor=powersave |
+| commit | 76411468b837, 7c9e522b2f33 |
+| runs | 145 |
+
+| field | value |
+| --- | --- |
+| kernel | 7.3.4-3-MANJARO |
+| cpu | Intel(R) Core(TM) i9-14900HX, 32 logical |
+| governor | powersave x32 |
 | power | profile performance, mains on |
 | build | release O3 |
 | interfaces | lo mtu 65536 |
@@ -42,6 +54,17 @@ Parameter `cores`; median of `messages_per_s` with the spread (range / median) i
 | 4 | 146041 (6.8%)* | 190616 (3.3%)* | 28427 (0.9%)* |
 | 8 | 150143 (0.5%)* | 190287 (0.5%)* | 30124 (2.0%)* |
 | unrestricted | 150019 (0.5%)* | 190193 (0.8%)* | 30245 (5.0%)* |
+
+## reqresp_fairness_overload
+
+Parameter `peers`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_fairness_overload.md](reqresp_fairness_overload.md).
+
+| peers | tcp_framed | unoptimized |
+| --- | --- | --- |
+| 2 | 114210 (2.2%)* | 20205 (1.9%)* |
+| 4 | 113860 (0.9%)* | 38521 (1.1%)* |
+| 8 | 113250 (0.6%)* | 73371 (0.8%)* |
+| 16 | 113932 (0.8%)* | 119076 (0.9%)* |
 
 ## reqresp_loss
 
@@ -81,6 +104,20 @@ Parameter `transfer`; median of `messages_per_s` with the spread (range / median
 | --- | --- |
 | 0 | 28473 (0.8%)* |
 | 64MiB | 25136 (5.9%)* |
+
+## reqresp_offered_load
+
+Parameter `offered_load`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_offered_load.md](reqresp_offered_load.md).
+
+| offered_load | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- |
+| 10 | 9229 (0.0%)* | 13040 (0.0%)* | 3462 (0.0%)* |
+| 25 | 23419 (0.0%)* | 32564 (0.0%)* | 8624 (0.0%)* |
+| 50 | 45089 (0.0%)* | 63928 (0.0%)* | 17142 (0.0%)* |
+| 75 | 69752 (0.0%)* | 93278 (0.0%)* | 25650 (0.0%)* |
+| 90 | 78358 (0.0%)* | 117550 (0.3%)* | 31158 (0.1%)* |
+| 100 | 93861 (4.1%)* | 130635 (4.3%)* | 32648 (1.6%)* |
+| overload | 92281 (3.3%)* | 130974 (2.2%)* | 32364 (2.0%)* |
 
 ## reqresp_outstanding_mtu1500
 

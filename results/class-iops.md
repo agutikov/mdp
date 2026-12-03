@@ -13,6 +13,18 @@ What the runs in the numbers ran on.
 | kernel | 7.3.4-3-MANJARO |
 | cpu | Intel(R) Core(TM) i9-14900HX, 32 logical |
 | governor | powersave x32 |
+| power | profile balanced, mains on |
+| build | release O3 |
+| interfaces | lo mtu 65536 |
+| label | orientation only: profile=balanced, ac=True, governor=powersave |
+| commit | 7c9e522b2f33 |
+| runs | 103 |
+
+| field | value |
+| --- | --- |
+| kernel | 7.3.4-3-MANJARO |
+| cpu | Intel(R) Core(TM) i9-14900HX, 32 logical |
+| governor | powersave x32 |
 | power | profile performance, mains on |
 | build | release O3 |
 | interfaces | lo mtu 65536 |
@@ -85,6 +97,20 @@ Parameter `size`; median of `messages_per_s` with the spread (range / median) in
 | 256B | - | - | 580269 (3.7%)* | 918280 (3.8%)* | 815418 (13.2%)* | 421277 (1.4%)* |
 | 512B | - | - | 527472 (2.7%)* | 857205 (2.0%)* | 736154 (6.0%)* | 407614 (1.8%)* |
 | 1KiB | - | - | 467921 (2.3%)* | 696561 (1.1%)* | 616630 (2.2%)* | 341759 (5.7%)* |
+
+## offered_load_iops
+
+Parameter `offered_load`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [offered_load_iops.md](offered_load_iops.md).
+
+| offered_load | iperf_udp | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- | --- |
+| 10 | - | 33005 (0.0%)* | 49019 (0.0%)* | 21847 (0.0%)* |
+| 25 | - | 82984 (0.0%)* | 124198 (0.0%)* | 60719 (0.0%)* |
+| 50 | - | 164116 (0.0%)* | 244156 (0.0%)* | 121582 (0.0%)* |
+| 75 | - | 252033 (0.0%)* | 370285 (0.0%)* | 187063 (0.0%)* |
+| 90 | - | 299202 (0.0%)* | 439986 (0.0%)* | 218790 (0.0%)* |
+| 100 | - | 330418 (1.6%)* | 488270 (0.8%)* | 238702 (0.0%)* |
+| overload | - | 331081 (1.4%)* | 491535 (0.8%)* | 142959 (17.6%)* |
 
 ## tcp_buffer_iops
 
