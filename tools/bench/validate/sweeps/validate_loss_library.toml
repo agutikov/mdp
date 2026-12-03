@@ -1,0 +1,35 @@
+# The harness validation: loss 0, 1, 5 and 20 % by the library's packet filter on the loopback (each peer drops what it sends).
+name = "validate_loss_library"
+description = "The harness validation: loss 0, 1, 5 and 20 % by the library's packet filter on the loopback (each peer drops what it sends)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only", "validation"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "loss"
+values = [0, 1, 5, 20]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 3
+warmup = "1s"
+duration = "4s"
+
+[environment]
+kind = "loopback"
+loss_via = "library"
+
+[spread]
+statistic = "range_over_median"
+limit = "20%"

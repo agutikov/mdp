@@ -100,6 +100,9 @@ python3 tools/bench/plan.py --all --check
 step "benchmark report (tools/bench/report.py): statistics by hand, every exclusion reason, orientation labels, damaged records, byte-identical reruns, class separation; the committed fixture results are checked with the generators"
 python3 tests/bench/test_report.py
 
+step "harness validation (tools/bench/validate): the deterministic part, structure only: the binomial bound a read-back loss is judged by, the shim's seeded drop counts, the netem read-back's dry run and verdicts, the stub of known cost, the recovered-cost arithmetic, the /proc observer against the collectors, core placement through the runner; the validation runs that read the clock are by name (validate.py), never here"
+python3 tests/bench/test_validate.py
+
 step "release voice"
 tools/release_voice.sh
 

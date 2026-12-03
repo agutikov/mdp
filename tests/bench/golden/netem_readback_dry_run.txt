@@ -1,0 +1,33 @@
+# the namespaces must be up (tools/env/netns.sh up); the pair is clean at the end (netem.sh down)
++ tools/env/netns.sh check
+# --- configured loss 1 %, 200000 datagrams at 40000 msg/s
++ tools/env/netem.sh --on a --loss 1 up
++ tools/env/netem.sh --on a --loss 1 check
++ ip netns exec mdp-a tc -s qdisc show dev mdp-a0    # read
++ ip netns exec mdp-b build/bench-release/tools/bench/udp_mmsg --listen 10.78.0.2:19600 --expect-sources 1 --profile iops --size 1KiB --chunk 1024 --batch 1 --pattern uni --quiet --json /tmp/netem_readback_DIR/rx0.json &
++ ip netns exec mdp-a build/bench-release/tools/bench/udp_mmsg --listen 10.78.0.1:0 --dest 10.78.0.2:19600 --profile iops --size 1KiB --chunk 1024 --batch 1 --pattern uni --quiet --count 200000 --rate 40000 --json /tmp/netem_readback_DIR/tx0.json
++ ip netns exec mdp-a tc -s qdisc show dev mdp-a0    # read
+# verdicts (bound 5 standard deviations of the binomial):
+#   qdisc:    dropped / (sent + dropped) of the counters' difference, against 1 %
+#   receiver: 1 - verified / sent of the pair's summaries (/tmp/netem_readback_DIR/tx0.json, /tmp/netem_readback_DIR/rx0.json), against 1 %
+# --- configured loss 5 %, 200000 datagrams at 40000 msg/s
++ tools/env/netem.sh --on a --loss 5 up
++ tools/env/netem.sh --on a --loss 5 check
++ ip netns exec mdp-a tc -s qdisc show dev mdp-a0    # read
++ ip netns exec mdp-b build/bench-release/tools/bench/udp_mmsg --listen 10.78.0.2:19601 --expect-sources 1 --profile iops --size 1KiB --chunk 1024 --batch 1 --pattern uni --quiet --json /tmp/netem_readback_DIR/rx1.json &
++ ip netns exec mdp-a build/bench-release/tools/bench/udp_mmsg --listen 10.78.0.1:0 --dest 10.78.0.2:19601 --profile iops --size 1KiB --chunk 1024 --batch 1 --pattern uni --quiet --count 200000 --rate 40000 --json /tmp/netem_readback_DIR/tx1.json
++ ip netns exec mdp-a tc -s qdisc show dev mdp-a0    # read
+# verdicts (bound 5 standard deviations of the binomial):
+#   qdisc:    dropped / (sent + dropped) of the counters' difference, against 5 %
+#   receiver: 1 - verified / sent of the pair's summaries (/tmp/netem_readback_DIR/tx1.json, /tmp/netem_readback_DIR/rx1.json), against 5 %
+# --- configured loss 20 %, 200000 datagrams at 40000 msg/s
++ tools/env/netem.sh --on a --loss 20 up
++ tools/env/netem.sh --on a --loss 20 check
++ ip netns exec mdp-a tc -s qdisc show dev mdp-a0    # read
++ ip netns exec mdp-b build/bench-release/tools/bench/udp_mmsg --listen 10.78.0.2:19602 --expect-sources 1 --profile iops --size 1KiB --chunk 1024 --batch 1 --pattern uni --quiet --json /tmp/netem_readback_DIR/rx2.json &
++ ip netns exec mdp-a build/bench-release/tools/bench/udp_mmsg --listen 10.78.0.1:0 --dest 10.78.0.2:19602 --profile iops --size 1KiB --chunk 1024 --batch 1 --pattern uni --quiet --count 200000 --rate 40000 --json /tmp/netem_readback_DIR/tx2.json
++ ip netns exec mdp-a tc -s qdisc show dev mdp-a0    # read
+# verdicts (bound 5 standard deviations of the binomial):
+#   qdisc:    dropped / (sent + dropped) of the counters' difference, against 20 %
+#   receiver: 1 - verified / sent of the pair's summaries (/tmp/netem_readback_DIR/tx2.json, /tmp/netem_readback_DIR/rx2.json), against 20 %
++ tools/env/netem.sh --on a down

@@ -8,6 +8,9 @@ $FAKE_MODE says:
   crash   the requester exits with status 3 at once
   hang    both sleep for a long time (only a kill ends them)
 
+$FAKE_WIDEN=1 makes it give itself every CPU of the host before it binds its port (a process that escapes its pinning: the
+runner must flag the placement).
+
 It writes no summary: the runner's tests use it with --no-record to hold the orchestration (order, pinning, refusals,
 cleanup) without a measurement.
 """
@@ -22,6 +25,8 @@ def main():
     listen = argv[argv.index("--listen") + 1]
     host, port = listen.rsplit(":", 1)
     role = "req" if "--dest" in argv else "resp"
+    if os.environ.get("FAKE_WIDEN"):
+        os.sched_setaffinity(0, range(os.cpu_count() or 1))
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((host, int(port)))
     with open(os.environ["FAKE_LOG"], "a") as f:

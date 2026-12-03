@@ -1,0 +1,33 @@
+# The harness validation: a responder of known cost (the stub of tools/bench/validate), requests open 8 and 64.
+name = "validate_known_cost"
+description = "The harness validation: a responder of known cost (the stub of tools/bench/validate), requests open 8 and 64."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only", "validation"]
+variants = ["tcp_framed"]
+
+[vary]
+parameter = "outstanding"
+values = [8, 64]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 3
+warmup = "1s"
+duration = "5s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

@@ -1,0 +1,33 @@
+# The harness validation: loss 0, 1, 5 and 20 % of one-way 1 KiB messages through tools/udp_shim.py, raw UDP.
+name = "validate_loss_shim"
+description = "The harness validation: loss 0, 1, 5 and 20 % of one-way 1 KiB messages through tools/udp_shim.py, raw UDP."
+class = "iops"
+status = "ready"
+labels = ["validation"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "loss"
+values = [0, 1, 5, 20]
+
+[pinned]
+pattern = "uni"
+size = "1KiB"
+cores = 4
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 3
+warmup = "1s"
+duration = "4s"
+
+[environment]
+kind = "loopback"
+loss_via = "shim"
+
+[spread]
+statistic = "range_over_median"
+limit = "25%"
