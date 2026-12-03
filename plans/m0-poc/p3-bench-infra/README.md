@@ -16,7 +16,7 @@ answer requests supports it (S1).
 | --- | --- | --- |
 | [S1 Baseline peers](s1-baseline-peers.md) | (a) `iperf2` wrappers for TCP and UDP; (b) `tools/bench/udp_mmsg`: raw UDP with `sendmmsg`/`recvmmsg`, fixed and batched; (c) `tools/bench/tcp_framed`: length-prefixed messages over TCP, send batching, one connection per peer pair (O-009), buffer size flag 64 B–128 KiB. All speak the same payload pattern/verification and report the same summary schema as `mdp_peer`. | Each baseline verifies payloads and drains; self-consistency (bytes sent = received on loopback). |
 | [S2 Environment scripts](s2-environment-scripts.md) | `tools/env/` scripts: network namespaces + veth pair, `tc netem` loss/delay/duplicate/reorder/rate, MTU, GSO/TSO/GRO via `ethtool -K`, socket buffer sysctl values, governor and turbo checks, CPU isolation hints. Each has `up`, `down`, `show`, and **prints every command it would run with `--dry-run`**; a `check` mode verifies the state really holds (netem parameters read back with `tc -s qdisc`). | Dry-run output reviewed; owner-run `up`/`show`/`down` cycle log pasted into the stage report (**owner-run, pending**, O-067); `check` fails when state differs. |
-| [S3 Sweep definition (two classes)](s3-sweep-definition.md) | One TOML/YAML per sweep: variants (original / unoptimized / optimized / tcp / udp), one varied parameter, others pinned, repeats, warm-up, duration, cores, environment. Matrix of the ideas is a *list of sweep files*, not a Cartesian product (R-3). Every sweep declares its **class**: `iops` (sizes 64 B … ≤1 KiB, primary msg/s, CPU/msg, tail latency) or `bulk` (sizes 1 MiB … 64 MiB, primary goodput GB/s, CPU/byte); reports and plots for the two classes are separate and never share an axis. The baseline peers (S1) support the same two profiles (TCP framed, raw UDP, iperf2 at matching sizes). | Parser validates; unknown keys rejected; all matrix rows representable; sweep files committed. |
+| [S3 Sweep definition (two classes)](s3-sweep-definition.md) | One TOML/YAML per sweep: variants (original / unoptimized / optimized / tcp / udp), one varied parameter, others pinned, repeats, warm-up, duration, cores, environment. Matrix of the ideas is a *list of sweep files*, not a Cartesian product (R-3). Every sweep declares its **class**: `reqresp` (4 KiB request/response, the primary workload, first), `iops` (sizes 64 B … ≤1 KiB, primary msg/s, CPU/msg, tail latency) or `bulk` (sizes 1 MiB … 64 MiB, primary goodput GB/s, CPU/byte); reports and plots for the classes are separate and never share an axis. The baseline peers (S1) support the same two profiles (TCP framed, raw UDP, iperf2 at matching sizes). | Parser validates; unknown keys rejected; all matrix rows representable; sweep files committed. |
 | [S4 Runner](s4-runner.md) | `tools/bench/run.py`: reads a sweep, brings up the environment (calls `env/` — refuses if `check` fails), pins cores with `taskset`, starts peers, collectors (`pidstat`, `ss -tin`/`-uam`, `nstat`, `perf stat`/`perf record` optional), warms up, measures, drains, tears down; writes `runs/<sweep>/<run-id>/` (git-ignored) with raw outputs, environment fingerprint (kernel, governor, CPU model, NIC, git commit, build flags, dirty flag) and the verdicts of P2. | A dry run on loopback reproduces numbers within the sweep's stated spread across two invocations; a run with a dirty tree is flagged in its fingerprint. |
 | [S5 Aggregation and reports](s5-aggregation-reports.md) | `tools/bench/report.py`: per-point median, spread (min/max and IQR), repeat count, flagged ineligible runs (failed verdict, missing collector, governor not performance); results tables committed under `results/`; plots (throughput vs parameter, latency–throughput curves, CPU efficiency) as source + rendered files with hash stamp. | Same raw runs → byte-identical results and plots (`--check`). |
 | [S6 Validation of the harness](s6-harness-validation.md) | Known-answer checks: calibrate with a trivial echo of known cost; verify netem loss reads back as configured (count drops); verify core placement from `/proc`; verify warm-up removal changes the number only when the system is not in steady state. A harness that cannot reproduce itself blocks P4. | Report with the checks and their output. |
@@ -106,3 +106,40 @@ Written, owner-run cycle pending (O-067, defaults O-068, O-069): [tools/env/READ
 stage notes in [s2-environment-scripts.md](s2-environment-scripts.md). Held without root by
 `python3 tests/env/test_env_scripts.py` (gate step): lint, dry-run goldens, `check` against canned state, no command that
 changes anything reached.
+
+### S3 Sweep definition
+
+Done. [tools/bench/README.md](../../../tools/bench/README.md) ("Sweeps"): TOML files in `tools/bench/sweeps/` (O-070), strict
+parser `tools/bench/sweep.py`, expansion `tools/bench/plan.py` (`--dry-run`, `--json`, `--summary`), the matrix as data
+`sweeps/matrix.toml` and the generated [COVERAGE.md](../../../tools/bench/sweeps/COVERAGE.md) (`tools/bench/coverage.py`, in
+`tools/generators.list`). 41 files: 26 of class `reqresp` (the Q-013 files first: `--outstanding` 1 to 4096 in the MTU 9000 / 4 KiB
+and MTU 1500 / 1 KiB forms, the read and write forms, loss 0 / 0.1 / 1 / 5 % by the filter and by netem, N:1 incast, the 64 and
+256 MiB transfer, recovery after a burst, 4096 against 4160, and one file per further row of the ideas), 13 `iops`, 2 `bulk`.
+Defaults O-070..O-074. Held by `python3 tests/bench/test_sweep.py` and `tools/bench/plan.py --all --check` (gate step "sweep
+files") and by `tools/bench/coverage.py --check` (generators): units, every committed file, one case per rule of the format,
+the plans against the flags of the built programs and against the `--dry-run` of `tools/env`, every
+entry of the matrix covered by what some file varies or out with its reason (MTU 576). No timing assertion.
+
+```
+$ tools/bench/plan.py --all --summary | head -3
+cores_iops                         iops     ready                 cores         5 points x 5 variants x 5 repeats =  125 runs
+loss_wide                          iops     ready                 loss         12 points x 1 variants x 5 repeats =   60 runs
+loss_wide_netns                    iops     needs_owner_hardware  loss         12 points x 3 variants x 5 repeats =  180 runs
+$ tools/bench/plan.py tools/bench/sweeps/reqresp_read_outstanding.toml --dry-run | sed -n 1,11p
+reqresp_read_outstanding/unoptimized/outstanding=1/r1  [reqresp, ready]
+  labels: loopback-only, loopback
+  cpu budget: 4, duration 10s, warm-up 2s, seed 1
+  environment loopback
+    check    tools/env/loopback.sh check
+    check    tools/env/cpu.sh check
+  build: tools/bench_build.sh
+  resp (responder): '{mdp_peer}' --listen '{listen:resp}' ... --block-size 4KiB --config ... --pattern reqresp --expect-sources 1 --answer-size 4096
+  req (requester): '{mdp_peer}' --listen '{listen:req}' ... --pattern reqresp --size 64 --duration 10s --warmup 2s --seed 1 --dest '{addr:resp}' --outstanding 64
+$ tools/bench/coverage.py --check
+coverage: ok
+```
+
+`mdp_peer --answer-size` (read form: `--size 64` at the requester, `--answer-size 4KiB` at the responder; write form the
+reverse), scenario `answer_size` of `tests/peer/run_peer_tests.py` and its refusals. A run of the read form, 5000 requests with
+64 B requests and 4 KiB answers: requester `responses_received` 5000, `rx_verified_bytes` 20480000 (5000 x 4096), responder
+`rx_verified_bytes` 320000 (5000 x 64), both sides eligible with no verdict failed.

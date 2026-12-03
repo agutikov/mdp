@@ -12,7 +12,9 @@
 
 ## Files in scope
 
-`sweeps/`, `tools/bench/plan.py`, `tests/bench/`; `src/peer/` and `docs/peer.md` for the answer-size option.
+`tools/bench/sweeps/` (the files, `matrix.toml`, the generated `COVERAGE.md`), `tools/bench/sweep.py` (parser), `plan.py`
+(expansion, `--dry-run`), `coverage.py` (generator), `tests/bench/test_sweep.py`; `src/peer/`, `tests/peer/` and `docs/peer.md` for
+the answer-size option.
 
 ## Exit criteria
 
@@ -21,3 +23,15 @@
 ## Sweeps after the last edit
 
 Gate (parser tests, coverage `--check`).
+
+## State
+
+**Done.** Format, parser, expansion, 41 sweep files, the matrix and its coverage table, the answer-size option; defaults
+O-070..O-074. The format is described in [tools/bench/README.md](../../../tools/bench/README.md) ("Sweeps"); evidence in the
+[phase README](README.md).
+
+- Located in `tools/bench/` (not a root `sweeps/`): the parser and the plan are process tools next to the baselines.
+- Not built: the option that holds one chosen message back through the filter (P4-S7), see O-074.
+- Left for S4: the runner that substitutes the placeholders of a plan (`{listen:NAME}`, `{addr:NAME}`, `{out}`, the calibrated
+  reference rate), starts the environment commands and the drivers (`calibrate`, `restart`, `outage`, `heterogeneous`) that
+  `plan.py` lists.
