@@ -24,3 +24,5 @@ a run failed with the series above the collectors' peak: yes
 that is still growing after it (the sender's queue, 16 MiB resident) is read higher by a sampler that runs to the end. The bound
 of 2 % and a page was chosen for processes of tens of megabytes at rest. Not changed here: the owner's choice of what the check
 may assume about the collectors' last look (ledger).
+
+**Seen again in P4-S3:** one repeat of the stage's sweeps (`msgsize_iops`, library, 256 B, repeat 5: the series reads 13295616 bytes resident, the collectors' peak is 13025280, 2.1 %) ended `failed` with the same message; the runner took it again when invoked again and the second take completed.

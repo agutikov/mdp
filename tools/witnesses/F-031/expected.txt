@@ -1,0 +1,3 @@
+reqresp_outstanding_mtu1500 tcp_framed.outstanding=4096: complete; failed verdicts: bounded_memory
+reqresp_outstanding_mtu1500 udp_mmsg.outstanding=1024: complete; failed verdicts: bounded_memory, eventual_completion, loss_accounting, unique_delivery
+reqresp_size udp_mmsg.size=65536: failed (timeout after 70 s); failed verdicts: eventual_completion, loss_accounting, unique_delivery
