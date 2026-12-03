@@ -1,0 +1,11 @@
+sweep,run_id,variant,parameter,value,repeat,state,kind,orientation_only,commit,reasons,messages_per_s,payload_gbytes_per_s,rtt_p50_us,rtt_p99_us,rtt_p999_us,cpu_ns_per_unit,cpu_ns_per_byte
+reqresp_mixed_transfer_256mib,unoptimized.transfer=0.r1.1e34858591,unoptimized,transfer,0,1,complete,used,yes,a0411596e25e,,28718.45,0.117630771,2621.439,2883.583,3145.727,27543.006,6.72436671
+reqresp_mixed_transfer_256mib,unoptimized.transfer=0.r2.46058d0b35,unoptimized,transfer,0,2,complete,used,yes,a0411596e25e,,28365.8957,0.116186709,2621.439,2883.583,3145.727,27677.9405,6.75730968
+reqresp_mixed_transfer_256mib,unoptimized.transfer=0.r3.10f9599417,unoptimized,transfer,0,3,complete,used,yes,a0411596e25e,,28449.248,0.11652812,2621.439,2883.583,3407.871,27854.5556,6.80042862
+reqresp_mixed_transfer_256mib,unoptimized.transfer=0.r4.f894f77426,unoptimized,transfer,0,4,complete,used,yes,a0411596e25e,,28443.3372,0.116503909,2621.439,2883.583,3407.871,27945.7774,6.82269956
+reqresp_mixed_transfer_256mib,unoptimized.transfer=0.r5.557036bcdd,unoptimized,transfer,0,5,complete,used,yes,a0411596e25e,,28644.4536,0.117327682,2621.439,2883.583,3145.727,27855.7533,6.80072103
+reqresp_mixed_transfer_256mib,unoptimized.transfer=268435456.r1.5b73ac1273,unoptimized,transfer,256MiB,1,complete,used,yes,a0411596e25e,,21066.7972,0.0862896013,2359.295,5242.879,134217.727,44645.4723,10.8997735
+reqresp_mixed_transfer_256mib,unoptimized.transfer=268435456.r2.e681178930,unoptimized,transfer,256MiB,2,complete,used,yes,a0411596e25e,,19834.3645,0.0812415568,2359.295,4718.591,218103.807,48440.89,11.8263892
+reqresp_mixed_transfer_256mib,unoptimized.transfer=268435456.r3.2febbddeab,unoptimized,transfer,256MiB,3,complete,used,yes,a0411596e25e,,20077.8532,0.0822388866,2359.295,5242.879,204935.62,48438.4263,11.8257877
+reqresp_mixed_transfer_256mib,unoptimized.transfer=268435456.r4.78835f88b5,unoptimized,transfer,256MiB,4,complete,excluded,yes,a0411596e25e,"placement: Cpus_allowed_list differs from 2,4,6,8: {'xfer': '16'}",20518.5605,0.0840440239,2359.295,5242.879,134217.727,45823.5624,11.1873932
+reqresp_mixed_transfer_256mib,unoptimized.transfer=268435456.r5.7c12c3eda5,unoptimized,transfer,256MiB,5,complete,excluded,yes,a0411596e25e,"placement: Cpus_allowed_list differs from 2,4,6,8: {'xfer': '16'}",19899.4356,0.0815080884,2359.295,5242.879,203765.126,48956.1676,11.9521893

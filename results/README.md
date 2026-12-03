@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | 213877bb54f7, 382614a50500, 975e2ede86c4, 9ce03a2ba656, a1763310baf1, c473e7a49c9a |
-| runs | 1002 |
+| commit | 213877bb54f7, 382614a50500, 975e2ede86c4, 9ce03a2ba656, a0411596e25e, a1763310baf1, c473e7a49c9a |
+| runs | 1137 |
 
 ## Sweeps
 
@@ -27,11 +27,18 @@ What the runs in the numbers ran on.
 | [blocksize_bulk](blocksize_bulk.md) | bulk | block_size | 3 | 15 | 0 | 0 | 0 | orientation only |
 | [blocksize_iops](blocksize_iops.md) | iops | block_size | 3 | 15 | 0 | 0 | 0 | orientation only |
 | [cores_iops](cores_iops.md) | iops | cores | 21 | 75 | 30 | 0 | 0 | no numbers, orientation only |
+| [loss_wide](loss_wide.md) | iops | loss | 9 | 44 | 0 | 16 | 0 | orientation only |
+| [loss_wide_shim](loss_wide_shim.md) | iops | loss | 9 | 18 | 0 | 6 | 0 | orientation only |
 | [msgsize_bulk](msgsize_bulk.md) | bulk | size | 8 | 25 | 25 | 0 | 0 | no numbers, orientation only |
 | [msgsize_bulk_8k](msgsize_bulk_8k.md) | bulk | size | 8 | 37 | 3 | 0 | 0 | orientation only |
 | [msgsize_bulk_large](msgsize_bulk_large.md) | bulk | size | 9 | 30 | 15 | 0 | 0 | no numbers, orientation only |
 | [msgsize_iops](msgsize_iops.md) | iops | size | 30 | 124 | 51 | 0 | 0 | no numbers, orientation only |
+| [reqresp_burst_loss](reqresp_burst_loss.md) | reqresp | burst_loss | 4 | 20 | 0 | 0 | 0 | orientation only |
 | [reqresp_cores](reqresp_cores.md) | reqresp | cores | 15 | 75 | 0 | 0 | 0 | orientation only |
+| [reqresp_loss](reqresp_loss.md) | reqresp | loss | 4 | 20 | 0 | 0 | 0 | orientation only |
+| [reqresp_mixed_loss](reqresp_mixed_loss.md) | reqresp | loss | 3 | 15 | 0 | 0 | 0 | orientation only |
+| [reqresp_mixed_transfer_256mib](reqresp_mixed_transfer_256mib.md) | reqresp | transfer | 2 | 8 | 2 | 0 | 0 | orientation only |
+| [reqresp_mixed_transfer_64mib](reqresp_mixed_transfer_64mib.md) | reqresp | transfer | 2 | 10 | 0 | 0 | 0 | orientation only |
 | [reqresp_outstanding_mtu1500](reqresp_outstanding_mtu1500.md) | reqresp | outstanding | 38 | 174 | 15 | 6 | 0 | no numbers, orientation only |
 | [reqresp_outstanding_mtu9000](reqresp_outstanding_mtu9000.md) | reqresp | outstanding | 37 | 175 | 9 | 11 | 0 | no numbers, orientation only |
 | [reqresp_read_outstanding](reqresp_read_outstanding.md) | reqresp | outstanding | 13 | 65 | 0 | 0 | 0 | orientation only |

@@ -17,8 +17,19 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | 213877bb54f7, 382614a50500, c473e7a49c9a |
-| runs | 656 |
+| commit | 213877bb54f7, 382614a50500, a0411596e25e, c473e7a49c9a |
+| runs | 729 |
+
+## reqresp_burst_loss
+
+Parameter `burst_loss`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_burst_loss.md](reqresp_burst_loss.md).
+
+| burst_loss | unoptimized |
+| --- | --- |
+| 1/16 | 10666 (1.6%)* |
+| 1/1 | 10723 (1.2%)* |
+| 1/4 | 10806 (0.9%)* |
+| 1/64 | 10296 (0.0%)* |
 
 ## reqresp_cores
 
@@ -31,6 +42,45 @@ Parameter `cores`; median of `messages_per_s` with the spread (range / median) i
 | 4 | 146041 (6.8%)* | 190616 (3.3%)* | 28427 (0.9%)* |
 | 8 | 150143 (0.5%)* | 190287 (0.5%)* | 30124 (2.0%)* |
 | unrestricted | 150019 (0.5%)* | 190193 (0.8%)* | 30245 (5.0%)* |
+
+## reqresp_loss
+
+Parameter `loss`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_loss.md](reqresp_loss.md).
+
+| loss | unoptimized |
+| --- | --- |
+| 0 | 28592 (1.4%)* |
+| 0.1 | 24828 (1.6%)* |
+| 1 | 10896 (3.6%)* |
+| 5 | 2677 (4.1%)* |
+
+## reqresp_mixed_loss
+
+Parameter `loss`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_mixed_loss.md](reqresp_mixed_loss.md).
+
+| loss | unoptimized |
+| --- | --- |
+| 0.1 | 24505 (4.2%)* |
+| 1 | 10934 (2.4%)* |
+| 5 | 2758 (3.1%)* |
+
+## reqresp_mixed_transfer_256mib
+
+Parameter `transfer`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_mixed_transfer_256mib.md](reqresp_mixed_transfer_256mib.md).
+
+| transfer | unoptimized |
+| --- | --- |
+| 0 | 28449 (1.2%)* |
+| 256MiB | 20078 (6.1%)* |
+
+## reqresp_mixed_transfer_64mib
+
+Parameter `transfer`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_mixed_transfer_64mib.md](reqresp_mixed_transfer_64mib.md).
+
+| transfer | unoptimized |
+| --- | --- |
+| 0 | 28473 (0.8%)* |
+| 64MiB | 25136 (5.9%)* |
 
 ## reqresp_outstanding_mtu1500
 

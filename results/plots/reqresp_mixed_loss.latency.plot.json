@@ -1,0 +1,105 @@
+{
+ "class": "reqresp",
+ "kind": "latency",
+ "note": "median of the repeats, bars from the smallest to the largest; percentiles of the worst load source",
+ "orientation_only": true,
+ "series": [
+  {
+   "annotate": true,
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized p50",
+   "marker": "o",
+   "points": [
+    [
+     24505.04575405547,
+     2359.295,
+     2359.295,
+     2359.295,
+     "0.1"
+    ],
+    [
+     10934.326158798343,
+     2359.295,
+     2359.295,
+     2359.295,
+     "1"
+    ],
+    [
+     2758.106945941592,
+     1179.647,
+     1179.647,
+     1179.647,
+     "5"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dash",
+   "label": "unoptimized p99",
+   "marker": "o",
+   "points": [
+    [
+     24505.04575405547,
+     4718.591,
+     3932.159,
+     5767.167,
+     "0.1"
+    ],
+    [
+     10934.326158798343,
+     218103.807,
+     218103.807,
+     218103.807,
+     "1"
+    ],
+    [
+     2758.106945941592,
+     218103.807,
+     218103.807,
+     218103.807,
+     "5"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dot",
+   "label": "unoptimized p99.9",
+   "marker": "o",
+   "points": [
+    [
+     24505.04575405547,
+     218103.807,
+     218103.807,
+     218103.807,
+     "0.1"
+    ],
+    [
+     10934.326158798343,
+     218103.807,
+     218103.807,
+     218103.807,
+     "1"
+    ],
+    [
+     2758.106945941592,
+     603979.775,
+     603979.775,
+     603979.775,
+     "5"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_mixed_loss",
+ "title": "round-trip latency vs throughput (points labelled by loss)",
+ "xlabel": "requests per second",
+ "xscale": "linear",
+ "xticks": [],
+ "ylabel": "round trip (us)",
+ "yscale": "log"
+}

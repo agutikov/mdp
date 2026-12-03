@@ -1,0 +1,126 @@
+{
+ "class": "reqresp",
+ "kind": "latency",
+ "note": "median of the repeats, bars from the smallest to the largest; percentiles of the worst load source",
+ "orientation_only": true,
+ "series": [
+  {
+   "annotate": true,
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized p50",
+   "marker": "o",
+   "points": [
+    [
+     28592.221054129226,
+     2621.439,
+     2621.439,
+     2621.439,
+     "0"
+    ],
+    [
+     24828.365231633525,
+     2359.295,
+     2359.295,
+     2359.295,
+     "0.1"
+    ],
+    [
+     10895.657710126403,
+     2359.295,
+     2359.295,
+     2359.295,
+     "1"
+    ],
+    [
+     2676.5655822136073,
+     1310.719,
+     1310.719,
+     1572.863,
+     "5"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dash",
+   "label": "unoptimized p99",
+   "marker": "o",
+   "points": [
+    [
+     28592.221054129226,
+     2883.583,
+     2883.583,
+     3145.727,
+     "0"
+    ],
+    [
+     24828.365231633525,
+     3145.727,
+     2883.583,
+     3145.727,
+     "0.1"
+    ],
+    [
+     10895.657710126403,
+     218103.807,
+     218103.807,
+     218103.807,
+     "1"
+    ],
+    [
+     2676.5655822136073,
+     218103.807,
+     218103.807,
+     218103.807,
+     "5"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dot",
+   "label": "unoptimized p99.9",
+   "marker": "o",
+   "points": [
+    [
+     28592.221054129226,
+     3407.871,
+     3145.727,
+     3407.871,
+     "0"
+    ],
+    [
+     24828.365231633525,
+     218103.807,
+     203717.739,
+     218103.807,
+     "0.1"
+    ],
+    [
+     10895.657710126403,
+     218103.807,
+     218103.807,
+     218103.807,
+     "1"
+    ],
+    [
+     2676.5655822136073,
+     603979.775,
+     603979.775,
+     603979.775,
+     "5"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_loss",
+ "title": "round-trip latency vs throughput (points labelled by loss)",
+ "xlabel": "requests per second",
+ "xscale": "linear",
+ "xticks": [],
+ "ylabel": "round trip (us)",
+ "yscale": "log"
+}

@@ -1,0 +1,47 @@
+{
+ "class": "reqresp",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     27854.55561843983,
+     27543.006042866906,
+     27945.777397926573,
+     "0"
+    ],
+    [
+     268435456.0,
+     48438.42629199359,
+     44645.47231931239,
+     48440.89004869171,
+     "256MiB"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_mixed_transfer_256mib",
+ "title": "CPU per request vs transfer",
+ "xlabel": "background transfer",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "0"
+  ],
+  [
+   268435456.0,
+   "256MiB"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per request",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

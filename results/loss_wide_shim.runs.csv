@@ -1,0 +1,25 @@
+sweep,run_id,variant,parameter,value,repeat,state,kind,orientation_only,commit,reasons,messages_per_s,payload_gbytes_per_s,rtt_p50_us,rtt_p99_us,rtt_p999_us,cpu_ns_per_unit,cpu_ns_per_byte
+loss_wide_shim,unoptimized.loss=0.0.r1.ef4096ff5c,unoptimized,loss,0,1,complete,used,yes,a0411596e25e,,340120.625,0.34828352,,,,6618.5547,6.46343232
+loss_wide_shim,unoptimized.loss=0.0.r2.b1ef63f600,unoptimized,loss,0,2,complete,used,yes,a0411596e25e,,344694.015,0.352966672,,,,6545.13751,6.39173585
+loss_wide_shim,unoptimized.loss=0.001.r1.e13c681585,unoptimized,loss,0.001,1,complete,used,yes,a0411596e25e,,323020.552,0.330773045,,,,6281.9221,6.13468955
+loss_wide_shim,unoptimized.loss=0.001.r2.5906162028,unoptimized,loss,0.001,2,complete,used,yes,a0411596e25e,,323944.926,0.331719605,,,,6255.37391,6.10876359
+loss_wide_shim,unoptimized.loss=0.01.r1.dd26da8e12,unoptimized,loss,0.01,1,complete,used,yes,a0411596e25e,,315178.695,0.322742983,,,,6466.82317,6.315257
+loss_wide_shim,unoptimized.loss=0.01.r2.b2afa8fb83,unoptimized,loss,0.01,2,complete,used,yes,a0411596e25e,,317312.794,0.324928301,,,,6462.89433,6.31142024
+loss_wide_shim,unoptimized.loss=0.1.r1.3f20e32f6b,unoptimized,loss,0.1,1,complete,used,yes,a0411596e25e,,252935.663,0.259006119,,,,6630.31821,6.47492013
+loss_wide_shim,unoptimized.loss=0.1.r2.6786c345fc,unoptimized,loss,0.1,2,complete,used,yes,a0411596e25e,,267587.932,0.274010043,,,,6693.08068,6.5362116
+loss_wide_shim,unoptimized.loss=0.5.r1.bccf699ceb,unoptimized,loss,0.5,1,complete,used,yes,a0411596e25e,,131018.208,0.134162645,,,,7277.25056,7.10669
+loss_wide_shim,unoptimized.loss=0.5.r2.7f79461153,unoptimized,loss,0.5,2,complete,used,yes,a0411596e25e,,159021.126,0.162837633,,,,7103.83523,6.93733909
+loss_wide_shim,unoptimized.loss=1.0.r1.7664d31ffd,unoptimized,loss,1,1,complete,used,yes,a0411596e25e,,103479.935,0.105963453,,,,7656.82456,7.47736774
+loss_wide_shim,unoptimized.loss=1.0.r2.f8245bc25b,unoptimized,loss,1,2,complete,used,yes,a0411596e25e,,110590.935,0.113245118,,,,7664.36137,7.4847279
+loss_wide_shim,unoptimized.loss=10.0.r1.5bb6152911,unoptimized,loss,10,1,complete,used,yes,a0411596e25e,,18093.2007,0.0185274376,,,,12566.0942,12.2715764
+loss_wide_shim,unoptimized.loss=10.0.r2.80c67e8f72,unoptimized,loss,10,2,complete,used,yes,a0411596e25e,,25570.2806,0.0261839674,,,,12317.5983,12.0289046
+loss_wide_shim,unoptimized.loss=25.0.r1.2c0187e50a,unoptimized,loss,25,1,complete,used,yes,a0411596e25e,,472.962999,0.000484314111,,,,32787.508,32.0190507
+loss_wide_shim,unoptimized.loss=25.0.r2.5bad89d869,unoptimized,loss,25,2,complete,used,yes,a0411596e25e,,746.750866,0.000764672887,,,,29456.7394,28.7663471
+loss_wide_shim,unoptimized.loss=5.0.r1.2a1809943e,unoptimized,loss,5,1,complete,used,yes,a0411596e25e,,37034.7751,0.0379236097,,,,9388.28517,9.16824723
+loss_wide_shim,unoptimized.loss=5.0.r2.7be786cf07,unoptimized,loss,5,2,complete,used,yes,a0411596e25e,,44697.8456,0.0457705939,,,,9735.43906,9.50726471
+loss_wide_shim,unoptimized.loss=50.0.r1.563d929ae1,,,,,failed,not run,no,,"failed: timeout after 70 s (duration, drain and grace): still running: resp",,,,,,,
+loss_wide_shim,unoptimized.loss=50.0.r2.cd091c3407,,,,,failed,not run,no,,"failed: timeout after 70 s (duration, drain and grace): still running: resp",,,,,,,
+loss_wide_shim,unoptimized.loss=75.0.r1.44315045dd,,,,,failed,not run,no,,"failed: timeout after 70 s (duration, drain and grace): still running: resp",,,,,,,
+loss_wide_shim,unoptimized.loss=75.0.r2.6fd49fe862,,,,,failed,not run,no,,"failed: timeout after 70 s (duration, drain and grace): still running: resp",,,,,,,
+loss_wide_shim,unoptimized.loss=90.0.r1.6f5a980561,,,,,failed,not run,no,,"failed: timeout after 70 s (duration, drain and grace): still running: resp",,,,,,,
+loss_wide_shim,unoptimized.loss=90.0.r2.39c6584ea9,,,,,failed,not run,no,,"failed: timeout after 70 s (duration, drain and grace): still running: resp",,,,,,,

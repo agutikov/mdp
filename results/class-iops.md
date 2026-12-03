@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | 382614a50500, 975e2ede86c4, 9ce03a2ba656, a1763310baf1, c473e7a49c9a |
-| runs | 239 |
+| commit | 382614a50500, 975e2ede86c4, 9ce03a2ba656, a0411596e25e, a1763310baf1, c473e7a49c9a |
+| runs | 301 |
 
 ## blocksize_iops
 
@@ -41,6 +41,38 @@ Parameter `cores`; median of `messages_per_s` with the spread (range / median) i
 | 4 | - | - | 488517 (2.5%)* | 724395 (0.7%)* | 343602 (5.5%)* |
 | 8 | - | - | 490199 (3.4%)* | 721676 (0.9%)* | 349296 (0.5%)* |
 | unrestricted | - | - | 488042 (4.5%)* | 722779 (2.4%)* | 340962 (5.5%)* |
+
+## loss_wide
+
+Parameter `loss`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [loss_wide.md](loss_wide.md).
+
+| loss | unoptimized |
+| --- | --- |
+| 0 | 339411 (5.9%)* |
+| 0.001 | 337848 (9.6%)* |
+| 0.01 | 301043 (21.0%)* |
+| 0.1 | 222081 (32.8%)* |
+| 0.5 | 140825 (17.0%)* |
+| 1 | 117481 (14.3%)* |
+| 5 | 44098 (26.7%)* |
+| 10 | 16747 (103.5%)* |
+| 25 | 393.6 (132.1%)* |
+
+## loss_wide_shim
+
+Parameter `loss`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [loss_wide_shim.md](loss_wide_shim.md).
+
+| loss | unoptimized |
+| --- | --- |
+| 0 | 342407 (1.3%)* |
+| 0.001 | 323483 (0.3%)* |
+| 0.01 | 316246 (0.7%)* |
+| 0.1 | 260262 (5.6%)* |
+| 0.5 | 145020 (19.3%)* |
+| 1 | 107035 (6.6%)* |
+| 5 | 40866 (18.8%)* |
+| 10 | 21832 (34.2%)* |
+| 25 | 609.9 (44.9%)* |
 
 ## msgsize_iops
 

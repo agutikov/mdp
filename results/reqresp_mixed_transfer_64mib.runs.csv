@@ -1,0 +1,11 @@
+sweep,run_id,variant,parameter,value,repeat,state,kind,orientation_only,commit,reasons,messages_per_s,payload_gbytes_per_s,rtt_p50_us,rtt_p99_us,rtt_p999_us,cpu_ns_per_unit,cpu_ns_per_byte
+reqresp_mixed_transfer_64mib,unoptimized.transfer=0.r1.0f2c36160c,unoptimized,transfer,0,1,complete,used,yes,a0411596e25e,,28681.5182,0.117479499,2621.439,2883.583,3407.871,27632.2064,6.74614415
+reqresp_mixed_transfer_64mib,unoptimized.transfer=0.r2.eed07d8c81,unoptimized,transfer,0,2,complete,used,yes,a0411596e25e,,28473.491,0.116627419,2621.439,2883.583,3407.871,27781.1504,6.78250741
+reqresp_mixed_transfer_64mib,unoptimized.transfer=0.r3.9a3b3d9675,unoptimized,transfer,0,3,complete,used,yes,a0411596e25e,,28455.6734,0.116554438,2621.439,2883.583,3145.727,27810.4854,6.78966929
+reqresp_mixed_transfer_64mib,unoptimized.transfer=0.r4.d73a95dcf5,unoptimized,transfer,0,4,complete,used,yes,a0411596e25e,,28441.9391,0.116498183,2621.439,2883.583,3145.727,27406.0741,6.69093606
+reqresp_mixed_transfer_64mib,unoptimized.transfer=0.r5.dbdc0c35bb,unoptimized,transfer,0,5,complete,used,yes,a0411596e25e,,28631.6899,0.117275402,2621.439,2883.583,3670.015,27582.0532,6.7338997
+reqresp_mixed_transfer_64mib,unoptimized.transfer=67108864.r1.51718f9cd7,unoptimized,transfer,64MiB,1,complete,used,yes,a0411596e25e,,25135.8319,0.102956367,2359.295,33554.431,37748.735,36459.4109,8.90122337
+reqresp_mixed_transfer_64mib,unoptimized.transfer=67108864.r2.287e1b63d5,unoptimized,transfer,64MiB,2,complete,used,yes,a0411596e25e,,24559.1128,0.100594126,2359.295,33554.431,37748.735,37894.9773,9.25170344
+reqresp_mixed_transfer_64mib,unoptimized.transfer=67108864.r3.accaea33d9,unoptimized,transfer,64MiB,3,complete,used,yes,a0411596e25e,,25150.5991,0.103016854,2359.295,33554.431,37748.735,37496.4651,9.15441043
+reqresp_mixed_transfer_64mib,unoptimized.transfer=67108864.r4.10800f88ef,unoptimized,transfer,64MiB,4,complete,used,yes,a0411596e25e,,26035.2808,0.10664051,2359.295,33554.431,34728.876,35389.189,8.63993873
+reqresp_mixed_transfer_64mib,unoptimized.transfer=67108864.r5.c4dfe6b21e,unoptimized,transfer,64MiB,5,complete,used,yes,a0411596e25e,,24801.0833,0.101585237,2359.295,33554.431,37748.735,37969.2813,9.26984407
