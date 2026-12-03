@@ -6,16 +6,14 @@
 
 #include "oracle/oracle.h"
 
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
-static std::vector<std::byte> bytes(const std::string& s)
+static std::span<const std::byte> bytes(std::string_view s) // of a string literal: it lives as long as the program
 {
-    std::vector<std::byte> v;
-    for (char c : s) {
-        v.push_back(static_cast<std::byte>(c));
-    }
-    return v;
+    return std::as_bytes(std::span<const char>(s.data(), s.size()));
 }
 
 static bool has(const std::vector<std::string>& problems, const std::string& what)
