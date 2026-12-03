@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP run record (run.json)",
   "x-generated-by": "tools/gen_run_schema.py from the schemas of its parts and tools/collect/fields.py; do not edit",
-  "x-schema-version": 1,
+  "x-schema-version": 2,
   "x-parts": {
     "summary": 3,
     "stats": 12,
@@ -750,7 +750,7 @@
   ],
   "properties": {
     "run_schema": {
-      "const": 1,
+      "const": 2,
       "description": "Version of this record layout"
     },
     "fingerprint": {
@@ -1481,6 +1481,266 @@
           }
         }
       }
+    },
+    "bench": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "sweep",
+        "class",
+        "variant",
+        "parameter",
+        "value",
+        "repeat",
+        "seed",
+        "labels",
+        "duration_s",
+        "warmup_s",
+        "quick",
+        "cpu_budget",
+        "cpus",
+        "placement",
+        "orientation_only",
+        "orientation_reasons",
+        "flags",
+        "eligible",
+        "environment_checks",
+        "load_average",
+        "busy_share_of_cpus",
+        "drivers"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "name of the run's folder: the variant, the varied value and the repeat, and a hash of the sweep, variant, value, repeat, commit (with a hash of the uncommitted changes of a dirty tree), the quick override and the tag",
+          "x-unit": "text"
+        },
+        "sweep": {
+          "type": "string",
+          "description": "name of the sweep file",
+          "x-unit": "text"
+        },
+        "class": {
+          "type": "string",
+          "description": "class of the sweep: reqresp, iops or bulk",
+          "x-unit": "text"
+        },
+        "variant": {
+          "type": "string",
+          "description": "the program under measurement: unoptimized, optimized, original, tcp_framed, udp_mmsg, udp_raw, iperf_tcp or iperf_udp",
+          "x-unit": "text"
+        },
+        "parameter": {
+          "type": "string",
+          "description": "the one parameter the sweep varies",
+          "x-unit": "text"
+        },
+        "value": {
+          "description": "its value at this run",
+          "x-unit": "value"
+        },
+        "repeat": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "repeat number of this run within the sweep, from 1",
+          "x-unit": "number"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "seed given to the peers: the repeat number",
+          "x-unit": "number"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "what every result of this run is labelled with (the sweep's labels, the variant's, the environment's)",
+          "x-unit": "text"
+        },
+        "duration_s": {
+          "type": "number",
+          "description": "duration the peers were asked to generate for, the quick override applied",
+          "x-unit": "seconds"
+        },
+        "warmup_s": {
+          "type": "number",
+          "description": "warm-up the peers leave out of their rates, the quick override applied",
+          "x-unit": "seconds"
+        },
+        "quick": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "duration_s",
+                "warmup_s",
+                "repeats"
+              ],
+              "properties": {
+                "duration_s": {
+                  "type": "number",
+                  "description": "duration the peers were asked to generate for, the quick override applied",
+                  "x-unit": "seconds"
+                },
+                "warmup_s": {
+                  "type": "number",
+                  "description": "warm-up the peers leave out of their rates, the quick override applied",
+                  "x-unit": "seconds"
+                },
+                "repeats": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "repeats of the sweep after the override",
+                  "x-unit": "number"
+                }
+              }
+            }
+          ],
+          "description": "null, or the short form the sweep was run in (`--quick`): the duration, warm-up and repeats it was shortened to; such a run is never a result",
+          "x-unit": "section"
+        },
+        "cpu_budget": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "the CPUs the processes of the run share: the same for every variant of a point",
+          "x-unit": "cpus"
+        },
+        "cpus": {
+          "type": "string",
+          "description": "the CPU list every process was pinned to with taskset",
+          "x-unit": "text"
+        },
+        "placement": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "the `Cpus_allowed_list` of each process read from /proc after it started",
+          "x-unit": "text per process"
+        },
+        "orientation_only": {
+          "type": "boolean",
+          "description": "the host was not on mains power in the performance profile with the performance governor: the numbers are orientation only",
+          "x-unit": "boolean"
+        },
+        "orientation_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "why the run is orientation only (empty when it is not)",
+          "x-unit": "text"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "flag",
+              "category",
+              "detail"
+            ],
+            "properties": {
+              "flag": {
+                "type": "string",
+                "description": "name of the flag",
+                "x-unit": "text"
+              },
+              "category": {
+                "type": "string",
+                "description": "the eligibility class the flag belongs to: verdicts, collectors, governor, environment or clean_tree",
+                "x-unit": "text"
+              },
+              "detail": {
+                "type": "string",
+                "description": "what was seen",
+                "x-unit": "text"
+              }
+            }
+          },
+          "description": "everything that makes the run less than a result: verdict failed, collector missing, power state, dirty tree, build type, environment, noisy neighbour, placement",
+          "x-unit": "section"
+        },
+        "eligible": {
+          "type": "boolean",
+          "description": "no flag of a class the sweep requires (its `eligibility.require`) is set",
+          "x-unit": "boolean"
+        },
+        "environment_checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "status",
+              "exit_code"
+            ],
+            "properties": {
+              "command": {
+                "type": "string",
+                "description": "the check command as it was run",
+                "x-unit": "text"
+              },
+              "status": {
+                "type": "string",
+                "description": "held, differs or unavailable",
+                "x-unit": "text"
+              },
+              "exit_code": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "exit status of the check",
+                "x-unit": "status"
+              }
+            }
+          },
+          "description": "the `check` commands of tools/env that held before the run started (a run whose check did not hold is refused)",
+          "x-unit": "section"
+        },
+        "load_average": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "the 1, 5 and 15 minute load averages when the run started (information; the noisy-neighbour flag rests on the busy share of the run's CPUs)",
+          "x-unit": "load"
+        },
+        "busy_share_of_cpus": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/unavailable"
+            }
+          ],
+          "description": "share of the run's CPUs that other work used in the half second before the run started",
+          "x-unit": "ratio"
+        },
+        "reference_messages_per_s": {
+          "type": "number",
+          "description": "the closed-loop maximum of the same point and variant that an offered load is a percentage of",
+          "x-unit": "messages per second"
+        },
+        "drivers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "what the run's drivers did: a restart, an outage",
+          "x-unit": "text"
+        }
+      },
+      "description": "What the benchmark runner knew about the run (tools/bench/run.py): sweep, variant, value, repeat, CPUs, power state, flags and eligibility; absent from a run taken by hand"
     },
     "series": {
       "type": "object",

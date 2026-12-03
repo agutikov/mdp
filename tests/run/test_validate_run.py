@@ -130,6 +130,27 @@ class Damage(unittest.TestCase):
         self.fails(lambda r: r["fingerprint"]["cpu"].pop("model"), "missing model")
         self.fails(lambda r: r["verdicts"].pop("eligible"), "missing eligible")
 
+    def test_bench_section(self):
+        """The runner's section is optional, and strict when present: every key, every kind."""
+        bench = {"run_id": "unoptimized.outstanding=64.r1.0123456789", "sweep": "s", "class": "reqresp", "variant": "unoptimized",
+                 "parameter": "outstanding", "value": 64, "repeat": 1, "seed": 1, "labels": ["loopback"], "duration_s": 3.0, "warmup_s": 1.0,
+                 "quick": None, "cpu_budget": 4, "cpus": "2,4,6,8", "placement": {"req": "2,4,6,8"}, "orientation_only": True,
+                 "orientation_reasons": ["platform profile is balanced, not performance"],
+                 "flags": [{"flag": "power_state", "category": "governor", "detail": "x"}], "eligible": False,
+                 "environment_checks": [{"command": "c", "status": "held", "exit_code": 0}], "load_average": [0.1, 0.2, 0.3],
+                 "busy_share_of_cpus": {"available": False, "reason": "no /proc/stat"}, "drivers": []}
+        r = copy.deepcopy(RECORD)
+        r["bench"] = copy.deepcopy(bench)
+        self.assertEqual(errors_of(r), [])
+        r["bench"]["quick"] = {"duration_s": 3.0, "warmup_s": 1.0, "repeats": 3}
+        r["bench"]["reference_messages_per_s"] = 1234.5
+        self.assertEqual(errors_of(r), [])
+        self.fails(lambda r: r.__setitem__("bench", dict(bench, x=1)), "unknown field x")
+        for key in bench:
+            self.fails(lambda r, k=key: r.__setitem__("bench", {n: v for n, v in bench.items() if n != k}), key)
+        self.fails(lambda r: r.__setitem__("bench", dict(bench, orientation_only="yes")), "expected boolean")
+        self.fails(lambda r: r.__setitem__("bench", dict(bench, flags=[{"flag": "x"}])), "category")
+
     def test_optional_fields_may_be_absent(self):
         r = copy.deepcopy(RECORD)
         r["peers"][0]["collectors"]["process"].pop("cpu_share", None)
@@ -142,7 +163,7 @@ class Damage(unittest.TestCase):
         self.fails(lambda r: r["peers"][0]["summary"].__setitem__("msgs_per_s", None), "msgs_per_s")
         self.fails(lambda r: r["peers"][0]["summary"]["stats"]["counters"].__setitem__("tx_packets", 1.5), "tx_packets")
         self.fails(lambda r: r["peers"][0]["verdicts"]["verdicts"]["integrity"].__setitem__("status", "maybe"), "maybe")
-        self.fails(lambda r: r.__setitem__("run_schema", 2), "run_schema")
+        self.fails(lambda r: r.__setitem__("run_schema", 3), "run_schema")
         self.fails(lambda r: r["peers"][0]["summary"].__setitem__("schema", 99), "schema")
         self.fails(lambda r: r["peers"].clear(), "fewer than 1")
         self.fails(lambda r: r["series"].__setitem__("file", "other.csv"), "file")

@@ -1,4 +1,4 @@
-"""Every key of a collectors document and of a fingerprint, with its unit and meaning (the names the metric pages cite),
+"""Every key of a collectors document, of a fingerprint and of the benchmark section, with its unit and meaning (the names the metric pages cite),
 and the layout of both documents.
 
 FIELDS (collectors) and FINGERPRINT_FIELDS give each key its unit and meaning; COLLECTORS and FINGERPRINT give the shape.
@@ -170,6 +170,55 @@ FINGERPRINT_FIELDS = {
     "tools": ("section", "versions of the external programs the run used, by program name (iperf), as the program reports them; absent when it used none"),
     "python": ("text", "version of the python that recorded the run"),
     "label": ("text", "what the numbers are worth on this host: `orientation only: ...` unless on mains power in the performance profile"),
+}
+
+# The `bench` section of a run record (tools/bench/run.py): what the benchmark runner knew about the run besides what it
+# measured. Absent from a run taken by hand (tools/collect/run_collected.py, tools/bench/baseline.py).
+BENCH_FIELDS = {
+    "run_id": ("text", "name of the run's folder: the variant, the varied value and the repeat, and a hash of the sweep, variant, value, repeat, commit (with a hash of the uncommitted changes of a dirty tree), the quick override and the tag"),
+    "sweep": ("text", "name of the sweep file"),
+    "class": ("text", "class of the sweep: reqresp, iops or bulk"),
+    "variant": ("text", "the program under measurement: unoptimized, optimized, original, tcp_framed, udp_mmsg, udp_raw, iperf_tcp or iperf_udp"),
+    "parameter": ("text", "the one parameter the sweep varies"),
+    "value": ("value", "its value at this run"),
+    "repeat": ("number", "repeat number of this run within the sweep, from 1"),
+    "seed": ("number", "seed given to the peers: the repeat number"),
+    "labels": ("text", "what every result of this run is labelled with (the sweep's labels, the variant's, the environment's)"),
+    "duration_s": ("seconds", "duration the peers were asked to generate for, the quick override applied"),
+    "warmup_s": ("seconds", "warm-up the peers leave out of their rates, the quick override applied"),
+    "quick": ("section", "null, or the short form the sweep was run in (`--quick`): the duration, warm-up and repeats it was shortened to; such a run is never a result"),
+    "repeats": ("number", "repeats of the sweep after the override"),
+    "cpu_budget": ("cpus", "the CPUs the processes of the run share: the same for every variant of a point"),
+    "cpus": ("text", "the CPU list every process was pinned to with taskset"),
+    "placement": ("text per process", "the `Cpus_allowed_list` of each process read from /proc after it started"),
+    "orientation_only": ("boolean", "the host was not on mains power in the performance profile with the performance governor: the numbers are orientation only"),
+    "orientation_reasons": ("text", "why the run is orientation only (empty when it is not)"),
+    "flags": ("section", "everything that makes the run less than a result: verdict failed, collector missing, power state, dirty tree, build type, environment, noisy neighbour, placement"),
+    "flag": ("text", "name of the flag"),
+    "category": ("text", "the eligibility class the flag belongs to: verdicts, collectors, governor, environment or clean_tree"),
+    "detail": ("text", "what was seen"),
+    "eligible": ("boolean", "no flag of a class the sweep requires (its `eligibility.require`) is set"),
+    "environment_checks": ("section", "the `check` commands of tools/env that held before the run started (a run whose check did not hold is refused)"),
+    "command": ("text", "the check command as it was run"),
+    "status": ("text", "held, differs or unavailable"),
+    "exit_code": ("status", "exit status of the check"),
+    "load_average": ("load", "the 1, 5 and 15 minute load averages when the run started (information; the noisy-neighbour flag rests on the busy share of the run's CPUs)"),
+    "busy_share_of_cpus": ("ratio", "share of the run's CPUs that other work used in the half second before the run started"),
+    "reference_messages_per_s": ("messages per second", "the closed-loop maximum of the same point and variant that an offered load is a percentage of"),
+    "drivers": ("text", "what the run's drivers did: a restart, an outage"),
+}
+
+BENCH = {
+    "run_id": "s", "sweep": "s", "class": "s", "variant": "s", "parameter": "s", "value": "x", "repeat": "u", "seed": "u",
+    "labels": ["s"], "duration_s": "d", "warmup_s": "d",
+    "quick": ("or", "null", {"duration_s": "d", "warmup_s": "d", "repeats": "u"}),
+    "cpu_budget": "u", "cpus": "s", "placement": {"*": "s"},
+    "orientation_only": "b", "orientation_reasons": ["s"],
+    "flags": [{"flag": "s", "category": "s", "detail": "s"}], "eligible": "b",
+    "environment_checks": [{"command": "s", "status": "s", "exit_code": "u"}],
+    "load_average": ["d"], "busy_share_of_cpus": "d?",
+    "reference_messages_per_s?": "d",
+    "drivers": ["s"],
 }
 
 _SOCKET = {"local_port": "u", "rx_queue_peak": "u", "tx_queue_peak": "u", "drops": "u"}

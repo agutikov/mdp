@@ -33,7 +33,7 @@ OUT_JSON = os.path.join(ROOT, "docs", "run-schema.json")
 OUT_MD = os.path.join(ROOT, "docs", "run-record.md")
 
 # Changes with any field of the record added, removed or renamed, and whenever the schema of a part changes.
-RUN_SCHEMA_VERSION = 1
+RUN_SCHEMA_VERSION = 2
 RUN_FILE = "run.json"
 SERIES_FILE = "series.csv"
 PEER_COLUMN = "run_peer"
@@ -190,6 +190,8 @@ def build():
     unused = set(cf.FINGERPRINT_FIELDS) - cf.layout_keys(cf.FINGERPRINT)
     if unused:
         raise SystemExit("gen_run_schema: FINGERPRINT_FIELDS lists keys no fingerprint layout uses: %s" % sorted(unused))
+    if cf.layout_keys(cf.BENCH) != set(cf.BENCH_FIELDS):
+        raise SystemExit("gen_run_schema: BENCH and BENCH_FIELDS differ: %s" % sorted(cf.layout_keys(cf.BENCH) ^ set(cf.BENCH_FIELDS)))
 
     collectors = build_type(cf.COLLECTORS, cdocs, "collectors")
     collectors["x-collectors-version"] = None
@@ -198,6 +200,7 @@ def build():
     collectors["properties"]["collectors_version"]["const"] = common.VERSION
     fingerprint = build_type(cf.FINGERPRINT, fdocs, "fingerprint")
     fingerprint["properties"]["fingerprint_version"]["const"] = common.VERSION
+    bench = build_type(cf.BENCH, Docs(cf.BENCH_FIELDS, defs), "bench")
 
     summary_part = rename_refs(strip_meta(summary), "")
     summary_part["properties"]["stats"] = {"$ref": "#/$defs/stats", "description": summary["properties"]["stats"]["description"]}
@@ -241,6 +244,8 @@ def build():
         "fingerprint": dict(fingerprint, description="What the run ran on: kernel, CPU, power, build, source revision (fingerprint.py)"),
         "peers": {"type": "array", "minItems": 1, "items": peer_entry, "description": "One entry per mdp_peer process of the run"},
         "verdicts": run_verdicts,
+        "bench": dict(bench, description="What the benchmark runner knew about the run (tools/bench/run.py): sweep, variant, value, repeat, CPUs, "
+                                         "power state, flags and eligibility; absent from a run taken by hand"),
         "series": {"type": "object", "additionalProperties": False, "required": ["file", "rows"],
                    "description": "The time series of the run: a CSV file next to run.json, one row per sample and scope of every peer",
                    "properties": {"file": {"const": SERIES_FILE, "description": "File name"},
@@ -261,7 +266,7 @@ def build():
                           "the peer (a name of `peers`) and the other columns are those of stats-schema.json." % PEER_COLUMN,
         "type": "object",
         "additionalProperties": False,
-        "required": list(props),
+        "required": [n for n in props if n != "bench"],
         "properties": props,
         "$defs": {"unavailable": unavailable, "summary": summary_part, "stats": stats_part, **stats_defs,
                   "verdicts": verdicts_part, "collectors": collectors},
@@ -393,6 +398,7 @@ def markdown(schema, defs):
         "| `peers[].verdicts` | [metrics/verdict-fields.md](metrics/verdict-fields.md), definitions in [metrics/13-verdicts.md](metrics/13-verdicts.md) |",
         "| `peers[].collectors` | below |",
         "| `fingerprint` | below |",
+        "| `bench` | below |",
         "| `series.csv` | below |",
         "",
         "## `series.csv`",
@@ -416,6 +422,13 @@ def markdown(schema, defs):
     rows_of(cf.FINGERPRINT, fdocs, defs, "", rows)
     o += ["", "## Fingerprint (`fingerprint`)", "",
           "What the run ran on, read from the host and never changed; names that identify the host or its user are not recorded.", ""]
+    o += table(rows)
+    rows = []
+    rows_of(cf.BENCH, Docs(cf.BENCH_FIELDS, defs), defs, "", rows)
+    o += ["", "## Benchmark section (`bench`)", "",
+          "What the benchmark runner (`tools/bench/run.py`) knew about the run besides what it measured; absent from a run taken by hand.",
+          "A run is a result only when `orientation_only` is false and `eligible` is true; a run taken with the `--quick` override",
+          "(`quick` is not null) is never a result.", ""]
     o += table(rows)
     o.append("")
     return "\n".join(o)

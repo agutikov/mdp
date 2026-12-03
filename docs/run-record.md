@@ -5,7 +5,7 @@ Generated from the schemas of its parts and `tools/collect/fields.py` by `tools/
 A run is a folder with two files. `run.json` is one record of everything the run produced: what it ran on, for every
 peer the summary `mdp_peer` wrote, what the collectors read of its process and the host, its verdicts, and the verdicts
 of the run. `series.csv` is the statistics time series of every peer, one row per sample and scope. The machine-readable
-form of both is [run-schema.json](run-schema.json) (record layout version 1); `tools/validate_run.py DIR` checks a
+form of both is [run-schema.json](run-schema.json) (record layout version 2); `tools/validate_run.py DIR` checks a
 run against it: an unknown field, a missing field or a value of the wrong kind is an error.
 
 A figure of the collectors or of the fingerprint is a number, or `{"available": false, "reason": "..."}` when it could
@@ -21,6 +21,7 @@ Versions of the parts: summary 3, statistics 12, verdicts 1, collectors 1, finge
 | `fingerprint` | What the run ran on: kernel, CPU, power, build, source revision (fingerprint.py) |
 | `peers` | One entry per mdp_peer process of the run |
 | `verdicts` | The verdicts of the run, the peers' verdicts put together: a verdict is a fail if it failed at any peer, unavailable if it could not be judged at one, a pass if some peer passed it, not applicable if none had the role |
+| `bench` | What the benchmark runner knew about the run (tools/bench/run.py): sweep, variant, value, repeat, CPUs, power state, flags and eligibility; absent from a run taken by hand |
 | `series` | The time series of the run: a CSV file next to run.json, one row per sample and scope of every peer |
 
 `peers[]` has
@@ -42,6 +43,7 @@ The parts are described where their sources are:
 | `peers[].verdicts` | [metrics/verdict-fields.md](metrics/verdict-fields.md), definitions in [metrics/13-verdicts.md](metrics/13-verdicts.md) |
 | `peers[].collectors` | below |
 | `fingerprint` | below |
+| `bench` | below |
 | `series.csv` | below |
 
 ## `series.csv`
@@ -318,3 +320,45 @@ What the run ran on, read from the host and never changed; names that identify t
 | `tools` | map, optional | section |  | versions of the external programs the run used, by program name (iperf), as the program reports them; absent when it used none |
 | `python` | text | text |  | version of the python that recorded the run |
 | `label` | text | text |  | what the numbers are worth on this host: `orientation only: ...` unless on mains power in the performance profile |
+
+## Benchmark section (`bench`)
+
+What the benchmark runner (`tools/bench/run.py`) knew about the run besides what it measured; absent from a run taken by hand.
+A run is a result only when `orientation_only` is false and `eligible` is true; a run taken with the `--quick` override
+(`quick` is not null) is never a result.
+
+| Field | Type | Unit | Definition | Meaning |
+| --- | --- | --- | --- | --- |
+| `run_id` | text | text |  | name of the run's folder: the variant, the varied value and the repeat, and a hash of the sweep, variant, value, repeat, commit (with a hash of the uncommitted changes of a dirty tree), the quick override and the tag |
+| `sweep` | text | text |  | name of the sweep file |
+| `class` | text | text |  | class of the sweep: reqresp, iops or bulk |
+| `variant` | text | text |  | the program under measurement: unoptimized, optimized, original, tcp_framed, udp_mmsg, udp_raw, iperf_tcp or iperf_udp |
+| `parameter` | text | text |  | the one parameter the sweep varies |
+| `value` | any | value |  | its value at this run |
+| `repeat` | integer | number |  | repeat number of this run within the sweep, from 1 |
+| `seed` | integer | number |  | seed given to the peers: the repeat number |
+| `labels` | list | text |  | what every result of this run is labelled with (the sweep's labels, the variant's, the environment's) |
+| `duration_s` | number | seconds |  | duration the peers were asked to generate for, the quick override applied |
+| `warmup_s` | number | seconds |  | warm-up the peers leave out of their rates, the quick override applied |
+| `quick` | null or section | section |  | null, or the short form the sweep was run in (`--quick`): the duration, warm-up and repeats it was shortened to; such a run is never a result |
+| `quick.duration_s` | number | seconds |  | duration the peers were asked to generate for, the quick override applied |
+| `quick.warmup_s` | number | seconds |  | warm-up the peers leave out of their rates, the quick override applied |
+| `quick.repeats` | integer | number |  | repeats of the sweep after the override |
+| `cpu_budget` | integer | cpus |  | the CPUs the processes of the run share: the same for every variant of a point |
+| `cpus` | text | text |  | the CPU list every process was pinned to with taskset |
+| `placement` | map | text per process |  | the `Cpus_allowed_list` of each process read from /proc after it started |
+| `orientation_only` | boolean | boolean |  | the host was not on mains power in the performance profile with the performance governor: the numbers are orientation only |
+| `orientation_reasons` | list | text |  | why the run is orientation only (empty when it is not) |
+| `flags` | list | section |  | everything that makes the run less than a result: verdict failed, collector missing, power state, dirty tree, build type, environment, noisy neighbour, placement |
+| `flags[].flag` | text | text |  | name of the flag |
+| `flags[].category` | text | text |  | the eligibility class the flag belongs to: verdicts, collectors, governor, environment or clean_tree |
+| `flags[].detail` | text | text |  | what was seen |
+| `eligible` | boolean | boolean |  | no flag of a class the sweep requires (its `eligibility.require`) is set |
+| `environment_checks` | list | section |  | the `check` commands of tools/env that held before the run started (a run whose check did not hold is refused) |
+| `environment_checks[].command` | text | text |  | the check command as it was run |
+| `environment_checks[].status` | text | text |  | held, differs or unavailable |
+| `environment_checks[].exit_code` | integer | status |  | exit status of the check |
+| `load_average` | list | load |  | the 1, 5 and 15 minute load averages when the run started (information; the noisy-neighbour flag rests on the busy share of the run's CPUs) |
+| `busy_share_of_cpus` | number or unavailable | ratio |  | share of the run's CPUs that other work used in the half second before the run started |
+| `reference_messages_per_s` | number, optional | messages per second |  | the closed-loop maximum of the same point and variant that an offered load is a percentage of |
+| `drivers` | list | text |  | what the run's drivers did: a restart, an outage |

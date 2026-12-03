@@ -178,11 +178,11 @@ def build_section(build_dir):
     return out
 
 
-def git_section():
-    head, why = run(["git", "rev-parse", "HEAD"], cwd=REPO)
+def git_section(repo=REPO):
+    head, why = run(["git", "rev-parse", "HEAD"], cwd=repo)
     if head is None:
         return common.unavailable(why)
-    st, why = run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=REPO)
+    st, why = run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo)
     return common.ok(commit=head.strip(), dirty=or_unavailable(None if st is None else bool(st.strip()), why))
 
 
@@ -210,7 +210,7 @@ def scrub(obj, replacements):
     return obj
 
 
-def fingerprint(build_dir=None, interfaces=("lo",), tools=None):
+def fingerprint(build_dir=None, interfaces=("lo",), tools=None, repo=REPO):
     u = platform.uname()
     fp = {
         "fingerprint_version": common.VERSION,
@@ -220,7 +220,7 @@ def fingerprint(build_dir=None, interfaces=("lo",), tools=None):
         "sysctl": sysctl_section(),
         "interfaces": {n: interface_section(n) for n in interfaces},
         "build": build_section(build_dir),
-        "git": git_section(),
+        "git": git_section(repo),
         "python": platform.python_version(),
     }
     if tools:
