@@ -1,0 +1,35 @@
+# N:1 incast: N requesters, one responder, each requester keeps 16 requests open.
+name = "reqresp_incast"
+description = "N:1 incast: N requesters, one responder, each requester keeps 16 requests open."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized", "tcp_framed"]
+
+[vary]
+parameter = "peers"
+values = [1, 2, 4, 8, 16, 32, 64]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 16
+cores = 8
+topology = "N:1"
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"

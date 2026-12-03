@@ -1,0 +1,34 @@
+# Scenario: peer failure and reconnection (a driver kills the responder and starts it again after 0.5, 2 or 10 s).
+name = "reqresp_peer_restart"
+description = "Scenario: peer failure and reconnection (a driver kills the responder and starts it again after 0.5, 2 or 10 s)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "peer_restart"
+values = ["500ms", "2s", "10s"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "30s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "25%"

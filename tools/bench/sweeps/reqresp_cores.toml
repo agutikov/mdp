@@ -1,0 +1,33 @@
+# Primary workload with 1, 2, 4, 8 CPUs for the whole run and unrestricted: identical budgets for every variant.
+name = "reqresp_cores"
+description = "Primary workload with 1, 2, 4, 8 CPUs for the whole run and unrestricted: identical budgets for every variant."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized", "tcp_framed", "udp_mmsg"]
+
+[vary]
+parameter = "cores"
+values = [1, 2, 4, 8, "unrestricted"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

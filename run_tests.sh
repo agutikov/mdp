@@ -93,6 +93,10 @@ python3 tools/invariance/run.py --repeat 1
 step "owner-run scripts (tools/env): bash -n, shellcheck (loud skip when absent), --dry-run listings against reviewed goldens, check against canned state; the gate never runs them for real"
 python3 tests/env/test_env_scripts.py
 
+step "sweep files (tools/bench/sweeps): parser rejections, every file expands to run plans, plans against the programs' flags and the env scripts' --dry-run, every row of the matrix covered or out"
+python3 tests/bench/test_sweep.py
+python3 tools/bench/plan.py --all --check
+
 step "release voice"
 tools/release_voice.sh
 

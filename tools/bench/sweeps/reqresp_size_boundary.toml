@@ -1,0 +1,33 @@
+# Request size 4096 against 4096 + 64: one block against two with 4 KiB blocks (the size-model boundary).
+name = "reqresp_size_boundary"
+description = "Request size 4096 against 4096 + 64: one block against two with 4 KiB blocks (the size-model boundary)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized", "tcp_framed"]
+
+[vary]
+parameter = "size"
+values = [4096, 4160]
+
+[pinned]
+pattern = "reqresp"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

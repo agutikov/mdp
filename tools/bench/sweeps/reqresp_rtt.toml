@@ -1,0 +1,35 @@
+# Primary workload by round trip time on a veth pair with netem: native, 0.1, 0.5, 1, 5, 10 and 50 ms.
+name = "reqresp_rtt"
+description = "Primary workload by round trip time on a veth pair with netem: native, 0.1, 0.5, 1, 5, 10 and 50 ms."
+class = "reqresp"
+status = "needs_owner_hardware"
+reason = "needs the namespaces and netem of tools/env, which the owner runs (root)"
+needs = ["O-067"]
+variants = ["unoptimized", "tcp_framed"]
+
+[vary]
+parameter = "rtt"
+values = ["native", "0.1ms", "0.5ms", "1ms", "5ms", "10ms", "50ms"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 256
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "netns"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

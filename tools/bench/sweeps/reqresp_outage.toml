@@ -1,0 +1,35 @@
+# Scenario: a temporary outage (everything a requester sends is dropped for 0 to 5 s from its first datagram).
+name = "reqresp_outage"
+description = "Scenario: a temporary outage (everything a requester sends is dropped for 0 to 5 s from its first datagram)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "outage"
+values = [0, "500ms", "2s", "5s"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "20s"
+
+[environment]
+kind = "loopback"
+loss_via = "library"
+
+[spread]
+statistic = "range_over_median"
+limit = "25%"

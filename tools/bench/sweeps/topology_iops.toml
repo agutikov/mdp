@@ -1,0 +1,32 @@
+# One-way 1 KiB messages by topology 1:1, N:1, 1:N and N:N with N = 4.
+name = "topology_iops"
+description = "One-way 1 KiB messages by topology 1:1, N:1, 1:N and N:N with N = 4."
+class = "iops"
+status = "ready"
+variants = ["unoptimized", "tcp_framed", "udp_mmsg"]
+
+[vary]
+parameter = "topology"
+values = ["1:1", "N:1", "1:N", "N:N"]
+
+[pinned]
+pattern = "uni"
+size = "1KiB"
+cores = 8
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+peers = 4
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"

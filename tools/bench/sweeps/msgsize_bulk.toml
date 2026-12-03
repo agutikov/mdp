@@ -1,0 +1,30 @@
+# Message size 1 MiB and 4 MiB, goodput in GB/s.
+name = "msgsize_bulk"
+description = "Message size 1 MiB and 4 MiB, goodput in GB/s."
+class = "bulk"
+status = "ready"
+variants = ["unoptimized", "tcp_framed", "udp_mmsg", "iperf_tcp"]
+
+[vary]
+parameter = "size"
+values = ["1MiB", "4MiB"]
+
+[pinned]
+pattern = "uni"
+cores = 4
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "4s"
+duration = "20s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

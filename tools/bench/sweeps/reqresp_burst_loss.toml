@@ -1,0 +1,35 @@
+# Scenario: burst loss at a mean of 1 %, bursts of 1 to 64 datagrams (scripted drops of the library's filter).
+name = "reqresp_burst_loss"
+description = "Scenario: burst loss at a mean of 1 %, bursts of 1 to 64 datagrams (scripted drops of the library's filter)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "burst_loss"
+values = ["1%:1", "1%:4", "1%:16", "1%:64"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+loss_via = "library"
+
+[spread]
+statistic = "range_over_median"
+limit = "25%"

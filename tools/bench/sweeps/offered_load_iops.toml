@@ -1,0 +1,32 @@
+# One-way 1 KiB messages at 10 % to 100 % of the calibrated maximum and overload.
+# 100 % is the rate of a closed-loop run of the same point (the runner calibrates it); overload is 150 % of it.
+name = "offered_load_iops"
+description = "One-way 1 KiB messages at 10 % to 100 % of the calibrated maximum and overload."
+class = "iops"
+status = "ready"
+variants = ["unoptimized", "tcp_framed", "udp_mmsg", "iperf_udp"]
+
+[vary]
+parameter = "offered_load"
+values = [10, 25, 50, 75, 90, 100, "overload"]
+
+[pinned]
+pattern = "uni"
+size = "1KiB"
+cores = 4
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"

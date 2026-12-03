@@ -1,0 +1,35 @@
+# Recovery after one burst of lost datagrams (1 to 256 consecutive data datagrams of a requester dropped once mid-run).
+name = "reqresp_recovery_burst"
+description = "Recovery after one burst of lost datagrams (1 to 256 consecutive data datagrams of a requester dropped once mid-run)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "burst_drop"
+values = [1, 4, 16, 64, 256]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+loss_via = "library"
+
+[spread]
+statistic = "range_over_median"
+limit = "25%"

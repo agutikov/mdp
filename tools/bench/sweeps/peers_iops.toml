@@ -1,0 +1,32 @@
+# N:1, one-way 1 KiB messages from 1 to 64 senders.
+name = "peers_iops"
+description = "N:1, one-way 1 KiB messages from 1 to 64 senders."
+class = "iops"
+status = "ready"
+variants = ["unoptimized", "tcp_framed", "udp_mmsg"]
+
+[vary]
+parameter = "peers"
+values = [1, 2, 4, 8, 16, 32, 64]
+
+[pinned]
+pattern = "uni"
+size = "1KiB"
+cores = 8
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+topology = "N:1"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"

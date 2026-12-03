@@ -1,0 +1,30 @@
+# Traffic pattern unidirectional and bidirectional (request/response is the class reqresp).
+name = "pattern_oneway"
+description = "Traffic pattern unidirectional and bidirectional (request/response is the class reqresp)."
+class = "iops"
+status = "ready"
+variants = ["unoptimized"]
+
+[vary]
+parameter = "pattern"
+values = ["uni", "bi"]
+
+[pinned]
+size = "1KiB"
+cores = 4
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

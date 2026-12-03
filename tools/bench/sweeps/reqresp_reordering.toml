@@ -1,0 +1,35 @@
+# Scenario: packet reordering 0 to 25 % (the library's filter holds a datagram back by a random time).
+name = "reqresp_reordering"
+description = "Scenario: packet reordering 0 to 25 % (the library's filter holds a datagram back by a random time)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "reorder"
+values = [0, 1, 5, 10, 25]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+loss_via = "library"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"

@@ -1,0 +1,34 @@
+# One-way 1 KiB messages with GSO/TSO/GRO on and off on a veth pair.
+name = "offload_iops"
+description = "One-way 1 KiB messages with GSO/TSO/GRO on and off on a veth pair."
+class = "iops"
+status = "needs_owner_hardware"
+reason = "needs the namespaces and netem of tools/env, which the owner runs (root)"
+needs = ["O-067"]
+variants = ["unoptimized", "tcp_framed", "udp_mmsg"]
+
+[vary]
+parameter = "offload"
+values = ["on", "off"]
+
+[pinned]
+pattern = "uni"
+size = "1KiB"
+cores = 4
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+mtu = 1500
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "netns"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

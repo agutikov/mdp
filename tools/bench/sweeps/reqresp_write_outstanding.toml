@@ -1,0 +1,34 @@
+# Write form: a 4 KiB request, a small answer (64 B). Requests open 1 to 4096.
+name = "reqresp_write_outstanding"
+description = "Write form: a 4 KiB request, a small answer (64 B). Requests open 1 to 4096."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "outstanding"
+values = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+answer_size = "64B"
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

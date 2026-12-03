@@ -1,0 +1,34 @@
+# As reqresp_mixed_transfer_64mib with a 256 MiB transfer, which needs 8 KiB blocks (MTU 9000).
+name = "reqresp_mixed_transfer_256mib"
+description = "As reqresp_mixed_transfer_64mib with a 256 MiB transfer, which needs 8 KiB blocks (MTU 9000)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "transfer"
+values = [0, "256MiB"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "8KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"

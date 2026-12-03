@@ -1,0 +1,37 @@
+# Scenario: heterogeneous conditions, four requesters with different paths to one responder (netem per peer).
+name = "reqresp_heterogeneous"
+description = "Scenario: heterogeneous conditions, four requesters with different paths to one responder (netem per peer)."
+class = "reqresp"
+status = "needs_owner_hardware"
+reason = "needs the namespaces and netem of tools/env, which the owner runs (root)"
+needs = ["O-067"]
+variants = ["unoptimized", "tcp_framed"]
+
+[vary]
+parameter = "heterogeneous"
+values = ["none", "rtt_mix", "loss_mix", "slow_peer"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 16
+cores = 8
+topology = "N:1"
+peers = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "netns"
+
+[spread]
+statistic = "range_over_median"
+limit = "25%"

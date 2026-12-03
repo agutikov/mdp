@@ -50,3 +50,104 @@ the rules are written. Exit status: 0 written and no verdict failed, 1 a verdict
 * A message is one `send()` or `receive()` of the application; `cpu_ns_per_msg` counts the responses a responder sends.
 
 Numbers from a laptop on the `balanced` profile are orientation only (see the benchmark rules in CLAUDE.md).
+
+# Sweeps
+
+A sweep is one TOML file in `tools/bench/sweeps/` (Python 3.11 or later reads it with `tomllib`): variants, ONE varied
+parameter, everything else pinned. The matrix of the benchmark plan is a list of such files, not a Cartesian product.
+
+```
+python3 tools/bench/sweep.py FILE...               # validate (all errors of a file, each with the table and the key)
+python3 tools/bench/plan.py FILE... --dry-run      # every run: environment commands, build, processes' command lines
+python3 tools/bench/plan.py --all --summary        # one line per committed file: class, status, points x variants x repeats
+python3 tools/bench/plan.py FILE --json            # the same as JSON (what a runner reads)
+python3 tools/bench/coverage.py [--check]          # sweeps/COVERAGE.md: each entry of the matrix -> files -> status
+python3 tests/bench/test_sweep.py                  # parser, plans, matrix (gate step)
+```
+
+```toml
+name = "reqresp_loss"            # the file name without .toml
+description = "..."
+class = "reqresp"                # reqresp | iops | bulk
+status = "ready"                 # ready | needs_owner_hardware | out
+reason = "..."                   # required unless ready
+needs = ["O-067"]                # owner-ledger ids, required for needs_owner_hardware
+labels = ["loopback-only"]       # text carried into every result of the file
+variants = ["unoptimized"]       # see the table below
+
+[vary]                           # exactly one parameter, at least two values, in this order
+parameter = "loss"
+values = [0, 0.1, 1, 5]          # numbers or text with units: "4KiB", "10ms", "0.1%"
+
+[pinned]                         # every other parameter without a default; the others may be pinned too
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4                        # the CPUs the processes of a run may use together: the same for every variant
+mtu = 9000
+block_size = "4KiB"              # MDP: also max_message_size ("max"), checksum, buildtype
+
+[run]
+repeats = 5                      # at least 3
+warmup = "2s"                    # left out of the rates, shorter than the duration
+duration = "10s"
+
+[environment]
+kind = "loopback"                # loopback | netns | physical
+loss_via = "library"             # loopback only: library (mdp_peer's filter) or shim (tools/udp_shim.py)
+
+[spread]                         # what two invocations of the sweep agree within
+statistic = "range_over_median"  # or iqr_over_median
+limit = "10%"
+
+[collectors]                     # optional: sections of the collectors' document; process, kernel, derived always
+[eligibility]                    # optional: what makes a run ineligible; verdicts always
+```
+
+Parameters (`sweep.py` `PARAMS`: unit, range and default of each): `pattern`, `size`, `answer_size`, `block_size`
+(`from_mtu`: the network form of the MTU, 1 KiB at 1500, 4 KiB above), `max_message_size`, `checksum`, `buildtype`, `mtu`,
+`loss`, `rtt` (`native` or a time), `peers`, `topology` (`1:1`, `N:1`, `1:N`, `N:N`; N is `peers`), `cores`, `sockbuf`,
+`outstanding`, `offered_load` (percent of the closed-loop maximum the runner calibrates for the same point, `max`, or
+`overload` = 150 % of it), `offload`, `tcp_buffer`, `transfer` (a large transfer to the same responder, one message at a
+time), `duplication`, `reorder`, `burst_loss` (`"PCT:LEN"`), `outage`, `burst_drop` (datagrams dropped once in a burst),
+`peer_restart` (seconds a killed responder stays down), `heterogeneous` (named per-peer recipes).
+
+## Classes
+
+Reports and plots never share an axis across classes.
+
+| Class | Result | Rules the parser holds |
+| --- | --- | --- |
+| `reqresp` | requests per second, round trip p50/p99/p99.9, CPU per request (the primary workload) | pattern `reqresp`, `outstanding` pinned or varied, any size |
+| `iops` | messages per second, CPU per message, tail latency | pattern `uni` or `bi`, sizes 64 B to 1 KiB |
+| `bulk` | goodput in GB/s, CPU per byte | pattern `uni` or `bi`, sizes 1 MiB and up |
+
+## Variants
+
+| Variant | What | Builds with | Takes | Label |
+| --- | --- | --- | --- | --- |
+| `original` | the preserved original: positional arguments `LISTEN_ADDR PORT [PEER_ADDR PORT]` only, 1 KiB datagrams, killed when the duration is over | `tools/build_original.sh` (tag `mdp-original`) | `cores` only; size 1 KiB, pattern `uni` | unreliable data, packets per second only, not verified |
+| `unoptimized` | this tree, `mdp_peer` | `tools/bench_build.sh` | every parameter | |
+| `optimized` | the tree with the kept optimizations (tag `mdp-optimized`) | `tools/bench_build.sh` | as `unoptimized` | not listable until the tag exists |
+| `tcp_framed` | length-prefixed messages over TCP, one connection per pair | `tools/bench/tcp_framed` | no answer size, transfer, burst drop, restart; loss only from netem | goodput at the receiver |
+| `udp_mmsg`, `udp_raw` | raw UDP, 32 datagrams per call, or 1 | `tools/bench/udp_mmsg` | as `tcp_framed` plus socket buffers; loss by the shim | wire rate, no reliability |
+| `iperf_tcp`, `iperf_udp` | iperf2 pair driver `iperf.py` | none (iperf2 in PATH) | size, cores, socket buffer, offered load (UDP), network; one pair; UDP at most 65507 B | wire rate, not verified, not eligible |
+
+A variant that does not honour a parameter of the sweep (a non-default pinned value or the varied one) fails the file.
+
+## Environments and status
+
+`loopback` (MTU 65536; `tools/env/loopback.sh check`), `netns` (`tools/env/netns.sh`, `netem.sh`, `offload.sh`, `sysctl.sh`;
+the MTU is pinned or varied, at most 65535), `physical` (the owner's hosts, `description` says which). On the loopback,
+loss, duplication, reordering, burst loss and an outage need `loss_via`; an MTU other than 65536 is a network form that only
+the block size reproduces and the file carries the label `loopback-only`.
+
+`ready` runs on this host without anything only the owner can set up; a file that needs namespaces, netem, offloads, a
+round trip time or socket buffers above `net.core.rmem_max` is `needs_owner_hardware` (and cannot be `ready`, nor the
+reverse). `plan.py --dry-run` prints the environment commands of a run (`tools/env`) and the command line of every process;
+the plans of every file are checked against the flags of the built programs and against the `--dry-run` of the environment
+scripts.
+
+Rows of the matrix that are not a configuration of the library are `out` in `sweeps/matrix.toml` with their reason; the
+coverage table `sweeps/COVERAGE.md` is generated (`coverage.py`), and `--check` also compares `matrix.toml` with the table of
+the ideas, so a changed matrix or a file that stops covering a value fails the gate.

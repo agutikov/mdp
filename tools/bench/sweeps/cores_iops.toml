@@ -1,0 +1,30 @@
+# One-way 1 KiB messages with 1, 2, 4, 8 CPUs and unrestricted, original included (it takes no other parameter).
+name = "cores_iops"
+description = "One-way 1 KiB messages with 1, 2, 4, 8 CPUs and unrestricted, original included (it takes no other parameter)."
+class = "iops"
+status = "ready"
+variants = ["original", "unoptimized", "tcp_framed", "udp_mmsg", "iperf_tcp"]
+
+[vary]
+parameter = "cores"
+values = [1, 2, 4, 8, "unrestricted"]
+
+[pinned]
+pattern = "uni"
+size = "1KiB"
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

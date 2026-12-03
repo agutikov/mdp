@@ -1,0 +1,35 @@
+# Read form: a small request (64 B), a 4 KiB answer (mdp_peer --answer-size). Requests open 1 to 4096.
+# Only mdp_peer has an answer size; the baselines answer with the size of the request.
+name = "reqresp_read_outstanding"
+description = "Read form: a small request (64 B), a 4 KiB answer (mdp_peer --answer-size). Requests open 1 to 4096."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "outstanding"
+values = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
+
+[pinned]
+pattern = "reqresp"
+size = "64B"
+answer_size = "4KiB"
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

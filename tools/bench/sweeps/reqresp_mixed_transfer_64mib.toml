@@ -1,0 +1,35 @@
+# The same responder also receives one 64 MiB transfer from a second sender: the cost a large message puts on 4 KiB requests.
+# Block size 4 KiB carries messages up to 127 MiB; the 256 MiB transfer is its own file (8 KiB blocks).
+name = "reqresp_mixed_transfer_64mib"
+description = "The same responder also receives one 64 MiB transfer from a second sender: the cost a large message puts on 4 KiB requests."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "transfer"
+values = [0, "64MiB"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"

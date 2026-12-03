@@ -1,0 +1,35 @@
+# Primary workload at an offered load of 10 % to 100 % of the calibrated maximum, and overload.
+# 100 % is the request rate of a closed-loop run of the same point (the runner calibrates it); overload is 150 % of it.
+name = "reqresp_offered_load"
+description = "Primary workload at an offered load of 10 % to 100 % of the calibrated maximum, and overload."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized", "tcp_framed", "udp_mmsg"]
+
+[vary]
+parameter = "offered_load"
+values = [10, 25, 50, 75, 90, 100, "overload"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"

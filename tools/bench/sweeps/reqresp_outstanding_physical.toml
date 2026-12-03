@@ -1,0 +1,35 @@
+# Primary workload on two hosts over a physical link at MTU 9000: requests open 1 to 4096.
+name = "reqresp_outstanding_physical"
+description = "Primary workload on two hosts over a physical link at MTU 9000: requests open 1 to 4096."
+class = "reqresp"
+status = "needs_owner_hardware"
+reason = "needs two hosts and a physical link that the owner provides"
+needs = ["O-005"]
+variants = ["unoptimized", "tcp_framed", "udp_mmsg"]
+
+[vary]
+parameter = "outstanding"
+values = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "physical"
+description = "two hosts, one NIC each, a direct link at MTU 9000; the owner names them when the sweep runs"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

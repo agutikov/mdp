@@ -1,0 +1,30 @@
+# One-way message size 64 B to 1 KiB.
+name = "msgsize_iops"
+description = "One-way message size 64 B to 1 KiB."
+class = "iops"
+status = "ready"
+variants = ["unoptimized", "tcp_framed", "udp_mmsg", "udp_raw", "iperf_tcp", "iperf_udp"]
+
+[vary]
+parameter = "size"
+values = ["64B", "128B", "256B", "512B", "1KiB"]
+
+[pinned]
+pattern = "uni"
+cores = 4
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

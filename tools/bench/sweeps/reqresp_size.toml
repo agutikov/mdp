@@ -1,0 +1,33 @@
+# Request/response at message sizes from 64 B to 64 KiB (the answer has the size of the request).
+name = "reqresp_size"
+description = "Request/response at message sizes from 64 B to 64 KiB (the answer has the size of the request)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized", "tcp_framed", "udp_mmsg"]
+
+[vary]
+parameter = "size"
+values = ["64B", "512B", "1KiB", "4KiB", "16KiB", "64KiB"]
+
+[pinned]
+pattern = "reqresp"
+outstanding = 64
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"

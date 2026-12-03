@@ -6,3 +6,4 @@ tools/gen_verdict_docs.py
 tools/gen_run_schema.py
 tools/gen_metrics_index.py
 tools/gen_baseline_stats.py
+tools/bench/coverage.py

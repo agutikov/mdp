@@ -1,0 +1,36 @@
+# Primary workload by topology 1:1, N:1, 1:N and N:N with N = 4.
+# At topology 1:1 the number of peers is 1: the file pins peers = 4 for the others.
+name = "reqresp_topology"
+description = "Primary workload by topology 1:1, N:1, 1:N and N:N with N = 4."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized", "tcp_framed"]
+
+[vary]
+parameter = "topology"
+values = ["1:1", "N:1", "1:N", "N:N"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 16
+cores = 8
+peers = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "15%"
