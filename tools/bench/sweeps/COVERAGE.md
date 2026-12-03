@@ -76,10 +76,10 @@ Ideas: TCP, raw UDP, batched UDP, MDP
 
 | Value | Status | Sweep files |
 | --- | --- | --- |
-| TCP | ready | `cores_iops`, `loss_wide_netns`, `msgsize_bulk`, `msgsize_bulk_large`, `msgsize_iops`, `mtu_netns` and 19 more |
+| TCP | ready | `cores_iops`, `loss_wide_netns`, `msgsize_bulk`, `msgsize_bulk_8k`, `msgsize_bulk_large`, `msgsize_iops` and 20 more |
 | raw UDP | ready | `loss_wide_shim`, `msgsize_iops`, `offered_load_iops`, `sockbuf_iops` |
 | batched UDP | ready | `cores_iops`, `loss_wide_netns`, `loss_wide_shim`, `msgsize_bulk`, `msgsize_iops`, `mtu_netns` and 14 more |
-| MDP | ready | `cores_iops`, `loss_wide`, `loss_wide_netns`, `loss_wide_shim`, `msgsize_bulk`, `msgsize_bulk_large` and 34 more |
+| MDP | ready | `blocksize_bulk`, `blocksize_iops`, `cores_iops`, `loss_wide`, `loss_wide_netns`, `loss_wide_shim` and 37 more |
 
 ## TCP buffer
 
@@ -103,7 +103,7 @@ Ideas: 64 B, 128 B, 256 B, 512 B, 1 KiB, 4 KiB, 16 KiB, 64 KiB, 1 MiB, 4 MiB
 | 4 KiB | ready | `reqresp_size`, `reqresp_size_boundary` |
 | 16 KiB | ready | `reqresp_size` |
 | 64 KiB | ready | `reqresp_size` |
-| 1 MiB | ready | `msgsize_bulk` |
+| 1 MiB | ready | `msgsize_bulk`, `msgsize_bulk_8k` |
 | 4 MiB | ready | `msgsize_bulk`, `msgsize_bulk_large` |
 
 ## Network MTU
@@ -115,7 +115,7 @@ Ideas: 576, 1500, 9000, 65536
 | 576 | out | the smallest block is 1 KiB, a full block of 1 KiB with its headers is a datagram of 1072 bytes and does not fit an MTU of 576 (a datagram larger than the MTU is an error); smaller blocks are not a configuration of the library |
 | 1500 | needs owner hardware | `mtu_netns` |
 | 9000 | needs owner hardware | `mtu_netns` |
-| 65536 | ready | `cores_iops`, `loss_wide`, `loss_wide_shim`, `msgsize_bulk`, `msgsize_iops`, `offered_load_iops` and 5 more |
+| 65536 | ready | `blocksize_bulk`, `blocksize_iops`, `cores_iops`, `loss_wide`, `loss_wide_shim`, `msgsize_bulk` and 7 more |
 
 ## Packet loss
 
@@ -237,7 +237,7 @@ Ideas: Loopback, veth/network namespaces, physical network
 
 | Value | Status | Sweep files |
 | --- | --- | --- |
-| Loopback | ready | `cores_iops`, `loss_wide`, `loss_wide_shim`, `msgsize_bulk`, `msgsize_bulk_large`, `msgsize_iops` and 26 more |
+| Loopback | ready | `blocksize_bulk`, `blocksize_iops`, `cores_iops`, `loss_wide`, `loss_wide_shim`, `msgsize_bulk` and 29 more |
 | veth/network namespaces | needs owner hardware | `loss_wide_netns`, `mtu_netns`, `offload_iops`, `reqresp_heterogeneous`, `reqresp_loss_netns`, `reqresp_offload` and 2 more |
 | physical network | needs owner hardware | `reqresp_outstanding_physical` |
 
@@ -286,6 +286,7 @@ The class of a file is the class of its result: `reqresp` (the primary workload,
 | `reqresp_sockbuf` | reqresp | needs owner hardware | sockbuf | 4 | unoptimized, udp_mmsg | loopback |
 | `reqresp_topology` | reqresp | ready | topology | 4 | unoptimized, tcp_framed | loopback |
 | `reqresp_write_outstanding` | reqresp | ready | outstanding | 13 | unoptimized | loopback |
+| `blocksize_iops` | iops | ready | block_size | 3 | unoptimized | loopback |
 | `cores_iops` | iops | ready | cores | 5 | original, unoptimized, tcp_framed, udp_mmsg, iperf_tcp | loopback |
 | `loss_wide` | iops | ready | loss | 12 | unoptimized | loopback |
 | `loss_wide_netns` | iops | needs owner hardware | loss | 12 | unoptimized, tcp_framed, udp_mmsg | netns |
@@ -299,5 +300,7 @@ The class of a file is the class of its result: `reqresp` (the primary workload,
 | `sockbuf_iops` | iops | needs owner hardware | sockbuf | 4 | unoptimized, udp_mmsg, iperf_udp | loopback |
 | `tcp_buffer_iops` | iops | ready | tcp_buffer | 5 | tcp_framed | loopback |
 | `topology_iops` | iops | ready | topology | 4 | unoptimized, tcp_framed, udp_mmsg | loopback |
+| `blocksize_bulk` | bulk | ready | block_size | 3 | unoptimized | loopback |
 | `msgsize_bulk` | bulk | ready | size | 2 | unoptimized, tcp_framed, udp_mmsg, iperf_tcp | loopback |
+| `msgsize_bulk_8k` | bulk | ready | size | 4 | unoptimized, tcp_framed | loopback |
 | `msgsize_bulk_large` | bulk | ready | size | 3 | unoptimized, tcp_framed, iperf_tcp | loopback |

@@ -1,0 +1,32 @@
+# Message size 1 MiB to 256 MiB with 8 KiB blocks (MTU 9000 form): 256 MiB is above what 4 KiB blocks allow (127.2 MiB).
+name = "msgsize_bulk_8k"
+description = "Message size 1 MiB to 256 MiB with 8 KiB blocks (MTU 9000 form)."
+class = "bulk"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized", "tcp_framed"]
+
+[vary]
+parameter = "size"
+values = ["1MiB", "16MiB", "64MiB", "256MiB"]
+
+[pinned]
+pattern = "uni"
+cores = 4
+mtu = 9000
+block_size = "8KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "5s"
+duration = "30s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "10%"
