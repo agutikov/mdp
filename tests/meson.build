@@ -184,6 +184,12 @@ if get_option('count_allocs')
         depends : [mdp_peer_exe])
 endif
 
+# The run record (run.json and series.csv): the committed example of a real run validates, every kind of damage fails, the
+# generated field documentation holds what its sources say. The scenarios of the `peer` test put their runs through the same
+# validator.
+test('run_schema', find_program('python3'), timeout : 120,
+    args : [files('run/test_validate_run.py')])
+
 # The verdicts on recorded runs and on those runs changed in the ways a defect would change them (slower, a clock step, a
 # series cut short, a limit broken); tools/verify_run.py on files. No timing is asserted.
 test('verdict_fixtures', find_program('python3'), timeout : 120,

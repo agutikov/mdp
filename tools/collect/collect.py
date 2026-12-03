@@ -1,13 +1,13 @@
-"""The collectors, joined: attach to a process, take host counters around a run, merge into the run summary.
+"""The collectors, joined: attach to a process, take host counters around a run, build the collectors' document.
 
     c = collect.Attached(pid)                     # per-thread CPU, memory, context switches, socket drops, perf
     w = kernelnet.HostWindow(); w.start()         # before the processes are launched
     ...                                           # the run
     doc = c.finish(summary, csv_rows, w.stop())   # the `collectors` document of this process
-    merged = collect.merge(summary, doc)          # the peer's summary plus the key "collectors"
+                                                  # (tools/run_record.py puts it into the run record)
 
 Every figure is a number or `{"available": false, "reason": ...}`. A source that is missing (no perf, no ss, a
-permission) never turns into a 0. The merged document is not part of the peer's own summary schema.
+permission) never turns into a 0. The layout of the document is COLLECTORS in tools/collect/fields.py.
 """
 import os
 import sys
@@ -53,9 +53,3 @@ class Attached:
         doc["derived"] = derived.derive(summary, perf)
         return doc
 
-
-def merge(summary, doc):
-    """The peer's summary with the collectors document under "collectors"."""
-    out = dict(summary)
-    out["collectors"] = doc
-    return out

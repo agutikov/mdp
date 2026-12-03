@@ -1,7 +1,22 @@
-"""Every key of a collectors document, with its unit and meaning (the names the metric pages cite).
+"""Every key of a collectors document and of a fingerprint, with its unit and meaning (the names the metric pages cite),
+and the layout of both documents.
 
-A test walks real documents and fails on a key that is not listed here; tools/gen_metrics_index.py accepts these names in
-the pages of docs/metrics. Maps with run-dependent keys (`cpu_by_thread_name_s`, the `threads` map of a series row) are not listed key by key.
+FIELDS (collectors) and FINGERPRINT_FIELDS give each key its unit and meaning; COLLECTORS and FINGERPRINT give the shape.
+tools/gen_run_schema.py turns the layouts into the schema of docs/run-schema.json and the tables of docs/run-record.md, so
+a key missing from a table, or a layout that names an unlisted key, fails its `--check`. A test walks real documents and
+fails on a key that is not listed here; tools/gen_metrics_index.py accepts these names in the pages of docs/metrics. Maps
+with run-dependent keys (`cpu_by_thread_name_s`, the `threads` map of a series row) are not listed key by key.
+
+The layout language (a type is one of):
+  "u" "d" "s" "b" "x"   unsigned integer, number, string, boolean, any value
+  a type with "?"       the value, or an unavailable figure in its place (`{"available": false, "reason": ...}`)
+  "!"                   an unavailable figure (only)
+  ("or", T, T ...)      one of the types; "null" is the JSON null
+  ("const", V)          that value
+  ("fig", {..})         a figure: an object with `available` true and the fields given, or an unavailable figure
+  {"key": T, "key?": T} an object with exactly these keys; a key marked "?" may be absent
+  {"*": T}              an object with any keys, every value of type T
+  [T]                   a list of T
 """
 FIELDS = {
     # every figure
@@ -9,7 +24,6 @@ FIELDS = {
     "reason": ("text", "why a figure is unavailable"),
     "owner_command": ("text", "the command the owner may run to make it available; the collectors never run it"),
     "collectors_version": ("integer", "version of the document layout"),
-    "label": ("text", "what the numbers are worth on this host: `orientation only: ...` unless on mains power in the performance profile"),
     # process
     "process": ("section", "CPU, memory, context switches and faults of the process, sampled from /proc/<pid>"),
     "pid": ("integer", "process id"),
@@ -110,6 +124,127 @@ FIELDS = {
     "instructions_per_message": ("instructions", "instructions over messages sent plus received"),
     "instructions_per_cycle": ("ratio", "instructions over cycles"),
 }
+
+# The fingerprint (tools/collect/fingerprint.py). `available` and `reason` are those of FIELDS.
+FINGERPRINT_FIELDS = {
+    "fingerprint_version": ("integer", "version of the document layout"),
+    "kernel": ("section", "the running kernel"),
+    "release": ("text", "kernel release (uname -r)"),
+    "version": ("text", "kernel version string"),
+    "machine": ("text", "machine architecture"),
+    "cpu": ("section", "processor model and frequency settings"),
+    "model": ("text", "processor model name"),
+    "logical_cpus": ("cpus", "logical processors"),
+    "smt_active": ("boolean", "simultaneous multithreading is on"),
+    "hybrid_core_types": ("text per core type", "the processors of each core type of a hybrid processor, as a range; `none` for a processor with one type"),
+    "governor": ("processors per governor", "how many processors use each cpufreq governor"),
+    "scaling_driver": ("text", "cpufreq driver of the first processor"),
+    "turbo_enabled": ("boolean", "turbo (boost) frequencies are allowed"),
+    "memory_total_bytes": ("bytes", "installed memory (MemTotal)"),
+    "power": ("section", "power source and platform profile"),
+    "ac_online": ("boolean", "the mains adapter is connected"),
+    "platform_profile": ("text", "ACPI platform profile (performance, balanced, low-power ...)"),
+    "sysctl": ("section", "kernel settings that matter to UDP and to perf"),
+    "perf_event_paranoid": ("integer", "kernel.perf_event_paranoid"),
+    "rmem_max": ("bytes", "net.core.rmem_max: the largest receive buffer a socket may ask for"),
+    "wmem_max": ("bytes", "net.core.wmem_max: the largest send buffer a socket may ask for"),
+    "rmem_default": ("bytes", "net.core.rmem_default"),
+    "wmem_default": ("bytes", "net.core.wmem_default"),
+    "netdev_max_backlog": ("datagrams", "net.core.netdev_max_backlog: the input queue of a processor"),
+    "interfaces": ("section", "one entry per interface the run used, by name"),
+    "mtu": ("bytes", "interface MTU"),
+    "tx_queue_len": ("datagrams", "transmit queue length of the interface"),
+    "qdisc": ("text", "queueing discipline of the interface"),
+    "offloads": ("text per flag", "state (on, off) of the offload flags that change what the kernel does per datagram"),
+    "driver": ("text", "network driver"),
+    "build": ("section", "how the library and mdp_peer were built"),
+    "directory": ("text", "build directory (the user's home and the repository are shortened)"),
+    "options": ("section", "meson options that change the code (build type, optimisation, sanitizers, tracing, allocation counting)"),
+    "library_compile": ("section", "compiler and flags of the library's main source file"),
+    "compiler": ("text", "compiler command"),
+    "flags": ("text", "compiler flags that change the code"),
+    "compiler_version": ("text", "first line of the compiler's --version"),
+    "git": ("section", "source revision"),
+    "commit": ("text", "git commit of the tree"),
+    "dirty": ("boolean", "tracked files differ from the commit"),
+    "python": ("text", "version of the python that recorded the run"),
+    "label": ("text", "what the numbers are worth on this host: `orientation only: ...` unless on mains power in the performance profile"),
+}
+
+_SOCKET = {"local_port": "u", "rx_queue_peak": "u", "tx_queue_peak": "u", "drops": "u"}
+
+# The collectors document (tools/collect/collect.py), the `collectors` of a peer of a run record.
+COLLECTORS = {
+    "collectors_version": "u",
+    "process": ("fig", {
+        "pid": "u", "interval_s": "d", "samples": "u", "observed_s": "d", "cpu_user_s": "d", "cpu_system_s": "d", "cpu_s": "d",
+        "threads": [{"tid": "u", "name": "s", "cpu_s": "d", "user_s": "d", "system_s": "d", "voluntary_ctxt_switches": "u",
+                     "involuntary_ctxt_switches": "u", "minor_faults": "u", "major_faults": "u", "first_seen_s": "d",
+                     "last_seen_s": "d", "cpu_share?": "d"}],
+        "cpu_by_thread_name_s": {"*": "d"},
+        "voluntary_ctxt_switches": "u", "involuntary_ctxt_switches": "u", "minor_faults": "u", "major_faults": "u",
+        "series": [{"t_s": "d", "cpu_s": "d", "rss_bytes": ("or", "u", "null"), "threads": {"*": "d"}}],
+        "cpu_share?": "d", "rss_bytes?": "u", "rss_peak_bytes?": "u", "rss?": "!",
+    }),
+    "sockets": ("fig", {"sockets": [_SOCKET], "drops": "u",
+                        "ss": ("fig", {"recv_q_peak": "u", "send_q_peak": "u", "sockets": "u"})}),
+    "kernel": {
+        "udp": ("fig", {"in_datagrams": "u?", "no_ports": "u?", "in_errors": "u?", "out_datagrams": "u?", "rcvbuf_errors": "u?",
+                        "sndbuf_errors": "u?", "in_csum_errors": "u?", "mem_errors": "u?"}),
+        "ip": ("fig", {"frag_oks": "u?", "frag_fails": "u?", "frag_creates": "u?", "reasm_timeout": "u?", "reasm_reqds": "u?",
+                       "reasm_oks": "u?", "reasm_fails": "u?"}),
+        "softirq": ("fig", {"net_rx": "u", "net_tx": "u", "total": "u", "net_rx_share": "d?", "net_tx_share?": "d"}),
+    },
+    "perf": ("fig", {
+        "scope": "s", "basis": "s", "note?": "s", "owner_command?": "s",
+        "cycles": ("fig", {"value": "u", "running_percent": "d"}),
+        "instructions": ("fig", {"value": "u", "running_percent": "d"}),
+        "cache_misses": ("fig", {"value": "u", "running_percent": "d"}),
+    }),
+    "allocations": ("fig", {"allocations": "u", "allocated_bytes": "u", "deallocations": "u", "allocations_per_message?": "d",
+                            "allocated_bytes_per_message?": "d", "messages?": "u", "basis?": "s"}),
+    "stability": ("fig", {"intervals": "u", "tx_packets_cv": "d?", "rx_packets_cv": "d?", "messages_delivered_cv": "d?",
+                          "stall_intervals": "u", "longest_stall_ms": "d"}),
+    "derived": ("fig", {
+        "messages": "u", "payload_bytes": "u", "messages_per_cpu_s": "d?", "cpu_window_basis?": "s",
+        "sendmmsg_datagrams_per_call": "d?", "recvmmsg_datagrams_per_call": "d?", "counter_scope?": "s",
+        "cycles_per_message": "d?", "cycles_per_payload_byte": "d?", "instructions_per_message": "d?", "instructions_per_cycle": "d?",
+    }),
+}
+# What an unavailable figure may carry besides its reason.
+UNAVAILABLE_EXTRA = {"owner_command": "s", "perf_event_paranoid": "u"}
+
+# The fingerprint (tools/collect/fingerprint.py), the `fingerprint` of a run record.
+FINGERPRINT = {
+    "fingerprint_version": "u",
+    "kernel": {"release": "s", "version": "s", "machine": "s"},
+    "cpu": ("fig", {"model": "s?", "logical_cpus": "u", "smt_active": "b?", "hybrid_core_types": ("or", {"*": "s"}, ("const", "none")),
+                    "governor": ("or", {"*": "u"}, "!"), "scaling_driver": "s?", "turbo_enabled": "b?", "memory_total_bytes": "u?"}),
+    "power": ("fig", {"ac_online": "b?", "platform_profile": "s?"}),
+    "sysctl": ("fig", {"perf_event_paranoid": "u?", "rmem_max": "u?", "wmem_max": "u?", "rmem_default": "u?", "wmem_default": "u?",
+                       "netdev_max_backlog": "u?"}),
+    "interfaces": {"*": ("fig", {"mtu": "u?", "tx_queue_len": "u?", "qdisc": "s?", "offloads": ("or", {"*": "s"}, "!"), "driver": "s?"})},
+    "build": ("fig", {"directory": "s", "options": {"*": "x"},
+                      "library_compile": ("or", "!", {"compiler": "s", "flags": ["s"], "compiler_version": "s?"})}),
+    "git": ("fig", {"commit": "s", "dirty": "b?"}),
+    "python": "s",
+    "label": "s",
+}
+
+
+def layout_keys(layout, out=None):
+    """Every fixed key a layout names (map keys and the optional mark left out)."""
+    out = set() if out is None else out
+    if isinstance(layout, dict):
+        for k, v in layout.items():
+            if k != "*":
+                out.add(k.rstrip("?"))
+            layout_keys(v, out)
+    elif isinstance(layout, (list, tuple)):
+        for v in layout:
+            layout_keys(v, out)
+    return out
+
 
 def unregistered(doc):
     """Keys of a collectors document that are not in FIELDS."""

@@ -25,6 +25,11 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 import check_stats_output  # noqa: E402
 import verify_run  # noqa: E402
 
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "collect"))
+import fingerprint  # noqa: E402
+import run_record  # noqa: E402
+import validate_run  # noqa: E402
+
 PEER, PEER_SCHEMA_PATH, STATS_SCHEMA_PATH = sys.argv[1:4]
 ONLY = sys.argv[5] if len(sys.argv) > 5 and sys.argv[4] == "--only" else None
 PEER_SCHEMA = json.load(open(PEER_SCHEMA_PATH))
@@ -38,6 +43,11 @@ COMMON = ["--log-level", "warn", "--stats-interval", "20ms", "--linger", "150ms"
 FAST = "packet_retransmission_timeout=20ms,peer_heartbeat_delay=10ms,retransmission_retry_limit=60"
 failures = []
 counter = [0]
+created = []  # the peers of the scenario that is running
+RUN_SCHEMA = json.load(open(os.path.join(HERE, "..", "..", "docs", "run-schema.json")))
+# the scenario table: every one of these is a clean run, eligible for goodput claims
+TABLE = ("uni_1_1", "bi_1_1", "reqresp_1_1", "many_to_one", "one_to_many", "two_to_two")
+fingerprint_once = []
 
 
 def check(cond, what):
@@ -65,6 +75,7 @@ class Peer:
         listen = "%s:0" % LOCAL if listen is None else listen  # "": no --listen
         self.args = [PEER] + (["--listen", listen] if listen else []) + ["--json", self.json, "--csv", self.csv, "--summary-csv", self.scsv, "--verdicts", self.verdicts] + COMMON + args
         self.p = subprocess.Popen(self.args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        created.append(self)
         # log lines may come before the listening line (e.g. a socket buffer the kernel capped)
         early = ""
         line = self.p.stdout.readline()
@@ -690,6 +701,56 @@ def command_line():
     check(p.returncode == 0 and "--profile" in p.stdout, "--help")
 
 
+def run_records(scenario_name):
+    """The peers of a scenario as one run record: it validates against the schema (run.json and series.csv written and read
+    back), a clean scenario of the table is eligible for goodput claims, and a record with an unknown or a missing field,
+    a figure turned into a zero, or a series that is not the record's does not validate."""
+    made = [p for p in created if p.summary is not None and all(os.path.exists(f) for f in (p.json, p.csv, p.verdicts))]
+    if not made:
+        return
+    label = "run record of " + scenario_name
+    if not fingerprint_once:
+        fingerprint_once.append(fingerprint.fingerprint(None))
+    entries = [{"name": os.path.basename(p.base), "json": p.json, "csv": p.csv, "verdicts": p.verdicts} for p in made]
+    try:
+        record, series = run_record.build(entries, fingerprint_once[0], PEER, RUN_SCHEMA)
+    except run_record.RunRecordError as e:
+        check(False, "%s: %s" % (label, e))
+        return
+    out = os.path.join(WORK, "run_" + scenario_name)
+    path = run_record.write(out, record, series, RUN_SCHEMA)
+    for e in validate_run.validate(path):
+        check(False, "%s: %s" % (label, e))
+    if scenario_name in TABLE:
+        check(record["verdicts"]["eligible"] and not record["verdicts"]["failed"], "%s: not eligible: %s" % (label, record["verdicts"]))
+        check(len(record["peers"]) == len(made) and record["series"]["rows"] > 0, "%s: peers and series" % label)
+    # the same record, damaged in the ways a defect would damage it: each must fail
+    import copy
+
+    def damaged(what, change):
+        r = copy.deepcopy(record)
+        change(r)
+        bad = os.path.join(out, "damaged")
+        os.makedirs(bad, exist_ok=True)
+        with open(os.path.join(bad, "run.json"), "w") as f:
+            json.dump(r, f)
+        with open(os.path.join(bad, "series.csv"), "w") as f:
+            f.write(series)
+        check(validate_run.validate(bad) != [], "%s: %s passed validation" % (label, what))
+
+    first = lambda r: r["peers"][0]
+    damaged("an unknown field of the summary", lambda r: first(r)["summary"].__setitem__("surprise", 1))
+    damaged("a missing field of the summary", lambda r: first(r)["summary"].pop("msgs_per_s"))
+    damaged("an unknown top-level field", lambda r: r.__setitem__("surprise", 1))
+    damaged("an unknown library counter", lambda r: first(r)["summary"]["stats"]["counters"].__setitem__("surprise", 1))
+    damaged("an unknown key of the collectors", lambda r: first(r)["collectors"].__setitem__("surprise", 1))
+    damaged("a missing fingerprint section", lambda r: r["fingerprint"].pop("cpu"))
+    damaged("a missing verdict", lambda r: first(r)["verdicts"]["verdicts"].pop("integrity"))
+    damaged("verdicts of the run that are not the peers'", lambda r: r["verdicts"]["verdicts"].__setitem__(
+        "integrity", "fail" if r["verdicts"]["verdicts"]["integrity"] != "fail" else "pass"))
+    damaged("a series of another length", lambda r: r["series"].__setitem__("rows", r["series"]["rows"] + 1))
+
+
 def main():
     names = [n for n, f in globals().items() if getattr(f, "is_scenario", False)]
     for n in names:
@@ -698,8 +759,10 @@ def main():
         before = len(failures)
         t = time.time()
         print("== %s" % n, flush=True)
+        created.clear()
         try:
             globals()[n]()
+            run_records(n)
         except Exception as e:  # a crash of a scenario is a failure, not a hang
             import traceback
 

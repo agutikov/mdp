@@ -16,7 +16,7 @@ import helpers
 import common
 import fingerprint
 
-EXAMPLE = os.path.join(helpers.COLLECT, "example", "fingerprint.json")
+EXAMPLE = os.path.join(helpers.COLLECT, "example", "run.json")  # its `fingerprint`
 
 
 def governors():
@@ -98,17 +98,18 @@ class Fingerprint(unittest.TestCase):
 
     def test_example_is_current_and_scrubbed(self):
         with open(EXAMPLE) as f:
-            ex = json.load(f)
+            ex = json.load(f)["fingerprint"]
         live = fingerprint.fingerprint(build_dir=os.path.join(helpers.ROOT, "build"))
         # a key of the live fingerprint that the example lacks means the example is out of date
         self.assertEqual(set(ex), set(live))
         for k in ex:
             if isinstance(ex[k], dict) and isinstance(live[k], dict) and ex[k].get("available") is not False and live[k].get("available") is not False:
                 self.assertEqual(set(ex[k]), set(live[k]), "section %s of the example differs from the live layout" % k)
-        text = json.dumps(ex)
+        # the whole record: the summaries and the collectors carry no identity either
+        text = open(EXAMPLE).read()
         for ident in (socket.gethostname(), os.path.expanduser("~"), helpers.ROOT):
             self.assertNotIn(ident, text)
-        self.assertNotIn("@", text)
+        self.assertNotIn("@", json.dumps(ex))
         self.assertTrue(ex["label"].startswith(("orientation only", "measurement host")))
 
 

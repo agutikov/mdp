@@ -89,23 +89,29 @@ class Registry(unittest.TestCase):
         self.assertEqual(fields.unregistered({"process": {"nonsense_key": 1}}), {"nonsense_key"})
 
     def test_every_field_has_unit_and_text(self):
-        for k, (unit, text) in fields.FIELDS.items():
+        for k, (unit, text) in list(fields.FIELDS.items()) + list(fields.FINGERPRINT_FIELDS.items()):
             self.assertTrue(unit and text, k)
+
+    def test_layouts_name_registered_keys(self):
+        self.assertEqual(fields.layout_keys(fields.COLLECTORS) - set(fields.FIELDS), set())
+        self.assertEqual(fields.layout_keys(fields.FINGERPRINT) - set(fields.FINGERPRINT_FIELDS) - {"available", "reason"}, set())
 
 
 class Examples(unittest.TestCase):
-    """The committed example of a run (tools/collect/example) stays in step with the registry and the rules."""
+    """The committed example of a run (tools/collect/example) validates against the schema and stays in step with the registry and the rules."""
 
     def test_examples(self):
         import json
         import os
+        import validate_run
         d = os.path.join(helpers.COLLECT, "example")
-        for name in ("sender.json", "receiver.json"):
-            with open(os.path.join(d, name)) as f:
-                doc = json.load(f)
-            self.assertEqual(fields.unregistered(doc["collectors"]), set(), name)
-            self.assertTrue(doc["collectors"]["label"].startswith(("orientation only", "measurement host")))
-            self.assertEqual(mc.collected_unavailable_is_not_zero({"peers": [{"name": name, "collected": doc["collectors"]}]}), [])
+        self.assertEqual(validate_run.validate(d), [])
+        with open(os.path.join(d, "run.json")) as f:
+            record = json.load(f)
+        self.assertTrue(record["fingerprint"]["label"].startswith(("orientation only", "measurement host")))
+        for p in record["peers"]:
+            self.assertEqual(fields.unregistered(p["collectors"]), set(), p["name"])
+            self.assertEqual(mc.collected_unavailable_is_not_zero({"peers": [{"name": p["name"], "collected": p["collectors"]}]}), [])
 
 
 class UnavailableRule(unittest.TestCase):

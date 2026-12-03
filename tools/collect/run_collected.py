@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """run_collected.py MDP_PEER [--out DIR] [--alloc-lib LIB] [--count N] [--size S] [--outstanding N] [--pattern P]
 
-Runs one sender and one receiver of mdp_peer on loopback with the collectors attached to both, and writes
-DIR/fingerprint.json, DIR/sender.json and DIR/receiver.json (each the peer's summary with the key "collectors") and
-prints a short report. With --alloc-lib (libmdp_count_allocs.so of a -Dcount_allocs=true build) both peers count their
+Runs one sender and one receiver of mdp_peer on loopback with the collectors attached to both, and writes the run record
+DIR/run.json and DIR/series.csv (docs/run-record.md: the fingerprint, and for each peer its summary, its collectors'
+document and its verdicts, and the verdicts of the run; the statistics time series of both peers) and prints a short
+report. The record is checked against docs/run-schema.json (tools/validate_run.py) before the tool says it is written. With --alloc-lib (libmdp_count_allocs.so of a -Dcount_allocs=true build) both peers count their
 allocations. Writes nothing outside DIR; reads /proc and runs unprivileged tools only (perf stat only where the host
 permits it: otherwise the counters are reported unavailable, with the command the owner may run).
 """
@@ -23,6 +24,10 @@ import collect  # noqa: E402
 import fingerprint  # noqa: E402
 import kernelnet  # noqa: E402
 
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
+import run_record  # noqa: E402
+import validate_run  # noqa: E402
+
 LOCAL = "127.0.0.1"
 COMMON = ["--log-level", "warn", "--stats-interval", "50ms", "--linger", "200ms", "--drain-timeout", "30s"]
 CONFIG = "packet_retransmission_timeout=20ms,peer_heartbeat_delay=10ms,retransmission_retry_limit=60"
@@ -33,8 +38,9 @@ class Proc:
         self.name = name
         self.json = os.path.join(work, name + ".peer.json")
         self.csv = os.path.join(work, name + ".csv")
+        self.verdicts = os.path.join(work, name + ".verdicts.json")
         self.counts = os.path.join(work, name + ".allocs") if alloc_lib else None
-        cmd = [peer, "--listen", LOCAL + ":0", "--json", self.json, "--csv", self.csv, "--config", CONFIG] + COMMON + args
+        cmd = [peer, "--listen", LOCAL + ":0", "--json", self.json, "--csv", self.csv, "--verdicts", self.verdicts, "--config", CONFIG] + COMMON + args
         env = allocs.preload_env(alloc_lib, self.counts) if alloc_lib else None
         self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         self.attached = collect.Attached(self.p.pid, perf=perf, allocs_file=self.counts)
@@ -53,6 +59,10 @@ class Proc:
         self.p.communicate(timeout=300)
         return self.p.returncode
 
+    def entry(self, doc):
+        """The peer as run_record.build wants it, with the collectors' document."""
+        return {"name": self.name, "json": self.json, "csv": self.csv, "verdicts": self.verdicts, "collectors": doc}
+
     def document(self, host):
         with open(self.json) as f:
             summary = json.load(f)
@@ -62,19 +72,20 @@ class Proc:
 
 
 def run_pair(peer, work, sender_args, receiver_args=(), alloc_lib=None, perf=True):
-    """Run a pair; returns [(name, summary, collectors)] and the exit codes."""
+    """Run a pair; returns [(Proc, summary, collectors)] and the exit codes."""
     window = kernelnet.HostWindow()
     window.start()
     rx = Proc(peer, work, "receiver", ["--expect-sources", "1"] + list(receiver_args), alloc_lib, perf)
     tx = Proc(peer, work, "sender", ["--dest", rx.dest()] + list(sender_args), alloc_lib, perf)
     codes = [tx.wait(), rx.wait()]
     host = window.stop()
-    return [(p.name,) + p.document(host) for p in (tx, rx)], codes
+    return [(p,) + p.document(host) for p in (tx, rx)], codes
 
 
 def report(results, fp):
     out = ["host: " + fp["label"]]
-    for name, summary, doc in results:
+    for proc, summary, doc in results:
+        name = proc.name
         p, d, k = doc["process"], doc["derived"], doc["kernel"]
         out.append("== %s (pid %d): %s msgs/s, exit %d" % (name, p.get("pid", 0), summary["msgs_per_s"], summary["exit_status"]))
         if p["available"]:
@@ -137,14 +148,15 @@ def main():
     args = ["--pattern", a.pattern, "--size", a.size, "--count", a.count, "--outstanding", a.outstanding]
     results, codes = run_pair(a.peer, work, args, alloc_lib=a.alloc_lib)
     fp = fingerprint.fingerprint(a.build_dir)
-    with open(os.path.join(a.out, "fingerprint.json"), "w") as f:
-        json.dump(fp, f, indent=2)
-    for name, summary, doc in results:
-        doc["label"] = fp["label"]
-        with open(os.path.join(a.out, name + ".json"), "w") as f:
-            json.dump(collect.merge(summary, doc), f, indent=1)
+    record, series = run_record.build([proc.entry(doc) for proc, _, doc in results], fp, a.peer)
+    path = run_record.write(a.out, record, series)
+    errors = validate_run.validate(path)
+    if errors:
+        for e in errors:
+            print("run_collected: the record does not validate: " + e, file=sys.stderr)
+        return 2
     print(report(results, fp))
-    print("written to " + a.out)
+    print("written to %s (run.json, series.csv): %s for goodput claims" % (a.out, "eligible" if record["verdicts"]["eligible"] else "NOT eligible"))
     return 1 if any(codes) else 0
 
 

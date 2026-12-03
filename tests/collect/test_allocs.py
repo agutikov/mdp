@@ -22,7 +22,7 @@ def counted(count):
     args = ["--size", "4KiB", "--count", str(count), "--outstanding", "16"]
     results, codes = run_collected.run_pair(PEER, work, args, alloc_lib=LIB, perf=False)
     assert codes == [0, 0], codes
-    return {name: (summary, doc) for name, summary, doc in results}
+    return {proc.name: (summary, doc) for proc, summary, doc in results}
 
 
 class Allocations(unittest.TestCase):

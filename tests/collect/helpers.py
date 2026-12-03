@@ -7,6 +7,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 COLLECT = os.path.join(ROOT, "tools", "collect")
 if COLLECT not in sys.path:
     sys.path.insert(0, COLLECT)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, os.path.join(ROOT, "tests", "metrics"))
 
 

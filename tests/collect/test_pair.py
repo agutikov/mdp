@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """test_pair.py MDP_PEER: the collectors against a real pair of mdp_peer on loopback.
 
-Every section is present and either collected or unavailable with a reason; the keys are all registered; the merged
-document is the peer's summary plus "collectors"; the report prints.
+Every section is present and either collected or unavailable with a reason; the keys are all registered; the run record
+written from the pair (run.json, series.csv) validates against the schema; the report prints.
 """
 import csv
 import json
@@ -12,10 +12,11 @@ import tempfile
 import unittest
 
 import helpers
-import collect
-import common
 import fields
+import fingerprint
 import run_collected
+import run_record
+import validate_run
 
 PEER = sys.argv.pop(1) if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else None
 
@@ -38,7 +39,8 @@ class Pair(unittest.TestCase):
         self.assertEqual(self.codes, [0, 0])
 
     def test_documents(self):
-        for name, summary, doc in self.results:
+        for proc, summary, doc in self.results:
+            name = proc.name
             self.assertEqual(fields.unregistered(doc), set(), name)
             for sec in ("process", "sockets", "kernel", "perf", "allocations", "stability", "derived"):
                 self.assertIn(sec, doc)
@@ -65,13 +67,17 @@ class Pair(unittest.TestCase):
             self.assertTrue(doc["kernel"]["udp"]["available"])
             self.assertGreaterEqual(doc["kernel"]["udp"]["out_datagrams"], summary["stats"]["counters"]["tx_packets"])
 
-    def test_merge_and_report(self):
-        name, summary, doc = self.results[0]
-        merged = collect.merge(summary, doc)
-        self.assertEqual({k: v for k, v in merged.items() if k != "collectors"}, summary)
-        self.assertEqual(merged["collectors"], doc)
-        json.dumps(merged)
-        fp = {"label": "test"}
+    def test_record_and_report(self):
+        fp = fingerprint.fingerprint(None)
+        record, series = run_record.build([proc.entry(doc) for proc, _, doc in self.results], fp, PEER)
+        out = tempfile.mkdtemp(prefix="mdp_collect_record_")
+        path = run_record.write(out, record, series)
+        self.assertEqual(validate_run.validate(path), [])
+        self.assertEqual([p["name"] for p in record["peers"]], ["sender", "receiver"])
+        self.assertEqual(record["peers"][0]["collectors"], self.results[0][2])
+        self.assertEqual(record["peers"][0]["summary"], self.results[0][1])
+        self.assertTrue(record["verdicts"]["eligible"])
+        self.assertEqual(record["series"]["rows"], len(series.splitlines()) - 1)
         text = run_collected.report(self.results, fp)
         self.assertIn("thread mdp-recv", text)
         self.assertIn("host counters over the run", text)

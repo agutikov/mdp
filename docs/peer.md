@@ -223,3 +223,8 @@ the latest such request.
   prints the verdicts and exits 1 when the run is not eligible. `tools/verify_run.py` does
   that for the documents of a run (one peer or a pair), validates them against the schema and
   compares them with the summaries.
+- A run of several peers is kept as one record: `run.json` (the fingerprint, and for
+  every peer its summary, its collectors' document and its verdicts, and the verdicts of the
+  run) and `series.csv` (the statistics series of every peer). Layout and fields:
+  [run-record.md](run-record.md); `tools/validate_run.py DIR` checks a run against
+  [run-schema.json](run-schema.json), and `tools/collect/run_collected.py` writes one.

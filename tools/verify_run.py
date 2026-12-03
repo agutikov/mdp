@@ -8,7 +8,7 @@ Post-run check of the verdicts of a run: one verdict document per peer (`mdp_pee
      equal the document: a peer that said pass where the rules say fail (or the reverse) is an error, not a verdict;
   3. when the peer's summary is at hand (`--summary`, or `B.json` next to `B.verdicts.json`) the summary must say what the
      verdicts say: exit status, failure text, label of the rates, verification_clean, the counts of the evidence, the
-     library's counters; a collectors document in the summary (tools/collect) must agree on the resident memory;
+     library's counters; a collectors document (tools/collect) must agree on the resident memory;
   4. the peers are put together: a verdict is a fail if it failed at any peer, unavailable if it could not be judged at
      one, a pass if some peer passed it, not applicable if none had the role; the run is **eligible for goodput claims**
      when every peer is eligible and the five claim verdicts (integrity, unique_delivery, loss_accounting,
@@ -75,8 +75,9 @@ def disagreements(doc, again):
     return out
 
 
-def cross_check(doc, s):
-    """What differs between a verdict document and the summary (JSON, with its "stats") of the same peer."""
+def cross_check(doc, s, collectors=None):
+    """What differs between a verdict document and the summary (JSON, with its "stats") of the same peer, and the
+    collectors' document of its process when there is one."""
     bad = []
     v, ev = doc["verdicts"], doc["evidence"]
     failed = [n for n, x in v.items() if x["status"] == "fail"]
@@ -105,7 +106,7 @@ def cross_check(doc, s):
         if ev.get(field, 0) != c.get(key, 0):
             bad.append("evidence %s %d != library %s %d" % (field, ev.get(field, 0), key, c.get(key, 0)))
     # the same quantity, measured by two tools: the collectors' resident memory (VmHWM, sampled from outside)
-    proc = (s.get("collectors") or {}).get("process") or {}
+    proc = (collectors or {}).get("process") or {}
     if proc.get("available") and ev["rss_available"] and ev["series"]:
         seen = max(x["rss_bytes"] for x in ev["series"])
         peak = proc["rss_peak_bytes"]
@@ -163,8 +164,9 @@ def pair_check(docs, summaries):
     return bad
 
 
-def check_run(paths, peer, summaries=None):
-    """Returns (report, ok): the run's verdicts, `ok` False when the documents or the tools disagree."""
+def check_run(paths, peer, summaries=None, collectors=None):
+    """Returns (report, ok): the run's verdicts, `ok` False when the documents or the tools disagree. `collectors` is the
+    collectors' document of each peer (or None), in the order of `paths`."""
     schema = load_schema()
     errors = []
     docs, sums = [], []
@@ -191,7 +193,7 @@ def check_run(paths, peer, summaries=None):
         if spath:
             with open(spath) as f:
                 s = json.load(f)
-            for e in cross_check(doc, s):
+            for e in cross_check(doc, s, collectors[i] if collectors and i < len(collectors) else None):
                 errors.append("%s: summary %s: %s" % (label, os.path.basename(spath), e))
             guess = spath[:-len(".json")] + ".summary.csv" if spath.endswith(".json") else None
             if guess and os.path.exists(guess):
