@@ -505,7 +505,7 @@ def matrix():
         cells = [c.strip() for c in line[0].strip("|").split("|")]
         check(int(cells[1]) == len(res) and sum(int(c) for c in cells[2:5]) == len(res), "%s: ready + needs + out = entries: %s" % (row["ideas_parameter"], cells))
     check(text.index("`reqresp_burst_loss`") < text.index("### Each row"), "the primary workload's files come first")
-    check("| O-005 | `reqresp_outstanding_physical` |" in text and "| O-067 |" in text, "what the owner provides is named by ledger id")
+    check("`reqresp_outstanding_physical` | needs two hosts" in text and "`reqresp_rtt`" in text.split("### What the owner provides")[1], "what the owner provides names the files that need it")
     p = subprocess.run([sys.executable, os.path.join(sw.HERE, "coverage.py"), "--summary"], capture_output=True, text=True)
     check(p.returncode == 0 and p.stdout.strip() == text.strip(), "coverage.py --summary prints the summary")
     # the committed table is what the generator writes
