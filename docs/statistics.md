@@ -110,6 +110,36 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
   the record size; the ring is written under one short lock.
 - The CSV time series carries counters and gauges only; the summaries are in the JSON document.
 
+## Recovery
+
+Off by default: with `recovery_histograms=false` nothing is tracked or stored for recovery, and
+`stats.recovery_histograms` is false, which is how a zero in `recovery` reads: not measured. With it on, the
+sender's window reports what it learns about loss (it only learns that a confirmation did not come) and the
+receiver the distance of reordering, in `recovery`, per peer and for the instance (evicted peers included):
+
+- `retransmission_latency` (nanoseconds): one sample per data datagram sent again, the time since its previous
+  transmission: at least the retransmission timeout in force, `packet_retransmission_timeout` times 2 to the
+  power of the number of earlier retransmissions (at most 6).
+- `retry_count`: one sample per message that reached an outcome at the sender (confirmed, timed out, ended by
+  a restart): its retransmissions, the blocks of a larger message together. The count of samples is
+  `messages_confirmed_received + messages_timed_out + messages_peer_restarted`; after a drain their sum is
+  `tx_decided_retransmission_packets`.
+- `block_retry_count`: one sample per transmitted block of such a larger message: how often it was sent again.
+- `recovery_time` (nanoseconds): one sample per recovery episode, from the first transmission of the first datagram
+  that had to be sent again to the confirmation that left no message with a retransmission pending (overlapping
+  losses are one episode); an episode in which a message was given up or ended by a restart is counted in
+  `episodes_unrecovered` instead.
+- `reorder_distance`: one sample per new message that arrived with an id below the highest seen (`reordered_seen`):
+  highest id seen minus its id.
+
+Each summary has the fields of the latency summaries (without `_ns` for the two counts of tries and distances):
+`count`, `sum`, `p50`, `p95`, `p99`, `p999`, `max`; the histogram is `mdp/histogram.h`, so values below 8 are exact
+and larger ones are less than 12.5 % above the true value (a recovery time or a retransmission latency is in
+nanoseconds, and larger than 8). The five histograms take 20 KiB per peer and as much for the instance, fixed;
+a sample is a few relaxed atomic additions. The window itself stays a state machine: it hands what it learns to
+an observer, and with no observer it tracks nothing. The scripted faults of `mdp::loss_filter` give these
+metrics known values (see [metrics/06-recovery.md](metrics/06-recovery.md)).
+
 ## Machine-readable output
 
 - `mdp::stats_to_json(stats)` returns one JSON document.

@@ -125,6 +125,31 @@ MUTATIONS = {
     "gauges_sum_over_peers": ("uni_4k", [("instance gauge not the sum", lambda r: bump(peer(r, "sender")["s"]["stats"]["gauges"], "pending_transmissions"))]),
     "drained_gauges_zero": ("uni_4k", [("a queued message after the drain", lambda r: set_(peer(r, "receiver")["s"]["stats"]["gauges"], "delivery_queue_length", 3)),
                                        ]),
+    "retransmission_latency_bound": ("drop_4k", [
+        ("latencies below the timeout", lambda r: set_(lib(r)["recovery"]["retransmission_latency"], "sum_ns", 1000)),
+        ("a retransmission without a sample", lambda r: bump_in(lib(r), ("recovery", "retransmission_latency", "count"), -1)),
+        ("a median below the timeout", lambda r: set_(lib(r)["recovery"]["retransmission_latency"], "p50_ns", 1)),
+        ("a latency above the run", lambda r: set_(lib(r)["recovery"]["retransmission_latency"], "max_ns", 10**15))]),
+    "retry_count_conservation": ("drop_4k", [
+        ("a message without a retry sample", lambda r: bump_in(lib(r), ("recovery", "retry_count", "count"), -1)),
+        ("a retry that is not a retransmission", lambda r: bump_in(lib(r), ("recovery", "retry_count", "sum"), 1)),
+        ("block retries above those of the messages", lambda r: set_(lib(r)["recovery"]["block_retry_count"], "sum", 10**6)),
+        ("percentiles not ordered", lambda r: swap(lib(r)["recovery"]["retry_count"], "p50", "max"))]),
+    "recovery_time_bounds": ("drop_4k", [
+        ("recovery shorter than the timeout", lambda r: set_(lib(r)["recovery"]["recovery_time"], "sum_ns", 1)),
+        ("an episode without a retransmission", lambda r: bump_in(lib(r, "receiver"), ("recovery", "recovery_time", "count"), 1)),
+        ("a recovery longer than the run", lambda r: set_(lib(r)["recovery"]["recovery_time"], "max_ns", 10**15))]),
+    "reorder_distance_consistent": ("script_reorder", [
+        ("a reordered message without a distance", lambda r: bump_in(lib(r, "receiver"), ("recovery", "reorder_distance", "count"), -1)),
+        ("a distance of 0", lambda r: set_(lib(r, "receiver")["recovery"]["reorder_distance"], "sum", 1))]),
+    "late_copies_bounded": ("drop_4k", [("more late copies than anything resent or copied", lambda r: set_(counters(r, "receiver"), "duplicates_dropped", 10**6))]),
+    "library_message_conservation": ("uni_4k", [
+        ("a message neither confirmed nor pending", lambda r: bump(counters(r), "messages_confirmed_received", -1)),
+        ("a confirmed message the application never got", lambda r: bump(counters(r, "receiver"), "messages_delivered", -1))]),
+    "request_recovery_time": ("script_outage_reqresp", [
+        ("a request that completed before the last drop", lambda r: set_(summ(r), "request_recovery_ms", -5.0)),
+        ("a recovery longer than the run", lambda r: set_(summ(r), "request_recovery_ms", 1e9)),
+        ("a slow request and no retransmission", lambda r: set_(counters(r), "tx_decided_retransmission_packets", 0))]),
     "watermark_order": ("uni_4k", [("a watermark ahead of its owner", lambda r: set_(peer(r, "receiver")["s"]["stats"]["peers"][0], "pccmid", 10**9))]),
 }
 

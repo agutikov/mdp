@@ -43,7 +43,7 @@ EXTRA = {
     "open_loop", "closed_loop", "receive_only", "rx_verified", "tx_confirmed", "goodput", "wire_rate", "datagram_header_size",
     "stats_snapshot", "stats_csv_writer", "mdp_peer", "loss_filter", "recvmmsg", "sendmmsg", "perf_event_paranoid",
     "proc", "nstat", "pidstat", "hdr_histogram", "udp_shim", "tc_netem", "mallinfo2", "getrusage", "block_size",
-    "latency", "trace", "latency_histograms", "message_trace", "sources", "max_incomplete_messages", "send_ts", "complete_confirmed_msg_id", "peers_complete_confirmed_msg_id",
+    "latency", "trace", "latency_histograms", "recovery", "fault_rule", "fault_action", "message_trace", "sources", "max_incomplete_messages", "send_ts", "complete_confirmed_msg_id", "peers_complete_confirmed_msg_id",
 }
 
 

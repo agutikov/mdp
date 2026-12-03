@@ -53,18 +53,18 @@ all pages share (windows, clocks, notation, the three places a number can come f
 | [`tail_oneway_time`](04-tail-latency.md#tail_oneway_time) | 04 | microseconds | peer (receiver) | available | `percentiles_monotone`, `percentile_reference` |
 | [`tail_library_latency`](04-tail-latency.md#tail_library_latency) | 04 | nanoseconds | library | available | `library_latency_consistent`, `percentile_reference`, `histogram_concurrent` |
 | [`datagrams_lost`](05-reliability.md#datagrams_lost) | 05 | datagrams | library (all instances of the run); `filter_tx_dropped`, `filter_rx_dropped` for injected loss | available | `wire_conservation`, `packet_classes_sum` |
-| [`datagrams_retransmitted`](05-reliability.md#datagrams_retransmitted) | 05 | datagrams | library | available | `retransmission_counters_ordered` |
+| [`datagrams_retransmitted`](05-reliability.md#datagrams_retransmitted) | 05 | datagrams | library | available | `retransmission_counters_ordered`, `decided_counters_consistent` |
 | [`datagrams_duplicated`](05-reliability.md#datagrams_duplicated) | 05 | datagrams | library | available | `receive_side_counters_bounded` |
-| [`datagrams_reordered`](05-reliability.md#datagrams_reordered) | 05 | datagrams | library | partly | `receive_side_counters_bounded` |
+| [`datagrams_reordered`](05-reliability.md#datagrams_reordered) | 05 | datagrams (the count); message ids (the distance) | library | available | `receive_side_counters_bounded`, `reorder_distance_consistent` |
 | [`datagrams_malformed`](05-reliability.md#datagrams_malformed) | 05 | datagrams | library | available | `packet_classes_sum`, `wire_conservation` |
 | [`messages_given_up`](05-reliability.md#messages_given_up) | 05 | messages | library; peer | available | `message_conservation`, `given_up_is_not_clean` |
 | [`messages_missing`](05-reliability.md#messages_missing) | 05 | messages | peer (receiver) | available | `exactly_once` |
 | [`messages_duplicated_to_application`](05-reliability.md#messages_duplicated_to_application) | 05 | messages | peer (receiver) | available | `exactly_once` |
-| [`retransmission_latency`](06-recovery.md#retransmission_latency) | 06 | microseconds | library (the sender) | not available | `predicate_retransmission_latency_bound` |
-| [`retry_count`](06-recovery.md#retry_count) | 06 | retransmissions per message | library (the sender) | partly | `predicate_retry_count_conservation` |
-| [`recovery_time`](06-recovery.md#recovery_time) | 06 | milliseconds | library (the sender) | not available | `predicate_recovery_time_bounds` |
-| [`request_recovery_time`](06-recovery.md#request_recovery_time) (headline) | 06 | milliseconds | peer (requester) | not available | `predicate_request_recovery_time` |
-| [`spurious_retransmissions`](06-recovery.md#spurious_retransmissions) | 06 | datagrams | library | partly | `receive_side_counters_bounded` |
+| [`retransmission_latency`](06-recovery.md#retransmission_latency) | 06 | nanoseconds | library (the sender) | available | `retransmission_latency_bound` |
+| [`retry_count`](06-recovery.md#retry_count) | 06 | retransmissions per message; retransmissions per block | library (the sender) | available | `retry_count_conservation`, `library_message_conservation` |
+| [`recovery_time`](06-recovery.md#recovery_time) | 06 | nanoseconds | library (the sender) | available | `recovery_time_bounds` |
+| [`request_recovery_time`](06-recovery.md#request_recovery_time) (headline) | 06 | milliseconds | peer (requester) | available | `request_recovery_time` |
+| [`spurious_retransmissions`](06-recovery.md#spurious_retransmissions) | 06 | datagrams | library (the receiver, and the sender's `filter_duplicated`) | available | `late_copies_bounded`, `receive_side_counters_bounded` |
 | [`header_overhead`](07-protocol-overhead.md#header_overhead) | 07 | share (0 to 1) | library | available | `overhead_decomposition`, `payload_bytes_identity` |
 | [`confirmation_overhead`](07-protocol-overhead.md#confirmation_overhead) | 07 | share (0 to 1) | library | available | `overhead_decomposition` |
 | [`heartbeat_overhead`](07-protocol-overhead.md#heartbeat_overhead) | 07 | share (0 to 1) | library | available | `overhead_decomposition` |
@@ -104,7 +104,7 @@ The metrics of the request/response workload (4 KiB requests, many open at once)
 - [`requests_per_s`](02-goodput.md#requests_per_s): available
 - [`rtt`](03-latency.md#rtt): available
 - [`tail_rtt`](04-tail-latency.md#tail_rtt): available
-- [`request_recovery_time`](06-recovery.md#request_recovery_time): not available
+- [`request_recovery_time`](06-recovery.md#request_recovery_time): available
 - [`retransmitted_share`](07-protocol-overhead.md#retransmitted_share): available
 - [`cpu_per_request`](09-cpu-efficiency.md#cpu_per_request): partly
 - [`socket_drops`](10-kernel.md#socket_drops): not available
@@ -115,12 +115,6 @@ Defined, not exported yet (the library or `mdp_peer` has no counter for it, or n
 
 - `tx_bytes_per_s` (partly): a summary field; the rate is computed from two samples of the CSV time series
 - `rx_bytes_per_s` (partly): a summary field; the rate is computed from two samples of the CSV time series
-- `datagrams_reordered` (partly): the distance (the id gap at arrival) as a distribution
-- `retransmission_latency` (not available): the library keeps no transmission time per datagram and no histogram of the gap to the retransmission
-- `retry_count` (partly): the distribution; only the total number of retransmissions is exported
-- `recovery_time` (not available): the time of the first loss of an event and the time the last gap closed
-- `request_recovery_time` (not available): the peer cannot tell which requests a burst hit; the loss pattern and the completion times are not exported together
-- `spurious_retransmissions` (partly): the sender's count of retransmissions whose original proved delivered
 - `cpu_utilization_thread` (partly): a time series per thread (utilisation per interval), and the peer's own threads one by one
 - `rss` (not available): a collector of the resident set size
 - `allocations` (not available): an allocation counter
@@ -146,7 +140,7 @@ the self-test gives it an example that satisfies the definition and one that vio
 | `batch_counters_consistent` | Every datagram goes through a counted sendmmsg/recvmmsg call; a call carries at least one datagram. | run | `syscall_rate`, `batch_size`, `socket_buffer_size` |
 | `cpu_per_msg_per_byte` | Known answer for fixed sizes: both CPU figures share one numerator, so their ratio is the mean message size. | run | `cpu_ns_per_message`, `cpu_ns_per_payload_byte`, `cpu_per_request` |
 | `cpu_threads_le_process` | Per-thread CPU times add up to no more than the process's, and no thread runs longer than the run. | run | `cpu_utilization_process`, `cpu_utilization_thread` |
-| `decided_counters_consistent` | What the library decides to send, counted before the packet filter, agrees with what it handed to the kernel and with what the filter did: tx = decided - dropped + duplicated; without a filter they are equal. | run | `retransmitted_share`, `protocol_overhead` |
+| `decided_counters_consistent` | What the library decides to send, counted before the packet filter, agrees with what it handed to the kernel and with what the filter did: tx = decided - dropped + duplicated (a batch stop() interrupted aside); without a filter they are equal. | run | `datagrams_retransmitted`, `retransmitted_share`, `protocol_overhead` |
 | `delivered_le_sent` | What the receiving applications got never exceeds what was sent, in messages and in payload bytes. | run | `goodput_messages_per_s`, `goodput_payload_bytes_per_s`, `messages_confirmed_received`, `messages_delivered_by_peer` |
 | `drained_gauges_zero` | After a completed drain nothing is pending, incomplete or queued. | run | `reassembly_memory`, `pending_transmissions`, `pending_confirmations`, `incomplete_messages`, `reassembly_bytes`, `delivery_queue_length` |
 | `exactly_once` | A run that reports verification clean delivered every message once, intact. | run | `goodput_messages_per_s`, `messages_missing`, `messages_duplicated_to_application` |
@@ -156,8 +150,10 @@ the self-test gives it an example that satisfies the definition and one that vio
 | `goodput_label_conditions` | A rate is labelled goodput exactly when it counts verified messages at the receiver of a clean, drained run. | run | `goodput_messages_per_s`, `goodput_payload_bytes_per_s`, `requests_per_s` |
 | `histogram_concurrent` | The concurrent histogram, written by several threads and read meanwhile, equals the single-writer histogram of the same samples; the library's timing summaries and trace hold their identities, off included. Held by the meson test `timing`. | test | `tail_library_latency` |
 | `intended_latency_not_below` | Open loop: every message has an intended send time, and the latency from it is never below the latency from the build time; a closed loop has none. | run | `latency_from_intended_time` |
+| `late_copies_bounded` | Data that arrives for a message already received or already below the watermark (duplicates_dropped, stale_dropped) comes from a retransmission or a filter copy of the other peers. | run | `spurious_retransmissions` |
 | `latency_histogram_consistent` | Latency samples are counted like the events they time, and no latency exceeds the run. | run | `confirmation_time`, `oneway_time`, `rtt`, `latency_from_intended_time` |
 | `library_latency_consistent` | The library's own timing: samples are counted like the events they time (the second confirmation is not timed), confirm = queue_wait + network for every message, the instance is the sum of its peers, percentiles are ordered, and the trace counts the outcomes; off, everything is zero. | run | `delivery_confirmation_time`, `message_trace`, `tail_library_latency` |
+| `library_message_conservation` | After the drain every message the application gave the library is confirmed, given up, ended by a restart or still pending, and what the senders had confirmed the receivers' applications got. | run | `retry_count` |
 | `message_conservation` | After the drain every message sent is confirmed, given up, or ended by a restart; nothing is outstanding. | run | `requests_per_s`, `messages_confirmed_received`, `messages_given_up`, `pending_transmissions` |
 | `off_mode_no_allocation` | Recording a sample or a trace record allocates nothing, and the library's timing sites make exactly the allocations they make with the timing off. Held by the meson test `timing_alloc`. | test | `delivery_confirmation_time`, `message_trace` |
 | `overhead_decomposition` | tx_bytes is payload plus headers plus service bytes; every share is in [0, 1] and they sum to 1. | run | `header_overhead`, `confirmation_overhead`, `heartbeat_overhead`, `protocol_overhead` |
@@ -166,18 +162,19 @@ the self-test gives it an example that satisfies the definition and one that vio
 | `percentile_reference` | The percentile estimate of the log-linear histogram is within its stated bound of an exact sorted reference (seeded random, two-cluster, heavy-tailed data). Held by the meson test `metrics_histogram`. | test | `percentile_estimate`, `tail_rtt`, `tail_confirmation_time`, `tail_oneway_time`, `tail_library_latency` |
 | `percentiles_monotone` | p50 <= p90 <= p95 <= p99 <= p99.9 <= max for every latency kind of the peer. | run | `confirmation_time`, `oneway_time`, `rtt`, `latency_from_intended_time`, `tail_rtt`, `tail_confirmation_time`, `tail_oneway_time` |
 | `predicate_efficiency_figures` | Cycles and instructions per message and per byte come from one counter pair: the per-byte figure times the bytes is the per-message figure times the messages. | predicate | `messages_per_s_per_core`, `cycles_per_message` |
-| `predicate_recovery_time_bounds` | Recovery time (first lost datagram to last gap closed) is zero without a loss, otherwise at least one retransmission timeout and within the run. | predicate | `recovery_time` |
-| `predicate_request_recovery_time` | A request hit by a loss burst completes after the burst ended, and the recovery time is not negative. | predicate | `request_recovery_time` |
-| `predicate_retransmission_latency_bound` | A retransmission goes out no sooner than one timeout after the transmission it replaces. | predicate | `retransmission_latency` |
 | `predicate_retransmitted_share` | The share is exactly the retransmitted bytes over the bytes the library decided to send, and lies in [0, 1]. | predicate | `retransmitted_share` |
-| `predicate_retry_count_conservation` | Retry counts: the histogram {k: messages retried k times} covers every message and its total is the retransmissions. | predicate | `retry_count` |
 | `predicate_socket_drops_explain_loss` | Datagrams the kernel dropped at the receive buffer are datagrams that were sent and not received: drops <= lost. | predicate | `socket_drops` |
 | `predicate_unavailable_is_not_zero` | A figure that could not be collected is reported as unavailable, never as 0. | predicate | `rss`, `allocations`, `socket_drops`, `context_switches` |
 | `rate_matches_counts` | A rate over the window never exceeds the count it is made from; the units agree. | run | `tx_packets_per_s`, `rx_packets_per_s`, `messages_per_s`, `payload_bytes_per_s` |
 | `reassembly_within_limit` | The memory held by incomplete messages never exceeds max_reassembly_bytes; the peak is at least the end value. | run | `reassembly_memory`, `reassembly_bytes` |
 | `receive_side_counters_bounded` | Duplicates, stale drops, queue drops and reorderings are counted among the data datagrams received. | run | `datagrams_duplicated`, `datagrams_reordered`, `spurious_retransmissions` |
+| `recovery_time_bounds` | No retransmission, no episode; otherwise at least one, each at least one retransmission timeout long and within the run, and no more than there are retransmissions. | run | `recovery_time` |
+| `reorder_distance_consistent` | One distance for every message that arrived below the highest id seen, each at least 1. | run | `datagrams_reordered` |
+| `request_recovery_time` | After a scripted burst or outage the latest request that took a retransmission timeout completes after the last drop (never negative), not sooner than half a typical round trip, within the run, and the library saw a retransmission. | run | `request_recovery_time` |
 | `retransmission_counters_ordered` | Retransmissions are part of the datagrams sent; blocks are part of the data datagrams. | run | `datagrams_retransmitted` |
+| `retransmission_latency_bound` | One latency sample per retransmission decided, none below the retransmission timeout (the sum and the percentiles say so), none above the run. | run | `retransmission_latency` |
 | `retransmitted_share_peer_field` | The peer's retransmitted_bytes_share is the library's retransmitted bytes over the bytes it decided to send, also when the peer's own fault filter drops or duplicates datagrams. | run | `retransmitted_share` |
+| `retry_count_conservation` | Retries per message: one sample for every message that reached an outcome, and after the drain their sum is the retransmissions decided; blocks are part of their messages. | run | `retry_count` |
 | `schedule_lag_consistent` | Open loop: a late send is a send more than 1 ms behind its intended time, and the lag maximum says so. | run | `schedule_lag` |
 | `timeseries_conservation` | Counters never decrease between samples, time increases, and the interval rates add up to the final count. | run | `throughput_variance`, `stalls` |
 | `watermark_order` | A watermark announced by a peer is never ahead of what that peer holds; both only grow. | run | `ccmid`, `pccmid` |

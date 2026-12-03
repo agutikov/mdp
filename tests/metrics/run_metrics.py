@@ -86,6 +86,14 @@ def scenarios(peer):
                                          "--dup-rate", "0.02", "--seed", "5"],
                    config=FAST + ",max_reassembly_bytes=16M", faults=True, fixed_size=256 * 1024,
                    limits={"max_reassembly_bytes": 16 * 1024 * 1024})
+    # scripted faults: 4 datagrams lost in a burst and every 7th copied
+    yield scenario(peer, "script_burst", ["--size", "4KiB", "--count", "300", "--outstanding", "16", "--script", "drop@60x4",
+                                           "--script", "dup@7/7"], faults=True, fixed_size=4096)
+    # an outage of 250 ms with a 20 ms timeout: resends 20, 60, 140, 300 and 620 ms after the first send; the first not before 250 ms is the 4th
+    yield scenario(peer, "script_outage_reqresp", ["--pattern", "reqresp", "--size", "4KiB", "--count", "200", "--outstanding", "8",
+                                                    "--outage", "250ms"], faults=True, fixed_size=4096)
+    yield scenario(peer, "script_reorder", ["--size", "1KiB", "--count", "300", "--outstanding", "16", "--script", "delay@2/5+3ms"],
+                   faults=True, fixed_size=1024)
     yield scenario(peer, "three_to_one", ["--size", "1KiB", "--count", "150", "--outstanding", "8"], senders=3,
                    fixed_size=1024, equal_sources=True)
 

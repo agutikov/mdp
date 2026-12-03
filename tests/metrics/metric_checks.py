@@ -551,7 +551,7 @@ def predicate_retransmitted_share(retransmitted_bytes, bytes_decided, share, nam
 
 @check("decided_counters_consistent")
 def decided_counters_consistent(run):
-    """What the library decides to send, counted before the packet filter, agrees with what it handed to the kernel and with what the filter did: tx = decided - dropped + duplicated; without a filter they are equal."""
+    """What the library decides to send, counted before the packet filter, agrees with what it handed to the kernel and with what the filter did: tx = decided - dropped + duplicated (a batch stop() interrupted aside); without a filter they are equal."""
     bad = []
     for p in run["peers"]:
         c = C(p)
@@ -568,11 +568,14 @@ def decided_counters_consistent(run):
                 bad.append("%s: %d bytes decided for %d datagrams" % (w, k["tx_decided_bytes"], k["tx_decided_packets"]))
         if not p["s"]["drain_completed"]:
             continue
-        if c["tx_packets"] != c["tx_decided_packets"] - c["filter_tx_dropped"] + c["filter_duplicated"]:
+        # a batch that stop() interrupts between the decision and the kernel call leaves its datagrams unsent: an idle
+        # sender's batch is a heartbeat and a confirmation
+        kernel = c["tx_decided_packets"] - c["filter_tx_dropped"] + c["filter_duplicated"]
+        if not (0 <= kernel - c["tx_packets"] <= 2):
             bad.append("%s: %d datagrams sent, %d decided, %d dropped and %d duplicated by the filter" %
                        (p["name"], c["tx_packets"], c["tx_decided_packets"], c["filter_tx_dropped"], c["filter_duplicated"]))
         if not (c["filter_tx_dropped"] or c["filter_duplicated"] or c["filter_delayed"] or c["filter_corrupted"]):
-            if c["tx_bytes"] != c["tx_decided_bytes"] or c["retransmissions_data"] != c["tx_decided_retransmission_packets"]:
+            if c["tx_bytes"] > c["tx_decided_bytes"] or c["retransmissions_data"] != c["tx_decided_retransmission_packets"]:
                 bad.append("%s: without a filter tx_bytes %d / retransmissions %d differ from decided %d / %d" %
                            (p["name"], c["tx_bytes"], c["retransmissions_data"], c["tx_decided_bytes"], c["tx_decided_retransmission_packets"]))
     return bad
@@ -784,50 +787,196 @@ def watermark_order(run):
     return bad
 
 
-# ---- recovery (not exported yet): pure predicates ----------------------------
+# ---- recovery ----------------------------------------------------------------
 
-@check("predicate_retry_count_conservation", "predicate")
-def predicate_retry_count_conservation(retries_histogram, retransmissions, messages):
-    """Retry counts: the histogram {k: messages retried k times} covers every message and its total is the retransmissions."""
+def rto_ns(p):
+    """The retransmission timeout the peer's library ran with, in nanoseconds (from the summary's configuration)."""
+    cfg = dict(kv.split("=", 1) for kv in S(p)["library_config"].split(";") if "=" in kv)
+    text = cfg.get("packet_retransmission_timeout", "200ms")
+    for suffix, scale in (("ms", 1e6), ("us", 1e3), ("s", 1e9), ("m", 60e9)):
+        if text.endswith(suffix) and text[:-len(suffix)].replace(".", "").isdigit():
+            return float(text[:-len(suffix)]) * scale
+    raise NotApplicable("unreadable packet_retransmission_timeout %r" % text)
+
+
+def recovery_of(p):
+    st = p["s"]["stats"]
+    need(st["recovery_histograms"], "recovery_histograms off")
+    return st["recovery"]
+
+
+def ordered_summary(x, keys, w, bad, what):
+    v = [x[k] for k in keys]
+    if any(b < a for a, b in zip(v, v[1:])):
+        bad.append("%s: %s percentiles %s not ordered" % (w, what, v))
+    if x["count"] == 0 and any(x[k] for k in x):
+        bad.append("%s: %s has no samples and is not zero" % (w, what))
+
+
+@check("retransmission_latency_bound")
+def retransmission_latency_bound(run):
+    """One latency sample per retransmission decided, none below the retransmission timeout (the sum and the percentiles say so), none above the run."""
     bad = []
-    if sum(retries_histogram.values()) != messages:
-        bad.append("histogram covers %d messages, %d were sent" % (sum(retries_histogram.values()), messages))
-    if sum(k * n for k, n in retries_histogram.items()) != retransmissions:
-        bad.append("histogram says %d retransmissions, counter says %d" % (sum(k * n for k, n in retries_histogram.items()), retransmissions))
+    seen = False
+    for p in run["peers"]:
+        rec, c, s = recovery_of(p), C(p), S(p)
+        x = rec["retransmission_latency"]
+        w = p["name"]
+        rto = rto_ns(p)
+        ordered_summary(x, ("p50_ns", "p95_ns", "p99_ns", "p999_ns", "max_ns"), w, bad, "retransmission_latency")
+        if x["count"] != c["tx_decided_retransmission_packets"]:
+            bad.append("%s: %d latency samples, %d retransmissions decided" % (w, x["count"], c["tx_decided_retransmission_packets"]))
+        if x["count"] == 0:
+            continue
+        seen = True
+        if x["sum_ns"] < x["count"] * rto:
+            bad.append("%s: latencies add up to %d ns, below %d retransmissions of at least %d ns" % (w, x["sum_ns"], x["count"], rto))
+        if x["p50_ns"] < rto:
+            bad.append("%s: median %d ns below the retransmission timeout %d ns" % (w, x["p50_ns"], rto))
+        if x["max_ns"] > s["run_s"] * 1e9:
+            bad.append("%s: largest latency %d ns above the run %.3f s" % (w, x["max_ns"], s["run_s"]))
+    need(seen, "no retransmission")
     return bad
 
 
-@check("predicate_recovery_time_bounds", "predicate")
-def predicate_recovery_time_bounds(first_loss_s, last_gap_closed_s, rto_s, run_s, losses):
-    """Recovery time (first lost datagram to last gap closed) is zero without a loss, otherwise at least one retransmission timeout and within the run."""
-    t = last_gap_closed_s - first_loss_s
-    if losses == 0:
-        return [] if t == 0 else ["recovery time %.6f s without a loss" % t]
+@check("retry_count_conservation")
+def retry_count_conservation(run):
+    """Retries per message: one sample for every message that reached an outcome, and after the drain their sum is the retransmissions decided; blocks are part of their messages."""
     bad = []
-    if t < rto_s:
-        bad.append("recovery time %.6f s below one retransmission timeout %.6f s" % (t, rto_s))
-    if t > run_s:
-        bad.append("recovery time %.6f s above the run %.6f s" % (t, run_s))
+    for p in run["peers"]:
+        rec, c, s = recovery_of(p), C(p), S(p)
+        x, blk = rec["retry_count"], rec["block_retry_count"]
+        w = p["name"]
+        ordered_summary(x, ("p50", "p95", "p99", "p999", "max"), w, bad, "retry_count")
+        ordered_summary(blk, ("p50", "p95", "p99", "p999", "max"), w, bad, "block_retry_count")
+        outcomes = c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"]
+        if x["count"] != outcomes:
+            bad.append("%s: %d retry samples, %d messages reached an outcome" % (w, x["count"], outcomes))
+        if x["count"] and not (x["max"] <= x["sum"]):
+            bad.append("%s: largest retry count %d above the sum %d" % (w, x["max"], x["sum"]))
+        if x["sum"] > c["tx_decided_retransmission_packets"]:
+            bad.append("%s: %d retries, %d retransmissions decided" % (w, x["sum"], c["tx_decided_retransmission_packets"]))
+        if S(p)["drain_completed"] and G(p)["pending_transmissions"] == 0 and x["sum"] != c["tx_decided_retransmission_packets"]:
+            bad.append("%s: retries per message add up to %d, the retransmissions decided are %d" %
+                       (w, x["sum"], c["tx_decided_retransmission_packets"]))
+        if blk["sum"] > x["sum"] or blk["max"] > x["max"]:
+            bad.append("%s: block retries (sum %d, max %d) above those of the messages (%d, %d)" % (w, blk["sum"], blk["max"], x["sum"], x["max"]))
+        st = p["s"]["stats"]
+        for key in ("retry_count", "block_retry_count"):
+            if sum(e["recovery"][key]["sum"] for e in st["peers"]) > rec[key]["sum"]:
+                bad.append("%s: the peers' %s add up to more than the instance" % (w, key))
     return bad
 
 
-@check("predicate_retransmission_latency_bound", "predicate")
-def predicate_retransmission_latency_bound(latencies_s, rto_s, run_s):
-    """A retransmission goes out no sooner than one timeout after the transmission it replaces."""
-    bad = [("latency %.6f s below the timeout %.6f s" % (x, rto_s)) for x in latencies_s if x < rto_s]
-    bad += [("latency %.6f s above the run %.6f s" % (x, run_s)) for x in latencies_s if x > run_s]
+@check("recovery_time_bounds")
+def recovery_time_bounds(run):
+    """No retransmission, no episode; otherwise at least one, each at least one retransmission timeout long and within the run, and no more than there are retransmissions."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        rec, c, s = recovery_of(p), C(p), S(p)
+        x = rec["recovery_time"]
+        w = p["name"]
+        ordered_summary(x, ("p50_ns", "p95_ns", "p99_ns", "p999_ns", "max_ns"), w, bad, "recovery_time")
+        episodes = x["count"] + rec["episodes_unrecovered"]
+        retx = c["tx_decided_retransmission_packets"]
+        if retx == 0:
+            if episodes:
+                bad.append("%s: %d recovery episodes without a retransmission" % (w, episodes))
+            continue
+        seen = True
+        rto = rto_ns(p)
+        if episodes < 1 or episodes > retx:
+            bad.append("%s: %d episodes for %d retransmissions" % (w, episodes, retx))
+        if x["count"]:
+            if x["sum_ns"] < x["count"] * rto or x["p50_ns"] < rto:
+                bad.append("%s: recovery times (sum %d ns, median %d ns) below %d episodes of one timeout %d ns" %
+                           (w, x["sum_ns"], x["p50_ns"], x["count"], rto))
+            if x["max_ns"] > s["run_s"] * 1e9:
+                bad.append("%s: recovery %d ns above the run %.3f s" % (w, x["max_ns"], s["run_s"]))
+        if rec["episodes_unrecovered"] > c["messages_timed_out"] + c["messages_peer_restarted"]:
+            bad.append("%s: %d unrecovered episodes, %d messages given up" % (w, rec["episodes_unrecovered"], c["messages_timed_out"]))
+    need(seen, "no retransmission")
     return bad
 
 
-@check("predicate_request_recovery_time", "predicate")
-def predicate_request_recovery_time(burst_end_s, last_affected_completion_s, round_trip_p50_s):
-    """A request hit by a loss burst completes after the burst ended, and the recovery time is not negative."""
-    t = last_affected_completion_s - burst_end_s
+@check("reorder_distance_consistent")
+def reorder_distance_consistent(run):
+    """One distance for every message that arrived below the highest id seen, each at least 1."""
     bad = []
-    if t < 0:
-        bad.append("recovery %.6f s negative: a request completed before the burst ended" % t)
-    if t > 0 and t < round_trip_p50_s / 2:
-        bad.append("recovery %.6f s below half a typical round trip" % t)
+    for p in run["peers"]:
+        rec, c = recovery_of(p), C(p)
+        x = rec["reorder_distance"]
+        w = p["name"]
+        ordered_summary(x, ("p50", "p95", "p99", "p999", "max"), w, bad, "reorder_distance")
+        if x["count"] != c["reordered_seen"]:
+            bad.append("%s: %d distances, reordered_seen %d" % (w, x["count"], c["reordered_seen"]))
+        if x["sum"] < x["count"] or x["max"] > x["sum"]:
+            bad.append("%s: distances (count %d, sum %d, max %d) cannot be 1 or more each" % (w, x["count"], x["sum"], x["max"]))
+    return bad
+
+
+@check("late_copies_bounded")
+def late_copies_bounded(run):
+    """Data that arrives for a message already received or already below the watermark (duplicates_dropped, stale_dropped) comes from a retransmission or a filter copy of the other peers."""
+    bad = []
+    for p in run["peers"]:
+        c = C(p)
+        late = c["duplicates_dropped"] + c["stale_dropped"]
+        sources = sum(C(q)["tx_decided_retransmission_packets"] + C(q)["filter_duplicated"] for q in run["peers"] if q is not p)
+        if late > sources:
+            bad.append("%s: %d late copies, the other peers resent %d and duplicated at most %d in all" % (p["name"], late, sources, sources))
+    return bad
+
+
+@check("library_message_conservation")
+def library_message_conservation(run):
+    """After the drain every message the application gave the library is confirmed, given up, ended by a restart or still pending, and what the senders had confirmed the receivers' applications got."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s, c = S(p), C(p)
+        if not s["drain_completed"]:
+            continue
+        seen = True
+        accepted = s["tx_messages"] + s["eos_sent"] + s["responses_sent"]
+        ended = c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + G(p)["pending_transmissions"]
+        if accepted != ended:
+            bad.append("%s: %d messages sent, %d confirmed + %d given up + %d ended by restart + %d pending" %
+                       (p["name"], accepted, c["messages_confirmed_received"], c["messages_timed_out"], c["messages_peer_restarted"],
+                        G(p)["pending_transmissions"]))
+    need(seen, "no drained peer")
+    if not any(C(p)["messages_timed_out"] or C(p)["messages_peer_restarted"] for p in run["peers"]):
+        confirmed = total(run, lambda p: C(p)["messages_confirmed_received"])
+        delivered = total(run, lambda p: C(p)["messages_delivered"])
+        if confirmed != delivered:
+            bad.append("the senders had %d messages confirmed, the applications received %d" % (confirmed, delivered))
+    return bad
+
+
+@check("request_recovery_time")
+def request_recovery_time(run):
+    """After a scripted burst or outage the latest request that took a retransmission timeout completes after the last drop (never negative), not sooner than half a typical round trip, within the run, and the library saw a retransmission."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s = S(p)
+        if not s["request_recovery_known"]:
+            continue
+        seen = True
+        w = p["name"]
+        t = s["request_recovery_ms"]
+        if t < 0:
+            bad.append("%s: recovery %.3f ms negative: a request that was resent completed before the last drop" % (w, t))
+        if 0 < t < s["rtt_us_p50"] / 2000:
+            bad.append("%s: recovery %.3f ms below half a typical round trip %.3f ms" % (w, t, s["rtt_us_p50"] / 1000))
+        if t > s["run_s"] * 1000:
+            bad.append("%s: recovery %.3f ms above the run" % (w, t))
+        if s["rtt_us_max"] * 1000 < rto_ns(p):
+            bad.append("%s: slowest round trip %.1f us below the retransmission timeout, yet a request is slow" % (w, s["rtt_us_max"]))
+        if C(p)["tx_decided_retransmission_packets"] == 0:
+            bad.append("%s: a request took a retransmission timeout and nothing was retransmitted" % w)
+    need(seen, "no run with a scripted fault in a request/response pattern")
     return bad
 
 
@@ -856,10 +1005,6 @@ def predicate_cases():
     return [
         ("predicate_retransmitted_share", (10_400, 104_000, 0.1), (673 * 1044, 7_550_000, 0.001146)),
         ("predicate_socket_drops_explain_loss", (5, 9), (12, 9)),
-        ("predicate_retry_count_conservation", ({0: 90, 1: 8, 2: 2}, 12, 100), ({0: 90, 1: 8, 2: 2}, 13, 100)),
-        ("predicate_recovery_time_bounds", (1.0, 1.25, 0.2, 10, 3), (1.0, 1.05, 0.2, 10, 3)),
-        ("predicate_retransmission_latency_bound", ([0.2, 0.4], 0.2, 10), ([0.05, 0.4], 0.2, 10)),
-        ("predicate_request_recovery_time", (2.0, 2.01, 0.0005), (2.0, 1.9, 0.0005)),
         ("predicate_efficiency_figures", (5e6, 9e6, 1000, 4_096_000), (5e6, 9e6, 0, 4_096_000)),
         ("predicate_unavailable_is_not_zero", (None, False), (0, False)),
     ]

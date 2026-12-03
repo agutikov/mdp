@@ -17,14 +17,14 @@ Datagrams sent and not received, in a run where every instance is observed: $\su
 
 ### `datagrams_retransmitted`
 
-Data datagrams sent again: `retransmissions_data` (also in `tx_data_packets`); `blocks_retransmitted` for the block datagrams of larger messages (a subset of `blocks_sent` and of `retransmissions_data`); `retransmissions_confirmation` counts confirmation entries sent again, not datagrams. The counters count what left the packet filter, so a retransmission the filter drops is not in them.
+Data datagrams sent again: `retransmissions_data` (also in `tx_data_packets`); `blocks_retransmitted` for the block datagrams of larger messages (a subset of `blocks_sent` and of `retransmissions_data`); `retransmissions_confirmation` counts confirmation entries sent again, not datagrams. The counters count what left the packet filter, so a retransmission the filter drops is not in them; `tx_decided_retransmission_packets` counts the retransmissions the sender decided on, before the filter (see [recovery](06-recovery.md) and [protocol overhead](07-protocol-overhead.md)).
 
 - **Unit:** datagrams
 - **Measured:** library
-- **Names:** `retransmissions_data`, `blocks_retransmitted`, `blocks_sent`, `retransmissions_confirmation`, `tx_data_packets`
+- **Names:** `retransmissions_data`, `blocks_retransmitted`, `blocks_sent`, `retransmissions_confirmation`, `tx_data_packets`, `tx_decided_retransmission_packets`
 - **Status:** available
 - **Cost:** none beyond the counters the library keeps
-- **Check:** `retransmission_counters_ordered`
+- **Check:** `retransmission_counters_ordered`, `decided_counters_consistent`
 
 ### `datagrams_duplicated`
 
@@ -39,15 +39,14 @@ Datagrams that arrived more than once at the receiver: `duplicates_dropped` (dat
 
 ### `datagrams_reordered`
 
-New data messages that arrived with an id below the highest seen: `reordered_seen`. A retransmission that fills a gap counts too. The distance of the reordering is not exported.
+New data messages that arrived with an id below the highest seen: `reordered_seen`. A retransmission that fills a gap counts too. The distance of each is the highest id seen minus its id (at least 1), kept as the distribution `reorder_distance` with `recovery_histograms=true` ([recovery](06-recovery.md)): one sample per reordered message, so its count is `reordered_seen`.
 
-- **Unit:** datagrams
+- **Unit:** datagrams (the count); message ids (the distance)
 - **Measured:** library
-- **Names:** `reordered_seen`
-- **Status:** partly
-- **Missing:** the distance (the id gap at arrival) as a distribution
-- **Cost:** none beyond the counters the library keeps
-- **Check:** `receive_side_counters_bounded`
+- **Names:** `reordered_seen`, `reorder_distance`
+- **Status:** available
+- **Cost:** none beyond the counters the library keeps; one histogram insertion per reordered message with `recovery_histograms` on
+- **Check:** `receive_side_counters_bounded`, `reorder_distance_consistent`
 
 ### `datagrams_malformed`
 
