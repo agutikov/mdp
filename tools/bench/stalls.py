@@ -16,6 +16,7 @@ stalled sample (no request completed in that interval). Every figure is the medi
   xfer msgs          transfer messages the responder completed (verified) over the run
 
     python3 tools/bench/stalls.py runs reqresp_loss --variants unoptimized
+    python3 tools/bench/stalls.py runs offered_load_iops --peer resp     # one-way messages: the responder's receipts per sample (a one-way sender receives none)
 """
 import argparse
 import csv
@@ -30,12 +31,12 @@ import extras  # noqa: E402
 from lib import aggregate as ag  # noqa: E402
 
 
-def load_series(run_dir):
-    """[(t_ms, messages_sent, messages_received)] of the requester's instance rows."""
+def load_series(run_dir, peer="req"):
+    """[(t_ms, messages_sent, messages_received)] of the instance rows of process `peer` (the requester; for one-way messages the responder)."""
     out = []
     with open(os.path.join(run_dir, "series.csv"), newline="") as f:
         for r in csv.DictReader(f):
-            if r["run_peer"] == "req" and r["scope"] == "instance":
+            if r["run_peer"] == peer and r["scope"] == "instance":
                 out.append((int(r["t_ms"]), int(r["messages_sent"]), int(r["messages_received"])))
     return out
 
@@ -58,10 +59,10 @@ def window_stats(series, warm_ms, end_ms):
     return (len(d), 100.0 * sum(1 for _dt, n in d if n <= 0) / len(d), longest, 100.0 * rates[0] / med if med > 0 else None)
 
 
-def figures(run_dir, record):
+def figures(run_dir, record, peer="req"):
     peers = {p["name"]: p["summary"] for p in record["peers"]}
     out = {}
-    out["samples"], out["stalled"], out["longest"], out["dip"] = window_stats(load_series(run_dir), int(record["bench"]["warmup_s"] * 1000), int(record["bench"]["duration_s"] * 1000))
+    out["samples"], out["stalled"], out["longest"], out["dip"] = window_stats(load_series(run_dir, peer), int(record["bench"]["warmup_s"] * 1000), int(record["bench"]["duration_s"] * 1000))
     x = peers.get("xfer")
     out["xfer_gbs"] = None
     out["xfer_msgs"] = None
@@ -80,7 +81,7 @@ def med(v):
     return statistics.median(v) if v else None
 
 
-def table(runs_dir, sweep, variants):
+def table(runs_dir, sweep, variants, peer="req"):
     base = os.path.join(runs_dir, sweep)
     pts = {}
     for run in ag.read_sweep(runs_dir, sweep, True):
@@ -92,7 +93,7 @@ def table(runs_dir, sweep, variants):
         key = (b["variant"], ag.value_key(b["value"]))
         p = pts.setdefault(key, {"variant": b["variant"], "value": b["value"], "param": b["parameter"], "figs": []})
         d = os.path.join(base, run["folder"])
-        p["figs"].append(figures(d, extras.load(d)))
+        p["figs"].append(figures(d, extras.load(d), peer))
     if not pts:
         return ["(no counted run of %s under %s)" % (sweep, runs_dir), ""]
     first = next(iter(pts.values()))
@@ -118,13 +119,14 @@ def main(argv=None):
     ap.add_argument("runs_dir")
     ap.add_argument("sweeps", nargs="+")
     ap.add_argument("--variants", help="comma list; default every variant of the runs")
+    ap.add_argument("--peer", default="req", help="the process whose series is read: req (default: the requester's responses) or resp (one-way messages: the responder's receipts)")
     a = ap.parse_args(argv)
     variants = set(a.variants.split(",")) if a.variants else None
     for s in a.sweeps:
         if not os.path.isdir(os.path.join(a.runs_dir, s)):
             print("stalls.py: no sweep %s under %s" % (s, a.runs_dir), file=sys.stderr)
             return 2
-        print("\n".join(table(a.runs_dir, s, variants)))
+        print("\n".join(table(a.runs_dir, s, variants, a.peer)))
     return 0
 
 

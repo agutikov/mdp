@@ -6,8 +6,9 @@ a collector that could not take its stability figure; a run whose verdicts faile
 failed verdicts are listed per point. Every figure is the median of the read runs' own value, taken from the run records under RUNS_DIR and
 nothing else:
 
-  offered           the rate the plan asked for: the calibrated closed-loop rate of one source times the percentage (150 for overload) times the
-                    number of load sources, messages per second (`bench.reference_messages_per_s`; the runner's calibration)
+  offered           the rate the plan asked for, messages per second, over the load sources: for the library the calibrated closed-loop rate of one
+                    source (`bench.reference_messages_per_s`; the runner's calibration) times the source's own percentage (`rate_spec`, 150 for
+                    overload); for a baseline its `rate_spec` in messages per second, for iperf2 its bit rate over the message size
   achieved          the primary rate (completed requests per second in the window); over offered
   corr p50/p99/p99.9/max   measured from the INTENDED send time (the schedule's, so a request that waited in the sender's queue counts its wait),
                     milliseconds; the histogram's buckets (steps of about 12 %), `max` is exact. Request/response: to the response; one-way: to the
@@ -22,6 +23,9 @@ nothing else:
                     `-` for a baseline
   rss peak / end MiB  the largest and the last resident size of the load source and of the responder, from the same series
   drain s           time from the end of generation until everything was answered (`drain_s`); `drained` is `drain_completed` of the runs
+
+For a sweep that varies `offered_load` the table ends with the knee of each variant's curve: the first point where the achieved rate is below
+0.97 of the offered or the corrected p99 is above 3 times that of the lowest load (a baseline has no corrected figure: its knee is the achieved rate's).
 
 With `--fairness` instead: per point, over the runs' load sources (`req1` .. `reqN`), the jain index of the sources' own rates
 \\(J = (\\sum x_i)^2 / (n \\sum x_i^2)\\) (1 is equal, 1/n is one source takes all), of the responder's per-source verified counts (the whole run) and the
@@ -82,7 +86,14 @@ def figures(record):
     n = len(srcs)
     ref = b.get("reference_messages_per_s")
     spec = srcs[0].get("rate_spec", "")  # the percentage the plan gave every source ("150%"), whichever parameter the sweep varies
-    out["offered"] = ref * float(spec[:-1]) / 100.0 * n if ref and spec.endswith("%") else None
+    if spec.endswith("%"):  # mdp_peer: a percentage of the calibrated rate of one source
+        out["offered"] = ref * float(spec[:-1]) / 100.0 * n if ref else None
+    elif spec.endswith("msg/s"):  # the baselines: the plan gave the rate in messages per second
+        out["offered"] = float(spec[:-5]) * n
+    elif spec.endswith("bps") and str(srcs[0].get("size_spec", "")).isdigit():  # iperf2: a bit rate of messages of the size
+        out["offered"] = float(spec[:-3]) / 8 / int(srcs[0]["size_spec"]) * n
+    else:
+        out["offered"] = None
     out["achieved"] = sum(s["msgs_per_s"] for s in srcs)
     out["ratio"] = out["achieved"] / out["offered"] if out["offered"] else None
     reqresp = b.get("class") == "reqresp"
@@ -145,6 +156,29 @@ def points(runs_dir, sweep, variants):
     return pts
 
 
+def knee(rows, ratio=0.97, factor=3.0):
+    """The first point of an offered-load curve, [(value, achieved / offered, corrected p99 or None)] in the order of the load, where the
+    achieved rate is below `ratio` of the offered, or the corrected p99 is above `factor` times that of the first point: its value and why; None if there is none."""
+    base = next((p99 for _v, _r, p99 in rows if p99), None)
+    for value, r, p99 in rows:
+        if r is not None and r < ratio:
+            return value, "achieved %.2f of offered" % r
+        if base and p99 and p99 > factor * base:
+            return value, "corrected p99 %.3g ms, %.1f times that of the lowest load" % (p99, p99 / base)
+    return None
+
+
+def knees(pts):
+    out = []
+    for variant in sorted({p["variant"] for p in pts.values()}):
+        rows = [(p["value"], med([x["ratio"] for x in p["figs"]]), med([x["c99"] for x in p["figs"]])) for k, p in sorted(pts.items(), key=lambda kv: (kv[0][1])) if p["variant"] == variant]
+        order = {v: i for i, v in enumerate(sorted({r[0] for r in rows}, key=lambda v: (v == "overload", v if v != "overload" else 0)))}
+        rows.sort(key=lambda r: order[r[0]])
+        k = knee(rows)
+        out.append("* `%s`: %s" % (variant, "no knee in the points taken" if k is None else "knee at %s (%s)" % (("offered load %s %%" % k[0]) if k[0] != "overload" else "overload", k[1])))
+    return out
+
+
 def table(runs_dir, sweep, variants):
     pts = points(runs_dir, sweep, variants)
     if not pts:
@@ -173,6 +207,8 @@ def table(runs_dir, sweep, variants):
                  ", ".join("%s (%d)" % kv for kv in sorted(failed.items())) or "none"]
         out.append("| " + " | ".join(cells) + " |")
     out.append("")
+    if first["param"] == "offered_load":
+        out += ["Knee: the first point where the achieved rate is below 0.97 of the offered or the corrected p99 is above 3 times that of the lowest load.", ""] + knees(pts) + [""]
     return out
 
 

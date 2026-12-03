@@ -60,6 +60,8 @@ def test_figures(tmp):
                      {"name": "xfer", "summary": {"tx_messages": 4, "tx_confirmed": 4, "tx_payload_bytes": 4 * 64 * 1048576, "msgs_per_s": 3.0}}]}
     out = stalls.figures(d, rec)
     check(out["samples"] == 3 and abs(out["stalled"] - 100.0 / 3) < 1e-9 and out["longest"] == 100, "the series of the load source only: %r" % out)
+    out_resp = stalls.figures(d, rec, "resp")
+    check(out_resp["samples"] == 3 and out_resp["stalled"] == 100.0 and out_resp["longest"] == 300, "the responder's series (a constant count of receipts: every interval stalled): %r" % out_resp)
     check(out["xfer_msgs"] == 4 and abs(out["xfer_gbs"] - 3 * 64 * 1048576 / 1e9) < 1e-12, "the transfer's goodput is its rate times its message size: %r" % out)
 
 

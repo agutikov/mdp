@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """test_overload_tools.py: tools/bench/overload.py on synthetic run records worked out by hand, and the fairness sweep's plan. Counts only: no timing.
 
+  * the knee of a curve: the corrected p99 above three times the lowest load's, or the achieved rate below 0.97 of the offered
   * a one-way record takes its corrected figure from the sender's confirmation time and its send-time figure from the receiver
   * the jain index of known shares (equal: 1; one takes all: 1/n; 3 and 1: 0.8)
   * the figures of a record: offered rate = calibrated rate x percentage x sources, the corrected percentiles taken only where the source
@@ -72,7 +73,22 @@ def test_figures():
     check(f["c50"] is None and f["r50"] == 1.0, "a source with no corrected histogram gives none, the send-time one stays: %r" % f)
     check(abs(f["offered"] - 500.0) < 1e-9, "50 %% of 1000 for one source: %r" % f["offered"])
     check(f["pending"] is None, "a baseline has no library queue")
+    rec = record([100.0, 100.0], variant="tcp_framed", value=2, corrected=False)
+    for p in rec["peers"][:2]:
+        p["summary"]["rate_spec"] = "700msg/s"
+    check(overload.figures(rec)["offered"] == 1400.0, "a baseline's rate is in messages per second per source: %r" % overload.figures(rec)["offered"])
+    rec = record([100.0], variant="iperf_udp", value=50)
+    rec["peers"][0]["summary"].update({"rate_spec": "8192000bps", "size_spec": "1024"})
+    check(overload.figures(rec)["offered"] == 1000.0, "iperf2: 8 192 000 bit/s of 1024 B messages is 1000 messages/s: %r" % overload.figures(rec)["offered"])
     check(f["failed"] == ["req/bounded_memory"], "the failed verdict is named with its process: %r" % f["failed"])
+
+
+def test_knee():
+    rows = [(10, 1.0, 2.0), (50, 1.0, 3.0), (90, 1.0, 7.0), (100, 0.96, 400.0)]
+    check(overload.knee(rows) == (90, "corrected p99 7 ms, 3.5 times that of the lowest load"), "p99 3.5 times the first: the knee: %r" % (overload.knee(rows),))
+    check(overload.knee(rows[:2]) is None, "no knee while neither moves")
+    check(overload.knee([(10, 1.0, None), (100, 0.99, None), ("overload", 0.66, None)]) == ("overload", "achieved 0.66 of offered"), "a baseline without corrected latency: the achieved rate decides")
+    check(overload.knee([(10, 1.0, 2.0), (50, 0.9, 2.0)])[0] == 50, "below 0.97 of the offered is a knee")
 
 
 def test_oneway():
@@ -104,6 +120,7 @@ def test_fairness_plan():
 def main():
     test_jain()
     test_figures()
+    test_knee()
     test_oneway()
     test_fairness_plan()
     check(overload.med([None, 2, 4]) == 3 and overload.med([None]) is None, "median skips the missing")

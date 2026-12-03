@@ -382,7 +382,7 @@ def iperf_checks():
 
 
 def two_requesters():
-    """F-036: a responder with two requesters numbers the responses of each in its own stream: every verdict of all three processes holds
+    """A responder with two requesters numbers the responses of each in its own stream: every verdict of all three processes holds
     (one counter for the process made each requester see the numbers of the other's responses as gaps)."""
     for name, exe, lossless in (("udp_mmsg", UDP, False), ("tcp_framed", TCP, True)):
         print("== %s with two requesters" % name)
