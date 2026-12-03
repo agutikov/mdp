@@ -146,6 +146,7 @@ the socket, wait until the application has taken every message, drop the rest
 at the timeout. It keeps Q-014's promise at shutdown. **In M0: stage P2-S5c**
 (`m0-poc/p2-metrics/s5c-stop-sequence.md`); its open points (closing notice,
 linger for the last confirmations, two timeouts) are ruled (O-038, R-25).
+Built in P2-S5c: `docs/api.md`, "Stopping"; design and worked sequences in `m0-poc/open_questions/stop-sequence-design.md`; the choices taken are O-054..O-056. The second (delivered) confirmation stays until P5 (W-4).
 
 **W-16 Measurement of the primary workload** (all goals). Q-013 written into
 the P2, P3, P4 and P6 briefs (done with this plan).

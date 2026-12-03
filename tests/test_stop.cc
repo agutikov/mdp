@@ -636,6 +636,84 @@ static void invariance()
     CHECK(total_confirmed > 0);
 }
 
+// ---- 6. both ends stop at once ---------------------------------------------------------------------
+
+// A and B send to each other and both are told to stop together: each refuses the other's new messages, each waits
+// for the other's watermark, and neither waits for the other to finish: both return, and what either saw confirmed
+// is what the other's application got.
+static void both_ends_stop()
+{
+    mdp::context a(fast_config());
+    mdp::context b(fast_config());
+    a.start();
+    b.start();
+    const mdp::peer_id pb = a.connect(b.local_endpoint());
+    const mdp::peer_id pa = b.connect(a.local_endpoint());
+    std::atomic<bool> done{ false };
+    std::set<mdp::msg_id> got_a, got_b;
+    auto reader = [&](mdp::context& c, std::set<mdp::msg_id>& into) {
+        return std::thread([&] {
+            std::vector<mdp::received_message> out;
+            while (!done.load()) {
+                out.clear();
+                c.receive(out, 64, 5ms);
+                for (auto& m : out) {
+                    into.insert(m.id);
+                }
+            }
+        });
+    };
+    auto ra = reader(a, got_a);
+    auto rb = reader(b, got_b);
+    std::atomic<bool> go{ false };
+    std::atomic<int> sent_a{ 0 }, sent_b{ 0 };
+    auto sender = [&](mdp::context& c, mdp::peer_id to, std::atomic<int>& count) {
+        return std::thread([&, to] {
+            mdp::buffer p(4096);
+            for (int i = 0; i < 400; i++) {
+                if (i == 100) {
+                    go = true;
+                }
+                c.send(to, p.cspan());
+                count++;
+            }
+        });
+    };
+    auto sa = sender(a, pb, sent_a);
+    auto sb = sender(b, pa, sent_b);
+    while (!go.load()) {
+        std::this_thread::yield();
+    }
+    std::atomic<bool> ok_a{ false }, ok_b{ false };
+    std::thread ta([&] { ok_a = a.stop(30s, 30s); });
+    std::thread tb([&] { ok_b = b.stop(30s, 30s); });
+    ta.join();
+    tb.join();
+    sa.join();
+    sb.join();
+    done = true;
+    ra.join();
+    rb.join();
+    CHECK(ok_a);
+    CHECK(ok_b);
+    auto confirmed = [](mdp::context& c) {
+        std::set<mdp::msg_id> ids;
+        std::vector<mdp::event> ev;
+        while (c.poll_events(ev, 1000, 0ms) > 0) {
+        }
+        for (const auto& e : ev) {
+            if (e.type == mdp::event_type::received_by_peer) {
+                ids.insert(e.id);
+            }
+        }
+        return ids;
+    };
+    CHECK(confirmed(a) == got_b);
+    CHECK(confirmed(b) == got_a);
+    CHECK_EQ(a.stats_snapshot().counters.messages_dropped_at_stop, 0u);
+    CHECK_EQ(b.stats_snapshot().counters.messages_dropped_at_stop, 0u);
+}
+
 int main()
 {
     scripted_sequence();
@@ -644,5 +722,6 @@ int main()
     refused_at_the_sender();
     application_never_reads();
     invariance();
+    both_ends_stop();
     return CHECK_RESULT();
 }
