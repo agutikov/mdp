@@ -25,8 +25,14 @@ class Pair(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         work = tempfile.mkdtemp(prefix="mdp_collect_pair_")
+        rx_args = []
         args = ["--pattern", "reqresp", "--size", "4KiB", "--count", "3000", "--outstanding", "8"]
-        cls.results, cls.codes = run_collected.run_pair(PEER, work, args)
+        if any(("/%s/" % d) in os.path.abspath(PEER) for d in ("asan", "tsan")):
+            # a sanitizer build holds freed memory back and keeps shadow memory: its resident memory grows with the messages
+            # handled, which the memory verdict must not read as a leak
+            args += ["--rss-slack", "1GiB"]
+            rx_args = ["--rss-slack", "1GiB"]
+        cls.results, cls.codes = run_collected.run_pair(PEER, work, args, rx_args)
 
     def test_runs_clean(self):
         self.assertEqual(self.codes, [0, 0])
