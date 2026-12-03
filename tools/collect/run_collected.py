@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""run_collected.py MDP_PEER [--out DIR] [--alloc-lib LIB] [--count N] [--size S] [--outstanding N] [--pattern P]
+
+Runs one sender and one receiver of mdp_peer on loopback with the collectors attached to both, and writes
+DIR/fingerprint.json, DIR/sender.json and DIR/receiver.json (each the peer's summary with the key "collectors") and
+prints a short report. With --alloc-lib (libmdp_count_allocs.so of a -Dcount_allocs=true build) both peers count their
+allocations. Writes nothing outside DIR; reads /proc and runs unprivileged tools only (perf stat only where the host
+permits it: otherwise the counters are reported unavailable, with the command the owner may run).
+"""
+import argparse
+import csv
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import allocs  # noqa: E402
+import collect  # noqa: E402
+import fingerprint  # noqa: E402
+import kernelnet  # noqa: E402
+
+LOCAL = "127.0.0.1"
+COMMON = ["--log-level", "warn", "--stats-interval", "50ms", "--linger", "200ms", "--drain-timeout", "30s"]
+CONFIG = "packet_retransmission_timeout=20ms,peer_heartbeat_delay=10ms,retransmission_retry_limit=60"
+
+
+class Proc:
+    def __init__(self, peer, work, name, args, alloc_lib=None, perf=True):
+        self.name = name
+        self.json = os.path.join(work, name + ".peer.json")
+        self.csv = os.path.join(work, name + ".csv")
+        self.counts = os.path.join(work, name + ".allocs") if alloc_lib else None
+        cmd = [peer, "--listen", LOCAL + ":0", "--json", self.json, "--csv", self.csv, "--config", CONFIG] + COMMON + args
+        env = allocs.preload_env(alloc_lib, self.counts) if alloc_lib else None
+        self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        self.attached = collect.Attached(self.p.pid, perf=perf, allocs_file=self.counts)
+        line = self.p.stdout.readline()
+        while line.startswith("[") and "listening on" not in line:
+            line = self.p.stdout.readline()
+        m = re.search(r"listening on (\S+):(\d+)", line)
+        if not m:
+            raise SystemExit("%s: no listening line: %r" % (name, line))
+        self.port = int(m.group(2))
+
+    def dest(self):
+        return "%s:%d" % (LOCAL, self.port)
+
+    def wait(self):
+        self.p.communicate(timeout=300)
+        return self.p.returncode
+
+    def document(self, host):
+        with open(self.json) as f:
+            summary = json.load(f)
+        with open(self.csv) as f:
+            rows = list(csv.DictReader(f))
+        return summary, self.attached.finish(summary, rows, host)
+
+
+def run_pair(peer, work, sender_args, receiver_args=(), alloc_lib=None, perf=True):
+    """Run a pair; returns [(name, summary, collectors)] and the exit codes."""
+    window = kernelnet.HostWindow()
+    window.start()
+    rx = Proc(peer, work, "receiver", ["--expect-sources", "1"] + list(receiver_args), alloc_lib, perf)
+    tx = Proc(peer, work, "sender", ["--dest", rx.dest()] + list(sender_args), alloc_lib, perf)
+    codes = [tx.wait(), rx.wait()]
+    host = window.stop()
+    return [(p.name,) + p.document(host) for p in (tx, rx)], codes
+
+
+def report(results, fp):
+    out = ["host: " + fp["label"]]
+    for name, summary, doc in results:
+        p, d, k = doc["process"], doc["derived"], doc["kernel"]
+        out.append("== %s (pid %d): %s msgs/s, exit %d" % (name, p.get("pid", 0), summary["msgs_per_s"], summary["exit_status"]))
+        if p["available"]:
+            out.append("  cpu %.2f s over %.2f s observed (%d samples); rss %s, peak %s; ctx switches %d voluntary, %d involuntary; "
+                       "faults %d minor %d major" % (p["cpu_s"], p["observed_s"], p["samples"], p.get("rss_bytes"), p.get("rss_peak_bytes"),
+                                                    p["voluntary_ctxt_switches"], p["involuntary_ctxt_switches"], p["minor_faults"],
+                                                    p["major_faults"]))
+            for t in p["threads"]:
+                out.append("    thread %-10s tid %d cpu %.2f s share %.3f" % (t["name"], t["tid"], t["cpu_s"], t.get("cpu_share", 0)))
+        else:
+            out.append("  process: unavailable (%s)" % p["reason"])
+        s = doc["sockets"]
+        out.append("  sockets: " + (", ".join("port %d rx-queue peak %d tx-queue peak %d drops %d" % (
+            x["local_port"], x["rx_queue_peak"], x["tx_queue_peak"], x["drops"]) for x in s["sockets"])
+            if s["available"] else "unavailable (%s)" % s["reason"]))
+        ss = s.get("ss", {})
+        out.append("  ss -uamn: " + ("Recv-Q peak %d Send-Q peak %d" % (ss["recv_q_peak"], ss["send_q_peak"]) if ss.get("available")
+                                      else "unavailable (%s)" % ss.get("reason")))
+        pf = doc["perf"]
+        if pf["available"]:
+            out.append("  perf (%s): " % pf["scope"] + ", ".join("%s %s" % (n, pf[n].get("value", "unavailable (%s)" % pf[n].get("reason")))
+                                                               for n in ("cycles", "instructions", "cache_misses")))
+        else:
+            out.append("  perf: unavailable (%s)%s" % (pf["reason"], "; owner may run: " + pf["owner_command"] if "owner_command" in pf else ""))
+        out.append("  derived: " + ", ".join("%s=%s" % (n, ("%.4g" % v) if isinstance(v, float) else v)
+                                              for n, v in d.items() if not isinstance(v, dict) and n != "available"))
+        a = doc["allocations"]
+        out.append("  allocations: " + (("%d allocations, %d bytes, %.2f per message" % (a["allocations"], a["allocated_bytes"],
+                                                                                            a["allocations_per_message"]))
+                                         if a["available"] else "unavailable (%s)" % a["reason"]))
+        st = doc["stability"]
+        out.append("  stability: " + ("%d intervals, tx_packets CV %s, stalls %d (longest %.0f ms)" % (
+            st["intervals"], ("%.3f" % st["tx_packets_cv"]) if isinstance(st["tx_packets_cv"], float) else "unavailable",
+            st["stall_intervals"], st["longest_stall_ms"]) if st["available"] else "unavailable (%s)" % st["reason"]))
+    k = results[0][2]["kernel"]
+    out.append("host counters over the run (whole network namespace): udp " + (", ".join(
+        "%s %d" % (n, v) for n, v in k["udp"].items() if isinstance(v, int) and not isinstance(v, bool)) if k["udp"]["available"] else "unavailable"))
+    out.append("  ip fragmentation: " + (", ".join("%s %d" % (n, v) for n, v in k["ip"].items() if isinstance(v, int) and not isinstance(v, bool))
+                                         if k["ip"]["available"] else "unavailable"))
+    sirq = k["softirq"]
+    out.append("  softirq: " + ("NET_RX %d NET_TX %d of %d (NET_RX share %s)" % (
+        sirq["net_rx"], sirq["net_tx"], sirq["total"], ("%.3f" % sirq["net_rx_share"]) if isinstance(sirq["net_rx_share"], float)
+        else "unavailable") if sirq["available"] else "unavailable (%s)" % sirq["reason"]))
+    return "\n".join(out)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("peer")
+    ap.add_argument("--out", default=tempfile.mkdtemp(prefix="mdp_collected_"))
+    ap.add_argument("--alloc-lib")
+    ap.add_argument("--build-dir")
+    ap.add_argument("--count", default="2000")
+    ap.add_argument("--size", default="4KiB")
+    ap.add_argument("--outstanding", default="16")
+    ap.add_argument("--pattern", default="reqresp")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    work = tempfile.mkdtemp(prefix="mdp_collected_work_")
+    args = ["--pattern", a.pattern, "--size", a.size, "--count", a.count, "--outstanding", a.outstanding]
+    results, codes = run_pair(a.peer, work, args, alloc_lib=a.alloc_lib)
+    fp = fingerprint.fingerprint(a.build_dir)
+    with open(os.path.join(a.out, "fingerprint.json"), "w") as f:
+        json.dump(fp, f, indent=2)
+    for name, summary, doc in results:
+        with open(os.path.join(a.out, name + ".json"), "w") as f:
+            json.dump(collect.merge(summary, doc), f, indent=1)
+    print(report(results, fp))
+    print("written to " + a.out)
+    return 1 if any(codes) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

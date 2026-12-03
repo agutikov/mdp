@@ -62,6 +62,15 @@ fi
 ninja -C build/trace
 meson test -C build/trace --print-errorlogs logging stats
 
+step "allocation counter build (-Dcount_allocs=true): the counter, the allocation collector, the metric runs with it"
+if [ -f build/alloc/build.ninja ]; then
+    meson configure build/alloc -Dwarning_level=3 -Dcpp_std=c++23 -Dcount_allocs=true >/dev/null
+else
+    meson setup build/alloc -Dwarning_level=3 -Dcount_allocs=true
+fi
+ninja -C build/alloc
+meson test -C build/alloc --print-errorlogs timing_alloc collect_allocs metrics_runs
+
 step "udp_shim invariance (drop probability 0 changes nothing)"
 python3 tools/udp_shim.py --selftest
 

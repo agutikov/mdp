@@ -1,2 +1,4 @@
 option('mdp_trace', type : 'boolean', value : false,
     description : 'Compile the trace log level (per-packet lines) into the library')
+option('count_allocs', type : 'boolean', value : false,
+    description : 'Test build: also build the preloadable allocation counter (tests/collect); the library and the release build are untouched')

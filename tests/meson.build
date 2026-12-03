@@ -118,8 +118,17 @@ test('peer', find_program('python3'), timeout : 900,
 # reference.
 test('metrics_selftest', find_program('python3'), timeout : 120,
     args : [files('metrics/selftest.py')])
+# -Dcount_allocs=true: a preloadable operator new that counts (tests/count_new.h), for the allocation collector.
+# Nothing in the library or in a release build refers to it.
+count_allocs_args = []
+if get_option('count_allocs')
+    count_allocs_lib = shared_library('mdp_count_allocs', 'collect/count_allocs_preload.cc',
+        include_directories : tests_inc,
+        cpp_args : werror_args)
+    count_allocs_args = ['--alloc-lib', count_allocs_lib]
+endif
 test('metrics_runs', find_program('python3'), timeout : 600,
-    args : [files('metrics/run_metrics.py'), mdp_peer_exe],
+    args : [files('metrics/run_metrics.py'), mdp_peer_exe] + count_allocs_args,
     depends : [mdp_peer_exe])
 test('metrics_histogram', executable('test_histogram_reference', 'metrics/test_histogram_reference.cc',
         include_directories : [inc, tests_inc, include_directories('../src/peer')],
@@ -127,3 +136,20 @@ test('metrics_histogram', executable('test_histogram_reference', 'metrics/test_h
         link_with : [peer_core],
         dependencies : external_deps + [mdp_dep]),
     timeout : 120)
+
+# Collectors of tools/collect: per-thread CPU against a pinned busy thread, kernel counters against a socket overrun,
+# the fingerprint, the derived figures, and a real pair of mdp_peer on loopback. collect_allocs runs only in a
+# -Dcount_allocs=true build.
+collect_python = find_program('python3')
+foreach t : ['threads', 'kernel', 'fingerprint', 'figures']
+    test('collect_' + t, collect_python, timeout : 120,
+        args : [files('collect/test_' + t + '.py')])
+endforeach
+test('collect_pair', collect_python, timeout : 300,
+    args : [files('collect/test_pair.py'), mdp_peer_exe],
+    depends : [mdp_peer_exe])
+if get_option('count_allocs')
+    test('collect_allocs', collect_python, timeout : 300,
+        args : [files('collect/test_allocs.py'), mdp_peer_exe, count_allocs_lib],
+        depends : [mdp_peer_exe])
+endif

@@ -10,6 +10,7 @@
 //   3. The same for the calls an application makes on a running pair of instances: receive() of a
 //      queue of messages and poll_events() of a queue of events.
 #include "check.h"
+#include "count_new.h"
 
 #include "instance.h"
 #include "mdp/context.h"
@@ -24,69 +25,6 @@
 #include <vector>
 
 using namespace std::chrono_literals;
-
-static std::atomic<uint64_t> g_allocations{ 0 }; // all threads
-static thread_local uint64_t t_allocations = 0;  // the calling thread
-
-void* operator new(std::size_t n)
-{
-    g_allocations.fetch_add(1, std::memory_order_relaxed);
-    t_allocations++;
-    if (void* p = std::malloc(n ? n : 1)) {
-        return p;
-    }
-    throw std::bad_alloc();
-}
-void* operator new[](std::size_t n)
-{
-    return operator new(n);
-}
-void* operator new(std::size_t n, std::align_val_t al)
-{
-    g_allocations.fetch_add(1, std::memory_order_relaxed);
-    t_allocations++;
-    void* p = nullptr;
-    if (posix_memalign(&p, static_cast<size_t>(al), n ? n : 1) != 0) {
-        throw std::bad_alloc();
-    }
-    return p;
-}
-void* operator new[](std::size_t n, std::align_val_t al)
-{
-    return operator new(n, al);
-}
-void operator delete(void* p) noexcept
-{
-    std::free(p);
-}
-void operator delete[](void* p) noexcept
-{
-    std::free(p);
-}
-void operator delete(void* p, std::size_t) noexcept
-{
-    std::free(p);
-}
-void operator delete[](void* p, std::size_t) noexcept
-{
-    std::free(p);
-}
-void operator delete(void* p, std::align_val_t) noexcept
-{
-    std::free(p);
-}
-void operator delete[](void* p, std::align_val_t) noexcept
-{
-    std::free(p);
-}
-void operator delete(void* p, std::size_t, std::align_val_t) noexcept
-{
-    std::free(p);
-}
-void operator delete[](void* p, std::size_t, std::align_val_t) noexcept
-{
-    std::free(p);
-}
 
 static uint64_t allocations()
 {

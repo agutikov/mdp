@@ -28,6 +28,8 @@ What the code or git already records is written nowhere else.
 | Peer summary schema and field table (generated, never hand-edited) | `docs/peer-summary-schema.json`, `docs/peer-summary.md` ← `tools/gen_peer_schema.py` |
 | Config keys doc (generated, never hand-edited) | `docs/config-keys.md` ← `tools/gen_config_docs.py` |
 | Benchmark / test peer (owns all synthetic traffic) | `src/peer/` → binary `mdp_peer` |
+| Process and kernel collectors, environment fingerprint (P3 imports `fingerprint.py`) | `tools/collect/`, self-tests `tests/collect/` |
+| Counting `operator new` (test build only; `-Dcount_allocs=true`) | `tests/count_new.h`, `tests/collect/count_allocs_preload.cc` |
 | Reference every mode is held to (ideal reliable channel, brute force) | `tests/oracle/oracle.h` |
 | Examples (public headers only) | `examples/` |
 | Owner's ideas (authoritative on intent, keep quotes) | `plans/ideas/` |
