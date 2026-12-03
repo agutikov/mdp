@@ -65,6 +65,7 @@ struct stats_csv_writer::state
     std::ostream& out;
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     bool header_written = false;
+    int64_t last_t_ms = -1;
 
     explicit state(std::ostream& o) : out(o) {}
 };
@@ -93,6 +94,9 @@ void stats_csv_writer::write(const stats& s)
         st_->header_written = true;
     }
     auto t_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - st_->start).count();
+    // Rows written within one millisecond keep their order: a row is never stamped with the time of the one before it.
+    t_ms = std::max<int64_t>(t_ms, st_->last_t_ms + 1);
+    st_->last_t_ms = t_ms;
     std::string prefix = std::to_string(s.schema) + "," + std::to_string(t_ms);
 
     std::string row = prefix + ",instance,,";

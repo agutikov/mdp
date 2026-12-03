@@ -386,7 +386,8 @@ std::string stats_to_json(const stats& s);
 // emits one row with scope "instance" and one row per peer with scope "peer".
 // Columns (stable order): schema, t_ms, scope, peer, address, the counters,
 // the gauges, the peer gauges, the io counters, the socket sizes; cells that do not apply to a
-// row are empty. t_ms is the time since the writer was created.
+// row are empty. t_ms is the time since the writer was created, in milliseconds; it increases from row to row (a row written in
+// the same millisecond as the one before is stamped one later).
 class stats_csv_writer
 {
 public:
