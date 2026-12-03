@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
-<!-- source: msgsize_bulk.throughput.plot.json sha256 3da776febdd5c1b0de06e1b63ee4c54f6fa3a4b493edaeb35724826075fefa2f ; renderer matplotlib 3.11.2 -->
+<!-- source: msgsize_bulk.throughput.plot.json sha256 607abe5cc6a4c9c086dca67619541ed13e07c49b7cd0e3cc5d8a41aea2de934f ; renderer matplotlib 3.11.2 -->
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
 <svg xmlns:xlink="http://www.w3.org/1999/xlink" width="576pt" height="345.6pt" viewBox="0 0 576 345.6" xmlns="http://www.w3.org/2000/svg" version="1.1">
@@ -256,7 +256,7 @@ L -2.5 -0
    </g>
    <g id="LineCollection_3">
     <path d="M 77.299751 191.917892 
-L 77.299751 191.20711 
+L 77.299751 189.409566 
 " clip-path="url(#p42cedba7b5)" style="fill: none; stroke: #257de0; stroke-width: 0.9"/>
    </g>
    <g id="line2d_25">
@@ -271,7 +271,7 @@ L -2.5 -0
    </g>
    <g id="line2d_26">
     <g clip-path="url(#p42cedba7b5)">
-     <use xlink:href="#m1cfa9f84ff" x="77.299751" y="191.20711" style="fill: #257de0; stroke: #257de0; stroke-width: 0.8"/>
+     <use xlink:href="#m1cfa9f84ff" x="77.299751" y="189.409566" style="fill: #257de0; stroke: #257de0; stroke-width: 0.8"/>
     </g>
    </g>
    <g id="line2d_27">
@@ -305,7 +305,7 @@ z
     </g>
    </g>
    <g id="line2d_29">
-    <path d="M 77.299751 191.554719 
+    <path d="M 77.299751 190.877581 
 " clip-path="url(#p42cedba7b5)" style="fill: none; stroke: #257de0; stroke-width: 1.6; stroke-linecap: square"/>
     <defs>
      <path id="m0916bc7866" d="M 0 2.5 
@@ -321,7 +321,7 @@ z
 " style="stroke: #ffffff; stroke-width: 0.8"/>
     </defs>
     <g clip-path="url(#p42cedba7b5)">
-     <use xlink:href="#m0916bc7866" x="77.299751" y="191.554719" style="fill: #257de0; stroke: #ffffff; stroke-width: 0.8"/>
+     <use xlink:href="#m0916bc7866" x="77.299751" y="190.877581" style="fill: #257de0; stroke: #ffffff; stroke-width: 0.8"/>
     </g>
    </g>
    <g id="patch_3">

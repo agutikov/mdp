@@ -17,18 +17,27 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | 382614a50500, 9ce03a2ba656, a1763310baf1 |
-| runs | 309 |
+| commit | 213877bb54f7, 382614a50500, 975e2ede86c4, 9ce03a2ba656, a1763310baf1, c473e7a49c9a |
+| runs | 1002 |
 
 ## Sweeps
 
 | sweep | class | parameter | points | runs used | excluded | not run | damaged | point status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [cores_iops](cores_iops.md) | iops | cores | 20 | 75 | 25 | 0 | 0 | no numbers, orientation only |
-| [msgsize_bulk](msgsize_bulk.md) | bulk | size | 8 | 20 | 20 | 0 | 0 | no numbers, orientation only |
-| [msgsize_bulk_large](msgsize_bulk_large.md) | bulk | size | 6 | 15 | 15 | 0 | 0 | no numbers, orientation only |
-| [msgsize_iops](msgsize_iops.md) | iops | size | 30 | 99 | 51 | 0 | 0 | no numbers, orientation only |
+| [blocksize_bulk](blocksize_bulk.md) | bulk | block_size | 3 | 15 | 0 | 0 | 0 | orientation only |
+| [blocksize_iops](blocksize_iops.md) | iops | block_size | 3 | 15 | 0 | 0 | 0 | orientation only |
+| [cores_iops](cores_iops.md) | iops | cores | 21 | 75 | 30 | 0 | 0 | no numbers, orientation only |
+| [msgsize_bulk](msgsize_bulk.md) | bulk | size | 8 | 25 | 25 | 0 | 0 | no numbers, orientation only |
+| [msgsize_bulk_8k](msgsize_bulk_8k.md) | bulk | size | 8 | 37 | 3 | 0 | 0 | orientation only |
+| [msgsize_bulk_large](msgsize_bulk_large.md) | bulk | size | 9 | 30 | 15 | 0 | 0 | no numbers, orientation only |
+| [msgsize_iops](msgsize_iops.md) | iops | size | 30 | 124 | 51 | 0 | 0 | no numbers, orientation only |
 | [reqresp_cores](reqresp_cores.md) | reqresp | cores | 15 | 75 | 0 | 0 | 0 | orientation only |
+| [reqresp_outstanding_mtu1500](reqresp_outstanding_mtu1500.md) | reqresp | outstanding | 38 | 174 | 15 | 6 | 0 | no numbers, orientation only |
+| [reqresp_outstanding_mtu9000](reqresp_outstanding_mtu9000.md) | reqresp | outstanding | 37 | 175 | 9 | 11 | 0 | no numbers, orientation only |
+| [reqresp_read_outstanding](reqresp_read_outstanding.md) | reqresp | outstanding | 13 | 65 | 0 | 0 | 0 | orientation only |
+| [reqresp_size](reqresp_size.md) | reqresp | size | 17 | 83 | 1 | 6 | 0 | orientation only |
+| [reqresp_size_boundary](reqresp_size_boundary.md) | reqresp | size | 4 | 19 | 1 | 0 | 0 | orientation only |
+| [reqresp_write_outstanding](reqresp_write_outstanding.md) | reqresp | outstanding | 13 | 65 | 0 | 0 | 0 | orientation only |
 | [tcp_buffer_iops](tcp_buffer_iops.md) | iops | tcp_buffer | 5 | 25 | 0 | 0 | 0 | orientation only |
 
 Class pages: [bulk](class-bulk.md), [iops](class-iops.md), [reqresp](class-reqresp.md).

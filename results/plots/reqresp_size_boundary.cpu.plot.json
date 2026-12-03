@@ -1,0 +1,69 @@
+{
+ "class": "reqresp",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     4096.0,
+     10751.700452982748,
+     10709.726449329717,
+     10843.665921531017,
+     "4KiB"
+    ],
+    [
+     4160.0,
+     10892.055277697804,
+     10756.686894160297,
+     10970.0386738563,
+     "4160B"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     4096.0,
+     27920.515835310045,
+     27913.619478136334,
+     28095.573255592,
+     "4KiB"
+    ],
+    [
+     4160.0,
+     31711.97931797633,
+     31631.589358124813,
+     31794.940035261552,
+     "4160B"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_size_boundary",
+ "title": "CPU per request vs size",
+ "xlabel": "message size",
+ "xscale": "linear",
+ "xticks": [
+  [
+   4096.0,
+   "4KiB"
+  ],
+  [
+   4160.0,
+   "4160B"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per request",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

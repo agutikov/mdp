@@ -17,20 +17,30 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | 382614a50500, 9ce03a2ba656, a1763310baf1 |
-| runs | 199 |
+| commit | 382614a50500, 975e2ede86c4, 9ce03a2ba656, a1763310baf1, c473e7a49c9a |
+| runs | 239 |
+
+## blocksize_iops
+
+Parameter `block_size`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [blocksize_iops.md](blocksize_iops.md).
+
+| block_size | unoptimized |
+| --- | --- |
+| 1KiB | 341028 (0.9%)* |
+| 4KiB | 337495 (4.8%)* |
+| 8KiB | 343498 (0.5%)* |
 
 ## cores_iops
 
 Parameter `cores`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [cores_iops.md](cores_iops.md).
 
-| cores | iperf_tcp | tcp_framed | udp_mmsg | unoptimized |
-| --- | --- | --- | --- | --- |
-| 1 | - | 336356 (2.4%)* | 406789 (1.7%)* | 189276 (4.8%)* |
-| 2 | - | 479078 (4.5%)* | 710682 (0.6%)* | 334595 (9.5%)* |
-| 4 | - | 488517 (2.5%)* | 724395 (0.7%)* | 343602 (5.5%)* |
-| 8 | - | 490199 (3.4%)* | 721676 (0.9%)* | 349296 (0.5%)* |
-| unrestricted | - | 488042 (4.5%)* | 722779 (2.4%)* | 340962 (5.5%)* |
+| cores | iperf_tcp | original | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- | --- | --- |
+| 1 | - | - | 336356 (2.4%)* | 406789 (1.7%)* | 189276 (4.8%)* |
+| 2 | - | - | 479078 (4.5%)* | 710682 (0.6%)* | 334595 (9.5%)* |
+| 4 | - | - | 488517 (2.5%)* | 724395 (0.7%)* | 343602 (5.5%)* |
+| 8 | - | - | 490199 (3.4%)* | 721676 (0.9%)* | 349296 (0.5%)* |
+| unrestricted | - | - | 488042 (4.5%)* | 722779 (2.4%)* | 340962 (5.5%)* |
 
 ## msgsize_iops
 
@@ -38,11 +48,11 @@ Parameter `size`; median of `messages_per_s` with the spread (range / median) in
 
 | size | iperf_tcp | iperf_udp | tcp_framed | udp_mmsg | udp_raw | unoptimized |
 | --- | --- | --- | --- | --- | --- | --- |
-| 64B | - | - | 616642 (2.1%)* | 986950 (3.8%)* | 890107 (2.2%)* | 425041 (1.3%)* |
-| 128B | - | - | 598240 (5.9%)* | 960246 (4.8%)* | 861217 (1.0%)* | 424594 (0.5%)* |
-| 256B | - | - | 580269 (3.7%)* | 918280 (3.8%)* | 815418 (13.2%)* | 421134 (0.9%)* |
-| 512B | - | - | 527472 (2.7%)* | 857205 (2.0%)* | 736154 (6.0%)* | 407640 (1.1%)* |
-| 1KiB | - | - | 467921 (2.3%)* | 696561 (1.1%)* | 616630 (2.2%)* | 341858 (4.6%)* |
+| 64B | - | - | 616642 (2.1%)* | 986950 (3.8%)* | 890107 (2.2%)* | 425203 (1.3%)* |
+| 128B | - | - | 598240 (5.9%)* | 960246 (4.8%)* | 861217 (1.0%)* | 424583 (1.3%)* |
+| 256B | - | - | 580269 (3.7%)* | 918280 (3.8%)* | 815418 (13.2%)* | 421277 (1.4%)* |
+| 512B | - | - | 527472 (2.7%)* | 857205 (2.0%)* | 736154 (6.0%)* | 407614 (1.8%)* |
+| 1KiB | - | - | 467921 (2.3%)* | 696561 (1.1%)* | 616630 (2.2%)* | 341759 (5.7%)* |
 
 ## tcp_buffer_iops
 

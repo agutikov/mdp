@@ -1,0 +1,58 @@
+{
+ "class": "iops",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     1024.0,
+     6617.163704409226,
+     6504.49164983108,
+     6704.9390342776005,
+     "1KiB"
+    ],
+    [
+     4096.0,
+     6372.339326034041,
+     6322.1316887546955,
+     6412.533851676696,
+     "4KiB"
+    ],
+    [
+     8192.0,
+     6294.687721500129,
+     6285.052945096393,
+     6378.5752331945305,
+     "8KiB"
+    ]
+   ]
+  }
+ ],
+ "sweep": "blocksize_iops",
+ "title": "CPU per message vs block_size",
+ "xlabel": "block size",
+ "xscale": "linear",
+ "xticks": [
+  [
+   1024.0,
+   "1KiB"
+  ],
+  [
+   4096.0,
+   "4KiB"
+  ],
+  [
+   8192.0,
+   "8KiB"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per message",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

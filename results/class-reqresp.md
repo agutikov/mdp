@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | 382614a50500 |
-| runs | 75 |
+| commit | 213877bb54f7, 382614a50500, c473e7a49c9a |
+| runs | 656 |
 
 ## reqresp_cores
 
@@ -31,3 +31,105 @@ Parameter `cores`; median of `messages_per_s` with the spread (range / median) i
 | 4 | 146041 (6.8%)* | 190616 (3.3%)* | 28427 (0.9%)* |
 | 8 | 150143 (0.5%)* | 190287 (0.5%)* | 30124 (2.0%)* |
 | unrestricted | 150019 (0.5%)* | 190193 (0.8%)* | 30245 (5.0%)* |
+
+## reqresp_outstanding_mtu1500
+
+Parameter `outstanding`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_outstanding_mtu1500.md](reqresp_outstanding_mtu1500.md).
+
+| outstanding | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- |
+| 1 | 59136 (6.6%)* | 54098 (9.4%)* | 699.9 (3.1%)* |
+| 2 | 81583 (5.2%)* | 97385 (5.1%)* | 1350 (2.0%)* |
+| 4 | 98800 (5.6%)* | 102582 (8.0%)* | 2568 (2.3%)* |
+| 8 | 114784 (6.2%)* | 106352 (6.8%)* | 4773 (1.9%)* |
+| 16 | 118584 (9.1%)* | 111370 (7.7%)* | 8915 (3.2%)* |
+| 32 | 132086 (11.8%)* | 112598 (6.7%)* | 16772 (5.1%)* |
+| 64 | 144096 (12.6%)* | 117098 (5.9%)* | 31688 (6.1%)* |
+| 128 | 140825 (8.2%)* | 117295 (6.4%)* | 65073 (6.3%)* |
+| 256 | 139298 (5.6%)* | 113551 (5.1%)* | 74902 (21.5%)* |
+| 512 | 147480 (3.3%)* | 115951 (5.7%)* | 89665 (7.1%)* |
+| 1024 | 150673 (4.1%)* | - | 93032 (8.2%)* |
+| 2048 | 155848 (4.4%)* | - | 88542 (13.4%)* |
+| 4096 | - | - | 66665 (21.2%)* |
+
+## reqresp_outstanding_mtu9000
+
+Parameter `outstanding`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_outstanding_mtu9000.md](reqresp_outstanding_mtu9000.md).
+
+| outstanding | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- |
+| 1 | 62473 (0.5%)* | 65091 (0.5%)* | 734.7 (2.9%)* |
+| 2 | 85063 (0.9%)* | 85944 (1.5%)* | 1413 (3.1%)* |
+| 4 | 101632 (1.1%)* | 153201 (7.1%)* | 2654 (1.1%)* |
+| 8 | 114467 (2.7%)* | 176760 (3.4%)* | 4861 (0.8%)* |
+| 16 | 119313 (5.6%)* | 178669 (2.4%)* | 8732 (1.8%)* |
+| 32 | 131579 (8.7%)* | 185080 (4.3%)* | 15974 (0.9%)* |
+| 64 | 146353 (1.5%)* | 189600 (5.9%)* | 28656 (1.4%)* |
+| 128 | 145784 (4.9%)* | 190584 (1.4%)* | 54973 (2.4%)* |
+| 256 | 143624 (0.5%)* | 190721 (0.8%)* | 94955 (0.6%)* |
+| 512 | 151162 (0.6%)* | 191927 (0.5%)* | 130219 (0.7%)* |
+| 1024 | 156170 (0.6%)* | - | 143666 (0.7%)* |
+| 2048 | 160681 (0.2%)* | - | 143293 (0.8%)* |
+| 4096 | - | - | 142289 (0.6%)* |
+
+## reqresp_read_outstanding
+
+Parameter `outstanding`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_read_outstanding.md](reqresp_read_outstanding.md).
+
+| outstanding | unoptimized |
+| --- | --- |
+| 1 | 785.7 (2.7%)* |
+| 2 | 1547 (2.6%)* |
+| 4 | 2939 (3.3%)* |
+| 8 | 5321 (1.4%)* |
+| 16 | 9310 (2.9%)* |
+| 32 | 17603 (1.1%)* |
+| 64 | 32736 (3.3%)* |
+| 128 | 63635 (1.8%)* |
+| 256 | 103016 (0.5%)* |
+| 512 | 148502 (0.8%)* |
+| 1024 | 179555 (1.0%)* |
+| 2048 | 182432 (1.2%)* |
+| 4096 | 181338 (1.4%)* |
+
+## reqresp_size
+
+Parameter `size`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_size.md](reqresp_size.md).
+
+| size | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- |
+| 64B | 439219 (7.6%)* | 767777 (6.7%)* | 31951 (4.2%)* |
+| 512B | 360003 (7.5%)* | 573035 (6.8%)* | 31090 (3.8%)* |
+| 1KiB | 301131 (5.7%)* | 443485 (4.8%)* | 30668 (2.6%)* |
+| 4KiB | 138980 (9.8%)* | 185157 (5.7%)* | 28788 (5.0%)* |
+| 16KiB | 37802 (4.4%)* | 46709 (3.2%)* | 28205 (3.2%)* |
+| 64KiB | 10846 (2.4%)* | - | 12851 (4.5%)* |
+
+## reqresp_size_boundary
+
+Parameter `size`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_size_boundary.md](reqresp_size_boundary.md).
+
+| size | tcp_framed | unoptimized |
+| --- | --- | --- |
+| 4KiB | 138621 (6.0%)* | 28759 (1.3%)* |
+| 4160B | 138315 (3.7%)* | 30165 (3.3%)* |
+
+## reqresp_write_outstanding
+
+Parameter `outstanding`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_write_outstanding.md](reqresp_write_outstanding.md).
+
+| outstanding | unoptimized |
+| --- | --- |
+| 1 | 778.0 (1.9%)* |
+| 2 | 1504 (3.4%)* |
+| 4 | 2868 (3.6%)* |
+| 8 | 5233 (3.4%)* |
+| 16 | 9256 (3.1%)* |
+| 32 | 16693 (1.7%)* |
+| 64 | 29992 (1.9%)* |
+| 128 | 61118 (4.6%)* |
+| 256 | 99097 (0.9%)* |
+| 512 | 146799 (0.4%)* |
+| 1024 | 178547 (0.7%)* |
+| 2048 | 182963 (1.3%)* |
+| 4096 | 182519 (0.5%)* |

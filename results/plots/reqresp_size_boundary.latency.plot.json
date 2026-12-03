@@ -1,0 +1,153 @@
+{
+ "class": "reqresp",
+ "kind": "latency",
+ "note": "median of the repeats, bars from the smallest to the largest; percentiles of the worst load source",
+ "orientation_only": true,
+ "series": [
+  {
+   "annotate": true,
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed p50",
+   "marker": "^",
+   "points": [
+    [
+     138620.88669815124,
+     278.527,
+     262.143,
+     294.911,
+     "4KiB"
+    ],
+    [
+     138314.84801949086,
+     294.911,
+     294.911,
+     294.911,
+     "4160B"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#008a17",
+   "dash": "dash",
+   "label": "tcp_framed p99",
+   "marker": "^",
+   "points": [
+    [
+     138620.88669815124,
+     589.823,
+     524.287,
+     589.823,
+     "4KiB"
+    ],
+    [
+     138314.84801949086,
+     589.823,
+     589.823,
+     589.823,
+     "4160B"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#008a17",
+   "dash": "dot",
+   "label": "tcp_framed p99.9",
+   "marker": "^",
+   "points": [
+    [
+     138620.88669815124,
+     655.359,
+     655.359,
+     655.359,
+     "4KiB"
+    ],
+    [
+     138314.84801949086,
+     655.359,
+     655.359,
+     720.895,
+     "4160B"
+    ]
+   ]
+  },
+  {
+   "annotate": true,
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized p50",
+   "marker": "o",
+   "points": [
+    [
+     28759.235495179048,
+     2621.439,
+     2621.439,
+     2621.439,
+     "4KiB"
+    ],
+    [
+     30164.527405477722,
+     2621.439,
+     2621.439,
+     2621.439,
+     "4160B"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dash",
+   "label": "unoptimized p99",
+   "marker": "o",
+   "points": [
+    [
+     28759.235495179048,
+     2883.583,
+     2883.583,
+     3145.727,
+     "4KiB"
+    ],
+    [
+     30164.527405477722,
+     3145.727,
+     3145.727,
+     3145.727,
+     "4160B"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dot",
+   "label": "unoptimized p99.9",
+   "marker": "o",
+   "points": [
+    [
+     28759.235495179048,
+     3407.871,
+     3407.871,
+     3670.015,
+     "4KiB"
+    ],
+    [
+     30164.527405477722,
+     3407.871,
+     3407.871,
+     3407.871,
+     "4160B"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_size_boundary",
+ "title": "round-trip latency vs throughput (points labelled by size)",
+ "xlabel": "requests per second",
+ "xscale": "linear",
+ "xticks": [],
+ "ylabel": "round trip (us)",
+ "yscale": "log"
+}

@@ -2,7 +2,7 @@
 
 Class `bulk`; sweep file `tools/bench/sweeps/msgsize_bulk.toml`; varied parameter `size`; primary metric `payload_gbytes_per_s` (GB/s).
 
-Mode: orientation numbers included (`--orientation`). Runs: 20 in the numbers, 20 excluded, 0 not run, 0 damaged.
+Mode: orientation numbers included (`--orientation`). Runs: 25 in the numbers, 25 excluded, 0 not run, 0 damaged.
 
 > **ORIENTATION ONLY: at least one run in the numbers below was taken off mains power or outside the performance profile, or with the --quick override. These are not results.**
 
@@ -19,8 +19,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | a1763310baf1 |
-| runs | 20 |
+| commit | a1763310baf1, c473e7a49c9a |
+| runs | 25 |
 
 ## Points
 
@@ -34,8 +34,8 @@ One row per variant and value: the median of the repeats that count, their small
 | 4MiB | tcp_framed | orientation only | 5 / 5 | 1.779 | 1.771 .. 1.805 | 1.776 .. 1.786 | 1.9% | - | - | - | 1.07 | a1763310baf1 |
 | 1MiB | udp_mmsg | orientation only | 5 / 5 | 0.6644 | 0.662 .. 0.6669 | 0.6642 .. 0.6665 | 0.7% | - | - | - | 2.248 | a1763310baf1 |
 | 4MiB | udp_mmsg | no numbers | 0 / 5 | - | - | - | - | - | - | - | - | - |
-| 1MiB | unoptimized | orientation only | 5 / 5 | 0.7469 | 0.7443 .. 0.7495 | 0.7451 .. 0.7479 | 0.7% | - | - | - | 2.864 | a1763310baf1 |
-| 4MiB | unoptimized | no numbers | 0 / 5 | - | - | - | - | - | - | - | - | - |
+| 1MiB | unoptimized | orientation only | 10 / 10 | 0.7519 | 0.7443 .. 0.7627 | 0.7472 .. 0.7588 | 2.4% | - | - | - | 2.856 | a1763310baf1, c473e7a49c9a |
+| 4MiB | unoptimized | no numbers | 0 / 10 | - | - | - | - | - | - | - | - | - |
 
 Median, min, max and IQR are of `payload_gbytes_per_s`. Every column is in `msgsize_bulk.csv`.
 
@@ -45,8 +45,8 @@ Ratio of the medians of `payload_gbytes_per_s` against `unoptimized` at the same
 
 | value | variant | against | ratio | bound | spread (variant) | spread (reference) | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1MiB | tcp_framed | unoptimized | 2.440 | 5 % | 1.6% | 0.7% | higher (orientation only) |
-| 1MiB | udp_mmsg | unoptimized | 0.889 | 5 % | 0.7% | 0.7% | lower (orientation only) |
+| 1MiB | tcp_framed | unoptimized | 2.424 | 5 % | 1.6% | 2.4% | higher (orientation only) |
+| 1MiB | udp_mmsg | unoptimized | 0.884 | 5 % | 0.7% | 2.4% | lower (orientation only) |
 
 ## Runs not in the numbers
 
@@ -70,9 +70,14 @@ Listed, never hidden, never in a median.
 | udp_mmsg.size=4194304.r4.9a36515a1a | excluded | verdict_failed: bounded_memory |
 | udp_mmsg.size=4194304.r5.c65812b24c | excluded | verdict_failed: bounded_memory |
 | unoptimized.size=4194304.r1.2ca1724da9 | excluded | verdict_failed: bounded_memory |
+| unoptimized.size=4194304.r1.8f538b2659 | excluded | verdict_failed: bounded_memory |
+| unoptimized.size=4194304.r2.50cdc074f9 | excluded | verdict_failed: bounded_memory |
 | unoptimized.size=4194304.r2.eff597e034 | excluded | verdict_failed: bounded_memory |
 | unoptimized.size=4194304.r3.77f29ca21b | excluded | verdict_failed: bounded_memory |
+| unoptimized.size=4194304.r3.ba09fd6436 | excluded | verdict_failed: bounded_memory |
+| unoptimized.size=4194304.r4.396e649747 | excluded | verdict_failed: bounded_memory |
 | unoptimized.size=4194304.r4.5b2f02d579 | excluded | verdict_failed: bounded_memory |
+| unoptimized.size=4194304.r5.5faf1c2277 | excluded | verdict_failed: bounded_memory |
 | unoptimized.size=4194304.r5.8dece0e27d | excluded | verdict_failed: bounded_memory |
 
 ## Plots

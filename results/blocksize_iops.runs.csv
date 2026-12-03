@@ -1,0 +1,16 @@
+sweep,run_id,variant,parameter,value,repeat,state,kind,orientation_only,commit,reasons,messages_per_s,payload_gbytes_per_s,rtt_p50_us,rtt_p99_us,rtt_p999_us,cpu_ns_per_unit,cpu_ns_per_byte
+blocksize_iops,unoptimized.block_size=1024.r1.af69e5e97b,unoptimized,block_size,1KiB,1,complete,used,yes,975e2ede86c4,,341679.131,0.34987943,,,,6504.49165,6.35204263
+blocksize_iops,unoptimized.block_size=1024.r2.f2853366bc,unoptimized,block_size,1KiB,2,complete,used,yes,975e2ede86c4,,339415.739,0.347561717,,,,6694.96766,6.53805435
+blocksize_iops,unoptimized.block_size=1024.r3.9e6562c31d,unoptimized,block_size,1KiB,3,complete,used,yes,975e2ede86c4,,340630.876,0.348806017,,,,6617.1637,6.46207393
+blocksize_iops,unoptimized.block_size=1024.r4.b8edb82aaa,unoptimized,block_size,1KiB,4,complete,used,yes,975e2ede86c4,,341028.225,0.349212903,,,,6704.93903,6.54779203
+blocksize_iops,unoptimized.block_size=1024.r5.2e49e2de8b,unoptimized,block_size,1KiB,5,complete,used,yes,975e2ede86c4,,342336.171,0.350552239,,,,6527.39319,6.37440741
+blocksize_iops,unoptimized.block_size=4096.r1.6dda89d725,unoptimized,block_size,4KiB,1,complete,used,yes,975e2ede86c4,,342153.894,0.350365588,,,,6322.13169,6.17395673
+blocksize_iops,unoptimized.block_size=4096.r2.3776263475,unoptimized,block_size,4KiB,2,complete,used,yes,975e2ede86c4,,337494.97,0.34559485,,,,6412.53385,6.26224009
+blocksize_iops,unoptimized.block_size=4096.r3.4d774012a3,unoptimized,block_size,4KiB,3,complete,used,yes,975e2ede86c4,,326919.751,0.334765825,,,,6372.33933,6.22298762
+blocksize_iops,unoptimized.block_size=4096.r4.0f68b50557,unoptimized,block_size,4KiB,4,complete,used,yes,975e2ede86c4,,333370.638,0.341371533,,,,6396.1402,6.24623067
+blocksize_iops,unoptimized.block_size=4096.r5.dd27ef1fba,unoptimized,block_size,4KiB,5,complete,used,yes,975e2ede86c4,,343052.351,0.351285608,,,,6338.78211,6.1902169
+blocksize_iops,unoptimized.block_size=8192.r1.c6da6bd58f,unoptimized,block_size,8KiB,1,complete,used,yes,975e2ede86c4,,343498.494,0.351742458,,,,6294.68772,6.14715598
+blocksize_iops,unoptimized.block_size=8192.r2.746d1df2fb,unoptimized,block_size,8KiB,2,complete,used,yes,975e2ede86c4,,343267.33,0.351505746,,,,6290.88254,6.14343998
+blocksize_iops,unoptimized.block_size=8192.r3.d60cbcf718,unoptimized,block_size,8KiB,3,complete,used,yes,975e2ede86c4,,343945.112,0.352199795,,,,6285.05295,6.13774702
+blocksize_iops,unoptimized.block_size=8192.r4.4f9a542290,unoptimized,block_size,8KiB,4,complete,used,yes,975e2ede86c4,,342171.29,0.350383401,,,,6314.92207,6.16691608
+blocksize_iops,unoptimized.block_size=8192.r5.c56c90f5cc,unoptimized,block_size,8KiB,5,complete,used,yes,975e2ede86c4,,343500.358,0.351744367,,,,6378.57523,6.22907738

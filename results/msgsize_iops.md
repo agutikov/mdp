@@ -2,7 +2,7 @@
 
 Class `iops`; sweep file `tools/bench/sweeps/msgsize_iops.toml`; varied parameter `size`; primary metric `messages_per_s` (msg/s).
 
-Mode: orientation numbers included (`--orientation`). Runs: 99 in the numbers, 51 excluded, 0 not run, 0 damaged.
+Mode: orientation numbers included (`--orientation`). Runs: 124 in the numbers, 51 excluded, 0 not run, 0 damaged.
 
 > **ORIENTATION ONLY: at least one run in the numbers below was taken off mains power or outside the performance profile, or with the --quick override. These are not results.**
 
@@ -19,8 +19,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | 9ce03a2ba656, a1763310baf1 |
-| runs | 99 |
+| commit | 9ce03a2ba656, a1763310baf1, c473e7a49c9a |
+| runs | 124 |
 
 ## Points
 
@@ -53,11 +53,11 @@ One row per variant and value: the median of the repeats that count, their small
 | 256B | udp_raw | orientation only | 5 / 5 | 815418 | 725983 .. 833483 | 814838 .. 815954 | 13.2% | - | - | - | 1705 | 9ce03a2ba656 |
 | 512B | udp_raw | orientation only | 5 / 5 | 736154 | 698345 .. 742720 | 729944 .. 736809 | 6.0% | - | - | - | 1997 | 9ce03a2ba656 |
 | 1KiB | udp_raw | orientation only | 5 / 5 | 616630 | 608950 .. 622734 | 614427 .. 617766 | 2.2% | - | - | - | 2495 | 9ce03a2ba656 |
-| 64B | unoptimized | orientation only | 5 / 5 | 425041 | 422699 .. 428312 | 423648 .. 425392 | 1.3% | - | - | - | 5002 | a1763310baf1 |
-| 128B | unoptimized | orientation only | 5 / 5 | 424594 | 423213 .. 425532 | 424572 .. 424638 | 0.5% | - | - | - | 5065 | a1763310baf1 |
-| 256B | unoptimized | orientation only | 4 / 5 | 421134 | 418624 .. 422393 | 420399 .. 421556 | 0.9% | - | - | - | 5233 | a1763310baf1 |
-| 512B | unoptimized | orientation only | 5 / 5 | 407640 | 405405 .. 409730 | 405872 .. 408487 | 1.1% | - | - | - | 5596 | a1763310baf1 |
-| 1KiB | unoptimized | orientation only | 5 / 5 | 341858 | 327056 .. 342882 | 330354 .. 342831 | 4.6% | - | - | - | 6540 | a1763310baf1 |
+| 64B | unoptimized | orientation only | 10 / 10 | 425203 | 422699 .. 428312 | 423892 .. 425657 | 1.3% | - | - | - | 4988 | a1763310baf1, c473e7a49c9a |
+| 128B | unoptimized | orientation only | 10 / 10 | 424583 | 421218 .. 426927 | 423418 .. 424635 | 1.3% | - | - | - | 5061 | a1763310baf1, c473e7a49c9a |
+| 256B | unoptimized | orientation only | 9 / 10 | 421277 | 418624 .. 424400 | 420350 .. 422644 | 1.4% | - | - | - | 5206 | a1763310baf1, c473e7a49c9a |
+| 512B | unoptimized | orientation only | 10 / 10 | 407614 | 405125 .. 412305 | 406156 .. 409420 | 1.8% | - | - | - | 5566 | a1763310baf1, c473e7a49c9a |
+| 1KiB | unoptimized | orientation only | 10 / 10 | 341759 | 327056 .. 346432 | 340661 .. 342870 | 5.7% | - | - | - | 6557 | a1763310baf1, c473e7a49c9a |
 
 Median, min, max and IQR are of `messages_per_s`. Every column is in `msgsize_iops.csv`.
 
@@ -67,21 +67,21 @@ Ratio of the medians of `messages_per_s` against `unoptimized` at the same value
 
 | value | variant | against | ratio | bound | spread (variant) | spread (reference) | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 64B | tcp_framed | unoptimized | 1.451 | 6 % | 2.1% | 1.3% | higher (orientation only) |
-| 128B | tcp_framed | unoptimized | 1.409 | 6 % | 5.9% | 0.5% | higher (orientation only) |
-| 256B | tcp_framed | unoptimized | 1.378 | 6 % | 3.7% | 0.9% | higher (orientation only) |
-| 512B | tcp_framed | unoptimized | 1.294 | 6 % | 2.7% | 1.1% | higher (orientation only) |
-| 1KiB | tcp_framed | unoptimized | 1.369 | 9 % | 2.3% | 4.6% | higher (orientation only) |
-| 64B | udp_mmsg | unoptimized | 2.322 | 6 % | 3.8% | 1.3% | higher (orientation only) |
-| 128B | udp_mmsg | unoptimized | 2.262 | 6 % | 4.8% | 0.5% | higher (orientation only) |
-| 256B | udp_mmsg | unoptimized | 2.180 | 6 % | 3.8% | 0.9% | higher (orientation only) |
-| 512B | udp_mmsg | unoptimized | 2.103 | 6 % | 2.0% | 1.1% | higher (orientation only) |
-| 1KiB | udp_mmsg | unoptimized | 2.038 | 17 % | 1.1% | 4.6% | higher (orientation only) |
-| 64B | udp_raw | unoptimized | 2.094 | 6 % | 2.2% | 1.3% | higher (orientation only) |
-| 128B | udp_raw | unoptimized | 2.028 | 6 % | 1.0% | 0.5% | higher (orientation only) |
-| 256B | udp_raw | unoptimized | 1.936 | 6 % | 13.2% | 0.9% | higher (orientation only) |
-| 512B | udp_raw | unoptimized | 1.806 | 6 % | 6.0% | 1.1% | higher (orientation only) |
-| 1KiB | udp_raw | unoptimized | 1.804 | 9 % | 2.2% | 4.6% | higher (orientation only) |
+| 64B | tcp_framed | unoptimized | 1.450 | 6 % | 2.1% | 1.3% | higher (orientation only) |
+| 128B | tcp_framed | unoptimized | 1.409 | 6 % | 5.9% | 1.3% | higher (orientation only) |
+| 256B | tcp_framed | unoptimized | 1.377 | 6 % | 3.7% | 1.4% | higher (orientation only) |
+| 512B | tcp_framed | unoptimized | 1.294 | 6 % | 2.7% | 1.8% | higher (orientation only) |
+| 1KiB | tcp_framed | unoptimized | 1.369 | 9 % | 2.3% | 5.7% | higher (orientation only) |
+| 64B | udp_mmsg | unoptimized | 2.321 | 6 % | 3.8% | 1.3% | higher (orientation only) |
+| 128B | udp_mmsg | unoptimized | 2.262 | 6 % | 4.8% | 1.3% | higher (orientation only) |
+| 256B | udp_mmsg | unoptimized | 2.180 | 6 % | 3.8% | 1.4% | higher (orientation only) |
+| 512B | udp_mmsg | unoptimized | 2.103 | 6 % | 2.0% | 1.8% | higher (orientation only) |
+| 1KiB | udp_mmsg | unoptimized | 2.038 | 17 % | 1.1% | 5.7% | higher (orientation only) |
+| 64B | udp_raw | unoptimized | 2.093 | 6 % | 2.2% | 1.3% | higher (orientation only) |
+| 128B | udp_raw | unoptimized | 2.028 | 6 % | 1.0% | 1.3% | higher (orientation only) |
+| 256B | udp_raw | unoptimized | 1.936 | 6 % | 13.2% | 1.4% | higher (orientation only) |
+| 512B | udp_raw | unoptimized | 1.806 | 6 % | 6.0% | 1.8% | higher (orientation only) |
+| 1KiB | udp_raw | unoptimized | 1.804 | 9 % | 2.2% | 5.7% | higher (orientation only) |
 
 ## Runs not in the numbers
 

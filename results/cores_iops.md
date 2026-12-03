@@ -2,7 +2,7 @@
 
 Class `iops`; sweep file `tools/bench/sweeps/cores_iops.toml`; varied parameter `cores`; primary metric `messages_per_s` (msg/s).
 
-Mode: orientation numbers included (`--orientation`). Runs: 75 in the numbers, 25 excluded, 0 not run, 0 damaged.
+Mode: orientation numbers included (`--orientation`). Runs: 75 in the numbers, 30 excluded, 0 not run, 0 damaged.
 
 > **ORIENTATION ONLY: at least one run in the numbers below was taken off mains power or outside the performance profile, or with the --quick override. These are not results.**
 
@@ -33,6 +33,7 @@ One row per variant and value: the median of the repeats that count, their small
 | 4 | iperf_tcp | no numbers | 0 / 5 | - | - | - | - | - | - | - | - | - |
 | 8 | iperf_tcp | no numbers | 0 / 5 | - | - | - | - | - | - | - | - | - |
 | unrestricted | iperf_tcp | no numbers | 0 / 5 | - | - | - | - | - | - | - | - | - |
+| 4 | original | no numbers | 0 / 5 | - | - | - | - | - | - | - | - | - |
 | 1 | tcp_framed | orientation only | 5 / 5 | 336356 | 328844 .. 336997 | 336199 .. 336574 | 2.4% | - | - | - | 2550 | 382614a50500 |
 | 2 | tcp_framed | orientation only | 5 / 5 | 479078 | 463377 .. 484835 | 469160 .. 479306 | 4.5% | - | - | - | 3141 | 382614a50500 |
 | 4 | tcp_framed | orientation only | 5 / 5 | 488517 | 478972 .. 490990 | 486150 .. 489405 | 2.5% | - | - | - | 3097 | 382614a50500 |
@@ -99,6 +100,11 @@ Listed, never hidden, never in a median.
 | iperf_tcp.cores=unrestricted.r3.de249a39bb | excluded | collector_missing: sender: stability unavailable (fewer than 3 samples in the time series); collector_missing: receiver: stability unavailable (fewer than 3 samples in the time series) |
 | iperf_tcp.cores=unrestricted.r4.e060343624 | excluded | collector_missing: sender: stability unavailable (fewer than 3 samples in the time series); collector_missing: receiver: stability unavailable (fewer than 3 samples in the time series) |
 | iperf_tcp.cores=unrestricted.r5.dab7741c4d | excluded | collector_missing: sender: stability unavailable (fewer than 3 samples in the time series); collector_missing: receiver: stability unavailable (fewer than 3 samples in the time series) |
+| original.cores=4.r1.f8bb08686a | excluded | no_verdicts: the original has no summary or verdicts: packets per second only; collector_missing: no collectors are attached to the original |
+| original.cores=4.r2.56d4ec3891 | excluded | no_verdicts: the original has no summary or verdicts: packets per second only; collector_missing: no collectors are attached to the original |
+| original.cores=4.r3.543caf270b | excluded | no_verdicts: the original has no summary or verdicts: packets per second only; collector_missing: no collectors are attached to the original |
+| original.cores=4.r4.ec8d5f803f | excluded | no_verdicts: the original has no summary or verdicts: packets per second only; collector_missing: no collectors are attached to the original |
+| original.cores=4.r5.6ae35052ab | excluded | no_verdicts: the original has no summary or verdicts: packets per second only; collector_missing: no collectors are attached to the original |
 
 ## Plots
 
