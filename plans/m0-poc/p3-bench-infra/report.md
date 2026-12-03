@@ -301,6 +301,7 @@ Optional: `sudo sysctl -w kernel.perf_event_paranoid=1` so that the hardware cou
 | F-022 one point of an iops sweep does not reproduce within 10 % | **open**, understood in part, not the harness (O-093) | [F-022](../findings/F-022-oneway-library-noise.md) |
 | F-023 `stop()` returns false after a clean network part | **open**, reproduced in this stage and its cause shown (the loop of `context::stop()` asks `quiescent()` twice); not fixed (O-098) | [F-023](../findings/F-023-stop-sequence-tsan-flaky.md) |
 | F-024 `stop_drains` ordered two threads by a 1 ms sleep | fixed, regression | [regressions.md](../findings/regressions.md) |
+| F-025 the oracle judged a received message "never sent" before the sender had recorded its id (`large`, once in the gate of this close) | found and fixed in this stage, regression (`tests/test_oracle.cc`) | [F-025](../findings/F-025-oracle-received-before-sent.md) |
 
 F-017 (the responder's CPU per message) was fixed at the start of P3 and is in the same register.
 
