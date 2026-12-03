@@ -1,3 +1,26 @@
+# Guide: from nothing to a sweep's table
+
+The pieces below (baselines, sweeps, runner, report, validation) in the order one uses them. Everything is run from the
+repository root; nothing here needs root. What needs root is the owner's environment (`tools/env/README.md`, "The owner's
+cycle"): a sweep that needs it is refused by the runner with the reason.
+
+```
+meson setup build && ninja -C build                   # once; the sweeps' programs (mdp_peer, tcp_framed, udp_mmsg) are built by the runner itself
+python3 tools/bench/plan.py --all --summary           # every committed sweep: class, status (ready or needs_owner_hardware), points x variants x repeats
+python3 tools/bench/coverage.py --summary             # which sweep covers which row of the benchmark matrix; what the owner has to provide
+python3 tools/bench/run.py tools/bench/sweeps/reqresp_outstanding_mtu9000.toml --dry-run --only variant=unoptimized --only value=64 --only repeat=1
+                                                      # one run planned, nothing started: environment checks, the CPUs, the build, every command line
+python3 tools/bench/run.py reqresp_outstanding_mtu9000 --quick --only value=16,256 --runs-dir /tmp/runs      # a short look (3 s, 3 repeats), flagged, never a result
+python3 tools/bench/run.py reqresp_outstanding_mtu9000                              # the whole sweep, into runs/ (git-ignored); run again: complete runs are skipped
+python3 tools/bench/report.py runs --out results                                    # tables and plots of the runs that count (add --orientation to see the others, labelled)
+```
+
+Before a measurement that is to be a result: AC power and `/sys/firmware/acpi/platform_profile` `performance` (the runner reads them,
+labels every run `orientation only` when they are not so, and never changes them; `--require-performance` refuses instead), and no
+other work on the host (a run records the load of its CPUs and flags a neighbour). A sweep name or a path to its `.toml` is the same
+to `run.py`. `--only variant=A,B value=V,W repeat=N` runs a part. A run with an uncommitted change in the tree is flagged
+`dirty_tree` and the report leaves it out. How to read a result page: "Report" below; what a run is worth: "Runner".
+
 # Baselines
 
 What MDP is measured against, on the same payloads and with the same outputs as `mdp_peer`.
