@@ -25,3 +25,4 @@ Cited by nothing in the product. Questions that wait for the owner are in
 | throughput-gap | P1a-A2 | F-013: the gap to the original under controlled conditions, decomposed and profiled. | [throughput-gap.md](throughput-gap.md); explained, one parity fix |
 | performance-issues | P1a-A2 | Every place found where the build spends more than it must, with a proposal each. | [performance-issues.md](performance-issues.md); P5 / M2 / M3 (O-032 ruled: P5, superseded for R-2 by Q-014; O-033, O-034 built) |
 | buffer-layout | P1a-A6 | Header and payload iovecs, application headers, receiving without a reassembly copy; alignment probes. | [buffer-layout.md](buffer-layout.md); agreed by the owner, [Q-010](../../decisions/Q-010-buffer-layout.md) |
+| stop-sequence-design | P2-S5c | The stop sequence (W-17): closing, network closed, application drains; the closing notice; two budgets. | [stop-sequence-design.md](stop-sequence-design.md); defaults O-054..O-056 |

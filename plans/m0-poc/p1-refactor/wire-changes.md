@@ -45,3 +45,18 @@ No version or magic field was added (Q-001: no protocol redesign).
 | The checksum is **CRC-32C** (Castagnoli, was CRC-32 IEEE) of header bytes 0-15 and the payload, so the same datagram carries another value in bytes 16-19; hardware instruction where present, portable routine otherwise, same result | `wire::crc32c`, `wire::checksum` |
 | Default **off** (was on): bytes 16-19 are 0 unless `checksum=crc32c`; value `crc32` of the key is removed | `config::checksum`, `checksum_mode` |
 | A receiver with the checksum on drops a datagram whose field is 0 (a sender with it off) as `malformed_checksum`; both ends use one setting | `wire::parse` |
+
+## Made in P2-S5c (stop sequence, W-17, R-25)
+
+Owner-sanctioned protocol addition (O-038): one new service packet type and its entry type; design and worked
+packet sequences in `../open_questions/stop-sequence-design.md`.
+
+| Change | Where |
+| --- | --- |
+| Service type `0x02` (flags `0x82`): the **closing notice**. Header `id` = the incarnation of the receiver's run it addresses (0: none), `size` = payload bytes. Payload: the sender's incarnation word (56 bits, never 0), then 0..n entry words naming ids the sender refused. A multiple of 8 bytes, at least 8, at most one block; another shape is malformed (`confirmation_size`, `flags`, `id`). Packet class `closing`; a service datagram of another type stays `other` | `wire::service_closing`, `wire::parse` |
+| Entry type `0x04` (`entry_refused`): a message id the closing side refused (new while closing: not stored, not confirmed). Valid only in a closing notice; a confirmation that carries it is malformed | `wire::entry_refused`, `wire::parse_entry_word` |
+| A closing side takes no new peers and no new message ids; a peer that gets a notice ends the named pending messages and its queued ones as refused (known not delivered) | `receiver.cc`, `peer.cc`, `sender_window.cc` |
+
+Unchanged: the 20-byte header, flags of data and confirmations, entry types `0x40`, `0x20`, `0x08` (the delivered entry
+leaves in P5), incarnation words, ids.
+
