@@ -6,7 +6,7 @@ Single place for state. Rules files carry none of it.
 | --- | --- | --- |
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
 | M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | **closed** (report: [p1a-refinements/report.md](m0-poc/p1a-refinements/report.md)) |
-| M0 PoC | P2 metrics and correctness | in progress: S1, S2 done |
+| M0 PoC | P2 metrics and correctness | in progress: S1, S2, S3 done |
 | M0 PoC | P3 benchmark infrastructure | planned, not started |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
 | M0 PoC | P5 minimal optimizations | planned, not started |
@@ -54,4 +54,6 @@ P2-S1 done (metric catalogue `docs/metrics/`: one page per category of the ideas
 
 P2-S2 done (timing in the library: stamps the library already took feed `latency_histograms` (per peer and instance: queue_wait, confirm, network, receive_wait; log-linear, `mdp/histogram.h`, percentile less than 12.5 % above the true value) and the `message_trace_capacity` ring, both off by default; `mdp_peer` reports p95 and the latency from the intended send time of an open loop; stats schema 9, peer summary schema 2; catalogue Status updated, predicates turned into run checks `intended_latency_not_below` and `library_latency_consistent`; tests `timing`, `timing_alloc`, `metrics_*`; overhead note in [m0-poc/p2-metrics/s2-overhead.md](m0-poc/p2-metrics/s2-overhead.md), orientation only under the `balanced` profile; O-040; F-016 filed and fixed: `test_restart` read the speed of the sanitizer build (20 ms retransmission timeout, the sender gave up messages), now a long timeout and progress-based waits).
 
-Next: P2-S3 (planned; nothing starts without the owner's word).
+P2-S3 done (recovery and reliability metrics: F-014 fixed (the library counts `tx_decided_*` before the packet filter, the peer's share reads them; witness `tools/witnesses/F-014` now in `tests/peer` as `retransmitted_share_with_filter`, row moved to `findings/regressions.md`, O-039 stands); `recovery_histograms` (off by default) gives per peer and instance `retransmission_latency`, `retry_count`, `block_retry_count`, `recovery_time`, `episodes_unrecovered` and `reorder_distance`, five fixed histograms, nothing tracked off (`timing_alloc` checks both); scripted faults in `loss_filter` and `mdp_peer --script/--outage`; `test_recovery` asserts counts and bounds derived from the timeout and back-off for single drop, burst, periodic, outage, duplicates, reorder window, spurious and blocks, with no machine-speed assertion; catalogue Status updated, predicates turned into seven run checks, three scripted scenarios; stats schema 10, peer summary schema bumped; O-041..O-044).
+
+Next: P2-S4 (planned; nothing starts without the owner's word).
