@@ -152,9 +152,10 @@ class Sampler:
             socks = common.unavailable(self.socket_error)
         else:
             socks = common.ok(sockets=sockets, drops=sum(s["drops"] for s in sockets))
-        if self.ss is not None:
-            socks["ss"] = common.ok(recv_q_peak=self.ss["recv_q_peak"], send_q_peak=self.ss["send_q_peak"],
-                                    sockets=self.ss["sockets"])
-        else:
-            socks["ss"] = common.unavailable(self.ss_error or "ss was not sampled")
+        if socks["available"]:  # an unavailable figure carries only its reason
+            if self.ss is not None:
+                socks["ss"] = common.ok(recv_q_peak=self.ss["recv_q_peak"], send_q_peak=self.ss["send_q_peak"],
+                                        sockets=self.ss["sockets"])
+            else:
+                socks["ss"] = common.unavailable(self.ss_error or "ss was not sampled")
         return {"process": process, "sockets": socks}

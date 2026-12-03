@@ -43,6 +43,26 @@ def quiet_cpu():
     return random.choice(best)
 
 
+class Sockets(unittest.TestCase):
+    def test_unavailable_sockets_carry_only_their_reason(self):
+        """A process without UDP sockets (a TCP program) whose sockets could not be read in the end has an unavailable
+        `sockets` figure; the figure is not given an `ss` field (the record's schema allows none there)."""
+        import subprocess
+        import sys
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            sm = sampler.Sampler(child.pid, interval=0.02)
+            threading.Event().wait(0.2)
+            sm.socket_error = "the sockets of the process could not be read"
+            sm.sockets.clear()
+            doc = sm.stop()
+        finally:
+            child.kill()
+            child.wait()
+        self.assertFalse(doc["sockets"]["available"])
+        self.assertNotIn("ss", doc["sockets"])
+
+
 class Threads(unittest.TestCase):
     def test_busy_pinned_and_idle(self):
         cpu = quiet_cpu()
