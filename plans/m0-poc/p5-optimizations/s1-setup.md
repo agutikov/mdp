@@ -42,7 +42,7 @@ keep or revert that is written before any number is seen.
 
 ## Exit criteria
 
-- `tools/microbench/<area> --candidate <name>` runs for the areas S5-S9 will use; invariance command passes the
+- `tools/microbench/<area> --candidate <name>` runs for the areas S7-S11 will use; invariance command passes the
   unoptimized build against itself and **fails** against a seeded deliberately wrong variant (it can say no);
   the A/B take of the unoptimized build against itself reports every point within the bound.
 - `unoptimized-peer` rows re-taken with the P4 sweeps they affect, before/after table of the peer change.

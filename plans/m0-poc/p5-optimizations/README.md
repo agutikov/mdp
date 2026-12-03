@@ -1,8 +1,8 @@
 # P5 — Minimal isolated optimizations
 
 **Goal.** Local, measurable improvements without architectural or protocol
-changes (R-6); keep only what measurements support (R-5). Same threads, same
-`sendmmsg/recvmmsg`, same wire format (Q-001, R-7). Read with the owner's
+changes (R-6); keep only what measurements support (R-5). Same wire format and
+`sendmmsg/recvmmsg` (Q-001, R-7); the threads may be split within a context by R-26 and O-104 (S5-S6). Read with the owner's
 general ruling R-22: "we are optimizing throughput, if we can make some
 machinery cheaper - do it"; a candidate that changes the wire or the API still
 waits for its own ruling (as O-036 did).
@@ -32,17 +32,19 @@ waits for its own ruling (as O-036 did).
 | Stage | Brief | Output |
 | --- | --- | --- |
 | [S1 Setup](s1-setup.md) | Baseline freeze, harness-side costs removed and the baseline re-taken (`unoptimized-peer`), microbenchmark harness, invariance command, interleaved A/B comparison, the keep rule. | Tools; baseline rows |
-| [S2 Candidates](s2-candidates.md) | Candidate briefs from the P4-S8 ranked list only; assignment to slots; wire/API/dependency candidates become ledger rows. Plans only. | `candidates/`, ordered slot list |
+| [S2 Candidates](s2-candidates.md) | Candidate briefs from the P4-S8 ranked list only (the decomposition of S5-S6 is judged on the same list); assignment to slots; wire/API/dependency candidates become ledger rows. Plans only. | `candidates/`, ordered slot list |
 | [S3 One confirmation](s3-one-confirmation.md) | W-4: the second confirmation removed, `delivered` named (Q-014, R-24). First: it changes every later profile. | `opt-confirm-1` |
 | [S4 Sender scheduling](s4-sender-scheduling.md) | W-3: small messages between the blocks of large ones (R-23), judged on the mixed row. | `opt-sched-1` |
-| [S5 Memory and copies](s5-memory-and-copies.md) | Slot: allocations, copies, pools, allocators by preload. | `opt-mem-n` |
-| [S6 Windows and lookup](s6-windows-and-lookup.md) | Slot: node-based windows, id and peer lookup, queues. | `opt-window-n`, `opt-lookup-n` |
-| [S7 Synchronization](s7-synchronization.md) | Slot: locks, atomics, counters, clock reads. | `opt-sync-n` |
-| [S8 Scheduling and batching](s8-scheduling-and-batching.md) | Slot: idle sleep (F-008), batch sizes, budgets. | `opt-sched-n` |
-| [S9 Build flags](s9-build-flags.md) | Slot: `-O3`, LTO, `-march=native`, allocators as separate rows. | Rows, recommendations |
-| [S10 Assemble](s10-assemble.md) | `optimized` variant, per-delta table (alone and cumulative), full re-take, headroom, report. | `report.md`, `results/p5/` |
+| [S5 Decomposition design](s5-decomposition-design.md) | How the work is split between threads: roles (receive / handle, schedule / transmit, timers) and workers of one role; diagrams of now and of the options; arithmetic from the profiles; the chosen option as a decision (R-26). | Decision record, diagrams |
+| [S6 Decomposition implementation](s6-decomposition-implementation.md) | The chosen split behind configuration whose default is the current layout; measured at equal CPU budget. | `opt-thread-n` |
+| [S7 Memory and copies](s7-memory-and-copies.md) | Slot: allocations, copies, pools, allocators by preload. | `opt-mem-n` |
+| [S8 Windows and lookup](s8-windows-and-lookup.md) | Slot: node-based windows, id and peer lookup, queues. | `opt-window-n`, `opt-lookup-n` |
+| [S9 Synchronization](s9-synchronization.md) | Slot: locks, atomics, counters, clock reads (after S6: the thread layout decides which locks matter). | `opt-sync-n` |
+| [S10 Scheduling and batching](s10-scheduling-and-batching.md) | Slot: idle sleep (F-008), batch sizes including the receiver's slot count, budgets. | `opt-sched-n` |
+| [S11 Build flags](s11-build-flags.md) | Slot: `-O3`, LTO, `-march=native`, allocators as separate rows. | Rows, recommendations |
+| [S12 Assemble](s12-assemble.md) | `optimized` variant, per-delta table (alone and cumulative), full re-take, headroom, report. | `report.md`, `results/p5/` |
 
-S5-S9 are slots: [S2](s2-candidates.md) fills them from the profiles of P4-S8, drops the ones with nothing supported
+S7-S11 are slots: [S2](s2-candidates.md) fills them from the profiles of P4-S8, drops the ones with nothing supported
 and may add one. One candidate is one unit of work inside a slot (method below). After every kept delta the profile
 is re-taken before the next candidate is chosen (step 7), so the order inside a slot is provisional.
 

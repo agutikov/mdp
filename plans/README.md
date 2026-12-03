@@ -17,7 +17,7 @@ plans/
     README.md          goal, scope, exit criteria, phase list
     findings/          audit results, one file per topic (F-NNN)
     open_questions/    work items (not owner questions)
-    p1-refactor/ … p6-results/   phases; README + one file per stage
+    p1-refactor/ … p6-results/   phases (p4a-code-review sits between P4 and P5); README + one file per stage
 ```
 
 ## Conventions

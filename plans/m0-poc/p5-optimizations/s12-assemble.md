@@ -1,4 +1,4 @@
-# P5-S10 — Assemble the optimized variant, headroom, report
+# P5-S12 — Assemble the optimized variant, headroom, report
 
 **Goal.** The `optimized` variant is the sum of the kept deltas, reproducible by one commit, with its effect shown
 alone and cumulative, and what is left written from the profiles.
@@ -28,7 +28,7 @@ alone and cumulative, and what is left written from the profiles.
 ## Exit criteria
 
 - One command re-takes the per-delta and the cumulative table; the cumulative invariance passes; the headroom
-  list cites profiles; all of S1-S9 closed or dropped with a note.
+  list cites profiles; all of S1-S11 closed or dropped with a note.
 
 ## Sweeps after the last edit
 

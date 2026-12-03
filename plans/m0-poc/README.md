@@ -21,8 +21,9 @@ In: refactor to a library with an instance API; finish the missing reliability
 fragmentation); instrument; build a reproducible benchmark suite; measure
 original, unoptimized and minimally optimized variants; report.
 
-Out (R-7): io_uring/AF_XDP/DPDK/RDMA, Seastar and coroutines, multithreading
-redesign, full zero-copy, new congestion control, protocol redesign,
+Out (R-7; R-26 brings in splitting a context's threads and workers per role,
+[O-104](../owner-ledger.md)): io_uring/AF_XDP/DPDK/RDMA, Seastar and coroutines, multithreading
+redesign beyond that, full zero-copy, new congestion control, protocol redesign,
 production readiness, Ceph integration.
 
 ## Phases
@@ -34,7 +35,8 @@ production readiness, Ceph integration.
 | P2 | [p2-metrics](p2-metrics/README.md) | Metric definitions, collection, integrity and correctness verification | P1 |
 | P3 | [p3-bench-infra](p3-bench-infra/README.md) | Baseline peers, environment scripts, runner, collectors, reports | P2 |
 | P4 | [p4-baseline](p4-baseline/README.md) | Unoptimized baseline measurements, TCP/UDP comparison | P3 |
-| P5 | [p5-optimizations](p5-optimizations/README.md) | Isolated optimizations, one at a time, re-measured | P4 |
+| P4a | [p4a-code-review](p4a-code-review/README.md) | Code review and refactor to the C++ Core Guidelines before any optimization; diagrams of the current architecture (R-26) | P4 |
+| P5 | [p5-optimizations](p5-optimizations/README.md) | Isolated optimizations, one at a time, re-measured; thread decomposition design and implementation (R-26) | P4a |
 | P6 | [p6-results](p6-results/README.md) | Report, curves, headroom, roadmap for the next milestone | P5 |
 
 P2 metric definitions may be drafted while P1 runs, but nothing starts without

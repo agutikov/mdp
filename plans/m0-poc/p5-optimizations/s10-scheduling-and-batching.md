@@ -1,4 +1,4 @@
-# P5-S8 — Slot: scheduling, sleeps and batching
+# P5-S10 — Slot: scheduling, sleeps and batching
 
 **Goal.** Latency floors and idle behaviour of the two threads, and batch sizes, without a new execution model (R-7).
 
@@ -9,13 +9,14 @@
   goodput; candidates are a wait that a send or a receive wakes, or an adaptive sleep, judged on the p50/p99 of
   the 4 KiB request/response at low load **and** CPU at idle.
 - S-8 the 32-datagram per-peer, per-round bound (O-029) against fairness at many peers; batch sizes of the existing
-  `sendmmsg`/`recvmmsg`; processing budgets per round.
+  `sendmmsg`/`recvmmsg` including the receiver's slot count (`MAX_MSG` of the old `protocol.h`, 1024; raising it to
+  8-64 k was proposed by the owner, R-26(a), O-106: memory is about one MTU per slot, 64 k slots is about 96 MiB per context); processing budgets per round.
 - Not here: a timeout derived from the round trip (P-2, W-2) and range entries (P-4, W-5) change the protocol:
   ledger rows from S2, not candidates.
 
 ## Work (per candidate)
 
-As in S5. The measurement has two targets that pull against each other (latency floor, CPU at idle and at
+As in S7. The measurement has two targets that pull against each other (latency floor, CPU at idle and at
 saturation); both are must-move/must-not-move rows. Delta `opt-sched-<n>` (numbering continues after S4).
 
 ## Files in scope

@@ -12,9 +12,9 @@
 2. One brief per candidate from [candidate-template.md](candidate-template.md): hypothesis and expected effect
    with its arithmetic (recoverable share from the profile), files in scope, the sweeps that must move, the
    sweeps that must not, invariance scenarios, the microbenchmark alternatives, the revert condition.
-3. Assign candidates to the stage slots S5-S9 (a slot with no supported candidate is dropped with a one-line
+3. Assign candidates to the stage slots S7-S11 (a slot with no supported candidate is dropped with a one-line
    note; a candidate no slot fits gets a new slot). S3 (confirmations) and S4 (sender scheduling) are fixed by
-   rulings and keep their place. The order inside S5-S9 is by recoverable share, largest first.
+   rulings and keep their place. The order inside S7-S11 is by recoverable share, largest first.
 4. Candidates that need a wire or API change (W-5 range entries, P-4, a timeout from the round trip, P-2) or a
    new dependency (Judy, an allocator linked in) are **not** assigned: each becomes an owner-ledger row with the
    evidence, and waits for its ruling (R-22 allows cheaper machinery, not a protocol change by default).

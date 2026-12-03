@@ -1,4 +1,4 @@
-# P5-S5 — Slot: memory and copies
+# P5-S7 — Slot: memory and copies
 
 **Goal.** Fewer allocations and copies per message, inside the current buffer model (no zero-copy redesign, R-7).
 A slot: the candidates in it are those that P4-S8 ranks; the list below is what the cost register offered before the

@@ -1,4 +1,4 @@
-# P5-S6 — Slot: windows and lookup structures
+# P5-S8 — Slot: windows and lookup structures
 
 **Goal.** Cheaper per-message bookkeeping: the node-based windows and the lookups of the sender and the receiver.
 
@@ -13,7 +13,7 @@
 
 ## Work (per candidate)
 
-As in S5. Microbenchmarks use the id sequences and window sizes recorded in P4 (including the reordered and
+As in S7. Microbenchmarks use the id sequences and window sizes recorded in P4 (including the reordered and
 lossy ones, where a ring has holes); the scalability sweep (peers 1-64) is a must-not-regress row for every
 lookup change; the confirmation window's behaviour at the span limit (W-1) is covered by an invariance scenario.
 Delta `opt-window-<n>`, `opt-lookup-<n>`.

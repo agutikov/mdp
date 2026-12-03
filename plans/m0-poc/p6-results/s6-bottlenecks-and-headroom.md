@@ -4,7 +4,7 @@
 
 ## Work
 
-1. Page `08-bottlenecks`: the ranked list from the P5-S10 profiles of the optimized build: each entry with its
+1. Page `08-bottlenecks`: the ranked list from the P5-S12 profiles of the optimized build: each entry with its
    flame graph or counter table (source and render with hash), the command, the class (implementation /
    protocol-inherent / configuration / out of scope by R-7) and the **estimated headroom** (the share a profile says is
    left, a range, never a promise).

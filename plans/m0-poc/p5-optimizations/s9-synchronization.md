@@ -1,4 +1,4 @@
-# P5-S7 — Slot: synchronization, counters and clocks
+# P5-S9 — Slot: synchronization, counters and clocks
 
 **Goal.** Fewer locks, atomics and clock reads per datagram, with the same threads (Q-001).
 
@@ -13,7 +13,7 @@
 
 ## Work (per candidate)
 
-As in S5. Each change is a sanitizer matter first: ThreadSanitizer and the stop-sequence, restart and loss tests
+As in S7. Each change is a sanitizer matter first: ThreadSanitizer and the stop-sequence, restart and loss tests
 run before any number is taken; F-023 is known and open (O-098): a new TSan failure is told apart from it by its
 witness (`tools/witnesses/F-023/run.sh`) before it is filed. Counter changes must keep the statistics schema and
 the verdicts' arithmetic (the verdict checks read the counters). Delta `opt-sync-<n>`.
