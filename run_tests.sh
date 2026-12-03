@@ -71,6 +71,16 @@ fi
 ninja -C build/alloc
 meson test -C build/alloc --print-errorlogs timing_alloc collect_allocs metrics_runs
 
+step "mutation build (-Dmutations=true): each mutation is caught by its verdict; the default build contains no mutation code"
+if [ -f build/mutation/build.ninja ]; then
+    meson configure build/mutation -Dwarning_level=3 -Dcpp_std=c++23 -Dmutations=true >/dev/null
+else
+    meson setup build/mutation -Dwarning_level=3 -Dmutations=true
+fi
+ninja -C build/mutation
+meson test -C build/mutation --print-errorlogs mutation verdict_fixtures verdicts
+tools/check_no_mutations.sh build build/mutation
+
 step "udp_shim invariance (drop probability 0 changes nothing)"
 python3 tools/udp_shim.py --selftest
 

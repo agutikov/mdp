@@ -28,6 +28,8 @@ What the code or git already records is written nowhere else.
 | Peer summary schema and field table (generated, never hand-edited) | `docs/peer-summary-schema.json`, `docs/peer-summary.md` ← `tools/gen_peer_schema.py` |
 | Config keys doc (generated, never hand-edited) | `docs/config-keys.md` ← `tools/gen_config_docs.py` |
 | Benchmark / test peer (owns all synthetic traffic) | `src/peer/` → binary `mdp_peer` |
+| Run verdicts (every rule written once; exit status and goodput label derive from it) | `src/peer/verdicts.{h,cc}`; post-run checker `tools/verify_run.py`; schema and field list (generated, never hand-edited) `docs/verdict-schema.json`, `docs/metrics/verdict-fields.md` ← `tools/gen_verdict_docs.py`; definitions `docs/metrics/13-verdicts.md` |
+| Mutations of the verification tests (test build only, never in the default build) | `src/mdp/mutation.h`, `src/peer/mutation.h`, `tests/mutation/`, `tools/check_no_mutations.sh` |
 | Process and kernel collectors, environment fingerprint (P3 imports `fingerprint.py`) | `tools/collect/`, self-tests `tests/collect/` |
 | Counting `operator new` (test build only; `-Dcount_allocs=true`) | `tests/count_new.h`, `tests/collect/count_allocs_preload.cc` |
 | Reference every mode is held to (ideal reliable channel, brute force) | `tests/oracle/oracle.h` |
@@ -53,6 +55,8 @@ build/src/peer/mdp_peer --help   # flags; docs/peer.md
 meson test -C build --suite heavy   # heavier sweeps, by name, not per commit
 tools/build_original.sh      # builds the mdp-original tag in build/original; prints its mdp_peer path (BUILDTYPE=release for benchmarks)
 tools/bench_build.sh         # benchmark build of the tree (BUILDTYPE, default release) in build/bench-*; prints its mdp_peer path
+meson setup build/mutation -Dmutations=true && meson test -C build/mutation mutation   # each mutation caught by its verdict
+tools/verify_run.py A.verdicts.json B.verdicts.json   # verdicts of a run written by mdp_peer --verdicts; exit 0 eligible, 1 not, 2 invalid
 tools/compare_original/run.py --repeats 3   # original vs current, pinned, release; profile.py for perf per thread
 ```
 

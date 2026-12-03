@@ -161,3 +161,17 @@ if get_option('count_allocs')
         args : [files('collect/test_allocs.py'), mdp_peer_exe, count_allocs_lib],
         depends : [mdp_peer_exe])
 endif
+
+# The verdicts on recorded runs and on those runs changed in the ways a defect would change them (slower, a clock step, a
+# series cut short, a limit broken); tools/verify_run.py on files. No timing is asserted.
+test('verdict_fixtures', find_program('python3'), timeout : 120,
+    args : [files('mutation/check_fixtures.py'), mdp_peer_exe],
+    depends : [mdp_peer_exe])
+
+# -Dmutations=true: each mutation of the library and of mdp_peer is caught by the verdict meant for it, and the run is
+# ineligible for goodput claims (tests/mutation/run_mutations.py). The default build has no mutation to run.
+if get_option('mutations')
+    test('mutation', find_program('python3'), timeout : 900,
+        args : [files('mutation/run_mutations.py'), mdp_peer_exe],
+        depends : [mdp_peer_exe], suite : ['mutation'])
+endif
