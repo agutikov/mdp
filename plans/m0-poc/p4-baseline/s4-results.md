@@ -173,7 +173,7 @@ ratios are S3's (library over `tcp_framed` at 64 open: 0.20 in the 9000 form; 0.
 | `reqresp_mixed_transfer_256mib`, 2 runs | excluded by the runner's placement check (the transfer's process outside the CPU set) | delete the two run folders under `runs/reqresp_mixed_transfer_256mib/` named in `results/reqresp_mixed_transfer_256mib.md`, run the sweep again |
 | completion time of a message as a distribution; Gilbert chain; loss by RTT grid | the run record has none; no netem; no sweep | not tested |
 
-Filed: **F-034** (the one-way run does not end at 50 % loss and above, one in five at 25 %; `tools/witnesses/F-034`). Seen again: the retransmissions at 0 % loss of the one-way point (S3, F-031's neighbourhood: the kernel's socket buffer),
+Filed: **F-034** (the one-way run does not end at 50 % loss and above, one in five at 25 %; `tools/witnesses/F-034`). **F-035** (found by the stage's gate, not by a measurement: the library's test `stop_sequence` fails about once in 50 runs under ASan/UBSan; the first gate run failed on it, the second passed; `tools/witnesses/F-035`). Seen again: the retransmissions at 0 % loss of the one-way point (S3, F-031's neighbourhood: the kernel's socket buffer),
 F-020 (raw UDP through the shim). The two tools added (`stalls.py`, `unfinished.py`) and the sweep file are held by `tests/bench/test_loss_tools.py`.
 
 ## For the next stage
