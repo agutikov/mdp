@@ -120,6 +120,8 @@ this order. The machine-readable form is [peer-summary-schema.json](peer-summary
 | `rtt_intended_us_p999` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 99.9th percentile, microseconds |
 | `rtt_intended_us_max` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), maximum, microseconds |
 | `retransmitted_bytes_share` | number | Share of the datagram bytes the library decided to send that were retransmissions of data (counted before this peer's fault filter: a dropped retransmission counts, a duplicate does not) |
+| `request_recovery_known` | boolean | reqresp with a scripted fault (--script, --outage): the filter dropped a datagram and a request took a retransmission timeout or more, so request_recovery_ms is a measurement (false: not measured, the value is 0) |
+| `request_recovery_ms` | number | Milliseconds from the last datagram the fault filter dropped to the completion of the latest request that took a retransmission timeout or more (never negative when known) |
 | `reassembly_bytes_peak` | integer | Highest reassembly memory seen in a statistics sample, bytes |
 | `drain_completed` | boolean | Nothing was pending when the drain ended and the library was quiet |
 | `exit_status` | integer | Process exit status: 0 only if clean and drained |

@@ -271,6 +271,30 @@ def retransmitted_share_with_filter():
 
 
 @scenario
+def scripted_faults():
+    """A scripted burst and a duplicate every 5th datagram: deterministic counts, delivered once each, the request recovery
+    reported with a scripted fault in a request/response run."""
+    cfg = ["--config", FAST + ",recovery_histograms=true", "--script", "drop@10x3", "--script", "dup@5/5"]
+    r = receiver("sf_r", 1, ["--config", FAST])
+    s = run_peer("sf_s", cfg + ["--dest", r.dest(), "--count", "100", "--size", "64"])
+    r.wait()
+    clean(s, "script sender")
+    clean(r, "script receiver")
+    c, rec = s.summary["stats"]["counters"], s.summary["stats"]["recovery"]
+    check(c["filter_tx_dropped"] >= 3, "script: the burst was dropped (%d)" % c["filter_tx_dropped"])
+    check(c["tx_decided_retransmission_packets"] >= 3 and rec["retry_count"]["sum"] == c["tx_decided_retransmission_packets"],
+          "script: retries are the retransmissions")
+    check(c["filter_duplicated"] >= 15, "script: copies were made (%d)" % c["filter_duplicated"])
+    check(not s.summary["request_recovery_known"], "script: no request recovery without requests")
+    r = receiver("sr_r", 1, ["--config", FAST])
+    s = run_peer("sr_s", ["--config", FAST, "--script", "drop@10x3", "--pattern", "reqresp", "--dest", r.dest(), "--count", "60",
+                          "--size", "64", "--outstanding", "4"])
+    r.wait()
+    clean(s, "request script sender")
+    check(s.summary["request_recovery_known"] and s.summary["request_recovery_ms"] >= 0, "script: request recovery is measured")
+
+
+@scenario
 def seeds():
     digests = []
     for seed, extra in (("7", []), ("7", []), ("8", []), ("7", ["--drop-rate", "0.05", "--config", FAST]), ("7", ["--drop-rate", "0.05", "--config", FAST])):
@@ -520,6 +544,10 @@ def command_line():
     refused(["--rate", "fast"], "bad rate")
     refused(["--nonsense"], "unknown flag")
     refused(["--drop-rate", "2"], "probability above 1")
+    refused(["--script", "lose@3"], "unknown fault action")
+    refused(["--script", "drop@0"], "fault position 0")
+    refused(["--script", "delay@2"], "delay without a time")
+    refused(["--outage", "soon"], "bad outage")
     refused(["--verify=maybe"], "verify value")
     refused(["--size", "1.5KiB"], "fractional size")
     refused(["--outstanding", "0"], "outstanding below 1")

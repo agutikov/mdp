@@ -1,5 +1,7 @@
 #include "mdp/filter.h"
 
+#include "wire.h"
+
 #include <atomic>
 #include <mutex>
 #include <random>
@@ -13,7 +15,12 @@ struct loss_filter::state
         std::mutex m;
         std::mt19937_64 rng;
         std::atomic<uint64_t> seen{ 0 }, dropped{ 0 }, duplicated{ 0 }, delayed{ 0 }, corrupted{ 0 };
+        std::atomic<int64_t> first_drop_ns{ 0 }, last_drop_ns{ 0 };
         double drop = 0, duplicate = 0, reorder = 0, corrupt = 0;
+        std::vector<fault_rule> script;
+        std::chrono::microseconds outage{ 0 };
+        uint64_t data_seen = 0;                             // data datagrams so far (under m)
+        std::chrono::steady_clock::time_point outage_start; // the first data datagram (under m), when data_seen > 0
     };
 
     loss_filter_config cfg;
@@ -29,11 +36,37 @@ loss_filter::loss_filter(const loss_filter_config& cfg) : st_(std::make_shared<s
     st_->tx.duplicate = cfg.tx_duplicate;
     st_->tx.reorder = cfg.tx_reorder;
     st_->tx.corrupt = cfg.tx_corrupt;
+    st_->tx.script = cfg.tx_script;
+    st_->tx.outage = cfg.tx_outage;
+    st_->rx.script = cfg.rx_script;
+    st_->rx.outage = cfg.rx_outage;
     st_->rx.drop = cfg.rx_drop;
     st_->rx.duplicate = cfg.rx_duplicate;
     st_->rx.reorder = cfg.rx_reorder;
     st_->rx.corrupt = cfg.rx_corrupt;
 }
+
+namespace {
+
+bool selects(const fault_rule& r, uint64_t position)
+{
+    if (position < r.first) {
+        return false;
+    }
+    const uint64_t k = position - r.first;
+    return r.period > 0 ? k % r.period < r.count : k < r.count;
+}
+
+void note_drop(auto& d)
+{
+    const int64_t now = std::chrono::steady_clock::now().time_since_epoch().count();
+    int64_t none = 0;
+    d.first_drop_ns.compare_exchange_strong(none, now);
+    d.last_drop_ns.store(now);
+    d.dropped++;
+}
+
+} // namespace
 
 packet_filter loss_filter::hook() const
 {
@@ -47,8 +80,41 @@ packet_filter loss_filter::hook() const
             return std::chrono::microseconds(max <= 0 ? 0 : std::uniform_int_distribution<int64_t>(0, max)(d.rng));
         };
         d.seen++;
+        // The script: positions among the data datagrams, and the outage that starts with the first of them.
+        bool script_duplicate = false;
+        std::chrono::microseconds script_delay{ 0 }, script_gap{ 0 };
+        const bool is_data = datagram.size() >= datagram_header_size &&
+                             !(wire::decode_header(datagram.first<wire::header_size>()).flags & wire::flag_service);
+        if (is_data) {
+            if (++d.data_seen == 1 && d.outage.count() > 0) {
+                d.outage_start = std::chrono::steady_clock::now();
+            }
+            for (const auto& r : d.script) {
+                if (!selects(r, d.data_seen)) {
+                    continue;
+                }
+                switch (r.action) {
+                    case fault_action::drop:
+                        note_drop(d);
+                        v.drop = true;
+                        return v;
+                    case fault_action::duplicate:
+                        script_duplicate = true;
+                        script_gap = r.delay;
+                        break;
+                    case fault_action::delay:
+                        script_delay += r.delay;
+                        break;
+                }
+            }
+        }
+        if (d.outage.count() > 0 && d.data_seen > 0 && std::chrono::steady_clock::now() < d.outage_start + d.outage) {
+            note_drop(d);
+            v.drop = true;
+            return v;
+        }
         if (chance(d.drop)) {
-            d.dropped++;
+            note_drop(d);
             v.drop = true;
             return v;
         }
@@ -59,7 +125,7 @@ packet_filter loss_filter::hook() const
             v.corrupt_bit = static_cast<int64_t>(datagram_header_size * 8 +
                                                  std::uniform_int_distribution<size_t>(0, payload_bits - 1)(d.rng));
         }
-        v.delay = st->cfg.delay;
+        v.delay = st->cfg.delay + script_delay;
         if (chance(d.reorder)) {
             v.delay += std::chrono::microseconds(1) + micros(st->cfg.max_reorder_delay.count() - 1);
         }
@@ -67,6 +133,10 @@ packet_filter loss_filter::hook() const
             d.duplicated++;
             v.duplicate = true;
             v.duplicate_delay = v.delay + micros(st->cfg.max_duplicate_gap.count());
+        } else if (script_duplicate) {
+            d.duplicated++;
+            v.duplicate = true;
+            v.duplicate_delay = v.delay + script_gap;
         }
         if (v.delay.count() > 0) {
             d.delayed++;
@@ -77,7 +147,8 @@ packet_filter loss_filter::hook() const
 
 static loss_filter_counts load(const auto& d)
 {
-    return { d.seen.load(), d.dropped.load(), d.duplicated.load(), d.delayed.load(), d.corrupted.load() };
+    return { d.seen.load(),      d.dropped.load(),       d.duplicated.load(),  d.delayed.load(),
+             d.corrupted.load(), d.first_drop_ns.load(), d.last_drop_ns.load() };
 }
 
 loss_filter_counts loss_filter::tx_counts() const

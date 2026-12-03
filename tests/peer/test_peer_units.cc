@@ -72,6 +72,29 @@ static void sizes()
     }
 }
 
+static void fault_rules()
+{
+    using A = mdp::fault_action;
+    auto r = parse_fault_rule("drop@3");
+    CHECK(r.action == A::drop && r.first == 3 && r.count == 1 && r.period == 0 && r.delay.count() == 0);
+    r = parse_fault_rule("drop@4x3");
+    CHECK(r.first == 4 && r.count == 3 && r.period == 0);
+    r = parse_fault_rule("DROP@5/5");
+    CHECK(r.first == 5 && r.count == 1 && r.period == 5);
+    r = parse_fault_rule("dup@3/3");
+    CHECK(r.action == A::duplicate && r.first == 3 && r.period == 3);
+    r = parse_fault_rule("delay@2x2/7+100ms");
+    CHECK(r.action == A::delay && r.first == 2 && r.count == 2 && r.period == 7 && r.delay.count() == 100'000);
+    CHECK(throws([] { parse_fault_rule("drop"); }));
+    CHECK(throws([] { parse_fault_rule("lose@3"); }));
+    CHECK(throws([] { parse_fault_rule("drop@0"); }));
+    CHECK(throws([] { parse_fault_rule("drop@x"); }));
+    CHECK(throws([] { parse_fault_rule("drop@3x0"); }));
+    CHECK(throws([] { parse_fault_rule("drop@3x4/2"); })); // the run is longer than the period
+    CHECK(throws([] { parse_fault_rule("delay@2"); }));    // a delay needs its time
+    CHECK(throws([] { parse_fault_rule("drop@3+1s/4"); }));
+}
+
 static void rates()
 {
     CHECK_EQ(rate_spec::parse("max").messages_per_second(100, nullptr), 0.0);
@@ -200,6 +223,7 @@ static void streams()
 int main()
 {
     sizes();
+    fault_rules();
     rates();
     payloads();
     streams();

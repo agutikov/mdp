@@ -105,6 +105,52 @@ int64_t parse_duration_ns(const std::string& text)
     return static_cast<int64_t>(v * ns);
 }
 
+mdp::fault_rule parse_fault_rule(const std::string& text)
+{
+    mdp::fault_rule r;
+    const size_t at = text.find('@');
+    if (at == std::string::npos) {
+        fail("fault rule '" + text + "': expected ACTION@FIRST[xCOUNT][/PERIOD][+DELAY]");
+    }
+    const std::string action = lower(text.substr(0, at));
+    if (action == "drop") {
+        r.action = mdp::fault_action::drop;
+    } else if (action == "dup" || action == "duplicate") {
+        r.action = mdp::fault_action::duplicate;
+    } else if (action == "delay") {
+        r.action = mdp::fault_action::delay;
+    } else {
+        fail("fault rule '" + text + "': action must be drop, dup or delay");
+    }
+    std::string rest = text.substr(at + 1);
+    if (const size_t plus = rest.find('+'); plus != std::string::npos) {
+        r.delay = std::chrono::microseconds(parse_duration_ns(rest.substr(plus + 1)) / 1000);
+        rest.resize(plus);
+    }
+    auto number = [&](const std::string& s, const char* what) {
+        if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos || s.size() > 15) {
+            fail("fault rule '" + text + "': " + what + " must be a whole number");
+        }
+        return static_cast<uint64_t>(std::stoull(s));
+    };
+    if (const size_t slash = rest.find('/'); slash != std::string::npos) {
+        r.period = number(rest.substr(slash + 1), "the period");
+        rest.resize(slash);
+    }
+    if (const size_t x = rest.find('x'); x != std::string::npos) {
+        r.count = number(rest.substr(x + 1), "the count");
+        rest.resize(x);
+    }
+    r.first = number(rest, "the first position");
+    if (r.first < 1 || r.count < 1 || (r.period != 0 && r.period < r.count)) {
+        fail("fault rule '" + text + "': positions count from 1, the count is at least 1 and not above the period");
+    }
+    if (r.action == mdp::fault_action::delay && r.delay.count() <= 0) {
+        fail("fault rule '" + text + "': delay needs a time (+100ms)");
+    }
+    return r;
+}
+
 size_spec size_spec::parse(const std::string& text)
 {
     size_spec s;
@@ -386,6 +432,7 @@ struct raw_args
     std::string listen;
     std::string cpu_app;
     std::string pattern = "uni";
+    std::vector<std::string> script;
 };
 
 std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
@@ -512,6 +559,15 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
     app->add_option("--reorder-rate", o.reorder_rate, "Probability 0..1")->group(faults)->check(prob);
     app->add_option("--corrupt-rate", o.corrupt_rate, "Probability 0..1")->group(faults)->check(prob);
     app->add_option("--corrupt-min-size", o.corrupt_min_size, "Smallest datagram that may be corrupted")->group(faults);
+    app->add_option("--script",
+                    r.script,
+                    "Scripted fault on the data datagrams this peer sends (repeatable): ACTION@FIRST[xCOUNT][/PERIOD][+DELAY], "
+                    "ACTION drop, dup or delay: drop@3, drop@4x3, drop@5/5, dup@3/3, delay@2/4+100ms")
+        ->group(faults)
+        ->multi_option_policy(CLI::MultiOptionPolicy::TakeAll);
+    app->add_option("--outage", o.outage_ns, "Drop everything this peer sends for this long from its first data datagram")
+        ->group(faults)
+        ->transform(duration);
     app->add_option("--seed", o.seed, "Seed of the message sizes and of the fault filter")->group(faults);
     return app;
 }
@@ -545,6 +601,9 @@ options parse_options(int argc, const char* const argv[], bool& help)
     }
     if (!r.listen.empty()) {
         parse_listen(r.listen, o);
+    }
+    for (const auto& text : r.script) {
+        o.script.push_back(parse_fault_rule(text));
     }
     for (const auto& d : r.dests) {
         o.dests.push_back(parse_destination(d));

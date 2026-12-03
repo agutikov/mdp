@@ -20,7 +20,7 @@ IPv6 listen address.
 | `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout`, `peer_restarted` are produced |
 | `message_state`, `message_states` | all states are reported |
 | `config::from_string`, `from_dict`, `to_string` | complete; two keys are still `reserved` (see config-keys.md) |
-| `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay, reorder and single-bit corruption on both directions, off by default |
+| `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay, reorder and single-bit corruption on both directions, scripted faults by position and outages, off by default |
 
 ## Behaviour of the data path
 
@@ -143,6 +143,20 @@ copy, after the checksum was computed: with `checksum=crc32c` the receiver drops
 the datagram (`malformed_checksum`) and the sender retransmits it; with
 `checksum=off` the application receives the changed bytes. A custom filter does
 the same by returning `filter_verdict::corrupt_bit`.
+
+## Packet filter scripts
+
+Besides the seeded probabilities, `mdp::loss_filter_config` takes scripted faults, which need no seed and give the
+same verdicts on every run. `tx_script` and `rx_script` are lists of `mdp::fault_rule`. The data datagrams of a
+direction (confirmations and heartbeats are not counted; resends are) are numbered from 1 in the order the filter
+sees them, and a rule `{action, first, count, period, delay}` applies to the datagram at position p when
+`p >= first` and `(p - first) < count` (with `period` > 0: `(p - first) % period < count`). The actions are `drop`,
+`duplicate` (a copy follows after `delay`) and `delay` (the datagram is held back by `delay`, so it arrives behind the
+ones sent meanwhile). A single drop is `{drop, n}`, a burst of k is `{drop, n, k}`, every n-th datagram is
+`{drop, n, 1, n}`, a copy of every n-th is `{duplicate, n, 1, n}`, and a reorder window is `{delay, 2, 1, w, t}`.
+`tx_outage` and `rx_outage` drop every datagram of the direction, of any class, for that long from the first data
+datagram. `loss_filter::tx_counts()` also reports when the filter dropped its first and its last datagram
+(`first_drop_ns`, `last_drop_ns`, nanoseconds of `steady_clock`).
 
 ## Example
 

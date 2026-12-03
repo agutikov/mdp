@@ -185,6 +185,9 @@ private:
     std::atomic<uint64_t> rx_messages_{ 0 }, rx_ok_{ 0 }, rx_bytes_{ 0 };
     std::atomic<int64_t> last_rx_ns_{ 0 }, last_tx_conf_ns_{ 0 }, first_rx_ns_{ 0 };
     std::atomic<uint64_t> reassembly_peak_{ 0 };
+    std::atomic<int64_t> slow_completion_ns_{
+        0
+    }; // reqresp: latest completion of a request that took a retransmission timeout or more
     mdp::histogram confirm_hist_, oneway_hist_, rtt_hist_, confirm_intended_hist_, rtt_intended_hist_;
     uint64_t mismatch_logged_ = 0;
 
@@ -301,8 +304,11 @@ void runner::setup()
                                     std::to_string(cfg_.block_size) + " carries at most " +
                                     std::to_string(mdp::max_message_size_for(cfg_.block_size)) + ")");
     }
-    if (opt_.drop_rate > 0 || opt_.dup_rate > 0 || opt_.reorder_rate > 0 || opt_.corrupt_rate > 0) {
+    if (opt_.drop_rate > 0 || opt_.dup_rate > 0 || opt_.reorder_rate > 0 || opt_.corrupt_rate > 0 || !opt_.script.empty() ||
+        opt_.outage_ns > 0) {
         mdp::loss_filter_config fc;
+        fc.tx_script = opt_.script;
+        fc.tx_outage = std::chrono::microseconds(opt_.outage_ns / 1000);
         fc.seed = opt_.seed;
         fc.tx_drop = opt_.drop_rate;
         fc.tx_duplicate = opt_.dup_rate;
@@ -719,6 +725,13 @@ void runner::on_message(const mdp::received_message& m)
     if (h.k == payload::kind::response) {
         responses_received_++;
         rtt_hist_.record(static_cast<uint64_t>(std::max<int64_t>(0, now - static_cast<int64_t>(h.ref_ts))));
+        if (now - static_cast<int64_t>(h.ref_ts) >=
+            std::chrono::duration_cast<std::chrono::nanoseconds>(cfg_.packet_retransmission_timeout).count()) {
+            // a request cannot take a retransmission timeout without a datagram of it, or of its response, having been resent
+            int64_t latest = slow_completion_ns_.load();
+            while (now > latest && !slow_completion_ns_.compare_exchange_weak(latest, now)) {
+            }
+        }
         std::lock_guard<std::mutex> lock(tm_);
         auto open_request = req_open_.find({ m.peer, h.ref_seq });
         if (open_request != req_open_.end()) {
@@ -951,6 +964,16 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     if (st.counters.tx_decided_bytes > 0) {
         s.retransmitted_bytes_share = static_cast<double>(st.counters.tx_decided_retransmission_bytes) /
                                       static_cast<double>(st.counters.tx_decided_bytes);
+    }
+    // The recovery of a request after a scripted burst or outage: the filter's last drop to the completion of the
+    // latest request that took a retransmission timeout or more. Known only with a script or an outage.
+    if (filter_ && (!opt_.script.empty() || opt_.outage_ns > 0)) {
+        const int64_t last_drop = filter_->tx_counts().last_drop_ns;
+        const int64_t slow = slow_completion_ns_;
+        if (last_drop > 0 && slow > 0) {
+            s.request_recovery_known = true;
+            s.request_recovery_ms = static_cast<double>(slow - last_drop) / 1e6;
+        }
     }
     s.reassembly_bytes_peak = reassembly_peak_;
 

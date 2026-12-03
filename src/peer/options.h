@@ -3,6 +3,8 @@
 // Command line of mdp_peer: parsing of the flags and of the size, rate,
 // duration and destination syntaxes.
 
+#include "mdp/filter.h"
+
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -21,6 +23,11 @@ struct size_item
     uint64_t size = 0;
     double weight = 1;
 };
+
+// A scripted fault: "drop@3" (the 3rd data datagram), "drop@4x3" (3 from the 4th), "drop@5/5" (every 5th), "dup@3/3"
+// (a copy of every 3rd), "delay@2/4+100ms" (every 4th from the 2nd held back 100 ms). ACTION@FIRST[xCOUNT][/PERIOD][+DELAY];
+// see mdp::fault_rule. Throws std::invalid_argument.
+mdp::fault_rule parse_fault_rule(const std::string& text);
 
 // The sizes of the messages: fixed, a list (equal weights), a uniform range
 // min-max or a weighted mix a:w1,b:w2.
@@ -110,6 +117,8 @@ struct options
     double drop_rate = 0, dup_rate = 0, reorder_rate = 0, corrupt_rate = 0;
     uint64_t corrupt_min_size = 0;
     uint64_t seed = 1;
+    std::vector<mdp::fault_rule> script; // --script, in the order given
+    int64_t outage_ns = 0;               // --outage
 
     int64_t drain_timeout_ns = 30'000'000'000;
     int64_t linger_ns = 500'000'000;

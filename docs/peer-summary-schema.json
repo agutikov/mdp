@@ -115,6 +115,8 @@
     "rtt_intended_us_p999",
     "rtt_intended_us_max",
     "retransmitted_bytes_share",
+    "request_recovery_known",
+    "request_recovery_ms",
     "reassembly_bytes_peak",
     "drain_completed",
     "exit_status",
@@ -235,6 +237,8 @@
     "rtt_intended_us_p999",
     "rtt_intended_us_max",
     "retransmitted_bytes_share",
+    "request_recovery_known",
+    "request_recovery_ms",
     "reassembly_bytes_peak",
     "drain_completed",
     "exit_status",
@@ -722,6 +726,14 @@
     "retransmitted_bytes_share": {
       "type": "number",
       "description": "Share of the datagram bytes the library decided to send that were retransmissions of data (counted before this peer's fault filter: a dropped retransmission counts, a duplicate does not)"
+    },
+    "request_recovery_known": {
+      "type": "boolean",
+      "description": "reqresp with a scripted fault (--script, --outage): the filter dropped a datagram and a request took a retransmission timeout or more, so request_recovery_ms is a measurement (false: not measured, the value is 0)"
+    },
+    "request_recovery_ms": {
+      "type": "number",
+      "description": "Milliseconds from the last datagram the fault filter dropped to the completion of the latest request that took a retransmission timeout or more (never negative when known)"
     },
     "reassembly_bytes_peak": {
       "type": "integer",

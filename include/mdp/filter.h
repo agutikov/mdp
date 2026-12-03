@@ -16,8 +16,34 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace mdp {
+
+// What a scripted rule does to the datagrams it selects.
+enum class fault_action
+{
+    drop,
+    duplicate, // a copy follows the original after `delay`
+    delay,     // the datagram is held back by `delay` (it arrives behind the ones sent meanwhile)
+};
+
+// A scripted fault: deterministic, chosen by position. The data datagrams of one direction (service
+// datagrams, confirmations and heartbeats, are not counted) are numbered from 1 in the order the filter
+// sees them; the rule applies to the datagram at position p when p >= first and
+//     (p - first) < count                         (period 0: one run of `count` datagrams), or
+//     (p - first) % period < count                (a run of `count` every `period` datagrams).
+// Single drop: {drop, first = n}. Burst of k: {drop, first = n, count = k}. Every n-th: {drop, first = n,
+// period = n}. Duplicate every n-th: {duplicate, first = n, period = n}. Datagrams held back by `delay`
+// arrive behind the ones sent within that time: a reorder window.
+struct fault_rule
+{
+    fault_action action = fault_action::drop;
+    uint64_t first = 1;
+    uint64_t count = 1;
+    uint64_t period = 0;
+    std::chrono::microseconds delay{ 0 };
+};
 
 struct loss_filter_config
 {
@@ -46,6 +72,16 @@ struct loss_filter_config
     double rx_corrupt = 0;
     size_t corrupt_min_size = 0;
 
+    // Scripted faults of each direction (see fault_rule), applied on top of the random ones; a datagram
+    // that a rule drops is not judged further, and no random number is drawn for it.
+    std::vector<fault_rule> tx_script;
+    std::vector<fault_rule> rx_script;
+
+    // An outage: every datagram of the direction, of any class, is dropped from the moment the filter
+    // sees the first data datagram of the direction for this long (0: none).
+    std::chrono::microseconds tx_outage{ 0 };
+    std::chrono::microseconds rx_outage{ 0 };
+
     // Added to every datagram.
     std::chrono::microseconds delay{ 0 };
 
@@ -61,6 +97,11 @@ struct loss_filter_counts
     uint64_t duplicated = 0;
     uint64_t delayed = 0;
     uint64_t corrupted = 0;
+
+    // When the filter dropped its first and its last datagram, in nanoseconds of std::chrono::steady_clock
+    // since its epoch (0: none dropped).
+    int64_t first_drop_ns = 0;
+    int64_t last_drop_ns = 0;
 };
 
 class loss_filter

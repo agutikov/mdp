@@ -183,6 +183,19 @@ datagram can be believed, so set `--corrupt-min-size` above the size of a
 confirmation when corrupting. These are tests without privileges; `tc netem` is
 the way to test a real network.
 
+Scripted faults are deterministic, chosen by position, and need no seed. `--script RULE`
+(repeatable) is `ACTION@FIRST[xCOUNT][/PERIOD][+DELAY]`: the data datagrams this peer sends are
+numbered from 1 (confirmations and heartbeats are not counted; resends are), and the rule
+applies to those at position p with `p >= FIRST` and `(p - FIRST) < COUNT`, or, with a period,
+`(p - FIRST) % PERIOD < COUNT`. `drop@3` loses the 3rd datagram, `drop@4x3` a burst of 3 from the
+4th, `drop@5/5` every 5th, `dup@3/3` sends a copy of every 3rd, `delay@2/4+100ms` holds every 4th
+from the 2nd back by 100 ms so that it arrives behind the ones sent meanwhile (a reorder window).
+`--outage T` drops everything this peer sends, confirmations and heartbeats too, for `T` from its
+first data datagram. In a `reqresp` run with either, `request_recovery_known` is true when a
+datagram was dropped and a request took a retransmission timeout or more, and
+`request_recovery_ms` is the time from the last datagram the filter dropped to the completion of
+the latest such request.
+
 ## Output
 
 - Standard output: the state line once a second (packet and byte rates, peer

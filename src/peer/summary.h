@@ -102,6 +102,8 @@
     MDP_PEER_HISTOGRAM(X, rtt, "reqresp: round trip time of a request,") \
     MDP_PEER_HISTOGRAM(X, rtt_intended, "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop),") \
     X(retransmitted_bytes_share, d, "Share of the datagram bytes the library decided to send that were retransmissions of data (counted before this peer's fault filter: a dropped retransmission counts, a duplicate does not)") \
+    X(request_recovery_known, b, "reqresp with a scripted fault (--script, --outage): the filter dropped a datagram and a request took a retransmission timeout or more, so request_recovery_ms is a measurement (false: not measured, the value is 0)") \
+    X(request_recovery_ms, d, "Milliseconds from the last datagram the fault filter dropped to the completion of the latest request that took a retransmission timeout or more (never negative when known)") \
     X(reassembly_bytes_peak, u, "Highest reassembly memory seen in a statistics sample, bytes") \
     X(drain_completed, b, "Nothing was pending when the drain ended and the library was quiet") \
     X(exit_status, u, "Process exit status: 0 only if clean and drained") \
