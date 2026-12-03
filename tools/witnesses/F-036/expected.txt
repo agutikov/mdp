@@ -1,0 +1,3 @@
+req1 unique_delivery failed: yes
+req2 unique_delivery failed: yes
+resp loss_accounting failed: yes

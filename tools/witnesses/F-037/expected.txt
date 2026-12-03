@@ -1,0 +1,3 @@
+goodput at overload under three quarters of the goodput at 100 %: yes
+retries of a full send queue over ten million at overload: yes
+over a tenth of the data datagrams sent again at overload: yes (at 100 %: no)
