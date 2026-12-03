@@ -1,0 +1,36 @@
+# Mixed sizes under loss (H4): the primary workload and one 64 MiB transfer on the same responder, loss 0.1, 1 and 5 % by the library's packet filter (each peer drops what it sends). The 0 % reference is reqresp_mixed_transfer_64mib; the requests alone under the same loss are reqresp_loss.
+name = "reqresp_mixed_loss"
+description = "4 KiB requests with one 64 MiB transfer on the same responder under loss 0.1, 1 and 5 %, by the library's packet filter on the loopback (each peer drops what it sends)."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "loss"
+values = [0.1, 1, 5]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 64
+transfer = "64MiB"
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "10s"
+
+[environment]
+kind = "loopback"
+loss_via = "library"
+
+[spread]
+statistic = "range_over_median"
+limit = "25%"

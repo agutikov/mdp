@@ -17,6 +17,7 @@ provides. `out`: not a configuration of the library, with the reason.
 | `reqresp_duplication` | ready | duplication | 5 | unoptimized | loopback | - |
 | `reqresp_incast` | ready | peers | 7 | unoptimized, tcp_framed | loopback | - |
 | `reqresp_loss` | ready | loss | 4 | unoptimized | loopback | - |
+| `reqresp_mixed_loss` | ready | loss | 3 | unoptimized | loopback | - |
 | `reqresp_mixed_transfer_256mib` | ready | transfer | 2 | unoptimized | loopback | - |
 | `reqresp_mixed_transfer_64mib` | ready | transfer | 2 | unoptimized | loopback | - |
 | `reqresp_offered_load` | ready | offered_load | 7 | unoptimized, tcp_framed, udp_mmsg | loopback | - |
@@ -79,7 +80,7 @@ Ideas: TCP, raw UDP, batched UDP, MDP
 | TCP | ready | `cores_iops`, `loss_wide_netns`, `msgsize_bulk`, `msgsize_bulk_8k`, `msgsize_bulk_large`, `msgsize_iops` and 20 more |
 | raw UDP | ready | `loss_wide_shim`, `msgsize_iops`, `offered_load_iops`, `sockbuf_iops` |
 | batched UDP | ready | `cores_iops`, `loss_wide_netns`, `loss_wide_shim`, `msgsize_bulk`, `msgsize_iops`, `mtu_netns` and 14 more |
-| MDP | ready | `blocksize_bulk`, `blocksize_iops`, `cores_iops`, `loss_wide`, `loss_wide_netns`, `loss_wide_shim` and 37 more |
+| MDP | ready | `blocksize_bulk`, `blocksize_iops`, `cores_iops`, `loss_wide`, `loss_wide_netns`, `loss_wide_shim` and 38 more |
 
 ## TCP buffer
 
@@ -126,10 +127,10 @@ Ideas: 0%, 0.001%, 0.01%, 0.1%, 0.5%, 1%, 5%, 10%, 25%, 50%, 75%, 90%
 | 0% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim`, `reqresp_loss`, `reqresp_loss_netns` |
 | 0.001% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim` |
 | 0.01% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim` |
-| 0.1% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim`, `reqresp_loss`, `reqresp_loss_netns` |
+| 0.1% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim`, `reqresp_loss`, `reqresp_loss_netns`, `reqresp_mixed_loss` |
 | 0.5% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim` |
-| 1% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim`, `reqresp_loss`, `reqresp_loss_netns` |
-| 5% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim`, `reqresp_loss`, `reqresp_loss_netns` |
+| 1% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim`, `reqresp_loss`, `reqresp_loss_netns`, `reqresp_mixed_loss` |
+| 5% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim`, `reqresp_loss`, `reqresp_loss_netns`, `reqresp_mixed_loss` |
 | 10% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim` |
 | 25% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim` |
 | 50% | ready | `loss_wide`, `loss_wide_netns`, `loss_wide_shim` |
@@ -206,7 +207,7 @@ Ideas: Unidirectional, bidirectional, request-response
 | --- | --- | --- |
 | Unidirectional | ready | `pattern_oneway` |
 | bidirectional | ready | `pattern_oneway` |
-| request-response | ready | `reqresp_burst_loss`, `reqresp_cores`, `reqresp_duplication`, `reqresp_heterogeneous`, `reqresp_incast`, `reqresp_loss` and 20 more |
+| request-response | ready | `reqresp_burst_loss`, `reqresp_cores`, `reqresp_duplication`, `reqresp_heterogeneous`, `reqresp_incast`, `reqresp_loss` and 21 more |
 
 ## Offered load
 
@@ -237,7 +238,7 @@ Ideas: Loopback, veth/network namespaces, physical network
 
 | Value | Status | Sweep files |
 | --- | --- | --- |
-| Loopback | ready | `blocksize_bulk`, `blocksize_iops`, `cores_iops`, `loss_wide`, `loss_wide_shim`, `msgsize_bulk` and 29 more |
+| Loopback | ready | `blocksize_bulk`, `blocksize_iops`, `cores_iops`, `loss_wide`, `loss_wide_shim`, `msgsize_bulk` and 30 more |
 | veth/network namespaces | needs owner hardware | `loss_wide_netns`, `mtu_netns`, `offload_iops`, `reqresp_heterogeneous`, `reqresp_loss_netns`, `reqresp_offload` and 2 more |
 | physical network | needs owner hardware | `reqresp_outstanding_physical` |
 
@@ -267,6 +268,7 @@ The class of a file is the class of its result: `reqresp` (the primary workload,
 | `reqresp_incast` | reqresp | ready | peers | 7 | unoptimized, tcp_framed | loopback |
 | `reqresp_loss` | reqresp | ready | loss | 4 | unoptimized | loopback |
 | `reqresp_loss_netns` | reqresp | needs owner hardware | loss | 4 | unoptimized, tcp_framed | netns |
+| `reqresp_mixed_loss` | reqresp | ready | loss | 3 | unoptimized | loopback |
 | `reqresp_mixed_transfer_256mib` | reqresp | ready | transfer | 2 | unoptimized | loopback |
 | `reqresp_mixed_transfer_64mib` | reqresp | ready | transfer | 2 | unoptimized | loopback |
 | `reqresp_offered_load` | reqresp | ready | offered_load | 7 | unoptimized, tcp_framed, udp_mmsg | loopback |

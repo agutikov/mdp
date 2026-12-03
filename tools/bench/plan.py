@@ -242,6 +242,7 @@ def processes(sweep, p, variant_name, repeat):
         a = common("sender", "xfer") + ["--pattern", "uni", "--size", str(p["transfer"]), "--duration", D, "--outstanding", "1"] + seed
         for t in targets:
             a += ["--dest", t]
+        a += _filter_args(sweep, p, "responder", v)  # the transfer's data meets the same loss as the requests
         procs.append(dict(name="xfer", role="large transfer to the same responder, one message at a time", argv=a, **ns("send")))
     return procs
 
