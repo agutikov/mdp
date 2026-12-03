@@ -1,0 +1,195 @@
+{
+ "class": "reqresp",
+ "kind": "latency",
+ "note": "median of the repeats, bars from the smallest to the largest; percentiles of the worst load source",
+ "orientation_only": false,
+ "series": [
+  {
+   "annotate": true,
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed p50",
+   "marker": "^",
+   "points": [
+    [
+     250746.936,
+     60.0,
+     60.0,
+     60.0,
+     "native"
+    ],
+    [
+     14258.449,
+     1060.0,
+     1060.0,
+     1060.0,
+     "0.001"
+    ],
+    [
+     1498.095,
+     10060.0,
+     10060.0,
+     10060.0,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#008a17",
+   "dash": "dash",
+   "label": "tcp_framed p99",
+   "marker": "^",
+   "points": [
+    [
+     250746.936,
+     78.0,
+     78.0,
+     78.0,
+     "native"
+    ],
+    [
+     14258.449,
+     1378.0,
+     1378.0,
+     1378.0,
+     "0.001"
+    ],
+    [
+     1498.095,
+     13078.0,
+     13078.0,
+     13078.0,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#008a17",
+   "dash": "dot",
+   "label": "tcp_framed p99.9",
+   "marker": "^",
+   "points": [
+    [
+     250746.936,
+     108.0,
+     108.0,
+     108.0,
+     "native"
+    ],
+    [
+     14258.449,
+     1908.0,
+     1908.0,
+     1908.0,
+     "0.001"
+    ],
+    [
+     1498.095,
+     18108.0,
+     18108.0,
+     18108.0,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "annotate": true,
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized p50",
+   "marker": "o",
+   "points": [
+    [
+     243256.122,
+     60.0,
+     60.0,
+     60.0,
+     "native"
+    ],
+    [
+     13799.929,
+     1060.0,
+     1060.0,
+     1060.0,
+     "0.001"
+    ],
+    [
+     1414.667,
+     10060.0,
+     10060.0,
+     10060.0,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dash",
+   "label": "unoptimized p99",
+   "marker": "o",
+   "points": [
+    [
+     243256.122,
+     78.0,
+     78.0,
+     78.0,
+     "native"
+    ],
+    [
+     13799.929,
+     1378.0,
+     1378.0,
+     1378.0,
+     "0.001"
+    ],
+    [
+     1414.667,
+     13078.0,
+     13078.0,
+     13078.0,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dot",
+   "label": "unoptimized p99.9",
+   "marker": "o",
+   "points": [
+    [
+     243256.122,
+     108.0,
+     108.0,
+     108.0,
+     "native"
+    ],
+    [
+     13799.929,
+     1908.0,
+     1908.0,
+     1908.0,
+     "0.001"
+    ],
+    [
+     1414.667,
+     18108.0,
+     18108.0,
+     18108.0,
+     "0.01"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_rtt",
+ "title": "round-trip latency vs throughput (points labelled by rtt)",
+ "xlabel": "requests per second",
+ "xscale": "linear",
+ "xticks": [],
+ "ylabel": "round trip (us)",
+ "yscale": "log"
+}

@@ -1,0 +1,87 @@
+{
+ "class": "reqresp",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": false,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     15993.176071864878,
+     15608.928618020267,
+     16060.267943492023,
+     "native"
+    ],
+    [
+     1.0,
+     15931.380800089772,
+     15181.975372596238,
+     16041.088951283758,
+     "0.001"
+    ],
+    [
+     2.0,
+     15353.491620111732,
+     15225.604058203175,
+     15433.511348464619,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     36754.95616149932,
+     35860.900146556174,
+     36949.01628366154,
+     "native"
+    ],
+    [
+     1.0,
+     36049.94239088689,
+     34966.2130208607,
+     36883.13575415779,
+     "0.001"
+    ],
+    [
+     2.0,
+     36400.952705001706,
+     35936.39170076819,
+     36898.063056694475,
+     "0.01"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_rtt",
+ "title": "CPU per request vs rtt",
+ "xlabel": "round trip set by netem (s)",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "native"
+  ],
+  [
+   1.0,
+   "0.001"
+  ],
+  [
+   2.0,
+   "0.01"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per request",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

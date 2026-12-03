@@ -1,0 +1,40 @@
+{
+ "busy_share_of_cpus": 0.0,
+ "class": "iops",
+ "cpu_budget": 4,
+ "cpus": "0,1,2,3",
+ "drivers": [],
+ "duration_s": 10.0,
+ "eligible": false,
+ "environment_checks": [],
+ "flags": [
+  {
+   "category": "verdicts",
+   "detail": "the original has no summary or verdicts: packets per second only",
+   "flag": "no_verdicts"
+  },
+  {
+   "category": "collectors",
+   "detail": "no collectors are attached to the original",
+   "flag": "collector_missing"
+  }
+ ],
+ "labels": [],
+ "load_average": [
+  0.1,
+  0.1,
+  0.1
+ ],
+ "orientation_only": false,
+ "orientation_reasons": [],
+ "parameter": "cores",
+ "placement": {},
+ "quick": null,
+ "repeat": 2,
+ "run_id": "original.cores=2.r2.fbfdc6a646",
+ "seed": 2,
+ "sweep": "cores_iops",
+ "value": 2,
+ "variant": "original",
+ "warmup_s": 2.0
+}

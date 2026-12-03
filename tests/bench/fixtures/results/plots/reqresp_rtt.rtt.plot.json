@@ -1,0 +1,144 @@
+{
+ "class": "reqresp",
+ "kind": "rtt",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": false,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed p50",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     60.0,
+     60.0,
+     60.0,
+     "native"
+    ],
+    [
+     1.0,
+     1060.0,
+     1060.0,
+     1060.0,
+     "0.001"
+    ],
+    [
+     2.0,
+     10060.0,
+     10060.0,
+     10060.0,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized p50",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     60.0,
+     60.0,
+     60.0,
+     "native"
+    ],
+    [
+     1.0,
+     1060.0,
+     1060.0,
+     1060.0,
+     "0.001"
+    ],
+    [
+     2.0,
+     10060.0,
+     10060.0,
+     10060.0,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "color": "#008a17",
+   "dash": "dash",
+   "label": "tcp_framed p99",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     78.0,
+     78.0,
+     78.0,
+     "native"
+    ],
+    [
+     1.0,
+     1378.0,
+     1378.0,
+     1378.0,
+     "0.001"
+    ],
+    [
+     2.0,
+     13078.0,
+     13078.0,
+     13078.0,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "dash",
+   "label": "unoptimized p99",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     78.0,
+     78.0,
+     78.0,
+     "native"
+    ],
+    [
+     1.0,
+     1378.0,
+     1378.0,
+     1378.0,
+     "0.001"
+    ],
+    [
+     2.0,
+     13078.0,
+     13078.0,
+     13078.0,
+     "0.01"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_rtt",
+ "title": "measured round trip vs the round trip set",
+ "xlabel": "round trip set by netem (s)",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "native"
+  ],
+  [
+   1.0,
+   "0.001"
+  ],
+  [
+   2.0,
+   "0.01"
+  ]
+ ],
+ "ylabel": "measured round trip (us)",
+ "yscale": "log"
+}

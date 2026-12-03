@@ -1,0 +1,157 @@
+{
+ "bench": {
+  "busy_share_of_cpus": 0.0,
+  "class": "bulk",
+  "cpu_budget": 4,
+  "cpus": "0,1,2,3",
+  "drivers": [],
+  "duration_s": 10.0,
+  "eligible": false,
+  "environment_checks": [],
+  "flags": [
+   {
+    "category": "governor",
+    "detail": "platform profile is balanced, not performance; governor is powersave on the run's CPUs, not performance",
+    "flag": "power_state"
+   }
+  ],
+  "labels": [],
+  "load_average": [
+   0.1,
+   0.1,
+   0.1
+  ],
+  "orientation_only": true,
+  "orientation_reasons": [
+   "platform profile is balanced, not performance",
+   "governor is powersave on the run's CPUs, not performance"
+  ],
+  "parameter": "size",
+  "placement": {},
+  "quick": null,
+  "repeat": 1,
+  "run_id": "unoptimized.size=4194304.r1.72404f3316",
+  "seed": 1,
+  "sweep": "msgsize_bulk",
+  "value": 4194304,
+  "variant": "unoptimized",
+  "warmup_s": 2.0
+ },
+ "fingerprint": {
+  "build": {
+   "available": true,
+   "directory": "<build>",
+   "options": {
+    "b_sanitize": [],
+    "buildtype": "release",
+    "debug": false,
+    "optimization": "3"
+   }
+  },
+  "cpu": {
+   "available": true,
+   "governor": {
+    "powersave": 8
+   },
+   "logical_cpus": 8,
+   "model": "Synthetic CPU"
+  },
+  "fingerprint_version": 1,
+  "git": {
+   "available": true,
+   "commit": "0123456789abcdef0123456789abcdef01234567",
+   "dirty": false
+  },
+  "interfaces": {
+   "lo": {
+    "available": true,
+    "mtu": 65536
+   }
+  },
+  "kernel": {
+   "machine": "x86_64",
+   "release": "6.0.0-fixture",
+   "version": "#1 fixture"
+  },
+  "label": "orientation only: profile=balanced, ac=True, governor=powersave",
+  "power": {
+   "ac_online": true,
+   "available": true,
+   "platform_profile": "balanced"
+  }
+ },
+ "peers": [
+  {
+   "collectors": {
+    "available": true
+   },
+   "name": "resp",
+   "summary": {
+    "cpu_system_s": 0.27379,
+    "cpu_user_s": 0.410684,
+    "msgs_per_s": 293.443,
+    "pattern": "uni",
+    "payload_gbytes_per_s": 1.230789148672,
+    "requests_sent": 0,
+    "responses_sent": 0,
+    "role": "receiver",
+    "rtt_count": 0,
+    "rtt_us_p50": 0,
+    "rtt_us_p99": 0,
+    "rtt_us_p999": 0,
+    "rx_messages": 2934,
+    "schema": 3,
+    "tool": "fixture",
+    "tx_messages": 0,
+    "tx_payload_bytes": 0
+   },
+   "verdicts": {
+    "failed": []
+   }
+  },
+  {
+   "collectors": {
+    "available": true
+   },
+   "name": "send",
+   "summary": {
+    "cpu_system_s": 0.27379,
+    "cpu_user_s": 0.410684,
+    "msgs_per_s": 293.443,
+    "pattern": "uni",
+    "payload_gbytes_per_s": 1.230789148672,
+    "requests_sent": 0,
+    "responses_sent": 0,
+    "role": "sender",
+    "rtt_count": 0,
+    "rtt_us_p50": 0,
+    "rtt_us_p99": 0,
+    "rtt_us_p999": 0,
+    "rx_messages": 0,
+    "schema": 3,
+    "tool": "fixture",
+    "tx_messages": 2934,
+    "tx_payload_bytes": 12306087936
+   },
+   "verdicts": {
+    "failed": []
+   }
+  }
+ ],
+ "run_schema": 2,
+ "series": "series.csv",
+ "verdicts": {
+  "eligible": true,
+  "failed": [],
+  "unavailable": [],
+  "verdicts": {
+   "bounded_memory": "pass",
+   "clock_sane": "pass",
+   "eventual_completion": "pass",
+   "integrity": "pass",
+   "loss_accounting": "pass",
+   "no_library_failure": "pass",
+   "unique_delivery": "pass"
+  }
+ }
+}

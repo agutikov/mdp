@@ -223,3 +223,54 @@ average is recorded for information), `quick_override` (environment). A dirty tr
 The original (`result.json`, packets per second, no record) and iperf2 (the pair driver `iperf.py` writes the record) are run too;
 the limit: when the runner is killed with SIGKILL during an iperf run the kernel kills `iperf.py` but not the iperf2 programs it
 started (SIGINT and SIGTERM kill the whole group).
+
+# Report
+
+`tools/bench/report.py RUNS_DIR --out DIR` turns the raw runs of the runner (`runs/<sweep>/<run-id>/`, git-ignored) into tables and
+plots that are committed. The code is `tools/bench/lib/` (`aggregate.py` reads the runs and says what each is worth, `render.py`
+the tables, `plots.py` the plots).
+
+```
+python3 tools/bench/report.py runs --out results                       # results: only runs that count
+python3 tools/bench/report.py runs --out /tmp/res --orientation        # runs taken off the performance host, labelled
+python3 tools/bench/report.py runs --out results --check               # nothing written; fails when results/ is not what these runs give
+python3 tests/bench/test_report.py                                     # the gate step; fixtures in tests/bench/fixtures/
+```
+
+Per sweep, under `--out`: `<sweep>.md` (the page), `<sweep>.csv` (one row per point), `<sweep>.runs.csv` (one row per run folder),
+`<sweep>.compare.csv`, `plots/<sweep>.<kind>.plot.json` and `.svg`; `class-<class>.md` (the sweeps of one class), `README.md` (the
+index and the rules), `report-files.txt` (what this report wrote: a file of an earlier report that is no longer written is
+removed). The first block of every page is the environment fingerprint of the runs in its numbers.
+
+* **A point** is a variant at a value of the varied parameter: median, smallest and largest, quartiles (linear interpolation) and
+  the spread by the sweep's own `[spread]` statistic over the repeats that count; the row carries the repeat count, the commit,
+  the sweep file, the fingerprint summary and `eligible` (yes only for a result).
+* **What counts.** A run is in the numbers when it has no flag and no failed verdict. The sweep's `eligibility.require` decides
+  what the runner calls eligible; the report is stricter: a dirty tree, a noisy neighbour, a build that is not release and every
+  other flag leave the run out. A run taken off mains power or outside the performance profile (`power_state`) or with `--quick`
+  (`quick_override`) is left out too, unless `--orientation` is given: then these two flags are let in, the point says
+  `orientation only`, and every page, table and picture that holds such a run says so. The original has no record and is never in a median.
+* **Nothing is dropped silently.** A run left out is listed with its reasons on the sweep's page and in `runs.csv`; a run that was
+  refused, failed or interrupted is listed with the reason of its status; a run complete in its status whose record is missing,
+  unreadable or lacks a field the report reads is listed as damaged on the index and on the sweep's page, written to standard error,
+  and makes the exit status 1.
+* **Metrics** of a run: throughput is the sum of the load sources' `msgs_per_s` (and `payload_gbytes_per_s`; the background
+  `xfer` is not a load source); round-trip percentiles are the worst load source's, absent where no round trip was measured; CPU is the
+  user plus system time of every process but `xfer`, per request sent (`reqresp`) or per message sent, and per payload byte the load
+  sources sent. The primary metric of a class is `messages_per_s` (`reqresp`, `iops`) or `payload_gbytes_per_s` (`bulk`).
+* **Comparison.** Every variant against a reference (`unoptimized`, else `original`, else `tcp_framed`, or `--reference`): the ratio of
+  the medians of the primary metric and the spread of each side; a ratio within the noise bound of 1 is printed "within noise". The bound
+  is the sweep's spread limit (`--noise-bound` overrides) until a measured noise floor replaces it.
+* **Classes.** `reqresp`, `iops` and `bulk` have separate pages, separate primary metrics and separate plots: one plot is one sweep
+  and a sweep has one class.
+* **Plots**, one set per sweep: `throughput` against the parameter, `latency` (round-trip p50, p99, p99.9 against throughput, points
+  labelled by the parameter), `cpu`, and where the parameter is `loss` the throughput kept (percent of the lowest-loss point), where it
+  is `rtt` the measured round trip against the one set. A plot is a source (`<sweep>.<kind>.plot.json`: everything the picture draws)
+  and a picture (`.svg`, rendered by matplotlib, pinned in `tools/requirements.txt`) whose second line is the comment
+  `source: NAME sha256 HASH ; renderer matplotlib VERSION`. The rendering has no date, a fixed id salt and text kept as text. `--check`
+  compares the pictures byte for byte; with another matplotlib than the pinned one it fails saying so, and without matplotlib it
+  compares each picture's stamp with the hash of its source and says that it could not draw.
+
+The committed example, `tests/bench/fixtures/`, is made up: `make_report_fixtures.py` writes synthetic run folders (a seeded
+generator; every record says "not a measurement") with each case on purpose, `results/` beside them is the report of them
+(`--orientation`), and both are checked by the generators of the gate.

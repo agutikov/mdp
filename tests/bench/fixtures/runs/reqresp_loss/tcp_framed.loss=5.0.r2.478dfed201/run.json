@@ -1,0 +1,148 @@
+{
+ "bench": {
+  "busy_share_of_cpus": 0.0,
+  "class": "reqresp",
+  "cpu_budget": 4,
+  "cpus": "0,1,2,3",
+  "drivers": [],
+  "duration_s": 10.0,
+  "eligible": true,
+  "environment_checks": [],
+  "flags": [],
+  "labels": [],
+  "load_average": [
+   0.1,
+   0.1,
+   0.1
+  ],
+  "orientation_only": false,
+  "orientation_reasons": [],
+  "parameter": "loss",
+  "placement": {},
+  "quick": null,
+  "repeat": 2,
+  "run_id": "tcp_framed.loss=5.0.r2.478dfed201",
+  "seed": 2,
+  "sweep": "reqresp_loss",
+  "value": 5.0,
+  "variant": "tcp_framed",
+  "warmup_s": 2.0
+ },
+ "fingerprint": {
+  "build": {
+   "available": true,
+   "directory": "<build>",
+   "options": {
+    "b_sanitize": [],
+    "buildtype": "release",
+    "debug": false,
+    "optimization": "3"
+   }
+  },
+  "cpu": {
+   "available": true,
+   "governor": {
+    "performance": 8
+   },
+   "logical_cpus": 8,
+   "model": "Synthetic CPU"
+  },
+  "fingerprint_version": 1,
+  "git": {
+   "available": true,
+   "commit": "0123456789abcdef0123456789abcdef01234567",
+   "dirty": false
+  },
+  "interfaces": {
+   "lo": {
+    "available": true,
+    "mtu": 65536
+   }
+  },
+  "kernel": {
+   "machine": "x86_64",
+   "release": "6.0.0-fixture",
+   "version": "#1 fixture"
+  },
+  "label": "synthetic fixture record: not a measurement",
+  "power": {
+   "ac_online": true,
+   "available": true,
+   "platform_profile": "performance"
+  }
+ },
+ "peers": [
+  {
+   "collectors": {
+    "available": true
+   },
+   "name": "resp",
+   "summary": {
+    "cpu_system_s": 0.463813,
+    "cpu_user_s": 0.695719,
+    "msgs_per_s": 14829.318,
+    "pattern": "reqresp",
+    "payload_gbytes_per_s": 0.060740886528,
+    "requests_sent": 0,
+    "responses_sent": 148293,
+    "role": "receiver",
+    "rtt_count": 0,
+    "rtt_us_p50": 0,
+    "rtt_us_p99": 0,
+    "rtt_us_p999": 0,
+    "rx_messages": 148293,
+    "schema": 3,
+    "tool": "fixture",
+    "tx_messages": 0,
+    "tx_payload_bytes": 0
+   },
+   "verdicts": {
+    "failed": []
+   }
+  },
+  {
+   "collectors": {
+    "available": true
+   },
+   "name": "req",
+   "summary": {
+    "cpu_system_s": 0.463813,
+    "cpu_user_s": 0.695719,
+    "msgs_per_s": 14829.318,
+    "pattern": "reqresp",
+    "payload_gbytes_per_s": 0.060740886528,
+    "requests_sent": 148293,
+    "responses_sent": 0,
+    "role": "both",
+    "rtt_count": 148293,
+    "rtt_us_p50": 1078.944,
+    "rtt_us_p99": 2697.36,
+    "rtt_us_p999": 6473.664,
+    "rx_messages": 148293,
+    "schema": 3,
+    "tool": "fixture",
+    "tx_messages": 148293,
+    "tx_payload_bytes": 607408128
+   },
+   "verdicts": {
+    "failed": []
+   }
+  }
+ ],
+ "run_schema": 2,
+ "series": "series.csv",
+ "verdicts": {
+  "eligible": true,
+  "failed": [],
+  "unavailable": [],
+  "verdicts": {
+   "bounded_memory": "pass",
+   "clock_sane": "pass",
+   "eventual_completion": "pass",
+   "integrity": "pass",
+   "loss_accounting": "pass",
+   "no_library_failure": "pass",
+   "unique_delivery": "pass"
+  }
+ }
+}

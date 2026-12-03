@@ -1,0 +1,5 @@
+sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
+reqresp_loss,loss,0,tcp_framed,unoptimized,1.55798873,no,20,0.0732145698,0.0363572365,range_over_median,3,3,result
+reqresp_loss,loss,0.1,tcp_framed,unoptimized,1.53894713,no,20,0.00719974628,0.03397708,range_over_median,3,3,result
+reqresp_loss,loss,1,tcp_framed,unoptimized,1.66221255,no,20,0.0602763944,0.0627296624,range_over_median,3,3,result
+reqresp_loss,loss,5,tcp_framed,unoptimized,1.56448724,no,20,0.0414481977,0.0529051531,range_over_median,3,3,result

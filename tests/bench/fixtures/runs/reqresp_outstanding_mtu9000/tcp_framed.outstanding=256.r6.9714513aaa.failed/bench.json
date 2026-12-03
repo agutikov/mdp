@@ -1,0 +1,29 @@
+{
+ "busy_share_of_cpus": 0.0,
+ "class": "reqresp",
+ "cpu_budget": 4,
+ "cpus": "0,1,2,3",
+ "drivers": [],
+ "duration_s": 10.0,
+ "eligible": true,
+ "environment_checks": [],
+ "flags": [],
+ "labels": [],
+ "load_average": [
+  0.1,
+  0.1,
+  0.1
+ ],
+ "orientation_only": false,
+ "orientation_reasons": [],
+ "parameter": "outstanding",
+ "placement": {},
+ "quick": null,
+ "repeat": 6,
+ "run_id": "tcp_framed.outstanding=256.r6.9714513aaa",
+ "seed": 6,
+ "sweep": "reqresp_outstanding_mtu9000",
+ "value": 256,
+ "variant": "tcp_framed",
+ "warmup_s": 2.0
+}

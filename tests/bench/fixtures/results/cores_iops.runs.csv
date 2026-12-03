@@ -1,0 +1,25 @@
+sweep,run_id,variant,parameter,value,repeat,state,kind,orientation_only,commit,reasons,messages_per_s,payload_gbytes_per_s,rtt_p50_us,rtt_p99_us,rtt_p999_us,cpu_ns_per_unit,cpu_ns_per_byte
+cores_iops,original.cores=1.r1.a5f217c905,original,cores,1,1,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=1.r2.fd8356efae,original,cores,1,2,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=1.r3.c3cd67384c,original,cores,1,3,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=2.r1.de3cdf901d,original,cores,2,1,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=2.r2.fbfdc6a646,original,cores,2,2,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=2.r3.9d1e86cb40,original,cores,2,3,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=4.r1.51d27514ec,original,cores,4,1,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=4.r2.e2aed4b759,original,cores,4,2,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=4.r3.d69e333ca0,original,cores,4,3,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=unrestricted.r1.98c0f5ce26,original,cores,unrestricted,1,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=unrestricted.r2.03986721d3,original,cores,unrestricted,2,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,original.cores=unrestricted.r3.29a937f12d,original,cores,unrestricted,3,complete,excluded,no,,no_verdicts: the original has no summary or verdicts: packets per second only | collector_missing: no collectors are attached to the original,,,,,,,
+cores_iops,unoptimized.cores=1.r1.84373872ce,unoptimized,cores,1,1,complete,used,no,0123456789ab,,256286.585,0.0656093658,,,,10000,39.0625
+cores_iops,unoptimized.cores=1.r2.91b8b53459,unoptimized,cores,1,2,complete,used,no,0123456789ab,,254778.203,0.06522322,,,,10000,39.0625
+cores_iops,unoptimized.cores=1.r3.76520f664a,unoptimized,cores,1,3,complete,used,no,0123456789ab,,245563.792,0.0628643308,,,,10000,39.0625
+cores_iops,unoptimized.cores=2.r1.bea0da2b6e,unoptimized,cores,2,1,complete,used,no,0123456789ab,,436784.466,0.111816823,,,,5555.55601,21.7013907
+cores_iops,unoptimized.cores=2.r2.6429f71f48,unoptimized,cores,2,2,complete,used,no,0123456789ab,,435300.35,0.11143689,,,,5555.55602,21.7013907
+cores_iops,unoptimized.cores=2.r3.f2c385eb08,unoptimized,cores,2,3,complete,used,no,0123456789ab,,450195.251,0.115249984,,,,5555.5559,21.7013902
+cores_iops,unoptimized.cores=4.r1.db2f3665d5,unoptimized,cores,4,1,complete,used,no,0123456789ab,,772188.685,0.197680303,,,,3225.80779,12.6008117
+cores_iops,unoptimized.cores=4.r2.a8ce0f3ce0,unoptimized,cores,4,2,complete,used,no,0123456789ab,,778514.321,0.199299666,,,,3225.80793,12.6008122
+cores_iops,unoptimized.cores=4.r3.beadaba748,unoptimized,cores,4,3,complete,used,no,0123456789ab,,804510.42,0.205954668,,,,3225.8079,12.6008121
+cores_iops,unoptimized.cores=unrestricted.r1.d560888c93,unoptimized,cores,unrestricted,1,complete,used,no,0123456789ab,,830167.452,0.212522868,,,,2941.17596,11.4889686
+cores_iops,unoptimized.cores=unrestricted.r2.4839f72834,unoptimized,cores,unrestricted,2,complete,used,no,0123456789ab,,861706.501,0.220596864,,,,2941.17591,11.4889684
+cores_iops,unoptimized.cores=unrestricted.r3.24b838fe9d,unoptimized,cores,unrestricted,3,complete,used,no,0123456789ab,,840708.092,0.215221272,,,,2941.17601,11.4889688

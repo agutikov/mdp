@@ -1,0 +1,2 @@
+# The renderer of the benchmark plots (tools/bench/report.py); the pictures are compared byte for byte, so the version is exact.
+matplotlib==3.11.2

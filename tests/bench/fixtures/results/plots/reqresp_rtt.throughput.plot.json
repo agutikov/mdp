@@ -1,0 +1,87 @@
+{
+ "class": "reqresp",
+ "kind": "throughput",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": false,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     250746.936,
+     241063.555,
+     252957.473,
+     "native"
+    ],
+    [
+     1.0,
+     14258.449,
+     13818.85,
+     14284.962,
+     "0.001"
+    ],
+    [
+     2.0,
+     1498.095,
+     1432.004,
+     1498.265,
+     "0.01"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     243256.122,
+     242773.826,
+     243267.92,
+     "native"
+    ],
+    [
+     1.0,
+     13799.929,
+     13321.705,
+     13901.647,
+     "0.001"
+    ],
+    [
+     2.0,
+     1414.667,
+     1392.973,
+     1469.505,
+     "0.01"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_rtt",
+ "title": "throughput vs rtt",
+ "xlabel": "round trip set by netem (s)",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "native"
+  ],
+  [
+   1.0,
+   "0.001"
+  ],
+  [
+   2.0,
+   "0.01"
+  ]
+ ],
+ "ylabel": "requests per second",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

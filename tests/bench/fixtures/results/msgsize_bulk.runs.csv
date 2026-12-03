@@ -1,0 +1,13 @@
+sweep,run_id,variant,parameter,value,repeat,state,kind,orientation_only,commit,reasons,messages_per_s,payload_gbytes_per_s,rtt_p50_us,rtt_p99_us,rtt_p999_us,cpu_ns_per_unit,cpu_ns_per_byte
+msgsize_bulk,tcp_framed.size=1048576.r1.20452a6704,tcp_framed,size,1MiB,1,complete,used,yes,0123456789ab,,2197.401,2.30414195,,,,481557.113,0.459248651
+msgsize_bulk,tcp_framed.size=1048576.r2.cb8c730127,tcp_framed,size,1MiB,2,complete,used,yes,0123456789ab,,2340.918,2.45463043,,,,490018.967,0.467318503
+msgsize_bulk,tcp_framed.size=1048576.r3.2520c10df1,tcp_framed,size,1MiB,3,complete,used,yes,0123456789ab,,2311.455,2.42373624,,,,472907.675,0.450999904
+msgsize_bulk,tcp_framed.size=4194304.r1.e7862db49c,tcp_framed,size,4MiB,1,complete,used,yes,0123456789ab,,688.884,2.88938892,,,,466450.058,0.11121036
+msgsize_bulk,tcp_framed.size=4194304.r2.10bccd2bd6,tcp_framed,size,4MiB,2,complete,used,yes,0123456789ab,,636.445,2.66944381,,,,491475.801,0.117176962
+msgsize_bulk,tcp_framed.size=4194304.r3.e66fe1727b,tcp_framed,size,4MiB,3,complete,used,yes,0123456789ab,,631.634,2.64926501,,,,487668.461,0.116269222
+msgsize_bulk,unoptimized.size=1048576.r1.b3a1b543d2,unoptimized,size,1MiB,1,complete,used,yes,0123456789ab,,1030.184,1.08022622,,,,481282.206,0.458986478
+msgsize_bulk,unoptimized.size=1048576.r2.7185eef069,unoptimized,size,1MiB,2,complete,used,yes,0123456789ab,,1074.218,1.12639921,,,,468298.641,0.446604386
+msgsize_bulk,unoptimized.size=1048576.r3.4465cb03fb,unoptimized,size,1MiB,3,complete,used,yes,0123456789ab,,1089.703,1.14263641,,,,463959.255,0.442466025
+msgsize_bulk,unoptimized.size=4194304.r1.72404f3316,unoptimized,size,4MiB,1,complete,used,yes,0123456789ab,,293.443,1.23078915,,,,466580.777,0.111241526
+msgsize_bulk,unoptimized.size=4194304.r2.bc30b07e98,unoptimized,size,4MiB,2,complete,used,yes,0123456789ab,,306.607,1.28600297,,,,492956.947,0.117530095
+msgsize_bulk,unoptimized.size=4194304.r3.45e1d67ff0,unoptimized,size,4MiB,3,complete,used,yes,0123456789ab,,295.448,1.23919873,,,,473406.906,0.112869002

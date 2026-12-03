@@ -1,0 +1,105 @@
+{
+ "class": "reqresp",
+ "kind": "loss",
+ "note": "each variant against its own lowest-loss point; median of the repeats, bars from the smallest to the largest",
+ "orientation_only": false,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     100.00000000000001,
+     97.7050484233422,
+     105.02650540052419,
+     "0"
+    ],
+    [
+     0.1,
+     96.35956061830058,
+     95.89066059982129,
+     96.58442498799506,
+     "0.1"
+    ],
+    [
+     1.0,
+     74.40981300359074,
+     70.80203761484164,
+     75.2871928509951,
+     "1"
+    ],
+    [
+     5.0,
+     30.506564001954686,
+     30.31007968323699,
+     31.57452177889455,
+     "5"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     100.0,
+     97.29347159641594,
+     100.92919524226187,
+     "0"
+    ],
+    [
+     0.1,
+     97.55182999637125,
+     96.20422172811958,
+     99.51874805960844,
+     "0.1"
+    ],
+    [
+     1.0,
+     69.74417897456964,
+     68.94985037982497,
+     73.32487917781502,
+     "1"
+    ],
+    [
+     5.0,
+     30.379846857223306,
+     30.26819773395769,
+     31.875448182974125,
+     "5"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_loss",
+ "title": "throughput kept under loss",
+ "xlabel": "packet loss (%)",
+ "xscale": "symlog",
+ "xticks": [
+  [
+   0.0,
+   "0"
+  ],
+  [
+   0.1,
+   "0.1"
+  ],
+  [
+   1.0,
+   "1"
+  ],
+  [
+   5.0,
+   "5"
+  ]
+ ],
+ "ylabel": "% of the lowest-loss point's median",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

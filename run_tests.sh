@@ -97,6 +97,9 @@ step "sweep files (tools/bench/sweeps): parser rejections, every file expands to
 python3 tests/bench/test_sweep.py
 python3 tools/bench/plan.py --all --check
 
+step "benchmark report (tools/bench/report.py): statistics by hand, every exclusion reason, orientation labels, damaged records, byte-identical reruns, class separation; the committed fixture results are checked with the generators"
+python3 tests/bench/test_report.py
+
 step "release voice"
 tools/release_voice.sh
 

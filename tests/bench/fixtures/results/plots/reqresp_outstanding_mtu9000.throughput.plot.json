@@ -1,0 +1,109 @@
+{
+ "class": "reqresp",
+ "kind": "throughput",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": false,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     1.0,
+     13380.712,
+     13205.316,
+     13930.94,
+     "1"
+    ],
+    [
+     16.0,
+     68772.693,
+     68188.206,
+     71043.994,
+     "16"
+    ],
+    [
+     256.0,
+     94410.949,
+     91133.541,
+     94847.565,
+     "256"
+    ]
+   ]
+  },
+  {
+   "color": "#f2a600",
+   "dash": "solid",
+   "label": "udp_mmsg",
+   "marker": "v",
+   "points": [
+    [
+     1.0,
+     14376.144,
+     14067.818,
+     14821.5,
+     "1"
+    ],
+    [
+     16.0,
+     87259.44399999999,
+     85851.708,
+     88208.807,
+     "16"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     1.0,
+     1911.1035000000002,
+     1891.122,
+     1968.578,
+     "1"
+    ],
+    [
+     16.0,
+     21277.895,
+     20401.85,
+     21464.535,
+     "16"
+    ],
+    [
+     256.0,
+     54041.278000000006,
+     52243.233,
+     55000.388,
+     "256"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_outstanding_mtu9000",
+ "title": "throughput vs outstanding",
+ "xlabel": "outstanding requests",
+ "xscale": "log",
+ "xticks": [
+  [
+   1.0,
+   "1"
+  ],
+  [
+   16.0,
+   "16"
+  ],
+  [
+   256.0,
+   "256"
+  ]
+ ],
+ "ylabel": "requests per second",
+ "ymin_zero": true,
+ "yscale": "linear"
+}
