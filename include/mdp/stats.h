@@ -47,6 +47,32 @@
  * with the same stamps; older records are overwritten and counted. Read with
  * context::message_trace().
  *
+ * Where the library decides to send. The counters `tx_decided_*` are taken when the sender
+ * prepares a datagram, before the packet filter: a datagram the filter drops is in them, a
+ * datagram it duplicates is counted once (the copy is not a decision to send). Without a filter
+ * they equal the `tx_*` counters of what was handed to the kernel; `tx_decided_retransmission_*`
+ * are the data datagrams sent again, the bytes of which divided by `tx_decided_bytes` are the
+ * retransmitted share.
+ *
+ * Recovery distributions (config::recovery_histograms, off by default), per peer and for the
+ * instance, in `recovery`:
+ *   retransmission_latency  per retransmission of a data datagram: the time since the
+ *                           datagram's previous transmission (never below the retransmission
+ *                           timeout in force)
+ *   retry_count             per message that reached an outcome at the sender (confirmed, timed
+ *                           out, ended by a restart): how many data datagrams were sent again
+ *                           (the blocks of a larger message together)
+ *   block_retry_count       per block of such a larger message: how many times it was sent again
+ *   recovery_time           per recovery episode, in nanoseconds: from the first transmission of
+ *                           a datagram that had to be sent again to the confirmation that left no
+ *                           message with a retransmission outstanding; an episode in which a message
+ *                           was given up is counted in `episodes_unrecovered` instead
+ *   reorder_distance        per new message that arrived with an id below the highest seen
+ *                           (`reordered_seen`): highest id seen minus its id
+ * The distributions are fixed-memory histograms (mdp/histogram.h): values below 8 are exact,
+ * larger ones are percentiles within the histogram's bound. With the key off every summary is
+ * zero and `recovery_histograms` is false: a zero then means "not measured".
+ *
  * Output formats (docs/stats-schema.json is generated from this file):
  *   stats_to_json()      one JSON document per snapshot
  *   stats_csv_writer     CSV time series, one instance row and one row per peer
@@ -62,7 +88,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 9
+#define MDP_STATS_SCHEMA_VERSION 10
 
 // clang-format off
 
@@ -113,6 +139,10 @@
     X(messages_delivery_timed_out, "Received-confirmed messages whose delivered-confirmation did not arrive in time") \
     X(messages_peer_restarted, "Messages ended because the peer started a new run before confirming them (outcome unknown)") \
     X(retransmissions_data, "Data message retransmissions") \
+    X(tx_decided_packets, "Datagrams the sender decided to send, counted before the packet filter (a dropped one is in it, a duplicate is not)") \
+    X(tx_decided_bytes, "Bytes of those datagrams, headers included") \
+    X(tx_decided_retransmission_packets, "Data datagrams among them that were sent again") \
+    X(tx_decided_retransmission_bytes, "Bytes of those data datagrams, headers included") \
     X(confirmations_ignored, "Confirmation entries for messages that were not waiting for one") \
     X(window_anomalies, "Sender window misuse detected (non-monotone ids or watermark); nothing is claimed") \
     X(retransmissions_confirmation, "Confirmation entries sent again") \
@@ -172,6 +202,31 @@
     X(p999_ns, "99.9th percentile, nanoseconds") \
     X(max_ns, "Largest sample, nanoseconds (exact)")
 
+// The recovery distributions of times (nanoseconds, summarised like the latencies) and of counts:
+// X(name, description).
+#define MDP_RECOVERY_TIMES(X) \
+    X(retransmission_latency, "Per retransmission of a data datagram: time since its previous transmission, nanoseconds (the retransmission timeout in force or more)") \
+    X(recovery_time, "Per recovery episode: first transmission of a datagram that had to be sent again to the confirmation that left no retransmitted message outstanding, nanoseconds")
+
+#define MDP_RECOVERY_COUNTS(X) \
+    X(retry_count, "Per message that reached an outcome at the sender (confirmed, timed out, ended by a restart): data datagrams sent again, the blocks of a larger message together") \
+    X(block_retry_count, "Per block of a message larger than one datagram that reached an outcome: times it was sent again") \
+    X(reorder_distance, "Per new message that arrived with an id below the highest seen: highest id seen minus its id")
+
+// The summary of a distribution of counts: X(name, description).
+#define MDP_COUNT_FIELDS(X) \
+    X(count, "Samples") \
+    X(sum, "Sum of the samples (exact)") \
+    X(p50, "Median (exact below 8, never below and less than 12.5 % above the true value otherwise)") \
+    X(p95, "95th percentile") \
+    X(p99, "99th percentile") \
+    X(p999, "99.9th percentile") \
+    X(max, "Largest sample (exact)")
+
+// Plain counts of the recovery section: X(name, description).
+#define MDP_RECOVERY_SCALARS(X) \
+    X(episodes_unrecovered, "Recovery episodes in which a message was given up or ended by a restart before its retransmission was confirmed")
+
 // The message trace: X(name, description).
 #define MDP_TRACE_FIELDS(X) \
     X(capacity, "Records the ring holds (config::message_trace_capacity)") \
@@ -224,6 +279,26 @@ struct latencies
 #undef X
 };
 
+struct count_summary
+{
+#define X(name, desc) uint64_t name = 0;
+    MDP_COUNT_FIELDS(X)
+#undef X
+};
+
+struct recovery_stats
+{
+#define X(name, desc) latency_summary name;
+    MDP_RECOVERY_TIMES(X)
+#undef X
+#define X(name, desc) count_summary name;
+    MDP_RECOVERY_COUNTS(X)
+#undef X
+#define X(name, desc) uint64_t name = 0;
+    MDP_RECOVERY_SCALARS(X)
+#undef X
+};
+
 struct trace_stats
 {
 #define X(name, desc) uint64_t name = 0;
@@ -240,7 +315,8 @@ struct peer_stats
 #define X(name, desc) uint64_t name = 0;
     MDP_PEER_GAUGES(X)
 #undef X
-    mdp::latencies latency; // zero when the histograms are off
+    mdp::latencies latency;       // zero when the histograms are off
+    mdp::recovery_stats recovery; // zero when the recovery histograms are off
 };
 
 struct stats
@@ -249,9 +325,11 @@ struct stats
     mdp::counters counters; // the instance, all peers and unattributed datagrams
     mdp::io_counters io;
     mdp::socket_sizes socket;
-    mdp::gauges gauges;              // sums over the peers
-    bool latency_histograms = false; // config::latency_histograms: when false the summaries are zero
-    mdp::latencies latency;          // the instance: all peers, evicted ones included
+    mdp::gauges gauges;               // sums over the peers
+    bool latency_histograms = false;  // config::latency_histograms: when false the summaries are zero
+    mdp::latencies latency;           // the instance: all peers, evicted ones included
+    bool recovery_histograms = false; // config::recovery_histograms: when false the recovery summaries are zero
+    mdp::recovery_stats recovery;     // the instance: all peers, evicted ones included
     mdp::trace_stats trace;
     uint64_t peer_count = 0;
     std::vector<peer_stats> peers; // in order of creation

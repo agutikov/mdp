@@ -43,6 +43,13 @@ any thread at any time, also after `stop()`.
   `filter_tx_dropped`, `filter_rx_dropped`, `filter_duplicated`, `filter_corrupted`, `filter_delayed` what a packet filter did; `peers_evicted` idle peers removed; `peers_restarted` peers recognised as a new run (a greater incarnation) and `messages_peer_restarted` the messages that ended because of it (outcome unknown); `stale_incarnation` confirmations dropped because they come from an older run of the peer or answer an older run of this instance; `messages_delivery_timed_out` received messages whose delivered confirmation did
   not come; `duplicates_dropped`, `stale_dropped`, `rx_queue_full`, `reordered_seen`
   on the receiving side; `window_anomalies` is expected to stay 0.
+- **Decided datagrams.** `tx_decided_packets` / `tx_decided_bytes` count the datagrams the
+  sender decides to send, taken when it prepares them, before the packet filter: a datagram the
+  filter drops is counted, a copy it makes is not. `tx_decided_retransmission_packets` /
+  `tx_decided_retransmission_bytes` are the data datagrams among them that were sent again, so the
+  retransmitted share is `tx_decided_retransmission_bytes / tx_decided_bytes`. With a filter,
+  `tx_packets = tx_decided_packets - filter_tx_dropped + filter_duplicated` (tx direction); without
+  one the `tx_*` counters equal the decided ones.
 - **Large messages.** A message larger than one datagram is sent as blocks;
   each block is a data datagram (`tx_data_packets`, `rx_data_packets`,
   `messages_sent`, `messages_received` count datagrams, so they count blocks

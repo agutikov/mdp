@@ -62,6 +62,10 @@ struct context::impl
     std::unique_ptr<trace_ring> trace;
     bool stamp_received = false;
 
+    // Recovery (config::recovery_histograms): null when off; the instance's distributions, every peer
+    // evicted or not. Declared before the peers, which report to it.
+    std::unique_ptr<recovery_set> recovery;
+
     receiver_state rstate;
     sender_state sstate;
     std::shared_ptr<reassembly_budget> budget; // memory of the messages being reassembled, all peers

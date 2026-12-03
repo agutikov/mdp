@@ -46,17 +46,23 @@ mdp_peer::mdp_peer(mdp::peer_id id,
                    const mdp::endpoint& addr,
                    const mdp::config& cfg,
                    std::shared_ptr<mdp::reassembly_budget> budget,
-                   uint64_t incarnation) :
+                   uint64_t incarnation,
+                   mdp::recovery_set* instance_recovery) :
     id(id), addr(addr), created_ns(std::chrono::steady_clock::now().time_since_epoch().count()),
-    latency(cfg.latency_histograms ? std::make_unique<mdp::latency_set>() : nullptr), swin(sender_params(cfg)),
-    rwin(receiver_params(cfg, std::move(budget))), hold_limit(hold_limit_of(cfg)), my_inc(incarnation)
+    latency(cfg.latency_histograms ? std::make_unique<mdp::latency_set>() : nullptr),
+    recovery(cfg.recovery_histograms ? std::make_unique<mdp::recovery_set>() : nullptr), instance_recovery(instance_recovery),
+    swin(sender_params(cfg)), rwin(receiver_params(cfg, std::move(budget))), hold_limit(hold_limit_of(cfg)), my_inc(incarnation)
 {
+    if (recovery && instance_recovery) {
+        tap = std::make_unique<mdp::recovery_tap>(*recovery, *instance_recovery);
+        swin.set_observer(tap.get());
+    }
 }
 
 void mdp_peer::drop_run_state(std::vector<sender_window::event>& events)
 {
     generation++;
-    auto a = swin.abandon_all();
+    auto a = swin.abandon_all(std::chrono::steady_clock::now());
     apply(a.events);
     events.insert(events.end(), a.events.begin(), a.events.end());
     backlog.clear();
@@ -293,6 +299,9 @@ mdp::peer_stats mdp_peer::stats_snapshot()
     if (latency) {
         s.latency = latency->summary();
     }
+    if (recovery) {
+        s.recovery = recovery->summary();
+    }
     {
         std::lock_guard<std::mutex> lock(mtx);
         s.gauges.pending_transmissions = swin.pending();
@@ -340,7 +349,7 @@ std::shared_ptr<mdp_peer> peer_table::get_or_create_peer(const mdp::endpoint& ad
         }
         return it->second;
     }
-    auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_, budget_, incarnation_);
+    auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_, budget_, incarnation_, recovery_);
     peer_by_addr_.emplace(addr, peer);
     peer_by_id_.emplace(peer->id, peer);
     if (created) {

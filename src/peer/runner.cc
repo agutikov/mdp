@@ -57,14 +57,6 @@ const char* pattern_name(pattern p)
     return p == pattern::uni ? "uni" : p == pattern::bi ? "bi" : "reqresp";
 }
 
-// Datagrams a message of `size` bytes takes, and their bytes, with the library's
-// 20-byte headers: the first transmission of a message (blocks of `block` bytes).
-uint64_t first_transmission_bytes(uint64_t size, uint64_t block)
-{
-    uint64_t packets = (size + block - 1) / block;
-    return size + packets * mdp::datagram_header_size;
-}
-
 // What the counters said at one moment.
 struct snap
 {
@@ -191,7 +183,6 @@ private:
     std::atomic<uint64_t> requests_sent_{ 0 }, responses_received_{ 0 }, requests_timed_out_{ 0 }, late_responses_{ 0 },
         responses_sent_{ 0 }, eos_sent_{ 0 };
     std::atomic<uint64_t> rx_messages_{ 0 }, rx_ok_{ 0 }, rx_bytes_{ 0 };
-    std::atomic<uint64_t> first_serial_bytes_{ 0 }; // first-transmission bytes of everything sent
     std::atomic<int64_t> last_rx_ns_{ 0 }, last_tx_conf_ns_{ 0 }, first_rx_ns_{ 0 };
     std::atomic<uint64_t> reassembly_peak_{ 0 };
     mdp::histogram confirm_hist_, oneway_hist_, rtt_hist_, confirm_intended_hist_, rtt_intended_hist_;
@@ -519,7 +510,6 @@ bool runner::send_one(mdp::peer_id peer,
     for (;;) {
         mdp::sent_message sm = ctx_->send(peer, scratch.cspan().first(size));
         if (sm.status == mdp::send_status::ok) {
-            first_serial_bytes_ += first_transmission_bytes(size, cfg_.block_size);
             track(peer, sm.id, r);
             return true;
         }
@@ -693,7 +683,6 @@ void runner::flush_jobs()
             return;
         }
         resp_seq_[job.peer]++;
-        first_serial_bytes_ += first_transmission_bytes(job.size, cfg_.block_size);
         record r;
         r.sent_ns = static_cast<int64_t>(h.send_ts);
         r.k = payload::kind::response;
@@ -958,12 +947,10 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     FILL(rtt_intended_hist_, rtt_intended);
 #undef FILL
 
-    if (st.counters.tx_data_bytes > 0) {
-        uint64_t first = first_serial_bytes_;
-        s.retransmitted_bytes_share =
-            st.counters.tx_data_bytes > first
-                ? static_cast<double>(st.counters.tx_data_bytes - first) / static_cast<double>(st.counters.tx_data_bytes)
-                : 0;
+    // The library's own counters, taken where it decides to send, before this peer's fault filter.
+    if (st.counters.tx_decided_bytes > 0) {
+        s.retransmitted_bytes_share = static_cast<double>(st.counters.tx_decided_retransmission_bytes) /
+                                      static_cast<double>(st.counters.tx_decided_bytes);
     }
     s.reassembly_bytes_peak = reassembly_peak_;
 

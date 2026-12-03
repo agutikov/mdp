@@ -186,7 +186,8 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(receiver_cpu, cpu, "any", applied, "CPU the receiver thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
     X(sender_cpu, cpu, "any", applied, "CPU the sender thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
     X(latency_histograms, flag, "false", applied, "Time the messages: histograms of the time from send() to the first datagram and to the peer's confirmation, and from a message entering the receive queue to receive(), per peer and for the instance (statistics `latency`); about 16 KiB per peer; off: nothing is stamped or stored") \
-    X(message_trace_capacity, count, "0", applied, "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated")
+    X(message_trace_capacity, count, "0", applied, "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated") \
+    X(recovery_histograms, flag, "false", applied, "Measure recovery: distributions of the time between a datagram and its retransmission, of the retransmissions per message and per block, of the recovery time of a loss event and of the reorder distance, per peer and for the instance (statistics `recovery`); about 20 KiB per peer; off: nothing is tracked or stored")
 
 // clang-format on
 
@@ -242,6 +243,11 @@ struct config
     // stamped, stored or allocated for them.
     bool latency_histograms = false;
     size_t message_trace_capacity = 0;
+
+    // Recovery (see mdp/stats.h): distributions of retransmission latency, retries per
+    // message and per block, recovery time and reorder distance, per peer and for the
+    // instance. Off by default: nothing is tracked, stored or allocated for them.
+    bool recovery_histograms = false;
 
     // Called at most once, from a library thread, when the instance fails by
     // itself (see context.h, "Errors"). Must not call stop() or destroy the

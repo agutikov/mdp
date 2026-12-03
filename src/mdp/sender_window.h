@@ -46,6 +46,29 @@ inline std::chrono::milliseconds backoff(std::chrono::milliseconds base, uint32_
     return base * (1u << std::min<uint32_t>(k, backoff_cap_exponent));
 }
 
+// Receives what the window learns about recovery (config::recovery_histograms), at the moment
+// it learns it; every time is the window's own `now`. Called under the caller's lock of the
+// window: an implementation takes no lock and does not call back.
+class recovery_observer
+{
+public:
+    virtual ~recovery_observer() = default;
+
+    // A datagram is sent again; `waited` is the time since its previous transmission.
+    virtual void retransmission(std::chrono::steady_clock::duration waited) = 0;
+
+    // A block of a larger message reached the end of its message (confirmed or abandoned) after
+    // being sent again `retries` times.
+    virtual void block_retries(uint32_t retries) = 0;
+
+    // A recovery episode ended: the first transmission of a datagram that had to be sent again to
+    // the confirmation that left no message with a retransmission outstanding.
+    virtual void recovered(std::chrono::steady_clock::duration took) = 0;
+
+    // An episode ended with a message given up or ended by a restart.
+    virtual void unrecovered() = 0;
+};
+
 class sender_window
 {
 public:
@@ -88,6 +111,7 @@ public:
         time_point queued_at{}; // the send() call (zero: not known to the window)
         time_point first_tx{};  // the message was taken for its first transmission
         uint64_t size = 0;      // payload bytes
+        uint32_t retries = 0;   // data datagrams of the message sent again (its blocks together)
     };
 
     struct actions
@@ -98,6 +122,9 @@ public:
     };
 
     explicit sender_window(params p) : params_(p) {}
+
+    // Where recovery is reported (null: nothing is tracked). Set before the window is used.
+    void set_observer(recovery_observer* obs) { obs_ = obs; }
 
     // True when a message of `size` bytes is sent as blocks.
     bool is_multipart(size_t size) const { return size > params_.block_size; }
@@ -138,7 +165,7 @@ public:
     // message ends with `peer_restarted` (its outcome is unknown), every message
     // that waits for a delivered-confirmation with `delivery_timeout`; all
     // deadlines are gone. Ids continue: the watermark becomes the last id sent.
-    actions abandon_all();
+    actions abandon_all(time_point now);
 
     // True while `block` of message `id` is waiting for a confirmation.
     bool block_wanted(msg_id id, uint32_t block) const;
@@ -167,7 +194,8 @@ private:
         uint32_t count = 0;
         uint32_t next_new = 0; // blocks below it were transmitted at least once
         uint32_t confirmed = 0;
-        buffer bits; // confirmed blocks, bit i of byte j = block 8j + i
+        uint32_t retries = 0; // blocks sent again, all blocks together
+        buffer bits;          // confirmed blocks, bit i of byte j = block 8j + i
         std::vector<uint32_t> attempts;
         std::vector<time_point> deadline;
     };
@@ -178,6 +206,7 @@ private:
         uint32_t attempts = 0;
         time_point deadline;
         time_point queued_at, first_tx;
+        bool retried = false;                // a datagram of it was sent again and it is counted in retried_pending_
         std::unique_ptr<block_state> blocks; // null for a single-packet message
     };
 
@@ -192,9 +221,19 @@ private:
     uint64_t watermark_ = 0;
     uint64_t anomalies_ = 0;
 
+    // Recovery tracking (only with an observer). An episode is open while a message with a
+    // retransmission is pending; it starts at the first transmission of the first datagram that
+    // had to be sent again.
+    recovery_observer* obs_ = nullptr;
+    size_t retried_pending_ = 0;
+    time_point episode_start_{};
+    bool episode_failed_ = false;
+    void note_retransmission(entry& e, time_point previous, bool first_of_datagram, time_point now);
+    void end_tracking(entry& e, bool confirmed, time_point now);
+
     void settle(msg_id id, time_point now, actions& a); // pending -> awaiting_delivery
     void erase_deadlines(msg_id id, entry& e);
-    void abandon(msg_id id, actions& a);
+    void abandon(msg_id id, time_point now, actions& a);
     static event ended(event_kind kind, msg_id id, const entry& e);
 };
 

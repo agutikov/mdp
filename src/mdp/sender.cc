@@ -278,6 +278,17 @@ static void hold(mdp::context::impl& inst,
     add(inst.ctrs.filter_delayed);
 }
 
+// A datagram the sender decided to send: counted whatever the packet filter does to it.
+static void count_decided(atomic_counters& c, const tx_tag& tag, uint64_t bytes)
+{
+    add(c.tx_decided_packets);
+    add(c.tx_decided_bytes, bytes);
+    if (tag.retransmission) {
+        add(c.tx_decided_retransmission_packets);
+        add(c.tx_decided_retransmission_bytes, bytes);
+    }
+}
+
 // Builds `batch`: the prepared datagrams that the packet filter lets through at
 // once, then the held ones that are due (the filter judged them already).
 static void sender_build_batch(mdp::context::impl& inst, std::chrono::steady_clock::time_point now)
@@ -288,6 +299,10 @@ static void sender_build_batch(mdp::context::impl& inst, std::chrono::steady_clo
     sstate.released.clear();
     const int prepared = sstate.msg_count;
     for (int i = 0; i < prepared; i++) {
+        // The decision to send, counted before the filter judges the datagram.
+        count_decided(inst.ctrs, sstate.tags[i], mdp::wire::header_size + sstate.iovecs[i].payload_iovec.iov_len);
+        count_decided(
+            sstate.tags[i].peer->ctrs, sstate.tags[i], mdp::wire::header_size + sstate.iovecs[i].payload_iovec.iov_len);
         if (inst.cfg.filter) {
             auto datagram = slot_datagram(sstate, i, sstate.scratch.span());
             const tx_tag& tag = sstate.tags[i];

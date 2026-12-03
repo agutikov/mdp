@@ -158,9 +158,10 @@ error.
 - **Library timing.** The library's own histograms (`latency_histograms=true`, passed as
   `--config latency_histograms=true`) and message trace are in the `stats` object of the JSON
   summary; see [statistics.md](statistics.md#timing). They are off unless asked for.
-- `retransmitted_bytes_share`: datagram bytes sent beyond the first
-  transmission of every message, over all datagram bytes sent
-  (filter-made duplicates count as retransmissions). `reassembly_bytes_peak`
+- `retransmitted_bytes_share`: the library's retransmitted data datagram bytes over
+  all datagram bytes it decided to send (`tx_decided_retransmission_bytes` over
+  `tx_decided_bytes`), counted before this peer's fault filter: a retransmission the
+  filter drops counts, a duplicate it makes does not. `reassembly_bytes_peak`
   is the highest `reassembly_bytes` gauge in samples taken every 20 ms.
 
 ## CPU placement

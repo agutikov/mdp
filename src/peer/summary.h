@@ -10,7 +10,7 @@
 #include <vector>
 
 // Changes with any field added, removed or renamed.
-#define MDP_PEER_SUMMARY_SCHEMA_VERSION 2
+#define MDP_PEER_SUMMARY_SCHEMA_VERSION 3
 
 // clang-format off
 
@@ -101,7 +101,7 @@
     MDP_PEER_HISTOGRAM(X, oneway, "Time from building a message to its receipt (same host clock only),") \
     MDP_PEER_HISTOGRAM(X, rtt, "reqresp: round trip time of a request,") \
     MDP_PEER_HISTOGRAM(X, rtt_intended, "reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop),") \
-    X(retransmitted_bytes_share, d, "Share of the datagram bytes sent that were not the first transmission of a message (filter duplicates included)") \
+    X(retransmitted_bytes_share, d, "Share of the datagram bytes the library decided to send that were retransmissions of data (counted before this peer's fault filter: a dropped retransmission counts, a duplicate does not)") \
     X(reassembly_bytes_peak, u, "Highest reassembly memory seen in a statistics sample, bytes") \
     X(drain_completed, b, "Nothing was pending when the drain ended and the library was quiet") \
     X(exit_status, u, "Process exit status: 0 only if clean and drained") \

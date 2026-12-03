@@ -1,3 +1,4 @@
 sender retransmitted blocks: yes
 filter dropped datagrams: yes
-retransmitted_bytes_share below a tenth of the retransmitted block share: yes
+retransmitted_bytes_share below a tenth of the retransmitted block share: no
+retransmitted_bytes_share is the library's retransmitted bytes over the bytes decided: yes

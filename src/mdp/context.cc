@@ -78,9 +78,10 @@ int clamp_buffer(size_t n)
 } // namespace
 
 context::impl::impl(config c) :
-    cfg(validated(c)), incarnation(mint_incarnation()), sock(io), rstate(cfg), sstate(cfg),
+    cfg(validated(c)), incarnation(mint_incarnation()), sock(io),
+    recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), rstate(cfg), sstate(cfg),
     budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)),
-    peers(cfg, budget, incarnation)
+    peers(cfg, budget, incarnation, recovery.get())
 {
     if (cfg.latency_histograms) {
         latency = std::make_unique<latency_set>();
@@ -202,6 +203,11 @@ void context::impl::time_outcome(mdp_peer& peer, const sender_window::event& e, 
 void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window::event> events, time_point now)
 {
     for (const auto& e : events) {
+        if (recovery && peer.recovery && e.kind != sender_window::event_kind::delivered &&
+            e.kind != sender_window::event_kind::delivery_timeout) {
+            recovery->retry_count(e.retries);
+            peer.recovery->retry_count(e.retries);
+        }
         switch (e.kind) {
             case sender_window::event_kind::received:
                 add(peer.ctrs.messages_confirmed_received);
@@ -401,6 +407,10 @@ stats context::stats_snapshot() const
     s.counters = impl_->ctrs.load();
     s.io = impl_->io_ctrs.load();
     s.socket = impl_->socket_sizes;
+    s.recovery_histograms = impl_->recovery != nullptr;
+    if (impl_->recovery) {
+        s.recovery = impl_->recovery->summary();
+    }
     s.latency_histograms = impl_->latency != nullptr;
     if (impl_->latency) {
         s.latency = impl_->latency->summary();

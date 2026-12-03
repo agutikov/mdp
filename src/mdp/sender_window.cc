@@ -4,7 +4,46 @@ namespace mdp {
 
 sender_window::event sender_window::ended(event_kind kind, msg_id id, const entry& e)
 {
-    return { kind, id, e.queued_at, e.first_tx, e.payload->size() };
+    return { kind, id, e.queued_at, e.first_tx, e.payload->size(), e.blocks ? e.blocks->retries : e.attempts };
+}
+
+void sender_window::note_retransmission(entry& e, time_point previous, bool first_of_datagram, time_point now)
+{
+    obs_->retransmission(now - previous);
+    if (!first_of_datagram) {
+        return;
+    }
+    // `previous` is the original transmission of a datagram that was lost, as far as the sender can tell.
+    if (!e.retried) {
+        e.retried = true;
+        if (retried_pending_++ == 0) {
+            episode_start_ = previous;
+            episode_failed_ = false;
+            return;
+        }
+    }
+    episode_start_ = std::min(episode_start_, previous);
+}
+
+void sender_window::end_tracking(entry& e, bool confirmed, time_point now)
+{
+    if (e.blocks) {
+        for (uint32_t b = 0; b < e.blocks->next_new; b++) {
+            obs_->block_retries(e.blocks->attempts[b]);
+        }
+    }
+    if (!e.retried) {
+        return;
+    }
+    episode_failed_ = episode_failed_ || !confirmed;
+    if (--retried_pending_ == 0) {
+        if (episode_failed_) {
+            obs_->unrecovered();
+        } else {
+            obs_->recovered(now - episode_start_);
+        }
+        episode_failed_ = false;
+    }
 }
 
 void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at)
@@ -50,19 +89,25 @@ void sender_window::erase_deadlines(msg_id id, entry& e)
     }
 }
 
-void sender_window::abandon(msg_id id, actions& a)
+void sender_window::abandon(msg_id id, time_point now, actions& a)
 {
     auto it = pending_.find(id);
     erase_deadlines(id, it->second);
     a.events.push_back(ended(event_kind::timeout, id, it->second));
+    if (obs_) {
+        end_tracking(it->second, false, now);
+    }
     pending_.erase(it);
 }
 
-sender_window::actions sender_window::abandon_all()
+sender_window::actions sender_window::abandon_all(time_point now)
 {
     actions a;
     for (auto& [id, e] : pending_) {
         a.events.push_back(ended(event_kind::peer_restarted, id, e));
+        if (obs_) {
+            end_tracking(e, false, now);
+        }
     }
     for (const auto& [id, deadline] : awaiting_) {
         a.events.push_back({ event_kind::delivery_timeout, id });
@@ -143,14 +188,19 @@ sender_window::actions sender_window::take(time_point now, size_t max)
         entry& e = pending_.find(id)->second;
         block_state& m = *e.blocks;
         if (m.attempts[b] >= params_.max_retries) {
-            abandon(id, a);
+            abandon(id, now, a);
             continue;
         }
         if (budget == 0) {
             break;
         }
         block_deadlines_.erase(block_deadlines_.begin());
+        const time_point previous = dl - backoff(params_.retransmission_timeout, m.attempts[b]);
         m.attempts[b]++;
+        m.retries++;
+        if (obs_) {
+            note_retransmission(e, previous, m.attempts[b] == 1, now);
+        }
         m.deadline[b] = now + backoff(params_.retransmission_timeout, m.attempts[b]);
         block_deadlines_.insert({ m.deadline[b], id, b });
         a.retransmit.push_back({ id, e.payload, m.attempts[b], b, true });
@@ -177,6 +227,9 @@ void sender_window::settle(msg_id id, time_point now, actions& a)
     auto it = pending_.find(id);
     erase_deadlines(id, it->second);
     a.events.push_back(ended(event_kind::received, id, it->second));
+    if (obs_) {
+        end_tracking(it->second, true, now);
+    }
     pending_.erase(it);
     time_point d = now + params_.delivery_timeout;
     awaiting_.emplace(id, d);
@@ -223,10 +276,14 @@ sender_window::actions sender_window::poll(time_point now)
         auto it = pending_.find(id);
         entry& e = it->second;
         if (e.attempts >= params_.max_retries) {
-            abandon(id, a);
+            abandon(id, now, a);
             continue;
         }
+        const time_point previous = e.deadline - backoff(params_.retransmission_timeout, e.attempts);
         e.attempts++;
+        if (obs_) {
+            note_retransmission(e, previous, e.attempts == 1, now);
+        }
         e.deadline = now + backoff(params_.retransmission_timeout, e.attempts);
         by_deadline_.insert({ e.deadline, id });
         a.retransmit.push_back({ id, e.payload, e.attempts });

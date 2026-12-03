@@ -6,7 +6,9 @@
 
 #include "mdp/histogram.h"
 #include "mdp/stats.h"
+#include "sender_window.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -37,6 +39,50 @@ public:
 
 private:
     concurrent_histogram h_[static_cast<size_t>(latency_kind::count_)];
+};
+
+// The recovery distributions of one scope (a peer, or the instance): five histograms, 20 KiB,
+// allocated when the instance or the peer is created, and the count of unrecovered episodes.
+class recovery_set
+{
+public:
+    void retransmission(std::chrono::steady_clock::duration d) { time(0, d); }
+    void recovered(std::chrono::steady_clock::duration d) { time(1, d); }
+    void unrecovered() { unrecovered_.fetch_add(1, std::memory_order_relaxed); }
+    void retry_count(uint64_t k) { h_[2].record(k); }
+    void block_retries(uint64_t k) { h_[3].record(k); }
+    void reorder_distance(uint64_t d) { h_[4].record(d); }
+
+    recovery_stats summary() const;
+
+private:
+    void time(size_t i, std::chrono::steady_clock::duration d)
+    {
+        const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
+        h_[i].record(ns > 0 ? static_cast<uint64_t>(ns) : 0);
+    }
+
+    concurrent_histogram h_[5]; // the order of MDP_RECOVERY_TIMES, then MDP_RECOVERY_COUNTS
+    std::atomic<uint64_t> unrecovered_{ 0 };
+};
+
+// What a sender window reports about recovery, recorded for the peer and for the instance.
+class recovery_tap final : public recovery_observer
+{
+public:
+    recovery_tap(recovery_set& peer, recovery_set& instance) : peer_(peer), instance_(instance) {}
+
+    void retransmission(std::chrono::steady_clock::duration d) override
+    {
+        peer_.retransmission(d), instance_.retransmission(d);
+    }
+    void block_retries(uint32_t k) override { peer_.block_retries(k), instance_.block_retries(k); }
+    void recovered(std::chrono::steady_clock::duration d) override { peer_.recovered(d), instance_.recovered(d); }
+    void unrecovered() override { peer_.unrecovered(), instance_.unrecovered(); }
+
+private:
+    recovery_set& peer_;
+    recovery_set& instance_;
 };
 
 // A fixed-size ring of message records. record() overwrites the oldest record

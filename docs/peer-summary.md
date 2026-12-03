@@ -2,7 +2,7 @@
 
 Generated from `src/peer/summary.h` by `tools/gen_peer_schema.py`; do not edit.
 
-Schema version 2. `mdp_peer --json PATH` writes one JSON object with these fields, a
+Schema version 3. `mdp_peer --json PATH` writes one JSON object with these fields, a
 `sources` array (one entry per stream received) and `stats` (the library statistics, see
 [statistics.md](statistics.md)); `--summary-csv PATH` writes a header and one row of the flat fields in
 this order. The machine-readable form is [peer-summary-schema.json](peer-summary-schema.json).
@@ -119,7 +119,7 @@ this order. The machine-readable form is [peer-summary-schema.json](peer-summary
 | `rtt_intended_us_p99` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 99th percentile, microseconds |
 | `rtt_intended_us_p999` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), 99.9th percentile, microseconds |
 | `rtt_intended_us_max` | number | reqresp, open loop: time from the intended send time of a request to its response (no samples in a closed loop), maximum, microseconds |
-| `retransmitted_bytes_share` | number | Share of the datagram bytes sent that were not the first transmission of a message (filter duplicates included) |
+| `retransmitted_bytes_share` | number | Share of the datagram bytes the library decided to send that were retransmissions of data (counted before this peer's fault filter: a dropped retransmission counts, a duplicate does not) |
 | `reassembly_bytes_peak` | integer | Highest reassembly memory seen in a statistics sample, bytes |
 | `drain_completed` | boolean | Nothing was pending when the drain ended and the library was quiet |
 | `exit_status` | integer | Process exit status: 0 only if clean and drained |

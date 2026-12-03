@@ -249,6 +249,7 @@ const key_entry* keys(size_t& n)
         CPU_KEY(sender_cpu),
         FLAG_KEY(latency_histograms),
         SIZE_KEY(message_trace_capacity),
+        FLAG_KEY(recovery_histograms),
     };
     n = sizeof(table) / sizeof(table[0]);
     return table;

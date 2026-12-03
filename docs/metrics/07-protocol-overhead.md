@@ -51,27 +51,25 @@ Retransmitted bytes over the datagram bytes sent: the retransmitted data datagra
 
 $$ \text{retransmitted share} \;=\; \frac{R_\text{bytes}}{\text{bytes sent}} $$
 
-where both are counted where the library decides to send, before any packet filter, so that a datagram a fault filter drops still counts as sent and a retransmission it drops still counts as retransmitted. A datagram a fault filter duplicates is a copy of one the library decided to send: it is neither a retransmission nor another decision to send. The library's counters (`tx_data_bytes`, `retransmissions_data`) count what left the filter, so the definition holds on them only when no filter dropped or duplicated anything (`filter_tx_dropped` and `filter_duplicated` are 0), as with loss made by the network or by `tc netem`. The peer's field `retransmitted_bytes_share` is the first-sent bytes subtracted from `tx_data_bytes`, so it also counts the datagrams a fault filter duplicated as retransmissions, which the definition does not; and it is **wrong when the peer's own fault flags drop or duplicate datagrams** (a dropped first transmission cancels a retransmission, so the share reads near zero) and is not quoted from such runs. The retransmitted bytes are not exported by the library, only the number of datagrams.
+where both are counted where the library decides to send, before any packet filter, so that a datagram a fault filter drops still counts as sent and a retransmission it drops still counts as retransmitted. A datagram a fault filter duplicates is a copy of one the library decided to send: it is neither a retransmission nor another decision to send. The library keeps exactly these counters: `tx_decided_bytes` and `tx_decided_retransmission_bytes` (and the datagram counts `tx_decided_packets`, `tx_decided_retransmission_packets`), taken when the sender prepares a datagram. The counters `tx_data_bytes` and `retransmissions_data` count what left the filter and equal them only when the filter dropped and duplicated nothing, as with loss made by the network or by `tc netem`; the peer's field `retransmitted_bytes_share` is the ratio of the decided counters, whatever the peer's own fault flags do.
 
-The check holds the peer's field between the least and the most that `retransmissions_data` datagrams can carry (each at least a header and one byte, the other data datagrams keeping at least that much); the numbers of a run with the peer's own drop filter, where the field is near zero while a tenth of the blocks were retransmitted, violate it. The check is applied to runs without fault flags.
+The check `retransmitted_share_peer_field` holds the peer's field to that ratio exactly in every run, those with the peer's fault flags included (the drop runs of the scenarios are where a share counted after the filter reads near zero); `decided_counters_consistent` holds the counters themselves: the datagrams sent are the decided ones less those the filter dropped plus those it duplicated, and without a filter they are equal.
 
 - **Unit:** share (0 to 1)
-- **Measured:** peer (`retransmitted_bytes_share`); library (the counters, packets only)
-- **Names:** `retransmitted_bytes_share`, `retransmissions_data`, `tx_data_packets`, `tx_data_bytes`, `filter_tx_dropped`, `filter_duplicated`
-- **Status:** partly
-- **Missing:** retransmitted bytes and bytes sent counted in the library before the packet filter; until then the figure is right only without the peer's fault flags
-- **Cost:** none beyond the counters the library keeps
-- **Check:** `retransmitted_share_peer_field`, `predicate_retransmitted_share`
+- **Measured:** library (the counters); peer (`retransmitted_bytes_share`, their ratio)
+- **Names:** `retransmitted_bytes_share`, `tx_decided_bytes`, `tx_decided_retransmission_bytes`, `tx_decided_packets`, `tx_decided_retransmission_packets`, `filter_tx_dropped`, `filter_duplicated`
+- **Status:** available
+- **Cost:** four relaxed counter additions per datagram prepared
+- **Check:** `retransmitted_share_peer_field`, `decided_counters_consistent`, `predicate_retransmitted_share`
 - **Headline:** yes
 
 ### `protocol_overhead`
 
-The total: $1 - P_\text{first} / \text{tx\_bytes}$, the sum of the four parts above. Without retransmission it is $(H\cdot\text{tx\_data\_packets} + \text{tx\_confirmation\_bytes} + \text{tx\_heartbeat\_bytes}) / \text{tx\_bytes}$ and is available; with retransmission the retransmitted payload bytes are missing.
+The total: $1 - P_\text{first} / \text{tx\_bytes}$, the sum of the four parts above. Without a packet filter between the decision and the kernel, the retransmitted payload is $P_\text{retx} = \text{tx\_decided\_retransmission\_bytes} - H\cdot\text{tx\_decided\_retransmission\_packets}$ and the figure is complete; with the library's fault filter the sent counters and the decided counters differ by what the filter dropped and duplicated, and the parts are taken from the decided ones.
 
 - **Unit:** share (0 to 1)
 - **Measured:** library
-- **Names:** `tx_bytes`, `tx_data_bytes`, `tx_data_packets`, `tx_confirmation_bytes`, `tx_heartbeat_bytes`
-- **Status:** partly
-- **Missing:** the retransmitted payload bytes, counted in the library
+- **Names:** `tx_bytes`, `tx_data_bytes`, `tx_data_packets`, `tx_confirmation_bytes`, `tx_heartbeat_bytes`, `tx_decided_retransmission_bytes`, `tx_decided_retransmission_packets`
+- **Status:** available
 - **Cost:** none beyond the counters the library keeps
-- **Check:** `overhead_decomposition`, `payload_bytes_identity`
+- **Check:** `overhead_decomposition`, `payload_bytes_identity`, `decided_counters_consistent`

@@ -48,6 +48,10 @@ def build():
     kinds = fields(text, "MDP_LATENCY_KINDS")
     latency_fields = fields(text, "MDP_LATENCY_FIELDS")
     trace = fields(text, "MDP_TRACE_FIELDS")
+    rec_times = fields(text, "MDP_RECOVERY_TIMES")
+    rec_counts = fields(text, "MDP_RECOVERY_COUNTS")
+    count_fields = fields(text, "MDP_COUNT_FIELDS")
+    rec_scalars = fields(text, "MDP_RECOVERY_SCALARS")
 
     peer_props = {
         "id": uint("Peer number, in order of creation"),
@@ -58,6 +62,7 @@ def build():
     for n, d in peer_gauges:
         peer_props[n] = uint(d)
     peer_props["latency"] = {"$ref": "#/$defs/latency"}
+    peer_props["recovery"] = {"$ref": "#/$defs/recovery"}
 
     columns = (["schema", "t_ms", "scope", "peer", "address"] + [n for n, _ in counters] + [n for n, _ in gauges]
                + [n for n, _ in peer_gauges] + [n for n, _ in io] + [n for n, _ in sock])
@@ -80,6 +85,8 @@ def build():
             "gauges": {"$ref": "#/$defs/gauges"},
             "latency_histograms": {"type": "boolean", "description": "The latency histograms are on (config latency_histograms); when false every latency summary is zero: not measured"},
             "latency": {"$ref": "#/$defs/latency"},
+            "recovery_histograms": {"type": "boolean", "description": "The recovery distributions are on (config recovery_histograms); when false every recovery summary is zero: not measured"},
+            "recovery": {"$ref": "#/$defs/recovery"},
             "trace": {"$ref": "#/$defs/trace"},
             "peers": {"type": "array", "items": {"$ref": "#/$defs/peer"}},
         }),
@@ -90,6 +97,10 @@ def build():
             "gauges": obj({n: uint(d) for n, d in gauges}),
             "latency_summary": obj({n: uint(d) for n, d in latency_fields}),
             "latency": obj({n: {"$ref": "#/$defs/latency_summary", "description": d} for n, d in kinds}),
+            "count_summary": obj({n: uint(d) for n, d in count_fields}),
+            "recovery": obj({**{n: {"$ref": "#/$defs/latency_summary", "description": d} for n, d in rec_times},
+                             **{n: {"$ref": "#/$defs/count_summary", "description": d} for n, d in rec_counts},
+                             **{n: uint(d) for n, d in rec_scalars}}),
             "trace": obj({n: uint(d) for n, d in trace}),
             "peer": obj(peer_props),
         },

@@ -37,6 +37,10 @@ static void message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
     if (id < peer.max_id_seen) {
         add(peer.ctrs.reordered_seen);
         add(inst.ctrs.reordered_seen);
+        if (peer.recovery) {
+            peer.recovery->reorder_distance(peer.max_id_seen - id);
+            inst.recovery->reorder_distance(peer.max_id_seen - id);
+        }
     } else {
         peer.max_id_seen = id;
     }

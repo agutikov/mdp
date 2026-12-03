@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "mdp_peer summary (--json)",
   "x-generated-by": "tools/gen_peer_schema.py from src/peer/summary.h; do not edit",
-  "x-schema-version": 2,
+  "x-schema-version": 3,
   "x-csv-columns": [
     "schema",
     "tool",
@@ -247,7 +247,7 @@
       "type": "integer",
       "description": "Summary schema version",
       "minimum": 0,
-      "const": 2
+      "const": 3
     },
     "tool": {
       "type": "string",
@@ -721,7 +721,7 @@
     },
     "retransmitted_bytes_share": {
       "type": "number",
-      "description": "Share of the datagram bytes sent that were not the first transmission of a message (filter duplicates included)"
+      "description": "Share of the datagram bytes the library decided to send that were retransmissions of data (counted before this peer's fault filter: a dropped retransmission counts, a duplicate does not)"
     },
     "reassembly_bytes_peak": {
       "type": "integer",

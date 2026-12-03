@@ -252,6 +252,25 @@ def faults():
 
 
 @scenario
+def retransmitted_share_with_filter():
+    """A sender whose own filter drops a tenth of its datagrams reports the retransmitted share the library counted before the
+    filter (the run of the former witness: the share read a seventieth of the real one)."""
+    cfg = ["--config", FAST]
+    r = receiver("rs_r", 1, cfg)
+    s = run_peer("rs_s", cfg + ["--dest", r.dest(), "--size", "1MiB", "--count", "10", "--drop-rate", "0.10", "--seed", "3"])
+    r.wait()
+    clean(s, "share sender")
+    clean(r, "share receiver")
+    c, share = s.summary["stats"]["counters"], s.summary["retransmitted_bytes_share"]
+    check(c["filter_tx_dropped"] > 0 and c["blocks_retransmitted"] > 0, "share: the filter dropped and blocks were retransmitted")
+    check(abs(share - c["tx_decided_retransmission_bytes"] / c["tx_decided_bytes"]) <= 1e-9 * max(1, share),
+          "share: %r is not the library's retransmitted bytes over the bytes decided" % share)
+    blocks = 10 * 1024  # first transmissions of 10 messages of 1 MiB at 1024 payload bytes per block
+    real = c["blocks_retransmitted"] / (blocks + c["blocks_retransmitted"])
+    check(share > real / 2, "share: %r below half of the retransmitted block share %r" % (share, real))
+
+
+@scenario
 def seeds():
     digests = []
     for seed, extra in (("7", []), ("7", []), ("8", []), ("7", ["--drop-rate", "0.05", "--config", FAST]), ("7", ["--drop-rate", "0.05", "--config", FAST])):

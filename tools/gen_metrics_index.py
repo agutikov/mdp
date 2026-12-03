@@ -58,7 +58,7 @@ def load(path, name):
 def known_names():
     names = set(EXTRA)
     text = open(STATS_H).read()
-    for macro in ("MDP_COUNTERS", "MDP_IO_COUNTERS", "MDP_SOCKET_SIZES", "MDP_GAUGES", "MDP_PEER_GAUGES", "MDP_LATENCY_KINDS",
+    for macro in ("MDP_COUNTERS", "MDP_IO_COUNTERS", "MDP_SOCKET_SIZES", "MDP_GAUGES", "MDP_PEER_GAUGES", "MDP_LATENCY_KINDS", "MDP_RECOVERY_TIMES", "MDP_RECOVERY_COUNTS", "MDP_RECOVERY_SCALARS", "MDP_COUNT_FIELDS",
                   "MDP_LATENCY_FIELDS", "MDP_TRACE_FIELDS"):
         m = re.search(r"#define %s\(X\)((?:[^\n]*\\\n)*[^\n]*)" % macro, text)
         names |= set(re.findall(r"X\((\w+),", m.group(1)))

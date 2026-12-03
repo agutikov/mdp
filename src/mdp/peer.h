@@ -32,7 +32,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
              const mdp::endpoint& addr,
              const mdp::config& cfg,
              std::shared_ptr<mdp::reassembly_budget> budget,
-             uint64_t incarnation);
+             uint64_t incarnation,
+             mdp::recovery_set* instance_recovery);
 
     const mdp::peer_id id;
     const mdp::endpoint addr;
@@ -50,6 +51,11 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     // The latency histograms of this peer; null when config::latency_histograms is off.
     const std::unique_ptr<mdp::latency_set> latency;
+
+    // The recovery distributions of this peer; null when config::recovery_histograms is off.
+    const std::unique_ptr<mdp::recovery_set> recovery;
+    mdp::recovery_set* const instance_recovery; // the instance's, same condition
+    std::unique_ptr<mdp::recovery_tap> tap;     // what the sender window reports to
 
     // Received messages of this peer in the instance's delivery queue (changed
     // under the instance's rx_mutex).
@@ -184,8 +190,11 @@ private:
 class peer_table
 {
 public:
-    peer_table(const mdp::config& cfg, std::shared_ptr<mdp::reassembly_budget> budget, uint64_t incarnation) :
-        cfg_(cfg), budget_(std::move(budget)), incarnation_(incarnation)
+    peer_table(const mdp::config& cfg,
+               std::shared_ptr<mdp::reassembly_budget> budget,
+               uint64_t incarnation,
+               mdp::recovery_set* recovery) :
+        cfg_(cfg), budget_(std::move(budget)), incarnation_(incarnation), recovery_(recovery)
     {
     }
 
@@ -207,6 +216,7 @@ private:
     const mdp::config& cfg_;
     std::shared_ptr<mdp::reassembly_budget> budget_;
     const uint64_t incarnation_;
+    mdp::recovery_set* const recovery_;
     mdp::peer_id last_peer_id_ = 0;
     std::map<mdp::endpoint, std::shared_ptr<mdp_peer>> peer_by_addr_;
     std::map<mdp::peer_id, std::shared_ptr<mdp_peer>> peer_by_id_;

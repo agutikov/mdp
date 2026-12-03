@@ -520,34 +520,61 @@ def payload_bytes_identity(run):
 
 @check("retransmitted_share_peer_field")
 def retransmitted_share_peer_field(run):
-    """The peer's retransmitted_bytes_share agrees with the library's retransmission counters (runs without fault flags)."""
-    need(not run["faults"], "the peer's own fault flags make its share wrong")
+    """The peer's retransmitted_bytes_share is the library's retransmitted bytes over the bytes it decided to send, also when the peer's own fault filter drops or duplicates datagrams."""
     bad = []
+    seen = False
     for p in run["peers"]:
         c, s = C(p), S(p)
-        if c["tx_data_packets"] == 0:
+        if c["tx_decided_bytes"] == 0:
             continue
-        bad += predicate_retransmitted_share(c["retransmissions_data"], c["tx_data_packets"], c["tx_data_bytes"],
+        seen = True
+        bad += predicate_retransmitted_share(c["tx_decided_retransmission_bytes"], c["tx_decided_bytes"],
                                              s["retransmitted_bytes_share"], p["name"])
+    need(seen, "no peer sent a datagram")
     return bad
 
 
 @check("predicate_retransmitted_share", "predicate")
-def predicate_retransmitted_share(retransmitted_packets, data_packets, data_bytes, share, name="run"):
-    """share in [0,1], and between the least and the most the retransmitted datagrams can hold: each is at least a header and a byte, and the others of the data datagrams keep at least that much."""
+def predicate_retransmitted_share(retransmitted_bytes, bytes_decided, share, name="run"):
+    """The share is exactly the retransmitted bytes over the bytes the library decided to send, and lies in [0, 1]."""
     bad = []
-    if not (0 <= share <= 1):
-        bad.append("%s: share %.6f outside [0, 1]" % (name, share))
-    if retransmitted_packets == 0:
-        if share != 0:
-            bad.append("%s: share %.6f without a retransmission" % (name, share))
+    if retransmitted_bytes > bytes_decided:
+        bad.append("%s: %d retransmitted bytes of %d decided" % (name, retransmitted_bytes, bytes_decided))
         return bad
-    smallest = HEADER + 1
-    lo = retransmitted_packets * smallest / data_bytes
-    hi = (data_bytes - (data_packets - retransmitted_packets) * smallest) / data_bytes
-    if share < lo or share > hi:
-        bad.append("%s: share %.6f outside [%.6f, %.6f] for %d retransmitted of %d data datagrams" %
-                   (name, share, lo, hi, retransmitted_packets, data_packets))
+    if not (0 <= share <= 1):
+        bad.append("%s: share %.9f outside [0, 1]" % (name, share))
+    want = retransmitted_bytes / bytes_decided if bytes_decided else 0.0
+    if not close(share, want, rel=1e-8, absolute=1e-12):
+        bad.append("%s: share %.9f, the library's counters say %d / %d = %.9f" % (name, share, retransmitted_bytes, bytes_decided, want))
+    return bad
+
+
+@check("decided_counters_consistent")
+def decided_counters_consistent(run):
+    """What the library decides to send, counted before the packet filter, agrees with what it handed to the kernel and with what the filter did: tx = decided - dropped + duplicated; without a filter they are equal."""
+    bad = []
+    for p in run["peers"]:
+        c = C(p)
+        for label, k in scopes(p):
+            w = "%s %s" % (p["name"], label)
+            if k["tx_decided_retransmission_packets"] < k["retransmissions_data"]:
+                bad.append("%s: %d retransmissions decided, %d sent" %
+                           (w, k["tx_decided_retransmission_packets"], k["retransmissions_data"]))
+            if k["tx_decided_retransmission_packets"] > k["tx_decided_packets"] or k["tx_decided_retransmission_bytes"] > k["tx_decided_bytes"]:
+                bad.append("%s: more retransmissions decided than datagrams" % w)
+            if k["tx_decided_retransmission_bytes"] < (HEADER + 1) * k["tx_decided_retransmission_packets"]:
+                bad.append("%s: %d retransmitted bytes for %d datagrams" % (w, k["tx_decided_retransmission_bytes"], k["tx_decided_retransmission_packets"]))
+            if k["tx_decided_bytes"] < HEADER * k["tx_decided_packets"]:
+                bad.append("%s: %d bytes decided for %d datagrams" % (w, k["tx_decided_bytes"], k["tx_decided_packets"]))
+        if not p["s"]["drain_completed"]:
+            continue
+        if c["tx_packets"] != c["tx_decided_packets"] - c["filter_tx_dropped"] + c["filter_duplicated"]:
+            bad.append("%s: %d datagrams sent, %d decided, %d dropped and %d duplicated by the filter" %
+                       (p["name"], c["tx_packets"], c["tx_decided_packets"], c["filter_tx_dropped"], c["filter_duplicated"]))
+        if not (c["filter_tx_dropped"] or c["filter_duplicated"] or c["filter_delayed"] or c["filter_corrupted"]):
+            if c["tx_bytes"] != c["tx_decided_bytes"] or c["retransmissions_data"] != c["tx_decided_retransmission_packets"]:
+                bad.append("%s: without a filter tx_bytes %d / retransmissions %d differ from decided %d / %d" %
+                           (p["name"], c["tx_bytes"], c["retransmissions_data"], c["tx_decided_bytes"], c["tx_decided_retransmission_packets"]))
     return bad
 
 
@@ -827,7 +854,7 @@ def predicate_unavailable_is_not_zero(value, available):
 def predicate_cases():
     """Good and violating example for every predicate check: (id, good args, bad args)."""
     return [
-        ("predicate_retransmitted_share", (10, 100, 104000, 0.1), (673, 7230, 7_550_000, 0.001146)),
+        ("predicate_retransmitted_share", (10_400, 104_000, 0.1), (673 * 1044, 7_550_000, 0.001146)),
         ("predicate_socket_drops_explain_loss", (5, 9), (12, 9)),
         ("predicate_retry_count_conservation", ({0: 90, 1: 8, 2: 2}, 12, 100), ({0: 90, 1: 8, 2: 2}, 13, 100)),
         ("predicate_recovery_time_bounds", (1.0, 1.25, 0.2, 10, 3), (1.0, 1.05, 0.2, 10, 3)),
