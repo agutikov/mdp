@@ -98,6 +98,8 @@ struct connection
     bool eof = false;
     bool eos_seen = false;
     uint32_t peer_src = 0;
+    uint64_t resp_seq =
+        0; // the responses sent on this connection: each requester's verifier expects its own stream, 1, 2, 3 ...
 };
 
 class tcp_baseline
@@ -316,7 +318,7 @@ private:
         bench::report rep;
         if (bench::get_report(msg, rep)) {
             acc_.wire_rx_report(4 + msg.size());
-            acc_.apply_report(rep);
+            acc_.apply_report(rep, c.id);
             return;
         }
         acc_.wire_rx_data(4 + msg.size());
@@ -341,7 +343,7 @@ private:
             acc_.spend_work();
             frame fr = make_frame(msg.size());
             acc_.build(
-                std::span<std::byte>(fr.mem.get(), msg.size()), payload::kind::response, ++resp_seq_, r.h.seq, r.h.send_ts);
+                std::span<std::byte>(fr.mem.get(), msg.size()), payload::kind::response, ++c.resp_seq, r.h.seq, r.h.send_ts);
             acc_.sent_response(msg.size());
             queue_message(c, std::move(fr));
         }
@@ -435,7 +437,6 @@ private:
     std::vector<std::pair<std::unique_ptr<std::byte[]>, size_t>> pool_; // buffers of frames written, for the next ones
     bool stop_ = false;
     std::string errors_;
-    uint64_t resp_seq_ = 0;
     uint32_t responder_src_ = 0;
     uint64_t open_ = 0; // requests sent and not answered (TCP answers in order and none is lost)
 };

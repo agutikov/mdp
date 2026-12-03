@@ -381,8 +381,49 @@ def iperf_checks():
             check(tx["tx_payload_bytes"] == rx["stats"]["counters"]["rx_bytes"], "iperf tcp: bytes the client wrote are the bytes the server read")
 
 
+def two_requesters():
+    """F-036: a responder with two requesters numbers the responses of each in its own stream: every verdict of all three processes holds
+    (one counter for the process made each requester see the numbers of the other's responses as gaps)."""
+    for name, exe, lossless in (("udp_mmsg", UDP, False), ("tcp_framed", TCP, True)):
+        print("== %s with two requesters" % name)
+        ld = load(pattern="reqresp", size="4KiB", count=300, outstanding=8)
+        runs[0] += 1
+        base = os.path.join(WORK, "run%d" % runs[0])
+        os.makedirs(base)
+
+        def cmd(tag, extra):
+            return [exe, "--json", os.path.join(base, tag + ".json"), "--csv", os.path.join(base, tag + ".csv"),
+                    "--verdicts", os.path.join(base, tag + ".verdicts.json"), "--drain-timeout", "20s", "--linger", "150ms"] + list(extra)
+
+        rx = subprocess.Popen(cmd("r", ["--listen", LOCAL + ":0", "--expect-sources", "2"] + ld["common"]), stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True)
+        line = rx.stdout.readline()
+        m = re.search(r"listening on \S+:(\d+)", line)
+        if not m:
+            rx.kill()
+            check(False, "%s: no listening line: %r" % (name, line))
+            continue
+        dest = ["--dest", "%s:%s" % (LOCAL, m.group(1))]
+        txs = [subprocess.Popen(cmd("s%d" % i, ["--listen", LOCAL + ":0"] + dest + ld["common"] + ld["sender"]), stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True) for i in (1, 2)]
+        outs = [t.communicate(timeout=120)[0] for t in txs]
+        rout, _ = rx.communicate(timeout=120)
+        for tag, code, out in (("s1", txs[0].returncode, outs[0]), ("s2", txs[1].returncode, outs[1]), ("r", rx.returncode, line + (rout or ""))):
+            d = {"code": code, "out": out, "csv": os.path.join(base, tag + ".csv")}
+            for key, ext in (("s", ".json"), ("v", ".verdicts.json")):
+                path = os.path.join(base, tag + ext)
+                d[key] = json.load(open(path)) if os.path.exists(path) else None
+            if not validate(d, "%s two requesters %s" % (name, tag)):
+                continue
+            check(d["v"]["failed"] == [], "%s two requesters %s: every verdict holds, failed: %r" % (name, tag, d["v"]["failed"]))
+            check(code == 0, "%s two requesters %s: exit status 0, was %s" % (name, tag, code))
+            if tag != "r":
+                check(d["s"]["responses_received"] == 300, "%s two requesters %s: every request answered: %r" % (name, tag, d["s"]["responses_received"]))
+
+
 def main():
     native_matrix()
+    two_requesters()
     corruption()
     known_cost()
     cpu_figures()

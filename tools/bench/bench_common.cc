@@ -319,14 +319,28 @@ report account::make_report(uint32_t src, int cls) const
     return r;
 }
 
-void account::apply_report(const report& r)
+void account::apply_report(const report& r, uint64_t from)
 {
-    // What the peer got of what this process sent: the load, the responses and the end marker; the rest is lost.
-    const uint64_t confirmed = std::min<uint64_t>(app_sent_, r.good + r.eos_seen);
+    // What each peer got of what this process sent to it: the load, the responses and the end marker; the rest is lost. A
+    // responder with several requesters hears from each of them, once about its own responses: the counts add over the peers (a
+    // later report of a peer replaces its earlier one).
+    reports_[from] = r;
+    uint64_t good = 0, eos = 0;
+    for (const auto& [peer, rep] : reports_) {
+        good += rep.good;
+        eos += rep.eos_seen;
+    }
+    const uint64_t confirmed = std::min<uint64_t>(app_sent_, good + eos);
     app_confirmed_ = confirmed;
-    confirmed_load_ = std::min<uint64_t>(tx_msgs_, r.good);
+    confirmed_load_ = std::min<uint64_t>(tx_msgs_, good);
     app_timed_out_ = app_sent_ - confirmed;
-    report_applied_ = true;
+}
+
+bool account::report_applied() const
+{
+    // One report from the peer a sender talks to; from every expected requester for a responder.
+    const uint64_t needed = o_.sends() ? 1 : std::max<uint64_t>(1, static_cast<uint64_t>(o_.expect_sources));
+    return reports_.size() >= needed;
 }
 
 bool account::sources_complete() const

@@ -170,9 +170,10 @@ public:
     // ---- reports
     // The report of the stream of source `src` (class 0: data and requests, 1: responses) that this process received.
     report make_report(uint32_t src, int cls) const;
-    // The peer's report on what this process sent: those messages are confirmed, the rest were lost.
-    void apply_report(const report& r);
-    bool report_applied() const { return report_applied_; }
+    // The report of peer `from` on what this process sent it: those messages are confirmed, the rest were lost.
+    void apply_report(const report& r, uint64_t from);
+    // The reports expected have arrived: one from the peer of a sender, one from each expected source for a responder.
+    bool report_applied() const;
     uint64_t app_sent() const { return app_sent_; }
     // The end of stream announced by every expected source and everything announced arrived.
     bool sources_complete() const;
@@ -230,7 +231,7 @@ private:
     uint64_t sendmmsg_calls_ = 0, sendmmsg_datagrams_ = 0, recvmmsg_calls_ = 0, recvmmsg_datagrams_ = 0,
              reassemblies_expired_ = 0;
     uint64_t gauge_incomplete_ = 0, gauge_reassembly_ = 0;
-    bool report_applied_ = false;
+    std::map<uint64_t, report> reports_; // by the peer that sent it
     uint64_t socket_receive_buffer_ = 0, socket_send_buffer_ = 0, max_datagram_on_wire_ = 0;
 
     mdp::histogram rtt_, oneway_;

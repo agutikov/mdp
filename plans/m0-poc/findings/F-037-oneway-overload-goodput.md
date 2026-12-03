@@ -5,10 +5,9 @@
 
 One-way 1 KiB messages (`tools/bench/sweeps/offered_load_iops.toml`, 4 CPUs, loopback). Up to 100 % of the calibrated closed-loop rate the library delivers what is offered
 (`python3 tools/bench/overload.py runs offered_load_iops`: 238 700 messages/s at 100 %). At 150 % (overload) it delivers 143 000: 0.60 of the closed-loop rate, 0.40 of the offered; the framed TCP
-and the raw UDP baselines deliver 0.99 and 1.0 of their closed-loop rate at the same point (they cannot do more: the same loop, 0.66 of 150 %). In the sender's record: 65 786 000 retries of a full
-send queue in one run (`send_queue_full_retries`; none at 100 %), the generator thread `peer-gen` takes 20.8 CPU s of the process's 31.9 over the 12 s on 4 CPUs (8.0 of 14.3 at 100 %), 713 000 of the
-4 248 000 data datagrams are sent again (`retransmissions_data`; none at 100 %, 17 %), and the queue stands at its limit (34 000 messages pending, the 65 536-packet bound
-`max_enqueued_packets`). Memory is bounded (every verdict holds, 131 MiB resident at the sender, 189 at the responder); the drain after the load ends takes 1.3 s against 0.5 s.
+and the raw UDP baselines deliver 0.99 and 1.0 of their closed-loop rate at the same point (they cannot do more: the same loop, 0.66 of 150 %). In the sender's records (median of 5): 49.9 million retries of a full
+send queue (`send_queue_full_retries`; none at 100 %) and 34 000 messages pending at the peak of the queue (the bound is 65 536 packets, `max_enqueued_packets`); in repeat 1 the generator thread `peer-gen` takes 20.8 CPU s of the
+process's 31.9 over the 12 s on 4 CPUs (8.0 of 14.3 at 100 %) and 713 000 of the 4 248 000 data datagrams are sent again (`retransmissions_data`; none at 100 %, 17 %). Memory is bounded (every verdict holds, 131 MiB resident at the sender, 189 at the responder); the drain after the load ends takes 1.3 s against 0.5 s.
 
 ```
 $ tools/witnesses/F-037/run.sh

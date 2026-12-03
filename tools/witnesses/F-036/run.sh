@@ -3,7 +3,7 @@
 # baseline with two requesters on one responder (16 requests open each, 4 KiB, offered 150 % of their calibrated rate). Every request is answered
 # and every response arrives, but each requester sees only every second response number: the responder numbers its responses in ONE
 # sequence for all connections, and each requester's verifier expects its own stream without a gap. The two verdicts that carry it are printed per
-# process (other verdicts, such as the framed TCP's bounded_memory at overload, are not the witness's). Takes about a minute. The runs go to a scratch directory that is removed.
+# process (before the fix: yes, yes, yes; after it: no, no, no) (other verdicts, such as the framed TCP's bounded_memory at overload, are not the witness's). Takes about a minute. The runs go to a scratch directory that is removed.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 d=$(mktemp -d /tmp/f036.XXXXXX)

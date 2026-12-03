@@ -336,7 +336,7 @@ private:
             bench::report r;
             if (bench::get_report(std::span<const std::byte>(d + header_size, bench::report_body_size), r)) {
                 acc_.wire_rx_report(len);
-                acc_.apply_report(r);
+                acc_.apply_report(r, address_ref(from));
                 return;
             }
         }
@@ -454,7 +454,7 @@ private:
             }
         } else if (r.h.k == payload::kind::request && o_.responder()) {
             acc_.spend_work();
-            const uint64_t seq = ++resp_seq_;
+            const uint64_t seq = ++resp_seq_[address_ref(from)]; // one stream of responses per requester
             auto buf = next_slot(msg.size());
             acc_.build(buf, payload::kind::response, seq, r.h.seq, r.h.send_ts);
             acc_.sent_response(buf.size());
@@ -508,7 +508,8 @@ private:
     uint64_t held_ = 0;
     int64_t last_expire_ns_ = 0;
 
-    uint64_t resp_seq_ = 0;
+    std::map<uint64_t, uint64_t>
+        resp_seq_; // by requester address: each requester's verifier expects its own stream, 1, 2, 3 ...
     uint32_t responder_src_ = 0;
     std::unordered_map<uint64_t, int64_t> open_; // requests sent and not answered
     std::deque<std::pair<uint64_t, int64_t>> order_;
