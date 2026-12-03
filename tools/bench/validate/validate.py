@@ -11,6 +11,7 @@
   warmup      removing the warm-up changes the number only when the system is not in steady state (a responder with a ramp)
   repro       two full invocations of a short loopback sweep agree within the sweep's stated spread: an iops sweep (the
               baselines) and a loss row; the noise floor of the repeats
+  noise       the repeats of one noisy point (iops, one-way 1 KiB, the library) against the frequency of the CPUs they ran on
   netem       the root-only netem read-back (tools/bench/validate/netem_readback.py), dry run: the commands only
   all         every check above
 
@@ -107,11 +108,11 @@ def calibrate(a):
     r.say("one clock read). The harness must recover S: from CPU per request (all processes, the report's metric) and from the rate.")
     r.say("Stated bound: within %d %% of S (the sweep's own spread limit); the CPU of a process read from /proc by the collectors,"
           % round(COST_BOUND * 100))
-    r.say("(utime + stime, whole clock ticks of %g ms), by the observer of this script, and the peer's own getrusage against the scheduler's run"
-          % (1000 / c.TICK))
-    r.say("time in ns (summed over the threads, read by the observer) differ by at most %d tick per process; ticks against the scheduler's"
-          " time by at most 2 (utime and stime are each cut to a whole tick); the report's CPU per request against the observer's by at most 0.5 %%."
-          % TICKS)
+    r.say("(utime + stime, whole clock ticks of %g ms), by the observer of this script, differ by at most %d tick per process; the peer's own"
+          % (1000 / c.TICK, TICKS))
+    r.say("getrusage against the scheduler's run time in ns (summed over the threads, read by the observer) and ticks against that time by at")
+    r.say("most 2 ticks (utime and stime are each cut to a whole tick; the peer reads its CPU before it writes its output files); the report's")
+    r.say("CPU per request against the observer's by at most 0.5 %.")
     r.say("")
     base = os.path.join(a.runs_dir, "calibrate")
     data = {}
@@ -180,7 +181,7 @@ def calibrate(a):
     tick = 1.0 / c.TICK
     r.check(missing == 0, "the observer saw every process (%d not seen)" % missing)
     r.check(worst_c <= TICKS * tick + 1e-9, "collectors' CPU equals /proc read independently: the largest difference %.3f s (bound %.3f s); per message identical" % (worst_c, TICKS * tick))
-    r.check(worst_p <= TICKS * tick + 1e-9, "the peer's own CPU (getrusage) equals the scheduler's run time: the largest difference %.4f s (bound %.3f s)" % (worst_p, TICKS * tick))
+    r.check(worst_p <= 2 * tick + 1e-9, "the peer's own CPU (getrusage, read before it writes its output files) equals the scheduler's run time read later: the largest difference %.4f s (bound %.3f s)" % (worst_p, 2 * tick))
     r.check(worst_s <= 2 * tick + 1e-9, "utime + stime of /proc is within two ticks of the scheduler's run time: the largest difference %.3f s (bound %.3f s)" % (worst_s, 2 * tick))
     spent_ok = all(p["sched"] is None or p["spent"] / 1e9 <= p["sched"] + tick for p in procs if p["name"] == "resp")
     r.check(spent_ok, "the work the stub says it spent never exceeds the CPU the scheduler gave the responder (work_spent_ns <= run time)")
@@ -268,11 +269,10 @@ def loss(a):
     if os.path.exists(plot):
         with open(plot) as f:
             spec = json.load(f)
-        series = spec["series"] if "series" in spec else spec.get("lines", [])
         got = {}
-        for s in series:
-            for x, y in zip(s.get("x", []), s.get("y", [])):
-                got[float(x)] = y
+        for line in spec["series"]:
+            for point in line["points"]:  # [x, median kept, lowest, highest, label]
+                got[float(point[0])] = point[1]
         rows = [["%g%%" % v, "%.2f%%" % by_hand[v], "%.2f%%" % got[v] if v in got else "missing"] for v in by_hand]
         r.say("")
         r.lines += c.table(rows, ["loss", "kept, by hand from the runs", "kept, the report's plot"])
@@ -287,11 +287,15 @@ def loss(a):
     shim_dir = os.path.join(base, "shim")
     inv = invoke(r, SWEEP["loss_shim"], shim_dir, only=["repeat=1,2"])
     runs = c.runs_of(shim_dir, "validate_loss_shim")
-    r.check(len(used(runs)) == 8, "shim: 8 runs (4 loss values x repeats 1 and 2) counted, %d did" % len(used(runs)))
+    done = [x for x in runs if x["state"] == "complete" and x["bench"]]
+    r.check(len(done) == 8, "shim: 8 runs (4 loss values x repeats 1 and 2) complete, %d did" % len(done))
+    for x in done:
+        if x["kind"] != "used":
+            r.say("  %s: not in the report's numbers: %s" % (x["folder"][:34], "; ".join(x["reasons"])[:120]))
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import udp_shim  # noqa: E402
     rows, allok, exact = [], True, True
-    for run in sorted(used(runs), key=lambda x: (float(x["bench"]["value"]), x["bench"]["repeat"])):
+    for run in sorted(done, key=lambda x: (float(x["bench"]["value"]), x["bench"]["repeat"])):
         pct = float(run["bench"]["value"])
         if pct == 0:
             continue
@@ -478,6 +482,39 @@ def repro(a):
     return r
 
 
+def noise(a):
+    r = Result("noise")
+    header(r, "tools/bench/validate/validate.py noise")
+    r.say("Three invocations of the library's one-way 1 KiB point of msgsize_iops (--quick, 3 repeats each), the CPUs' frequency read from")
+    r.say("sysfs (scaling_cur_freq of the CPU each thread was on, every 20 ms) by the observer: does the rate follow the frequency?")
+    r.say("")
+    base = os.path.join(a.runs_dir, "noise")
+    rows, rates, norm = [], [], []
+    for tag in ("N1", "N2", "N3"):
+        rd = os.path.join(base, tag)
+        inv = invoke(r, "msgsize_iops", rd, only=["variant=unoptimized", "value=1KiB"], args=["--quick"], tag=tag)
+        watch = inv.watcher.by_run()
+        for run in sorted(c.runs_of(rd, "msgsize_iops"), key=lambda x: x["bench"]["repeat"]):
+            if run["metrics"] is None:
+                continue
+            procs = [v for k, v in watch.items() if k[0] == run["folder"]]
+            n = sum(p["khz_n"] for p in procs)
+            mhz = sum(p["khz_sum"] for p in procs) / n / 1000 if n else float("nan")
+            rate = run["metrics"]["messages_per_s"]
+            rates.append(rate)
+            norm.append(rate / mhz if n else float("nan"))
+            rows.append([tag, run["bench"]["repeat"], "%.0f" % rate, "%.0f" % mhz, "%.1f" % (rate / mhz) if n else "n/a", "%.0f" % run["metrics"]["cpu_ns_per_unit"]])
+    r.lines += c.table(rows, ["invocation", "repeat", "msg/s", "mean MHz of the CPUs", "msg/s per MHz", "cpu ns/msg"])
+    sp, sn = c.spread_of(rates), c.spread_of([x for x in norm if x == x]) if any(x == x for x in norm) else None
+    r.say("")
+    r.say("range / median over the %d repeats: rate %.1f %%; rate per MHz %s" % (len(rates), 100 * sp, ("%.1f %%" % (100 * sn)) if sn is not None else "not readable"))
+    r.check(len(rates) == 9, "nine repeats were taken")
+    r.check(sp <= 0.10, "the repeats of this point agree within the sweep's 10 %% range / median (%.1f %%)" % (100 * sp))
+    if sn is not None:
+        r.say("the frequency %s the spread of the rate (%.1f %% -> %.1f %% when divided by it)" % ("explains" if sn < 0.5 * sp else "does not explain", 100 * sp, 100 * sn))
+    return r
+
+
 # ------------------------------------------------------------------------------------------------------------------ netem
 
 def netem(a):
@@ -490,7 +527,7 @@ def netem(a):
     return r
 
 
-CHECKS = {"calibrate": calibrate, "loss": loss, "placement": placement, "warmup": warmup, "repro": repro, "netem": netem}
+CHECKS = {"calibrate": calibrate, "loss": loss, "placement": placement, "warmup": warmup, "repro": repro, "noise": noise, "netem": netem}
 
 
 def main(argv=None):

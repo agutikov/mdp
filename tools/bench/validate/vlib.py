@@ -185,7 +185,7 @@ class Watch(threading.Thread):
     """Reads /proc, on its own, for the processes of a run: those whose command line has `--json` and the marker (the runs
     directory of the invocation). Per process (named by its `--json NAME.json` file) it keeps the largest CPU time seen
     (utime + stime in clock ticks, and the scheduler's run time in ns summed over its threads), every `Cpus_allowed_list` and
-    the CPUs its threads were seen on. Samples of the stages before the program (setpriv, taskset) are skipped."""
+    the CPUs its threads were seen on, and the mean frequency of those CPUs when sampled (khz_sum / khz_n). Samples of the stages before the program (setpriv, taskset) are skipped."""
 
     PRE = ("setpriv", "taskset", "ip", "stdbuf")
 
@@ -232,7 +232,7 @@ class Watch(threading.Thread):
                 name = os.path.basename(path)
                 name = name[:-5] if name.endswith(".json") else name
                 rec = self.procs.setdefault(pid, {"name": name, "run": os.path.basename(os.path.dirname(path)), "argv": argv, "samples": 0, "ticks": 0, "sched_ns": 0, "allowed": set(),
-                                                  "cpus_seen": set(), "threads": set(), "comm": None})
+                                                  "cpus_seen": set(), "threads": set(), "comm": None, "khz_sum": 0, "khz_n": 0})
             self.read_into(pid, rec)
 
     def read_into(self, pid, rec):
@@ -260,6 +260,10 @@ class Watch(threading.Thread):
             try:
                 t = stat_fields(open("/proc/%d/task/%s/stat" % (pid, tid)).read())
                 rec["cpus_seen"].add(t["processor"])
+                khz = read("/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq" % t["processor"])
+                if khz and khz.isdigit():
+                    rec["khz_sum"] += int(khz)
+                    rec["khz_n"] += 1
                 rec["threads"].add((int(tid), t["comm"]))
                 s = read("/proc/%d/task/%s/schedstat" % (pid, tid))
                 sched += int(s.split()[0]) if s else 0
