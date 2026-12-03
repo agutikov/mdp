@@ -6,6 +6,70 @@ its coverage by hand). Status of an entry: the best status of the files that cov
 without the owner's setup. `needs owner hardware`: namespaces, netem, offloads, sysctl or hosts that the owner
 provides. `out`: not a configuration of the library, with the reason.
 
+## Summary
+
+### The primary workload first (class `reqresp`)
+
+| File | Status | Varies | Values | Variants | Environment | Needs |
+| --- | --- | --- | --- | --- | --- | --- |
+| `reqresp_burst_loss` | ready | burst_loss | 4 | unoptimized | loopback | - |
+| `reqresp_cores` | ready | cores | 5 | unoptimized, tcp_framed, udp_mmsg | loopback | - |
+| `reqresp_duplication` | ready | duplication | 5 | unoptimized | loopback | - |
+| `reqresp_incast` | ready | peers | 7 | unoptimized, tcp_framed | loopback | - |
+| `reqresp_loss` | ready | loss | 4 | unoptimized | loopback | - |
+| `reqresp_mixed_transfer_256mib` | ready | transfer | 2 | unoptimized | loopback | - |
+| `reqresp_mixed_transfer_64mib` | ready | transfer | 2 | unoptimized | loopback | - |
+| `reqresp_offered_load` | ready | offered_load | 7 | unoptimized, tcp_framed, udp_mmsg | loopback | - |
+| `reqresp_outage` | ready | outage | 4 | unoptimized | loopback | - |
+| `reqresp_outstanding_mtu1500` | ready | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | loopback | - |
+| `reqresp_outstanding_mtu9000` | ready | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | loopback | - |
+| `reqresp_peer_restart` | ready | peer_restart | 3 | unoptimized | loopback | - |
+| `reqresp_read_outstanding` | ready | outstanding | 13 | unoptimized | loopback | - |
+| `reqresp_recovery_burst` | ready | burst_drop | 5 | unoptimized | loopback | - |
+| `reqresp_reordering` | ready | reorder | 5 | unoptimized | loopback | - |
+| `reqresp_size` | ready | size | 6 | unoptimized, tcp_framed, udp_mmsg | loopback | - |
+| `reqresp_size_boundary` | ready | size | 2 | unoptimized, tcp_framed | loopback | - |
+| `reqresp_topology` | ready | topology | 4 | unoptimized, tcp_framed | loopback | - |
+| `reqresp_write_outstanding` | ready | outstanding | 13 | unoptimized | loopback | - |
+| `reqresp_heterogeneous` | needs owner hardware | heterogeneous | 4 | unoptimized, tcp_framed | netns | O-067 |
+| `reqresp_loss_netns` | needs owner hardware | loss | 4 | unoptimized, tcp_framed | netns | O-067 |
+| `reqresp_offload` | needs owner hardware | offload | 2 | unoptimized, tcp_framed, udp_mmsg | netns | O-067 |
+| `reqresp_outstanding_netns` | needs owner hardware | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | netns | O-067 |
+| `reqresp_outstanding_physical` | needs owner hardware | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | physical | O-005 |
+| `reqresp_rtt` | needs owner hardware | rtt | 7 | unoptimized, tcp_framed | netns | O-067 |
+| `reqresp_sockbuf` | needs owner hardware | sockbuf | 4 | unoptimized, udp_mmsg | loopback | O-067 |
+
+### Each row of the ideas' table
+
+| Row | Entries | Ready | Needs owner hardware | Out | The entries that are not ready |
+| --- | --- | --- | --- | --- | --- |
+| Protocol | 4 | 4 | 0 | 0 | - |
+| TCP buffer | 1 | 1 | 0 | 0 | - |
+| Message size | 10 | 10 | 0 | 0 | - |
+| Network MTU | 4 | 1 | 2 | 1 | 576 (out); 1500 (O-067); 9000 (O-067) |
+| Packet loss | 12 | 12 | 0 | 0 | - |
+| RTT | 7 | 0 | 7 | 0 | Native (O-067); 0.1 (O-067); 0.5 (O-067); 1 (O-067); 5 (O-067); 10 (O-067); 50 ms (O-067) |
+| Peer count | 7 | 7 | 0 | 0 | - |
+| CPU cores | 5 | 5 | 0 | 0 | - |
+| Socket buffers | 4 | 0 | 4 | 0 | 128 KiB (O-067); 1 MiB (O-067); 4 MiB (O-067); 16 MiB (O-067) |
+| Topology | 4 | 4 | 0 | 0 | - |
+| Traffic pattern | 3 | 3 | 0 | 0 | - |
+| Offered load | 7 | 7 | 0 | 0 | - |
+| Offloading | 2 | 0 | 2 | 0 | enabled (O-067); disabled (O-067) |
+| Environment | 3 | 1 | 2 | 0 | veth/network namespaces (O-067); physical network (O-005) |
+| Additional scenarios | 6 | 5 | 1 | 0 | heterogeneous network conditions (O-067) |
+
+### What the owner provides
+
+A run that needs it is refused by the runner (`needs owner environment`) until `tools/env` reads back the state; the
+agent never sets it up. Every run on a host that is not on mains power in the `performance` profile is `orientation
+only` whatever the sweep is: that profile is the owner's too.
+
+| Needs (owner-ledger ids) | Files | Why | Entries covered by no `ready` file |
+| --- | --- | --- | --- |
+| O-005 | `reqresp_outstanding_physical` | needs two hosts and a physical link that the owner provides | 1 |
+| O-067 | `loss_wide_netns`, `mtu_netns`, `offload_iops`, `reqresp_heterogeneous`, `reqresp_loss_netns`, `reqresp_offload`, `reqresp_outstanding_netns`, `reqresp_rtt`, `reqresp_sockbuf`, `sockbuf_iops` | buffers above net.core.rmem_max need tools/env/sysctl.sh up (root); needs the namespaces and netem of tools/env, which the owner runs (root) | 17 |
+
 ## Protocol
 
 Ideas: TCP, raw UDP, batched UDP, MDP

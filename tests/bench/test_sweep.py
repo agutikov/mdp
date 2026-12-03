@@ -497,6 +497,17 @@ def matrix():
     check(table[("Packet loss", "0.1%")][0] == "ready", "loss 0.1 % runs through the filter")
     check(table[("Network MTU", "576")][0] == "out", "MTU 576 is out")
     check(table[("Protocol", "raw UDP")][0] == "ready" and table[("Traffic pattern", "request-response")][0] == "ready", "protocol and pattern rows")
+    # the summary: one line per row of the ideas' table, counts that add up, the owner's needs named from the files
+    text = "\n".join(coverage.summary(rows, sweeps))
+    for row, res in coverage.compute(rows, sweeps):
+        line = [l for l in text.splitlines() if l.startswith("| %s | " % row["ideas_parameter"])]
+        check(len(line) == 1, "%s: one summary line" % row["ideas_parameter"])
+        cells = [c.strip() for c in line[0].strip("|").split("|")]
+        check(int(cells[1]) == len(res) and sum(int(c) for c in cells[2:5]) == len(res), "%s: ready + needs + out = entries: %s" % (row["ideas_parameter"], cells))
+    check(text.index("`reqresp_burst_loss`") < text.index("### Each row"), "the primary workload's files come first")
+    check("| O-005 | `reqresp_outstanding_physical` |" in text and "| O-067 |" in text, "what the owner provides is named by ledger id")
+    p = subprocess.run([sys.executable, os.path.join(sw.HERE, "coverage.py"), "--summary"], capture_output=True, text=True)
+    check(p.returncode == 0 and p.stdout.strip() == text.strip(), "coverage.py --summary prints the summary")
     # the committed table is what the generator writes
     with open(coverage.COVERAGE, encoding="utf-8") as f:
         check(f.read() == coverage.render(rows, sweeps), "sweeps/COVERAGE.md is what coverage.py writes")
