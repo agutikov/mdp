@@ -1,0 +1,1 @@
++ ip netns exec mdp-a tc qdisc replace dev mdp-a0 root netem delay 25ms

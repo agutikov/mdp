@@ -1,0 +1,2 @@
++ ip netns exec mdp-a tc qdisc replace dev mdp-a0 root netem loss gemodel 1% 20% 90% 0.5%
++ ip netns exec mdp-b tc qdisc replace dev mdp-b0 root netem loss gemodel 1% 20% 90% 0.5%

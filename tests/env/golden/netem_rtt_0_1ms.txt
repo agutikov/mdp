@@ -1,0 +1,2 @@
++ ip netns exec mdp-a tc qdisc replace dev mdp-a0 root netem delay 50us
++ ip netns exec mdp-b tc qdisc replace dev mdp-b0 root netem delay 50us

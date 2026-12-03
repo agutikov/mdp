@@ -1,0 +1,2 @@
++ ip netns del mdp-a
++ ip netns del mdp-b

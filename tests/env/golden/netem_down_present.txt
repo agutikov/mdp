@@ -1,0 +1,2 @@
++ ip netns exec mdp-a tc qdisc del dev mdp-a0 root
++ ip netns exec mdp-b tc qdisc del dev mdp-b0 root

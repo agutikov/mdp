@@ -1,0 +1,3 @@
++ sysctl -w 'net.ipv4.udp_mem=1 2 3'
++ sysctl -w net.core.busy_poll=50
++ sysctl -w net.core.busy_read=50

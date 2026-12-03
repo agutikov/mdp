@@ -1,0 +1,4 @@
+run as root: cpupower frequency-set -g performance
+run as root: echo performance | tee /sys/firmware/acpi/platform_profile
+run as root: echo 1 | tee /sys/devices/system/cpu/intel_pstate/no_turbo
+run as root: echo off | tee /sys/devices/system/cpu/smt/control

@@ -1,0 +1,2 @@
++ ip netns exec mdp-a tc qdisc replace dev mdp-a0 root netem delay 20ms 1ms loss random 0.5% duplicate 0.1% reorder 10% rate 1gbit
++ ip netns exec mdp-b tc qdisc replace dev mdp-b0 root netem delay 20ms 1ms loss random 0.5% duplicate 0.1% reorder 10% rate 1gbit

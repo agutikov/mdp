@@ -1,0 +1,8 @@
++ ip -n mdp-a addr replace 10.78.0.1/24 dev mdp-a0
++ ip -n mdp-b addr replace 10.78.0.2/24 dev mdp-b0
++ ip -n mdp-a link set dev mdp-a0 mtu 9000 up
++ ip -n mdp-b link set dev mdp-b0 mtu 9000 up
++ ip -n mdp-a link set dev lo up
++ ip netns exec mdp-a sysctl -qw net.ipv6.conf.all.disable_ipv6=1
++ ip -n mdp-b link set dev lo up
++ ip netns exec mdp-b sysctl -qw net.ipv6.conf.all.disable_ipv6=1

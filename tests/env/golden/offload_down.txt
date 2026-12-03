@@ -1,0 +1,2 @@
++ ip netns exec mdp-a ethtool -K mdp-a0 gso on tso on gro on tx-udp-segmentation off
++ rm -f STATE/offload-mdp-a-mdp-a0
