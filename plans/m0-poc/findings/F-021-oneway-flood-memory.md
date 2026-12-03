@@ -41,3 +41,19 @@ added to the hard bound by its high-water mark, and the growth fit subtracts the
 of either is still found, an explicit `--rss-limit` still limits the memory itself), the mutation `leak_buffer` is still caught
 (`tests/mutation`, `verdict_fixtures`), and the heavy scenario `oneway_flood_memory` of `tests/peer/run_peer_tests.py` (3 million
 messages). The library is unchanged; the retention of the entries is a protocol parameter (O-095).
+
+**After the fix** (orientation only: profile `balanced`, governor `powersave`; a clean tree at the fixing commit; 3 repeats, 10 s):
+
+```
+$ tools/bench/run.py msgsize_iops --only variant=unoptimized,tcp_framed --only value=64,1024 --only repeat=1,2,3 --runs-dir RUNS    # 12 complete, none with verdict_failed
+$ tools/bench/report.py RUNS --out OUT --orientation
+msgsize_iops   class iops   4 points; runs: 12 used, 0 excluded, 0 not run, 0 damaged; ORIENTATION ONLY
+| 64B  | unoptimized | orientation only | 3 / 3 | 322709 | 322083 .. 322917 | 0.3% |
+| 1KiB | unoptimized | orientation only | 3 / 3 | 259622 | 244411 .. 261492 | 6.6% |
+| 64B  | tcp_framed  | orientation only | 3 / 3 | 437827 | 435189 ..  440303 | 1.2% |
+| 1KiB | tcp_framed  | orientation only | 3 / 3 | 334200 | 333919 ..  335700 | 0.5% |
+```
+
+(median msg/s, smallest .. largest, spread.) Before the fix the same command left the library's runs out of the medians (the 1 KiB
+rows failed the growth fit too: the delivery queue, drained, read as growth).
+
