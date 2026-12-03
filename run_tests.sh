@@ -28,9 +28,12 @@ tools/check_no_byte_vectors.sh
 step "mdp_peer and the examples see only the public headers"
 tools/check_public_headers.sh
 
+step "the baselines (tools/bench) use nothing of the library"
+tools/check_baselines.sh
+
 step "format"
 if command -v clang-format >/dev/null; then
-    find include src tests -type f \( -name '*.cc' -o -name '*.h' -o -name '*.hpp' \) \
+    find include src tests tools/bench -type f \( -name '*.cc' -o -name '*.h' -o -name '*.hpp' \) \
         -print0 | xargs -0 clang-format --dry-run --Werror
 else
     echo "SKIPPED: clang-format not installed; format check NOT run" >&2

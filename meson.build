@@ -57,6 +57,7 @@ public_inc_args = ['-I' + meson.current_build_dir() / 'include']
 
 subdir('src/mdp')
 subdir('src/peer')
+subdir('tools/bench')
 subdir('examples')
 
 subdir('tests')

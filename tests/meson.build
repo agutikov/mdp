@@ -136,6 +136,12 @@ test('peer', find_program('python3'), timeout : 900,
             files('../docs/peer-summary-schema.json'), files('../docs/stats-schema.json')],
     depends : [mdp_peer_exe])
 
+# The baselines of tools/bench (udp_mmsg, tcp_framed, iperf2): both profiles, one-way and request/response, every flag, a
+# corrupted byte caught, the run record of each, the iperf2 parser and its absence. Counts and verdicts only, no timing.
+test('bench', find_program('python3'), timeout : 600,
+    args : [files('bench/run_bench_tests.py'), udp_mmsg_exe, tcp_framed_exe, mdp_peer_exe],
+    depends : [udp_mmsg_exe, tcp_framed_exe, mdp_peer_exe])
+
 # The loss matrix at the peer with 3000 messages and 12 seeds: meson test -C build --suite heavy
 test('peer_loss_heavy', find_program('python3'), timeout : 3600, suite : ['heavy'],
     args : [files('peer/run_peer_tests.py'), mdp_peer_exe,
