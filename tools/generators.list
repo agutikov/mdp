@@ -2,4 +2,5 @@
 tools/gen_stats_schema.py
 tools/gen_config_docs.py
 tools/gen_peer_schema.py
+tools/gen_verdict_docs.py
 tools/gen_metrics_index.py

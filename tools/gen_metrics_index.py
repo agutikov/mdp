@@ -43,7 +43,7 @@ EXTRA = {
     "open_loop", "closed_loop", "receive_only", "rx_verified", "tx_confirmed", "goodput", "wire_rate", "datagram_header_size",
     "stats_snapshot", "stats_csv_writer", "mdp_peer", "loss_filter", "recvmmsg", "sendmmsg", "perf_event_paranoid",
     "proc", "nstat", "pidstat", "hdr_histogram", "udp_shim", "tc_netem", "mallinfo2", "getrusage", "block_size",
-    "latency", "trace", "latency_histograms", "recovery", "fault_rule", "fault_action", "message_trace", "sources", "max_incomplete_messages", "send_ts", "complete_confirmed_msg_id", "peers_complete_confirmed_msg_id",
+    "on_error", "verdict_schema", "not_applicable", "latency", "trace", "latency_histograms", "recovery", "fault_rule", "fault_action", "message_trace", "sources", "max_incomplete_messages", "send_ts", "complete_confirmed_msg_id", "peers_complete_confirmed_msg_id",
 }
 
 
@@ -67,6 +67,7 @@ def known_names():
     keys = open(os.path.join(ROOT, "docs", "config-keys.md")).read()
     names |= set(re.findall(r"^\| `(\w+)` \|", keys, re.M))
     names |= set(load(os.path.join(ROOT, "tools", "collect", "fields.py"), "collect_fields").FIELDS)
+    names |= {n for n, _, _ in load(os.path.join(ROOT, "tools", "gen_verdict_docs.py"), "gen_verdict_docs").fields()}
     return names
 
 
@@ -112,6 +113,9 @@ def parse(path, errors):
 EXTERNAL_DOCS = {
     "percentile_reference": "The percentile estimate of the log-linear histogram is within its stated bound of an exact sorted reference (seeded random, two-cluster, heavy-tailed data).",
     "histogram_concurrent": "The concurrent histogram, written by several threads and read meanwhile, equals the single-writer histogram of the same samples; the library's timing summaries and trace hold their identities, off included.",
+    "verdict_rules": "Every rule of the run verdicts fails alone on constructed evidence, the memory and clock series are judged as specified, the same run at another speed gives the same verdicts, and the receiver's accounting agrees with the oracle on seeded fault patterns.",
+    "verdict_fixtures": "The verdicts on recorded runs of mdp_peer, including leaking, stalled, corrupting and duplicating ones, and on those runs seen slower or faster, with a clock step, with a series cut short or a limit broken; verify_run.py on files.",
+    "verdict_mutations": "Each mutation of a -Dmutations=true build (skip dedup, corrupt a byte after the checksum, leak a buffer per message, stall the drain) is caught by the verdict meant for it and only by plausible others, and the run is ineligible; the same build unmutated, and every scenario, pass.",
     "off_mode_no_allocation": "Recording a sample or a trace record allocates nothing, and the library's timing sites make exactly the allocations they make with the timing off.",
 }
 

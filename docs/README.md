@@ -14,6 +14,7 @@ generator that the test script checks; edit the generator, not the page.
 | 7 | [peer-summary.md](peer-summary.md) | user of `mdp_peer` | fields of the summary (*generated* by `tools/gen_peer_schema.py`) |
 | 8 | [peer-summary-schema.json](peer-summary-schema.json) | tools | schema of the summary (*generated*) |
 | 9 | [metrics/README.md](metrics/README.md) | user of the library or of `mdp_peer` | the metric catalogue: every metric's definition, unit, source, cost and invariant check, one page per category (index *generated* by `tools/gen_metrics_index.py`) |
+| 10 | [metrics/13-verdicts.md](metrics/13-verdicts.md) | user of `mdp_peer` | the seven run verdicts: what each checks, when a run is eligible for goodput claims; fields in [metrics/verdict-fields.md](metrics/verdict-fields.md) and [verdict-schema.json](verdict-schema.json) (*generated* by `tools/gen_verdict_docs.py`) |
 
 The sources are the reference for the implementation: `include/mdp/` (documented
 headers), `src/mdp/` (library), `src/peer/` (`mdp_peer`), `tests/` (each test file begins

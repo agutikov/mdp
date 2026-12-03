@@ -23,6 +23,8 @@ def check(value, schema, root, path, errors):
         schema = resolve(schema["$ref"], root)
     if "const" in schema and value != schema["const"]:
         errors.append("%s: expected %r, got %r" % (path, schema["const"], value))
+    if "enum" in schema and value not in schema["enum"]:
+        errors.append("%s: %r is not one of %s" % (path, value, schema["enum"]))
     t = schema.get("type")
     if t == "integer":
         if not isinstance(value, int) or isinstance(value, bool):

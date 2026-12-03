@@ -21,7 +21,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 import check_stats_output  # noqa: E402
+import verify_run  # noqa: E402
 
 PEER, PEER_SCHEMA_PATH, STATS_SCHEMA_PATH = sys.argv[1:4]
 ONLY = sys.argv[5] if len(sys.argv) > 5 and sys.argv[4] == "--only" else None
@@ -56,8 +58,9 @@ class Peer:
         counter[0] += 1
         self.base = os.path.join(WORK, "%03d_%s" % (counter[0], name))
         self.json, self.csv, self.scsv = self.base + ".json", self.base + ".csv", self.base + ".summary.csv"
+        self.verdicts = self.base + ".verdicts.json"
         listen = "%s:0" % LOCAL if listen is None else listen  # "": no --listen
-        self.args = [PEER] + (["--listen", listen] if listen else []) + ["--json", self.json, "--csv", self.csv, "--summary-csv", self.scsv] + COMMON + args
+        self.args = [PEER] + (["--listen", listen] if listen else []) + ["--json", self.json, "--csv", self.csv, "--summary-csv", self.scsv, "--verdicts", self.verdicts] + COMMON + args
         self.p = subprocess.Popen(self.args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         # log lines may come before the listening line (e.g. a socket buffer the kernel capped)
         early = ""
@@ -122,6 +125,13 @@ def validate(p, label):
     # what the application saw matches what the library says (receivers)
     check(st["messages_delivered"] >= s["rx_verified"], "%s: delivered below verified" % label)
     check(s["schema"] == PEER_SCHEMA["x-schema-version"], "%s: schema version" % label)
+    # the verdicts: valid against their schema, the same as the rules say (mdp_peer --evaluate), the same as the summary says
+    if os.path.exists(p.verdicts):
+        report, ok = verify_run.check_run([p.verdicts], PEER, [p.json])
+        for e in report["errors"]:
+            check(False, "%s: verdicts: %s" % (label, e))
+    else:
+        check(False, "%s: no verdict document written" % label)
 
 
 def clean(p, label):
@@ -130,6 +140,8 @@ def clean(p, label):
     if p.summary:
         s = p.summary
         check(s["drain_completed"], "%s: drain" % label)
+        doc = json.load(open(p.verdicts))
+        check(doc["eligible"] and not doc["failed"], "%s: verdicts %s" % (label, doc["failed"] or doc["unavailable"]))
         check(s["rx_mismatches"] == 0 and s["rx_duplicates"] == 0 and s["rx_missing"] == 0, "%s: verification" % label)
         check(s["tx_timed_out"] == 0, "%s: timeouts" % label)
 
@@ -371,6 +383,9 @@ def pacing():
         check(S["schedule_lag_max_us"] >= 0 and S["late_sends"] <= S["tx_messages"], "rate %s: lag fields" % rate)
     c = run_peer("closed", ["--dest", "%s:9" % LOCAL, "--count", "1", "--drain-timeout", "300ms", "--config", "retransmission_retry_limit=1,packet_retransmission_timeout=20ms"])
     check(c.rc == 1 and c.summary and not c.summary["drain_completed"] or (c.summary and c.summary["tx_timed_out"] > 0), "no receiver: the run fails")
+    validate(c, "no receiver")
+    doc = json.load(open(c.verdicts))
+    check(not doc["eligible"] and doc["failed"], "no receiver: a verdict failed: %s" % doc["failed"])
 
 
 @scenario
@@ -380,6 +395,59 @@ def warmup():
     r.wait()
     clean(s, "warmup sender")
     check(0.35 <= s.summary["window_s"] <= 0.7 and 0.45 <= s.summary["warmup_s"] <= 0.7, "warmup: window %s warmup %s" % (s.summary["window_s"], s.summary["warmup_s"]))
+
+
+@scenario
+def verdicts_pair():
+    verify = os.path.join(HERE, "..", "..", "tools", "verify_run.py")
+
+    def run_verify(*paths):
+        return subprocess.run([sys.executable, verify, "--peer", PEER] + list(paths), capture_output=True, text=True)
+
+    # a clean pair: both documents valid, as the rules say and as the summaries say; the run is eligible
+    r = receiver("v_r", 1)
+    s = run_peer("v_s", ["--dest", r.dest(), "--count", "300", "--size", "512"])
+    r.wait()
+    clean(s, "verdicts sender")
+    clean(r, "verdicts receiver")
+    out = run_verify(s.verdicts, r.verdicts)
+    check(out.returncode == 0 and "run ELIGIBLE" in out.stdout, "verify_run: clean pair eligible: %s %s" % (out.returncode, out.stdout[-300:]))
+    # verification off: nothing was checked, the exit status is 0 and the run makes no goodput claim
+    r = receiver("v_nr", 1, ["--no-verify"])
+    s = run_peer("v_ns", ["--dest", r.dest(), "--count", "300", "--size", "512", "--no-verify"])
+    r.wait()
+    validate(r, "unverified receiver")
+    validate(s, "unverified sender")
+    doc = json.load(open(r.verdicts))
+    check(r.rc == 0 and s.rc == 0, "unverified: exit status 0")
+    check(doc["verdicts"]["integrity"]["status"] == "unavailable" and not doc["eligible"], "unverified: integrity unavailable, not eligible")
+    check(r.summary["primary_label"] == "wire rate", "unverified: wire rate")
+    out = run_verify(s.verdicts, r.verdicts)
+    check(out.returncode == 1 and "INELIGIBLE" in out.stdout, "verify_run: unverified pair not eligible: %s" % out.returncode)
+    # a document that was edited does not match the rules: the check itself fails (2), it does not pass the run
+    r = receiver("v_er", 1)
+    s = run_peer("v_es", ["--dest", r.dest(), "--count", "300", "--size", "512"])
+    r.wait()
+    doc = json.load(open(r.verdicts))
+    doc["verdicts"]["integrity"] = {"status": "fail", "detail": "edited"}
+    doc["failed"] = ["integrity"]
+    edited = r.verdicts + ".edited"
+    json.dump(doc, open(edited, "w"))
+    out = run_verify(s.verdicts, edited)
+    check(out.returncode == 2 and "rules say otherwise" in out.stdout, "verify_run: an edited verdict is refused: %s %s" % (out.returncode, out.stdout[-300:]))
+    # a series long enough for the memory verdict: one sample per 1024 messages
+    r = receiver("v_lr", 1)
+    s = run_peer("v_ls", ["--dest", r.dest(), "--count", "20000", "--size", "256", "--outstanding", "256"])
+    r.wait()
+    clean(s, "long sender")
+    clean(r, "long receiver")
+    for p in (s, r):
+        doc = json.load(open(p.verdicts))
+        check(doc["verdicts"]["bounded_memory"]["status"] == "pass", "long run: bounded_memory %s" % doc["verdicts"]["bounded_memory"])
+        check(doc["verdicts"]["clock_sane"]["status"] == "pass", "long run: clock_sane")
+        check(len(doc["evidence"]["series"]) >= 20000 // 1024, "long run: one sample per 1024 messages: %d" % len(doc["evidence"]["series"]))
+        check(doc["evidence"]["rss_slack_bytes"] == 16 * 1024 * 1024 + 4 * doc["evidence"]["message_bytes_max"], "long run: default memory slack")
+        check(doc["evidence"]["clock_step_limit_ns"] == 50_000_000, "long run: default clock step limit")
 
 
 @scenario
@@ -397,6 +465,9 @@ def corruption():
     check(R["rx_mismatches"] > 0 and R["rx_mismatch_checksum"] > 0, "corrupt off: verification detected %s" % R["rx_mismatches"])
     check(R["stats"]["counters"]["malformed_checksum"] == 0, "corrupt off: the library did not drop them")
     check(r.rc == 1 and not R["verification_clean"] and "failed verification" in R["failure"], "corrupt off: exit status and reason")
+    doc = json.load(open(r.verdicts))
+    check("integrity" in doc["failed"] and not doc["eligible"], "corrupt off: the integrity verdict failed and the run is ineligible: %s" % doc["failed"])
+    check(set(doc["failed"]) <= {"integrity", "unique_delivery"}, "corrupt off: only integrity and unique_delivery: %s" % doc["failed"])
     check(R["rx_verified"] + R["rx_mismatches"] == 60, "corrupt off: every message arrived once, some damaged")
     # crc32c: the damaged datagram is dropped by the library and sent again
     CRC = "checksum=crc32c," + FAST

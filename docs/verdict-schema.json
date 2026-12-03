@@ -1,0 +1,557 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mdp_peer verdicts (--verdicts, --evaluate)",
+  "x-generated-by": "tools/gen_verdict_docs.py from src/peer/verdicts.h; do not edit",
+  "x-schema-version": 1,
+  "x-verdicts": [
+    "integrity",
+    "unique_delivery",
+    "loss_accounting",
+    "bounded_memory",
+    "eventual_completion",
+    "no_library_failure",
+    "clock_sane"
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "verdict_schema",
+    "eligible",
+    "failed",
+    "unavailable",
+    "verdicts",
+    "evidence"
+  ],
+  "properties": {
+    "verdict_schema": {
+      "type": "integer",
+      "const": 1,
+      "description": "Version of this document layout"
+    },
+    "eligible": {
+      "type": "boolean",
+      "description": "No verdict failed and every verdict a goodput claim rests on is pass or not_applicable"
+    },
+    "failed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Names of the verdicts that failed"
+    },
+    "unavailable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Names of the verdicts that could not be judged"
+    },
+    "verdicts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "integrity",
+        "unique_delivery",
+        "loss_accounting",
+        "bounded_memory",
+        "eventual_completion",
+        "no_library_failure",
+        "clock_sane"
+      ],
+      "properties": {
+        "integrity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "detail"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "fail",
+                "unavailable",
+                "not_applicable"
+              ],
+              "description": "pass, fail, unavailable (could not be judged: nothing is claimed) or not_applicable (the peer has no such role)"
+            },
+            "detail": {
+              "type": "string",
+              "description": "The figures behind the status; for a fail, the reasons"
+            }
+          },
+          "description": "Every message the application received is what a peer sent: magic, size, payload checksum and fill pattern. Fails on any message that failed verification."
+        },
+        "unique_delivery": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "detail"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "fail",
+                "unavailable",
+                "not_applicable"
+              ],
+              "description": "pass, fail, unavailable (could not be judged: nothing is claimed) or not_applicable (the peer has no such role)"
+            },
+            "detail": {
+              "type": "string",
+              "description": "The figures behind the status; for a fail, the reasons"
+            }
+          },
+          "description": "Every message of every source was delivered once and none is missing: no duplicate, no gap in the per-source sequence up to the announced end. Fails on a duplicate or a missing sequence number."
+        },
+        "loss_accounting": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "detail"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "fail",
+                "unavailable",
+                "not_applicable"
+              ],
+              "description": "pass, fail, unavailable (could not be judged: nothing is claimed) or not_applicable (the peer has no such role)"
+            },
+            "detail": {
+              "type": "string",
+              "description": "The figures behind the status; for a fail, the reasons"
+            }
+          },
+          "description": "Every message is accounted for: messages sent = confirmed + timed out + ended by a restart + outstanding at stop, none outstanding after the drain, none given up with an unknown outcome, and the application's counts equal the library's. Fails on any broken identity."
+        },
+        "bounded_memory": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "detail"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "fail",
+                "unavailable",
+                "not_applicable"
+              ],
+              "description": "pass, fail, unavailable (could not be judged: nothing is claimed) or not_applicable (the peer has no such role)"
+            },
+            "detail": {
+              "type": "string",
+              "description": "The figures behind the status; for a fail, the reasons"
+            }
+          },
+          "description": "Resident memory and the library's queue gauges stay within their configured limits plus a stated slack, and the memory not explained by the gauges does not grow over the last third of the run (a fit against progress, never against time)."
+        },
+        "eventual_completion": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "detail"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "fail",
+                "unavailable",
+                "not_applicable"
+              ],
+              "description": "pass, fail, unavailable (could not be judged: nothing is claimed) or not_applicable (the peer has no such role)"
+            },
+            "detail": {
+              "type": "string",
+              "description": "The figures behind the status; for a fail, the reasons"
+            }
+          },
+          "description": "The drain reached the end: nothing pending, every expected source announced its end and everything announced arrived, the library's gauges are zero and the library stopped quiet."
+        },
+        "no_library_failure": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "detail"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "fail",
+                "unavailable",
+                "not_applicable"
+              ],
+              "description": "pass, fail, unavailable (could not be judged: nothing is claimed) or not_applicable (the peer has no such role)"
+            },
+            "detail": {
+              "type": "string",
+              "description": "The figures behind the status; for a fail, the reasons"
+            }
+          },
+          "description": "The library did not stop with an error, no send failed, and it reported no misuse of its own windows (nothing it says can be trusted after that)."
+        },
+        "clock_sane": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "detail"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "fail",
+                "unavailable",
+                "not_applicable"
+              ],
+              "description": "pass, fail, unavailable (could not be judged: nothing is claimed) or not_applicable (the peer has no such role)"
+            },
+            "detail": {
+              "type": "string",
+              "description": "The figures behind the status; for a fail, the reasons"
+            }
+          },
+          "description": "The clocks did not step or run backwards during the run: the monotonic clock never decreases and the real-time clock follows it within the stated step limit between consecutive samples."
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "verify",
+        "receives_load",
+        "completion_defined",
+        "expect_sources",
+        "expected_sources_met",
+        "rx_messages",
+        "rx_verified",
+        "rx_mismatches",
+        "rx_duplicates",
+        "rx_control",
+        "rx_missing",
+        "app_sent",
+        "app_confirmed",
+        "app_timed_out",
+        "app_restarted",
+        "outstanding_at_stop",
+        "requests_sent",
+        "responses_received",
+        "lib_messages_delivered",
+        "lib_confirmed_received",
+        "lib_timed_out",
+        "lib_peer_restarted",
+        "lib_window_anomalies",
+        "drain_completed",
+        "library_quiet",
+        "drain_pending_transmissions",
+        "drain_incomplete_messages",
+        "drain_reassembly_bytes",
+        "drain_delivery_queue_length",
+        "library_failed",
+        "library_errors",
+        "limit_rx_queue",
+        "limit_reassembly_bytes",
+        "limit_incomplete_messages",
+        "limit_enqueued_messages",
+        "rss_slack_bytes",
+        "rss_limit_bytes",
+        "message_bytes_mean",
+        "message_bytes_max",
+        "clock_step_limit_ns",
+        "rss_available",
+        "series"
+      ],
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "sender, receiver or both, as in the summary"
+        },
+        "verify": {
+          "type": "boolean",
+          "description": "Payload verification was on"
+        },
+        "receives_load": {
+          "type": "boolean",
+          "description": "The peer receives load messages (role receiver or both): integrity and unique_delivery apply"
+        },
+        "completion_defined": {
+          "type": "boolean",
+          "description": "The run has an end to reach: the peer sends, or waits for expected sources"
+        },
+        "expect_sources": {
+          "type": "integer",
+          "description": "Sources expected to announce their end (--expect-sources, 0: none)",
+          "minimum": 0
+        },
+        "expected_sources_met": {
+          "type": "boolean",
+          "description": "Every expected source announced its end and everything it announced arrived"
+        },
+        "rx_messages": {
+          "type": "integer",
+          "description": "Messages the application received from the library, all kinds",
+          "minimum": 0
+        },
+        "rx_verified": {
+          "type": "integer",
+          "description": "Good load messages received, once each",
+          "minimum": 0
+        },
+        "rx_mismatches": {
+          "type": "integer",
+          "description": "Messages that failed verification",
+          "minimum": 0
+        },
+        "rx_duplicates": {
+          "type": "integer",
+          "description": "Good messages received more than once",
+          "minimum": 0
+        },
+        "rx_control": {
+          "type": "integer",
+          "description": "End-of-stream markers received, first copies",
+          "minimum": 0
+        },
+        "rx_missing": {
+          "type": "integer",
+          "description": "Sequence numbers missing from the streams received (up to the announced end, else up to the highest seen)",
+          "minimum": 0
+        },
+        "app_sent": {
+          "type": "integer",
+          "description": "Messages of every kind the application handed to send() and the library accepted",
+          "minimum": 0
+        },
+        "app_confirmed": {
+          "type": "integer",
+          "description": "Of them, messages the peer confirmed as received",
+          "minimum": 0
+        },
+        "app_timed_out": {
+          "type": "integer",
+          "description": "Of them, messages the library gave up: outcome unknown",
+          "minimum": 0
+        },
+        "app_restarted": {
+          "type": "integer",
+          "description": "Of them, messages ended because the peer started a new run: outcome unknown",
+          "minimum": 0
+        },
+        "outstanding_at_stop": {
+          "type": "integer",
+          "description": "Of them, messages with no outcome when the run stopped",
+          "minimum": 0
+        },
+        "requests_sent": {
+          "type": "integer",
+          "description": "reqresp: requests sent",
+          "minimum": 0
+        },
+        "responses_received": {
+          "type": "integer",
+          "description": "reqresp: good responses received",
+          "minimum": 0
+        },
+        "lib_messages_delivered": {
+          "type": "integer",
+          "description": "Library counter messages_delivered at the end",
+          "minimum": 0
+        },
+        "lib_confirmed_received": {
+          "type": "integer",
+          "description": "Library counter messages_confirmed_received at the end",
+          "minimum": 0
+        },
+        "lib_timed_out": {
+          "type": "integer",
+          "description": "Library counter messages_timed_out at the end",
+          "minimum": 0
+        },
+        "lib_peer_restarted": {
+          "type": "integer",
+          "description": "Library counter messages_peer_restarted at the end",
+          "minimum": 0
+        },
+        "lib_window_anomalies": {
+          "type": "integer",
+          "description": "Library counter window_anomalies at the end",
+          "minimum": 0
+        },
+        "drain_completed": {
+          "type": "boolean",
+          "description": "Nothing was pending, no response owed and every expected source complete when the drain ended"
+        },
+        "library_quiet": {
+          "type": "boolean",
+          "description": "The library reported quiet when stopped with a drain"
+        },
+        "drain_pending_transmissions": {
+          "type": "integer",
+          "description": "Gauge pending_transmissions at the end of the drain",
+          "minimum": 0
+        },
+        "drain_incomplete_messages": {
+          "type": "integer",
+          "description": "Gauge incomplete_messages at the end of the drain",
+          "minimum": 0
+        },
+        "drain_reassembly_bytes": {
+          "type": "integer",
+          "description": "Gauge reassembly_bytes at the end of the drain",
+          "minimum": 0
+        },
+        "drain_delivery_queue_length": {
+          "type": "integer",
+          "description": "Gauge delivery_queue_length at the end of the drain",
+          "minimum": 0
+        },
+        "library_failed": {
+          "type": "boolean",
+          "description": "The library stopped with an error"
+        },
+        "library_errors": {
+          "type": "string",
+          "description": "Errors the library or its use reported, semicolon separated"
+        },
+        "limit_rx_queue": {
+          "type": "integer",
+          "description": "Configured max_rx_queue",
+          "minimum": 0
+        },
+        "limit_reassembly_bytes": {
+          "type": "integer",
+          "description": "Reassembly memory in effect (max_reassembly_bytes, or its default)",
+          "minimum": 0
+        },
+        "limit_incomplete_messages": {
+          "type": "integer",
+          "description": "Configured max_incomplete_messages",
+          "minimum": 0
+        },
+        "limit_enqueued_messages": {
+          "type": "integer",
+          "description": "Configured max_enqueued_messages (per peer)",
+          "minimum": 0
+        },
+        "rss_slack_bytes": {
+          "type": "integer",
+          "description": "Slack of the memory checks: growth of the unexplained resident memory over the last third of the run, and the margin over the hard bound, bytes",
+          "minimum": 0
+        },
+        "rss_limit_bytes": {
+          "type": "integer",
+          "description": "Hard limit of the resident memory, bytes (0: derived from the configured limits, see the bound in the page of the verdicts)",
+          "minimum": 0
+        },
+        "message_bytes_mean": {
+          "type": "integer",
+          "description": "Mean payload bytes of the load messages sent and received (the unit of the memory the gauges explain)",
+          "minimum": 0
+        },
+        "message_bytes_max": {
+          "type": "integer",
+          "description": "Largest payload bytes of a message sent or received",
+          "minimum": 0
+        },
+        "clock_step_limit_ns": {
+          "type": "integer",
+          "description": "Largest difference between the steps of the real-time and the monotonic clock between two samples, nanoseconds (plus 0.1 % of the interval)",
+          "minimum": 0
+        },
+        "rss_available": {
+          "type": "boolean",
+          "description": "The resident memory was readable (/proc/self/statm); false: rss_bytes of the samples are 0 and mean nothing"
+        },
+        "series": {
+          "type": "array",
+          "description": "The samples, oldest first",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mono_ns",
+              "real_ns",
+              "progress",
+              "rss_bytes",
+              "pending_transmissions",
+              "delivery_queue_length",
+              "incomplete_messages",
+              "reassembly_bytes",
+              "peers"
+            ],
+            "properties": {
+              "mono_ns": {
+                "type": "integer",
+                "description": "Monotonic clock, nanoseconds",
+                "minimum": 0
+              },
+              "real_ns": {
+                "type": "integer",
+                "description": "Real-time clock, nanoseconds since the epoch, read between two reads of the monotonic clock",
+                "minimum": 0
+              },
+              "progress": {
+                "type": "integer",
+                "description": "Load messages sent plus load messages received so far",
+                "minimum": 0
+              },
+              "rss_bytes": {
+                "type": "integer",
+                "description": "Resident memory of the process, bytes",
+                "minimum": 0
+              },
+              "pending_transmissions": {
+                "type": "integer",
+                "description": "Gauge pending_transmissions (all peers)",
+                "minimum": 0
+              },
+              "delivery_queue_length": {
+                "type": "integer",
+                "description": "Gauge delivery_queue_length",
+                "minimum": 0
+              },
+              "incomplete_messages": {
+                "type": "integer",
+                "description": "Gauge incomplete_messages",
+                "minimum": 0
+              },
+              "reassembly_bytes": {
+                "type": "integer",
+                "description": "Gauge reassembly_bytes",
+                "minimum": 0
+              },
+              "peers": {
+                "type": "integer",
+                "description": "Peers of the instance",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -124,11 +124,14 @@ so that its last confirmations reach the other side, stops the library with
 a drain, and writes the summary. A receiver without `--expect-sources` runs
 until `--duration` or SIGINT/SIGTERM.
 
-The exit status is 0 only if the drain completed and verification found nothing:
-no mismatch, no duplicate, no missing message, no message given up by the library
-(its outcome would be unknown), no library failure, and the expected sources
-ended. 1 otherwise (the summary's `failure` says why), 2 for a usage or setup
-error.
+The exit status is 0 unless a **verdict** failed (see [metrics/13-verdicts.md](metrics/13-verdicts.md)):
+a mismatch, a duplicate or missing message, a message given up by the library (its
+outcome would be unknown) or a count that does not add up, a drain that did not
+complete or an expected source that did not end, memory that grew without bound,
+a library failure, a clock that stepped. It is 1 otherwise (the summary's `failure` gives the
+details of the failed verdicts), 2 for a usage or setup error. A verdict that could not be
+judged (verification off, a series too short for a fit) is not a failure: it is reported as
+unavailable and the run is not eligible for goodput claims.
 
 ## What the numbers mean
 
@@ -137,8 +140,8 @@ error.
   by `--count` and for pure receivers, to the last completion (`count`,
   `receive`).
 - **Goodput.** `primary_label` is `goodput` only when the rate counts messages
-  received and verified (`rate_source` `rx_verified`), verification was on, the
-  run was clean and the drain completed; otherwise it is `wire rate` (a sender
+  received and verified (`rate_source` `rx_verified`), verification was on, no
+  verdict failed, the run was clean and the drain completed; otherwise it is `wire rate` (a sender
   alone counts what the peer confirmed, which it did not verify itself).
 - **CPU.** `cpu_ns_per_msg` and `cpu_ns_per_byte` are the CPU time of the whole
   process (user plus system, `getrusage`) over the window divided by the
@@ -208,3 +211,11 @@ the latest such request.
   statistics under `stats`. `--summary-csv PATH`: the flat fields as one CSV row.
   The schema is [peer-summary-schema.json](peer-summary-schema.json), versioned
   by `schema`.
+- `--verdicts PATH`: the verdicts of the run and the evidence they rest on, one
+  JSON object ([metrics/verdict-fields.md](metrics/verdict-fields.md), schema
+  [verdict-schema.json](verdict-schema.json), versioned by `verdict_schema`).
+  `--rss-slack`, `--rss-limit` and `--clock-step-limit` set the limits of the memory and clock
+  verdicts. `mdp_peer --evaluate PATH` reads such a document, evaluates its evidence again,
+  prints the verdicts and exits 1 when the run is not eligible. `tools/verify_run.py` does
+  that for the documents of a run (one peer or a pair), validates them against the schema and
+  compares them with the summaries.

@@ -11,7 +11,8 @@ satisfy, and are held by `selftest.py` on a satisfying and a violating example.
 
 Run structure:
   run["peers"]         list of {"name", "s": summary JSON (with "stats"), "series": CSV rows or None,
-                       "collected": the collectors' document of the process (tools/collect) or None}
+                       "collected": the collectors' document of the process (tools/collect) or None,
+                       "verdicts": the verdict document of the process (mdp_peer --verdicts) or None}
   run["fixed_size"]    every load message has this payload size (bytes), or None
   run["faults"]        some peer installed fault flags (drop, duplicate, reorder, corrupt)
   run["closed"]        the peers talk only to each other on loopback, nothing else on the sockets
@@ -20,7 +21,12 @@ Run structure:
 """
 
 import math
+import os
 import statistics
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+import verify_run  # noqa: E402  (the comparison of a verdict document with its summary is written once, there)
 
 HEADER = 20  # bytes of a datagram header (include/mdp/config.h, datagram_header_size)
 EOS_PAYLOAD = 56  # bytes of the peer's end-of-stream marker (the test header)
@@ -31,7 +37,8 @@ CHECKS = {}  # id -> (function, kind)  kind: "run" or "predicate"
 # Checks that are meson tests of their own: id -> test name in tests/meson.build.
 NEEDS_ALLOCATION_BUILD = {"allocations_per_message_consistent"}  # applies only to a run with the counter preloaded
 
-EXTERNAL = {"percentile_reference": "metrics_histogram", "histogram_concurrent": "timing", "off_mode_no_allocation": "timing_alloc"}
+EXTERNAL = {"percentile_reference": "metrics_histogram", "histogram_concurrent": "timing", "off_mode_no_allocation": "timing_alloc",
+            "verdict_rules": "verdicts", "verdict_fixtures": "verdict_fixtures", "verdict_mutations": "mutation"}
 
 
 class NotApplicable(Exception):
@@ -139,11 +146,29 @@ def goodput_label_conditions(run):
     for p in run["peers"]:
         s = S(p)
         good = (s["rate_source"] == "rx_verified" and s["verify"] and s["verification_clean"] and
-                s["drain_completed"] and s["exit_status"] == 0)
+                s["drain_completed"] and s["exit_status"] == 0 and (p.get("verdicts") or {"eligible": True})["eligible"])
         if (s["primary_label"] == "goodput") != good:
             bad.append("%s: primary_label %r but the conditions say %s" % (p["name"], s["primary_label"], "goodput" if good else "wire rate"))
         if s["exit_status"] == 0 and (s["rx_mismatches"] or s["rx_duplicates"] or s["rx_missing"] or s["tx_timed_out"]):
             bad.append("%s: exit status 0 with mismatches, duplicates, missing or given-up messages" % p["name"])
+    return bad
+
+
+@check("verdicts_consistent")
+def verdicts_consistent(run):
+    """The verdict document of a run says what the summary says: the exit status, the failure text, the label of the rates and the counts."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        d = p.get("verdicts")
+        if d is None:
+            continue
+        seen = True
+        failed = [n for n, x in d["verdicts"].items() if x["status"] == "fail"]
+        if d["failed"] != failed:
+            bad.append("%s: failed %s but the verdicts that failed are %s" % (p["name"], d["failed"], failed))
+        bad += ["%s: %s" % (p["name"], e) for e in verify_run.cross_check(d, S(p))]
+    need(seen, "no verdict document")
     return bad
 
 

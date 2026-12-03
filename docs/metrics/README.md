@@ -24,6 +24,7 @@ all pages share (windows, clocks, notation, the three places a number can come f
 | 10 | [Kernel](10-kernel.md) | 8 | What happens between the library and the network card: socket drops, system call frequency, batch sizes, context switches, socket buffer sizes. |
 | 11 | [Stability](11-stability.md) | 3 | Whether the rate holds: its variance over the run, stalls, and the fairness between peers. |
 | 12 | [Internal state](12-internal-state.md) | 7 | The amount of state the library holds now: pending transmissions, pending confirmations, incomplete messages, delivery queue, and the two watermarks. |
+| 13 | [Run verdicts](13-verdicts.md) | 7 | Whether the numbers of a run may be believed: seven verdicts, each a pass, a fail, unavailable or not applicable, written at the end of every `mdp_peer` run. |
 
 ## Metrics
 
@@ -99,6 +100,13 @@ all pages share (windows, clocks, notation, the three places a number can come f
 | [`delivery_queue_length`](12-internal-state.md#delivery_queue_length) | 12 | messages | library (peer and instance) | available | `gauges_sum_over_peers`, `drained_gauges_zero` |
 | [`ccmid`](12-internal-state.md#ccmid) | 12 | message id | library (per peer) | available | `watermark_order` |
 | [`pccmid`](12-internal-state.md#pccmid) | 12 | message id | library (per peer) | available | `watermark_order` |
+| [`integrity`](13-verdicts.md#integrity) | 13 | verdict (pass, fail, unavailable, not_applicable) | peer (the receiver) | available | `verdict_rules`, `verdict_fixtures`, `verdict_mutations`, `verdicts_consistent` |
+| [`unique_delivery`](13-verdicts.md#unique_delivery) | 13 | verdict | peer (the receiver) | available | `verdict_rules`, `verdict_fixtures`, `verdict_mutations`, `verdicts_consistent` |
+| [`loss_accounting`](13-verdicts.md#loss_accounting) | 13 | verdict | peer, against the library's counters at the end | available | `verdict_rules`, `verdict_fixtures`, `verdict_mutations`, `verdicts_consistent` |
+| [`bounded_memory`](13-verdicts.md#bounded_memory) | 13 | verdict | peer (resident memory from `/proc/self/statm`, gauges from the library, at every sample of the series) | available | `verdict_rules`, `verdict_fixtures`, `verdict_mutations`, `verdicts_consistent` |
+| [`eventual_completion`](13-verdicts.md#eventual_completion) | 13 | verdict | peer, with the library's gauges at the end of the drain | available | `verdict_rules`, `verdict_fixtures`, `verdict_mutations`, `verdicts_consistent` |
+| [`no_library_failure`](13-verdicts.md#no_library_failure) | 13 | verdict | peer, with the library's `window_anomalies` | available | `verdict_rules`, `verdict_fixtures`, `verdict_mutations`, `verdicts_consistent` |
+| [`clock_sane`](13-verdicts.md#clock_sane) | 13 | verdict | peer (both clocks, at every sample of the series) | available | `verdict_rules`, `verdict_fixtures`, `verdict_mutations`, `verdicts_consistent` |
 
 ## Headline metrics
 
@@ -177,5 +185,9 @@ the self-test gives it an example that satisfies the definition and one that vio
 | `stability_figures_consistent` | Rate variance and stalls recomputed from the CSV time series agree with the collected figures. | run | `throughput_variance`, `stalls` |
 | `thread_cpu_series_consistent` | Per-thread CPU: grows with time, no thread above one core, threads add up to no more than the process, and the process agrees with the peer's own reading. | run | `cpu_utilization_thread` |
 | `timeseries_conservation` | Counters never decrease between samples, time increases, and the interval rates add up to the final count. | run | `throughput_variance`, `stalls` |
+| `verdict_fixtures` | The verdicts on recorded runs of mdp_peer, including leaking, stalled, corrupting and duplicating ones, and on those runs seen slower or faster, with a clock step, with a series cut short or a limit broken; verify_run.py on files. Held by the meson test `verdict_fixtures`. | test | `integrity`, `unique_delivery`, `loss_accounting`, `bounded_memory`, `eventual_completion`, `no_library_failure`, `clock_sane` |
+| `verdict_mutations` | Each mutation of a -Dmutations=true build (skip dedup, corrupt a byte after the checksum, leak a buffer per message, stall the drain) is caught by the verdict meant for it and only by plausible others, and the run is ineligible; the same build unmutated, and every scenario, pass. Held by the meson test `mutation`. | test | `integrity`, `unique_delivery`, `loss_accounting`, `bounded_memory`, `eventual_completion`, `no_library_failure`, `clock_sane` |
+| `verdict_rules` | Every rule of the run verdicts fails alone on constructed evidence, the memory and clock series are judged as specified, the same run at another speed gives the same verdicts, and the receiver's accounting agrees with the oracle on seeded fault patterns. Held by the meson test `verdicts`. | test | `integrity`, `unique_delivery`, `loss_accounting`, `bounded_memory`, `eventual_completion`, `no_library_failure`, `clock_sane` |
+| `verdicts_consistent` | The verdict document of a run says what the summary says: the exit status, the failure text, the label of the rates and the counts. | run | `integrity`, `unique_delivery`, `loss_accounting`, `bounded_memory`, `eventual_completion`, `no_library_failure`, `clock_sane` |
 | `watermark_order` | A watermark announced by a peer is never ahead of what that peer holds; both only grow. | run | `ccmid`, `pccmid` |
 | `wire_conservation` | On a closed loopback run nothing arrives that was not sent; without faults no data datagram is lost. | run | `datagrams_lost`, `datagrams_malformed` |

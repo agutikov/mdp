@@ -38,8 +38,9 @@ class Proc:
         self.name = name
         self.json = os.path.join(work, name + ".json")
         self.csv = os.path.join(work, name + ".csv")
+        self.verdicts = os.path.join(work, name + ".verdicts.json")
         self.counts = os.path.join(work, name + ".allocs") if alloc_lib else None
-        cmd = [peer, "--listen", LOCAL + ":0", "--json", self.json, "--csv", self.csv] + COMMON + args
+        cmd = [peer, "--listen", LOCAL + ":0", "--json", self.json, "--csv", self.csv, "--verdicts", self.verdicts] + COMMON + args
         env = allocs.preload_env(alloc_lib, self.counts) if alloc_lib else None
         self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         self.attached = collect.Attached(self.p.pid, allocs_file=self.counts)
@@ -65,7 +66,9 @@ class Proc:
             s = json.load(f)
         with open(self.csv) as f:
             rows = list(csv.DictReader(f))
-        return {"name": self.name, "s": s, "series": rows, "collected": self.attached.finish(s, rows, host)}
+        with open(self.verdicts) as f:
+            verdicts = json.load(f)
+        return {"name": self.name, "s": s, "series": rows, "collected": self.attached.finish(s, rows, host), "verdicts": verdicts}
 
 
 def scenario(peer, name, sender_args, receiver_args=(), senders=1, config=FAST, faults=False, fixed_size=None,
@@ -130,6 +133,9 @@ def thin(run):
     stability figures taken again from the thinned series."""
     out = json.loads(json.dumps(run))
     for p in out["peers"]:
+        ev = p["verdicts"]["evidence"]
+        keep = keep_of(len(ev["series"]))
+        ev["series"] = [x for i, x in enumerate(ev["series"]) if i in keep]
         proc = p["collected"]["process"]
         if proc["available"]:
             keep = keep_of(len(proc["series"]))
