@@ -7,7 +7,7 @@ Single place for state. Rules files carry none of it.
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
 | M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | **closed** (report: [p1a-refinements/report.md](m0-poc/p1a-refinements/report.md)) |
 | M0 PoC | P2 metrics and correctness | **closed** (report: [p2-metrics/report.md](m0-poc/p2-metrics/report.md)) |
-| M0 PoC | P3 benchmark infrastructure | in progress: S1 done; S2.. not started (owner's word) |
+| M0 PoC | P3 benchmark infrastructure | in progress: S1, S2 done (S2's owner-run cycle pending); S3.. not started (owner's word) |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
 | M0 PoC | P5 minimal optimizations | planned, not started |
 | M0 PoC | P6 results | planned, not started |
@@ -75,3 +75,5 @@ F-017 fixed (a responder's `cpu_ns_per_msg` counts the responses it sends; run c
 P3-S1 done (baselines in [tools/bench/](../tools/bench/README.md): `udp_mmsg` and `tcp_framed` in C++23, built and self-tested by the gate (`meson test bench`), plus the iperf2 wrapper, all writing the run record of `mdp_peer`; they verify the same payloads, drain, and a corrupted byte fails the receiver's integrity verdict; iperf2 is labelled wire rate, not verified, not eligible; `tools/check_baselines.sh` holds their independence from the library; defaults O-062..O-066; one short run per baseline and profile in the [P3 README](m0-poc/p3-bench-infra/README.md), orientation only, profile=balanced; gate green on the commit before this line, heavy suite not run: the library is untouched).
 
 Next: P3-S2 onward (planned; [m0-poc/p3-bench-infra/README.md](m0-poc/p3-bench-infra/README.md); starts with the owner's word; the runner passes `latency_histograms=true` and `recovery_histograms=true`).
+
+P3-S2 done, **owner-run cycle pending** (O-067): environment scripts in [tools/env/](../tools/env/README.md) (`netns.sh`, `netem.sh`, `offload.sh`, `sysctl.sh`, `cpu.sh`, `loopback.sh`, shared `lib.sh`), each with `up`/`down`/`show`/`check`/`--dry-run`, written and never run for real by the agent; `cpu.sh` changes nothing (prints the owner's commands); `loopback.sh check` works without root; the gate step runs `tests/env/test_env_scripts.py` (lint with a loud shellcheck skip, dry-run goldens, `check` against canned `ip`/`tc`/`ethtool`/`sysctl` state, no changing command reached). The log of one owner-run `up`/`show`/`check`/`down` cycle (commands and expected exits in the S2 notes) is not yet pasted: until it is, P4 rows that need netem, a veth MTU or an offload change are "not run (environment not confirmed)" and the P4 plan uses loopback with the packet filter and `tools/udp_shim.py`; defaults O-067..O-069; gate green on the commit before this line.

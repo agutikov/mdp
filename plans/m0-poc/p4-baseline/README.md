@@ -25,6 +25,14 @@ describe, they do not fix (R-9).
 | [S8 Profiling](s8-profiling.md) | `perf record` flame graphs, allocation counts, lock contention, syscall counts for the configurations where S3–S6 show limits; one page per bottleneck. | Ranked bottleneck list with evidence |
 | [S9 Publish](s9-publish.md) | Baseline report: commands that re-take every number, raw measurement bundle policy (summaries committed, raw runs described), protocol limitations noted as findings. | Report; `results/` committed |
 
+## Environment confirmation
+
+The environment scripts of `tools/env` are written and tested against canned state, but their owner-run cycle is
+pending (O-067). Until the owner confirms it, a row that needs `tc netem`, a veth MTU or an offload change is
+marked "not run (environment not confirmed)", and the rows that loss, duplication, reordering or a data delay can
+carry use loopback with the library's packet filter and `tools/udp_shim.py` (mapping and the part with no substitute:
+[P3-S2 notes](../p3-bench-infra/s2-environment-scripts.md)); the rows are labelled with the method.
+
 ## Rules
 
 - Single-parameter sweeps first; a two-parameter grid only where S3–S6 show an
