@@ -7,7 +7,7 @@ files=()
 for p in README.md include src tests docs; do
     [ -e "$p" ] && files+=("$p")
 done
-if grep -rnE "$pattern" "${files[@]}"; then
+if grep -rnIE "$pattern" "${files[@]}"; then
     echo "release_voice: FAIL: product files mention the process" >&2
     exit 1
 fi
