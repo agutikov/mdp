@@ -295,7 +295,7 @@ class Invocation:
         self.watcher = Watch(self.runs_dir) if watch else None
         self.output = ""
         self.code = None
-        self.runner_allowed = set()  # the Cpus_allowed_list texts the runner itself was seen with
+        self.runner_allowed = set()  # the Cpus_allowed_list the runner itself was last seen with (it pins itself when it starts)
 
     def command(self):
         return [sys.executable, RUN_PY, self.sweep, "--runs-dir", self.runs_dir] + self.args
@@ -316,7 +316,7 @@ class Invocation:
                     break
                 for line in (read("/proc/%d/status" % p.pid) or "").splitlines():
                     if line.startswith("Cpus_allowed_list:"):
-                        self.runner_allowed.add(line.split(":", 1)[1].strip())
+                        self.runner_allowed = {line.split(":", 1)[1].strip()}
                 time.sleep(0.1)
             p.wait()
             reader.join(5)

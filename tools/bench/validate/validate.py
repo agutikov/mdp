@@ -74,7 +74,7 @@ def header(r, command):
     return orientation
 
 
-def invoke(r, sweep, runs_dir, only=(), bench_dir=None, args=(), tag=""):
+def invoke(r, sweep, runs_dir, only=(), bench_dir=None, args=(), tag="", codes=(0,)):
     a = list(args)
     for o in only:
         a += ["--only", o]
@@ -84,7 +84,7 @@ def invoke(r, sweep, runs_dir, only=(), bench_dir=None, args=(), tag=""):
     sweep = os.path.relpath(inv.sweep, ROOT) if os.path.isabs(inv.sweep) else inv.sweep
     cmd = "tools/bench/run.py %s --runs-dir %s %s" % (sweep, os.path.relpath(runs_dir, ROOT), " ".join(shlex.quote(os.path.relpath(x, ROOT) if os.path.isabs(x) else x) for x in inv.args))
     r.say("$ %s    # exit %s, %.0f s" % (cmd, inv.code, time.monotonic() - t))
-    if inv.code not in (0,):
+    if inv.code not in codes:
         r.check(False, "the invocation ended with exit %s: %s" % (inv.code, inv.output[-600:].strip()))
     return inv
 
@@ -353,7 +353,7 @@ def placement(a):
     r.say("Runs that cannot be placed:")
     for text, cpus in (("a CPU list shorter than the budget (2 CPUs for 4)", "2,4"), ("a CPU that is not on this host (999)", "2,4,6,999")):
         rd = os.path.join(base, "refused-" + cpus.replace(",", "_"))
-        inv = invoke(r, SWEEP["known_cost"], rd, only=["variant=tcp_framed", "value=8", "repeat=1"], args=["--cpus", cpus])
+        inv = invoke(r, SWEEP["known_cost"], rd, only=["variant=tcp_framed", "value=8", "repeat=1"], args=["--cpus", cpus], codes=(3,))
         folders = [d for d in os.listdir(os.path.join(rd, "validate_known_cost")) if os.path.isdir(os.path.join(rd, "validate_known_cost", d))] if os.path.isdir(os.path.join(rd, "validate_known_cost")) else []
         st = json.load(open(os.path.join(rd, "validate_known_cost", folders[0], "status.json"))) if folders else {}
         r.say("  %s: state %s, exit %s: %s" % (text, st.get("state"), inv.code, st.get("reason")))
