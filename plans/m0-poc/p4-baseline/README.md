@@ -24,6 +24,16 @@ describe, they do not fix (R-9).
 | [S7 Recovery and failure](s7-recovery-and-failure.md) | Burst loss, outage, peer kill and reconnect, duplication, reordering; recovery times. | Recovery table; limitations list |
 | [S8 Profiling](s8-profiling.md) | `perf record` flame graphs, allocation counts, lock contention, syscall counts for the configurations where S3–S6 show limits; one page per bottleneck. | Ranked bottleneck list with evidence |
 | [S9 Publish](s9-publish.md) | Baseline report: commands that re-take every number, raw measurement bundle policy (summaries committed, raw runs described), protocol limitations noted as findings. | Report; `results/` committed |
+| [S10 Suite design](s10-suite-design.md) | R-27: inventory of everything S1-S9 measured; one entry point `./run_benchmarks.sh` (`preflight`, `plan`, `run`, `report`, `check`, `compare`); manifest, data layout, resume, generated versus curated report. | Inventory, design |
+| [S11 Suite collection](s11-suite-collection.md) | `tools/bench/suite.py run`: every item sequentially, data in files, profile jobs scripted, coverage against the sweep table in the gate. | Collection phase |
+| [S12 Suite processing](s12-suite-processing.md) | `report`: eligibility, noise, tables, plots, crossovers, hypotheses evidence, bottleneck ranking, anomaly flags, annotations; deterministic. | The generated P4 report |
+| [S13 Suite proof](s13-suite-proof.md) | One unattended run of everything on the frozen baseline build; agreement with the manual results inside the noise bound. | Proof page, report in `results/` |
+| [S14 Suite close](s14-suite-close.md) | Guide, gate, hand-off to P5 and P6. | `tools/bench/README.md` |
+
+S10-S14 (R-27, the owner's word: "after p4 we have a complete benchmark suite with single start point ... the
+suite first runs all benchmarks (sequentially) collecting all data stored in files, then runs scripts processing
+collected data and making final report - the automated p4") turn what S1-S9 did by hand into one command. S1-S9 keep
+working as they are; every command they use is recorded on their pages because S10 builds the suite from them.
 
 ## Environment confirmation
 
@@ -50,4 +60,4 @@ carry use loopback with the library's packet filter and `tools/udp_shim.py` (map
 Every sweep of the P3 coverage table marked ready has run; the report answers
 for each of H1 (message-oriented vs stream, only where tested), H4 (HOL
 blocking under loss), H5 (batching/CPU) what the data says, or says "not
-tested"; ranked bottlenecks feed P5.
+tested"; ranked bottlenecks feed P5; and `./run_benchmarks.sh` takes all of it unattended, with the report generated from the collected data and agreeing with the manual results inside the noise bound (S10-S14).

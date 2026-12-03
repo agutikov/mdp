@@ -10,7 +10,7 @@ happened to take them.
    `results/env.md`'s successor section with the fingerprint; if it is not the confirmed one, every table
    carries "orientation only, <state>" and the report's first page says so. The owner's commands that would
    confirm it are listed (CLAUDE.md: given, never run).
-2. **Pass**: every sweep marked ready in the coverage table, for the variants `unoptimized-peer`, `optimized`,
+2. **Pass** (by the benchmark suite of P4-S10 to S14: `./run_benchmarks.sh` on the final builds, then `compare` with the P4 data directory; the list below is what it covers): every sweep marked ready in the coverage table, for the variants `unoptimized-peer`, `optimized`,
    `tcp_framed`, `udp_mmsg`, iperf2 and, where its peer allows (`cores`, 1 KiB, one-way, packets per second,
    labelled unreliable, Q-003), `original`; with the sweeps' own repeats, warm-up and duration, no `--quick`,
    A/B interleaved between the two MDP variants. Rows that need the owner's hardware or the netns/netem cycle

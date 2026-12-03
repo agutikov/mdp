@@ -24,7 +24,8 @@ keep or revert that is written before any number is seen.
    scenarios of `tests/oracle/` and `tools/invariance/`, including loss through the filter, reordering,
    duplication, restart, stop): the delivered set, the delivered bytes (hashes) and the verdicts are identical
    (Q-003, CLAUDE.md "prove a change right by invariance"). One command; exit status is the answer.
-5. **A/B comparison in the runner.** Two builds are measured **interleaved, repeat by repeat, in one take** on one
+5. **The suite** (P4-S10 to S14, R-27): the baseline re-take and every later full re-take are `./run_benchmarks.sh --variants ...` and the comparison of two builds is its `compare`; this stage adds only what the suite lacks (below), never a second way to run everything.
+5a. **A/B comparison in the runner.** Two builds are measured **interleaved, repeat by repeat, in one take** on one
    fingerprint, so drift cancels; `report.py` prints the delta, its spread and whether it exceeds the noise bound
    of `results/noise.json` (the class bound, or a listed point's own). If the runner cannot interleave variants,
    this stage adds it (with tests and a fixture).
