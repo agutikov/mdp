@@ -258,7 +258,7 @@
     },
     "tool": {
       "type": "string",
-      "description": "Always mdp_peer",
+      "description": "The program that wrote the summary: mdp_peer, or a baseline (udp_mmsg, tcp_framed, iperf2)",
       "x-unit": "text"
     },
     "profile": {
@@ -687,7 +687,7 @@
     },
     "rate_source": {
       "type": "string",
-      "description": "What the rates count: rx_verified (messages received and checked) or tx_confirmed (messages the peer confirmed)",
+      "description": "What the rates count: rx_verified (messages received and checked), tx_confirmed (messages the peer confirmed), tx_sent (a baseline sender: messages handed to the transport, nothing confirmed them one by one) or wire_report (a baseline that reports bytes it did not verify)",
       "x-unit": "text",
       "x-definition": [
         "metrics/01-throughput.md#messages_per_s",

@@ -167,6 +167,7 @@ FINGERPRINT_FIELDS = {
     "git": ("section", "source revision"),
     "commit": ("text", "git commit of the tree"),
     "dirty": ("boolean", "tracked files differ from the commit"),
+    "tools": ("section", "versions of the external programs the run used, by program name (iperf), as the program reports them; absent when it used none"),
     "python": ("text", "version of the python that recorded the run"),
     "label": ("text", "what the numbers are worth on this host: `orientation only: ...` unless on mains power in the performance profile"),
 }
@@ -227,6 +228,7 @@ FINGERPRINT = {
     "build": ("fig", {"directory": "s", "options": {"*": "x"},
                       "library_compile": ("or", "!", {"compiler": "s", "flags": ["s"], "compiler_version": "s?"})}),
     "git": ("fig", {"commit": "s", "dirty": "b?"}),
+    "tools?": {"*": "s"},
     "python": "s",
     "label": "s",
 }

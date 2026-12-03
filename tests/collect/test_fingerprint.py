@@ -84,6 +84,11 @@ class Fingerprint(unittest.TestCase):
         self.assertFalse(fp["git"]["available"])
         self.assertFalse(fp["build"]["available"])
 
+    def test_tools_are_recorded_only_when_given(self):
+        self.assertNotIn("tools", fingerprint.fingerprint())
+        fp = fingerprint.fingerprint(tools={"iperf": "iperf version 2.2.1 (4 Nov 2024) pthreads"})
+        self.assertEqual(fp["tools"], {"iperf": "iperf version 2.2.1 (4 Nov 2024) pthreads"})
+
     def test_scrub(self):
         out = fingerprint.scrub({"a": ["/home/someone/x", "host1"]}, [("/home/someone", "~"), ("host1", "<host>")])
         self.assertEqual(out, {"a": ["~/x", "<host>"]})

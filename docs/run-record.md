@@ -315,5 +315,6 @@ What the run ran on, read from the host and never changed; names that identify t
 | `git` | figure | section |  | source revision |
 | `git.commit` | text | text |  | git commit of the tree |
 | `git.dirty` | boolean or unavailable | boolean |  | tracked files differ from the commit |
+| `tools` | map, optional | section |  | versions of the external programs the run used, by program name (iperf), as the program reports them; absent when it used none |
 | `python` | text | text |  | version of the python that recorded the run |
 | `label` | text | text |  | what the numbers are worth on this host: `orientation only: ...` unless on mains power in the performance profile |

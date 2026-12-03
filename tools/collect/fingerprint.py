@@ -210,7 +210,7 @@ def scrub(obj, replacements):
     return obj
 
 
-def fingerprint(build_dir=None, interfaces=("lo",)):
+def fingerprint(build_dir=None, interfaces=("lo",), tools=None):
     u = platform.uname()
     fp = {
         "fingerprint_version": common.VERSION,
@@ -223,6 +223,8 @@ def fingerprint(build_dir=None, interfaces=("lo",)):
         "git": git_section(),
         "python": platform.python_version(),
     }
+    if tools:
+        fp["tools"] = dict(tools)
     fp["label"] = label(fp)
     repl = [(REPO, "<repo>"), (os.path.expanduser("~"), "~")]
     host = socket.gethostname()

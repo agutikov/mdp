@@ -14,7 +14,7 @@ the clocks of two processes: it means something only when both ran on one host.
 | Field | Type | Unit | Definition | Meaning |
 | --- | --- | --- | --- | --- |
 | `schema` | integer | version |  | Summary schema version |
-| `tool` | string | text |  | Always mdp_peer |
+| `tool` | string | text |  | The program that wrote the summary: mdp_peer, or a baseline (udp_mmsg, tcp_framed, iperf2) |
 | `profile` | string | text |  | Run profile: iops or bulk |
 | `pattern` | string | text |  | Traffic pattern: uni, bi or reqresp |
 | `role` | string | text |  | sender (destinations, pattern uni), receiver (no destinations) or both (destinations with pattern bi or reqresp) |
@@ -71,7 +71,7 @@ the clocks of two processes: it means something only when both ran on one host.
 | `payload_gbit_per_s` | number | gigabits per second | [`payload_bytes_per_s`](metrics/01-throughput.md#payload_bytes_per_s) | Payload gigabits per second over the window |
 | `tx_packets_per_s` | number | datagrams per second | [`tx_packets_per_s`](metrics/01-throughput.md#tx_packets_per_s) | Library datagrams sent per second over the window |
 | `rx_packets_per_s` | number | datagrams per second | [`rx_packets_per_s`](metrics/01-throughput.md#rx_packets_per_s) | Library datagrams received per second over the window |
-| `rate_source` | string | text | [`messages_per_s`](metrics/01-throughput.md#messages_per_s), [`goodput_messages_per_s`](metrics/02-goodput.md#goodput_messages_per_s) | What the rates count: rx_verified (messages received and checked) or tx_confirmed (messages the peer confirmed) |
+| `rate_source` | string | text | [`messages_per_s`](metrics/01-throughput.md#messages_per_s), [`goodput_messages_per_s`](metrics/02-goodput.md#goodput_messages_per_s) | What the rates count: rx_verified (messages received and checked), tx_confirmed (messages the peer confirmed), tx_sent (a baseline sender: messages handed to the transport, nothing confirmed them one by one) or wire_report (a baseline that reports bytes it did not verify) |
 | `primary_metric` | string | text |  | The primary metric of the profile: messages_per_s (iops) or payload_gbytes_per_s (bulk) |
 | `primary_value` | number | number |  | Its value |
 | `primary_unit` | string | text |  | Its unit: msg/s or GB/s |

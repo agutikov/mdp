@@ -1312,6 +1312,14 @@
           "description": "source revision",
           "x-unit": "section"
         },
+        "tools": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "versions of the external programs the run used, by program name (iperf), as the program reports them; absent when it used none",
+          "x-unit": "section"
+        },
         "python": {
           "type": "string",
           "description": "version of the python that recorded the run",
@@ -1658,7 +1666,7 @@
         },
         "tool": {
           "type": "string",
-          "description": "Always mdp_peer",
+          "description": "The program that wrote the summary: mdp_peer, or a baseline (udp_mmsg, tcp_framed, iperf2)",
           "x-unit": "text"
         },
         "profile": {
@@ -2087,7 +2095,7 @@
         },
         "rate_source": {
           "type": "string",
-          "description": "What the rates count: rx_verified (messages received and checked) or tx_confirmed (messages the peer confirmed)",
+          "description": "What the rates count: rx_verified (messages received and checked), tx_confirmed (messages the peer confirmed), tx_sent (a baseline sender: messages handed to the transport, nothing confirmed them one by one) or wire_report (a baseline that reports bytes it did not verify)",
           "x-unit": "text",
           "x-definition": [
             "metrics/01-throughput.md#messages_per_s",

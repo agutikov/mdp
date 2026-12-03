@@ -30,7 +30,7 @@
 
 #define MDP_PEER_SUMMARY_FIELDS(X) \
     X(schema, u, "version", "", "Summary schema version") \
-    X(tool, s, "text", "", "Always mdp_peer") \
+    X(tool, s, "text", "", "The program that wrote the summary: mdp_peer, or a baseline (udp_mmsg, tcp_framed, iperf2)") \
     X(profile, s, "text", "", "Run profile: iops or bulk") \
     X(pattern, s, "text", "", "Traffic pattern: uni, bi or reqresp") \
     X(role, s, "text", "", "sender (destinations, pattern uni), receiver (no destinations) or both (destinations with pattern bi or reqresp)") \
@@ -87,7 +87,7 @@
     X(payload_gbit_per_s, d, "gigabits per second", "", "Payload gigabits per second over the window") \
     X(tx_packets_per_s, d, "datagrams per second", "", "Library datagrams sent per second over the window") \
     X(rx_packets_per_s, d, "datagrams per second", "", "Library datagrams received per second over the window") \
-    X(rate_source, s, "text", "", "What the rates count: rx_verified (messages received and checked) or tx_confirmed (messages the peer confirmed)") \
+    X(rate_source, s, "text", "", "What the rates count: rx_verified (messages received and checked), tx_confirmed (messages the peer confirmed), tx_sent (a baseline sender: messages handed to the transport, nothing confirmed them one by one) or wire_report (a baseline that reports bytes it did not verify)") \
     X(primary_metric, s, "text", "", "The primary metric of the profile: messages_per_s (iops) or payload_gbytes_per_s (bulk)") \
     X(primary_value, d, "number", "", "Its value") \
     X(primary_unit, s, "text", "", "Its unit: msg/s or GB/s") \
