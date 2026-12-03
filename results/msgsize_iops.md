@@ -2,7 +2,7 @@
 
 Class `iops`; sweep file `tools/bench/sweeps/msgsize_iops.toml`; varied parameter `size`; primary metric `messages_per_s` (msg/s).
 
-Mode: orientation numbers included (`--orientation`). Runs: 74 in the numbers, 51 excluded, 0 not run, 0 damaged.
+Mode: orientation numbers included (`--orientation`). Runs: 99 in the numbers, 51 excluded, 0 not run, 0 damaged.
 
 > **ORIENTATION ONLY: at least one run in the numbers below was taken off mains power or outside the performance profile, or with the --quick override. These are not results.**
 
@@ -19,8 +19,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | a1763310baf1 |
-| runs | 74 |
+| commit | 9ce03a2ba656, a1763310baf1 |
+| runs | 99 |
 
 ## Points
 
@@ -48,6 +48,11 @@ One row per variant and value: the median of the repeats that count, their small
 | 256B | udp_mmsg | orientation only | 5 / 5 | 918280 | 889295 .. 924637 | 913079 .. 923773 | 3.8% | - | - | - | 1545 | a1763310baf1 |
 | 512B | udp_mmsg | orientation only | 5 / 5 | 857205 | 841833 .. 859281 | 850122 .. 858977 | 2.0% | - | - | - | 1693 | a1763310baf1 |
 | 1KiB | udp_mmsg | orientation only | 5 / 5 | 696561 | 694266 .. 702074 | 695731 .. 698760 | 1.1% | - | - | - | 2078 | a1763310baf1 |
+| 64B | udp_raw | orientation only | 5 / 5 | 890107 | 888826 .. 908255 | 889686 .. 894893 | 2.2% | - | - | - | 1481 | 9ce03a2ba656 |
+| 128B | udp_raw | orientation only | 5 / 5 | 861217 | 857122 .. 865708 | 858978 .. 865556 | 1.0% | - | - | - | 1574 | 9ce03a2ba656 |
+| 256B | udp_raw | orientation only | 5 / 5 | 815418 | 725983 .. 833483 | 814838 .. 815954 | 13.2% | - | - | - | 1705 | 9ce03a2ba656 |
+| 512B | udp_raw | orientation only | 5 / 5 | 736154 | 698345 .. 742720 | 729944 .. 736809 | 6.0% | - | - | - | 1997 | 9ce03a2ba656 |
+| 1KiB | udp_raw | orientation only | 5 / 5 | 616630 | 608950 .. 622734 | 614427 .. 617766 | 2.2% | - | - | - | 2495 | 9ce03a2ba656 |
 | 64B | unoptimized | orientation only | 5 / 5 | 425041 | 422699 .. 428312 | 423648 .. 425392 | 1.3% | - | - | - | 5002 | a1763310baf1 |
 | 128B | unoptimized | orientation only | 5 / 5 | 424594 | 423213 .. 425532 | 424572 .. 424638 | 0.5% | - | - | - | 5065 | a1763310baf1 |
 | 256B | unoptimized | orientation only | 4 / 5 | 421134 | 418624 .. 422393 | 420399 .. 421556 | 0.9% | - | - | - | 5233 | a1763310baf1 |
@@ -72,6 +77,11 @@ Ratio of the medians of `messages_per_s` against `unoptimized` at the same value
 | 256B | udp_mmsg | unoptimized | 2.180 | 6 % | 3.8% | 0.9% | higher (orientation only) |
 | 512B | udp_mmsg | unoptimized | 2.103 | 6 % | 2.0% | 1.1% | higher (orientation only) |
 | 1KiB | udp_mmsg | unoptimized | 2.038 | 17 % | 1.1% | 4.6% | higher (orientation only) |
+| 64B | udp_raw | unoptimized | 2.094 | 6 % | 2.2% | 1.3% | higher (orientation only) |
+| 128B | udp_raw | unoptimized | 2.028 | 6 % | 1.0% | 0.5% | higher (orientation only) |
+| 256B | udp_raw | unoptimized | 1.936 | 6 % | 13.2% | 0.9% | higher (orientation only) |
+| 512B | udp_raw | unoptimized | 1.806 | 6 % | 6.0% | 1.1% | higher (orientation only) |
+| 1KiB | udp_raw | unoptimized | 1.804 | 9 % | 2.2% | 4.6% | higher (orientation only) |
 
 ## Runs not in the numbers
 

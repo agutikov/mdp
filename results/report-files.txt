@@ -10,6 +10,10 @@ msgsize_bulk.compare.csv
 msgsize_bulk.csv
 msgsize_bulk.md
 msgsize_bulk.runs.csv
+msgsize_bulk_large.compare.csv
+msgsize_bulk_large.csv
+msgsize_bulk_large.md
+msgsize_bulk_large.runs.csv
 msgsize_iops.compare.csv
 msgsize_iops.csv
 msgsize_iops.md
@@ -22,6 +26,10 @@ plots/msgsize_bulk.cpu.plot.json
 plots/msgsize_bulk.cpu.svg
 plots/msgsize_bulk.throughput.plot.json
 plots/msgsize_bulk.throughput.svg
+plots/msgsize_bulk_large.cpu.plot.json
+plots/msgsize_bulk_large.cpu.svg
+plots/msgsize_bulk_large.throughput.plot.json
+plots/msgsize_bulk_large.throughput.svg
 plots/msgsize_iops.cpu.plot.json
 plots/msgsize_iops.cpu.svg
 plots/msgsize_iops.throughput.plot.json
@@ -32,7 +40,15 @@ plots/reqresp_cores.latency.plot.json
 plots/reqresp_cores.latency.svg
 plots/reqresp_cores.throughput.plot.json
 plots/reqresp_cores.throughput.svg
+plots/tcp_buffer_iops.cpu.plot.json
+plots/tcp_buffer_iops.cpu.svg
+plots/tcp_buffer_iops.throughput.plot.json
+plots/tcp_buffer_iops.throughput.svg
 reqresp_cores.compare.csv
 reqresp_cores.csv
 reqresp_cores.md
 reqresp_cores.runs.csv
+tcp_buffer_iops.compare.csv
+tcp_buffer_iops.csv
+tcp_buffer_iops.md
+tcp_buffer_iops.runs.csv

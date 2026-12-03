@@ -1,0 +1,58 @@
+{
+ "class": "bulk",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     4194304.0,
+     1.0473103602263925,
+     1.0454311567859607,
+     1.070047442528897,
+     "4MiB"
+    ],
+    [
+     16777216.0,
+     1.0832648836489522,
+     1.0805619527083825,
+     1.1109154491722975,
+     "16MiB"
+    ],
+    [
+     67108864.0,
+     1.1273823727190104,
+     1.1219727907528934,
+     1.151694730422902,
+     "64MiB"
+    ]
+   ]
+  }
+ ],
+ "sweep": "msgsize_bulk_large",
+ "title": "CPU per byte vs size",
+ "xlabel": "message size",
+ "xscale": "linear",
+ "xticks": [
+  [
+   4194304.0,
+   "4MiB"
+  ],
+  [
+   16777216.0,
+   "16MiB"
+  ],
+  [
+   67108864.0,
+   "64MiB"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per payload byte",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

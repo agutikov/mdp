@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | 382614a50500, a1763310baf1 |
-| runs | 244 |
+| commit | 382614a50500, 9ce03a2ba656, a1763310baf1 |
+| runs | 309 |
 
 ## Sweeps
 
@@ -26,8 +26,10 @@ What the runs in the numbers ran on.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [cores_iops](cores_iops.md) | iops | cores | 20 | 75 | 25 | 0 | 0 | no numbers, orientation only |
 | [msgsize_bulk](msgsize_bulk.md) | bulk | size | 8 | 20 | 20 | 0 | 0 | no numbers, orientation only |
-| [msgsize_iops](msgsize_iops.md) | iops | size | 25 | 74 | 51 | 0 | 0 | no numbers, orientation only |
+| [msgsize_bulk_large](msgsize_bulk_large.md) | bulk | size | 6 | 15 | 15 | 0 | 0 | no numbers, orientation only |
+| [msgsize_iops](msgsize_iops.md) | iops | size | 30 | 99 | 51 | 0 | 0 | no numbers, orientation only |
 | [reqresp_cores](reqresp_cores.md) | reqresp | cores | 15 | 75 | 0 | 0 | 0 | orientation only |
+| [tcp_buffer_iops](tcp_buffer_iops.md) | iops | tcp_buffer | 5 | 25 | 0 | 0 | 0 | orientation only |
 
 Class pages: [bulk](class-bulk.md), [iops](class-iops.md), [reqresp](class-reqresp.md).
 

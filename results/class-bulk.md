@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | a1763310baf1 |
-| runs | 20 |
+| commit | 9ce03a2ba656, a1763310baf1 |
+| runs | 35 |
 
 ## msgsize_bulk
 
@@ -28,3 +28,13 @@ Parameter `size`; median of `payload_gbytes_per_s` with the spread (range / medi
 | --- | --- | --- | --- | --- |
 | 1MiB | - | 1.823 (1.6%)* | 0.6644 (0.7%)* | 0.7469 (0.7%)* |
 | 4MiB | - | 1.779 (1.9%)* | - | - |
+
+## msgsize_bulk_large
+
+Parameter `size`; median of `payload_gbytes_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [msgsize_bulk_large.md](msgsize_bulk_large.md).
+
+| size | iperf_tcp | tcp_framed |
+| --- | --- | --- |
+| 4MiB | - | 1.823 (2.8%)* |
+| 16MiB | - | 1.763 (3.0%)* |
+| 64MiB | - | 1.712 (2.6%)* |

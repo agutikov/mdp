@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | measurement host: AC power, profile=performance, governor=powersave |
-| commit | 382614a50500, a1763310baf1 |
-| runs | 149 |
+| commit | 382614a50500, 9ce03a2ba656, a1763310baf1 |
+| runs | 199 |
 
 ## cores_iops
 
@@ -36,10 +36,22 @@ Parameter `cores`; median of `messages_per_s` with the spread (range / median) i
 
 Parameter `size`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [msgsize_iops.md](msgsize_iops.md).
 
-| size | iperf_tcp | iperf_udp | tcp_framed | udp_mmsg | unoptimized |
-| --- | --- | --- | --- | --- | --- |
-| 64B | - | - | 616642 (2.1%)* | 986950 (3.8%)* | 425041 (1.3%)* |
-| 128B | - | - | 598240 (5.9%)* | 960246 (4.8%)* | 424594 (0.5%)* |
-| 256B | - | - | 580269 (3.7%)* | 918280 (3.8%)* | 421134 (0.9%)* |
-| 512B | - | - | 527472 (2.7%)* | 857205 (2.0%)* | 407640 (1.1%)* |
-| 1KiB | - | - | 467921 (2.3%)* | 696561 (1.1%)* | 341858 (4.6%)* |
+| size | iperf_tcp | iperf_udp | tcp_framed | udp_mmsg | udp_raw | unoptimized |
+| --- | --- | --- | --- | --- | --- | --- |
+| 64B | - | - | 616642 (2.1%)* | 986950 (3.8%)* | 890107 (2.2%)* | 425041 (1.3%)* |
+| 128B | - | - | 598240 (5.9%)* | 960246 (4.8%)* | 861217 (1.0%)* | 424594 (0.5%)* |
+| 256B | - | - | 580269 (3.7%)* | 918280 (3.8%)* | 815418 (13.2%)* | 421134 (0.9%)* |
+| 512B | - | - | 527472 (2.7%)* | 857205 (2.0%)* | 736154 (6.0%)* | 407640 (1.1%)* |
+| 1KiB | - | - | 467921 (2.3%)* | 696561 (1.1%)* | 616630 (2.2%)* | 341858 (4.6%)* |
+
+## tcp_buffer_iops
+
+Parameter `tcp_buffer`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [tcp_buffer_iops.md](tcp_buffer_iops.md).
+
+| tcp_buffer | tcp_framed |
+| --- | --- |
+| 64B | 345552 (0.8%)* |
+| 512B | 1137338 (58.7%)* |
+| 4KiB | 474187 (4.2%)* |
+| 32KiB | 483890 (1.8%)* |
+| 128KiB | 484266 (1.7%)* |
