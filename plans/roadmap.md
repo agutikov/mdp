@@ -81,9 +81,25 @@ that belong after M0 (proposals, not commitments):
 | --- | --- | --- |
 | A final notice at the socket close carrying the highest id seen, so that when both ends stop at once the other end ends the ids above it as refused at once (today: its network budget, then `timeout`) | M1 wire revision (with W-17's notice); a P5 change only by the owner's word | O-059, default: leave as is; [stop-sequence-design.md](m0-poc/open_questions/stop-sequence-design.md) |
 | The delivered confirmation and its best-effort events (`delivered_repeats`, `delivery_timeout`) removed | P5 (W-4, Q-014) | closes F-015 and the `lossy-heavy-delivered-events` observation |
-| A summary field for CPU per request | P3 | the responder's `cpu_ns_per_msg` counts its responses since the F-017 fix |
-| Hardware counters that include the kernel; per-core-type counts (P and E cores) | P3 (owner: `perf_event_paranoid`, O-046), collectors | the counts of a hybrid CPU are added today |
+| A summary field for CPU per request | P4 candidate (the report computes it, O-084) | the responder's `cpu_ns_per_msg` counts its responses since the F-017 fix |
+| Hardware counters that include the kernel; per-core-type counts (P and E cores) | owner: `perf_event_paranoid` (O-046); collectors | the counts of a hybrid CPU are added today |
 | One-way latency across hosts (a common clock) | M2 | O-006; same-host only in M0 |
-| NIC-level drops, interrupt coalescing and driver queues (loopback has none) | P3 environment scripts (veth, owner hardware), M3 | unavailable in every P2 run |
+| NIC-level drops, interrupt coalescing and driver queues (loopback has none) | owner's environment (`tools/env`, O-067, O-005), M3 | unavailable in every run so far |
 | Path-MTU discovery that adapts, beyond the error | M2 (WP1.12) | W-9 is the error only |
 | Allocation counting in a release build (today: a counting `operator new` in a test build, whole process) | M3 (buffer pool, WP4) | O-045 |
+
+## Open items moved up from P3 (closed)
+
+| Item | Placed in | Note |
+| --- | --- | --- |
+| The environment cycle, `mtu_netns.sh`, the netem read-back and the `performance` profile are the owner's to run; the numbers taken before are orientation only | owner (O-067, O-061, O-089, O-060), before P4-S1 for the profile and P4-S3..S7 for the environment rows | [report](m0-poc/p3-bench-infra/report.md), section 6 |
+| Network rows of the matrix (MTU 1500 and 9000 as veth MTUs, RTT, offloads, socket buffers above `rmem_max`, loss by netem, TCP under loss, heterogeneous paths) | P4 after the cycle; until then "not run (environment not confirmed)" | `needs owner hardware` in `tools/bench/sweeps/COVERAGE.md` |
+| Physical row and NIC-level counters | owner's hosts (O-005); M3 | `reqresp_outstanding_physical` |
+| Raw UDP rows of `loss_wide_shim` fail by timeout (F-020): pace the senders through a calibrated offered load, or let the runner's limit follow the drain | P4 (loss sweeps), owner's choice O-090 | |
+| Restart rows are ineligible by construction (O-079); whether P4 judges them by other rules | P4-S7, owner | |
+| The noise floor of each point, from more than three repeats (F-022, O-093, O-085) | P4-S1 | replaces the sweep's spread limit |
+| A delay flag for `mdp_peer` (no-root RTT row, O-069) and the option that holds one chosen message back (O-074) | P4 plan, peer change only by the owner's word | |
+| The `optimized` variant | P5 (tag `mdp-optimized`, O-071) | the parser refuses it before the tag exists |
+| `stop()` returns false after a clean network part (F-023): how the stop sequence settles | M1 (stop sequence), O-098; P4 before the gate is relied on | witness `tools/witnesses/F-023` |
+| Retention of delivered entries is not capped (O-095) | M1 | F-021 follow-up |
+

@@ -257,3 +257,17 @@ Found on the way: F-019 (the plans started the loss shim with a duration it cann
 F-022 (the noisy point). F-020 and F-022 are open and the owner's (O-090, O-093); the validation is to be run again on the
 `performance` profile before P4-S1 (O-091).
 
+### S7 Close
+
+Done. Report with the coverage table, the validation verdict, the example sweeps, what the harness cannot do, the owner's commands and the
+findings: [report.md](report.md). The coverage table is generated (`python3 tools/bench/coverage.py --summary`, the same text opens
+[COVERAGE.md](../../../tools/bench/sweeps/COVERAGE.md); held by `coverage.py --check` and `python3 tests/bench/test_sweep.py`): the primary
+workload's files first, each row of the ideas' table by status, what the owner provides (O-067, O-005). The guide from a clean tree to a
+sweep's table is the top of [tools/bench/README.md](../../../tools/bench/README.md) (plan, coverage, `--dry-run`, `--quick`, full run,
+report); its commands are the ones the report's example sweeps were taken with. Defaults O-096..O-098. F-023 reproduced and its cause shown
+(witness `tools/witnesses/F-023`), not fixed.
+
+**Phase exit.** P1-S1 to P3-S6 criteria are evidenced above and in the report (section 1); the owner-run environment cycle (O-067), the
+MTU script (O-061), the netem read-back (O-089) and the `performance` profile (O-060) are pending and are the owner's (report, section 6).
+Found and left open at the close: F-020 (O-090), F-022 (O-093), F-023 (O-098), the owner questions O-079 and O-095.
+

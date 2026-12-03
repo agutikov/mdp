@@ -93,6 +93,21 @@ From P2 (closed, report [p2-metrics/report.md](p2-metrics/report.md); its sectio
 - Owner question O-059 (both ends stopping at once) and the defaults taken in P2, O-039 .. O-061.
 - Observation, not a finding: row `lossy-heavy-delivered-events` of [open_questions/README.md](open_questions/README.md).
 
+From P3 (closed, report [p3-bench-infra/report.md](p3-bench-infra/report.md); section 5 lists what the harness cannot do yet):
+
+- Owner-run, pending: the environment cycle of [tools/env/README.md](../../tools/env/README.md) (O-067), `sudo tools/env/mtu_netns.sh run`
+  (O-061), `sudo python3 tools/bench/validate/netem_readback.py` (O-089), the `performance` profile (O-060); the commands and what is
+  re-taken after are in the report, section 6. Physical hosts: O-005.
+- Re-take under AC and `performance` before any number is a result: the harness validation (`validate.py all`, O-091), the P2 report and
+  the P1a numbers (O-060), the example sweeps of the report.
+- Findings: [F-020](findings/F-020-shim-overrun-raw-udp.md) (raw UDP through the shim, O-090), [F-022](findings/F-022-oneway-library-noise.md)
+  (the noisy point, O-093), [F-023](findings/F-023-stop-sequence-tsan-flaky.md) (`stop()` returns false after a clean network part: the
+  sanitizer steps of the gate can fail on `stop_sequence`, O-098).
+- Owner questions that wait: O-079 (restart rows ineligible by construction), O-090, O-093, O-095 (retention of delivered entries, M1), O-098.
+- For P4: the noise floor per point (P4-S1, O-085), the `optimized` variant after the tag (O-071), a delay flag for `mdp_peer` and the
+  hold-back option (O-069, O-074), the sweeps that are `needs owner hardware` (report, section 2).
+- Defaults taken in P3: O-062 .. O-098.
+
 ## Findings and open questions
 
 - [findings/](findings/) — audit results of the original code (F-NNN).
