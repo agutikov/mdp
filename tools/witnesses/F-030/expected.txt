@@ -1,0 +1,2 @@
+bufsize=512: 5 repeats, largest / smallest rate above 2
+bufsize=4096: 5 repeats, largest / smallest rate at most 2
