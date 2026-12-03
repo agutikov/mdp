@@ -26,6 +26,7 @@ What the code or git already records is written nowhere else.
 | Stats schema (generated, never hand-edited) | `docs/stats-schema.json` ← `tools/gen_stats_schema.py` |
 | Library source | `src/mdp/` |
 | Peer summary schema and field table (generated, never hand-edited) | `docs/peer-summary-schema.json`, `docs/peer-summary.md` ← `tools/gen_peer_schema.py` |
+| Architecture pictures: `dot`/PlantUML sources, stamped SVG renderings and inventory page (renderings and `docs/architecture/inventory.md` generated, never hand-edited) | `docs/architecture/`, `tools/architecture_inventory.txt` ← `tools/gen_diagrams.py` (also the sketches of split architectures under `plans/`); self-test `tests/diagrams/` |
 | Config keys doc (generated, never hand-edited) | `docs/config-keys.md` ← `tools/gen_config_docs.py` |
 | Benchmark / test peer (owns all synthetic traffic) | `src/peer/` → binary `mdp_peer` |
 | Run verdicts (every rule written once; exit status and goodput label derive from it) | `src/peer/verdicts.{h,cc}`; post-run checker `tools/verify_run.py`; schema and field list (generated, never hand-edited) `docs/verdict-schema.json`, `docs/metrics/verdict-fields.md` ← `tools/gen_verdict_docs.py`; definitions `docs/metrics/13-verdicts.md` |

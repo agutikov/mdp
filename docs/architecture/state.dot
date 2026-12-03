@@ -1,0 +1,81 @@
+// The state of one peer: what the instance keeps per remote endpoint, which map or set is ordered by what, and which thread moves it.
+digraph state {
+  rankdir=LR;
+  nodesep=0.4; ranksep=0.7;
+  fontname="Helvetica"; fontsize=12;
+  node [fontname="Helvetica", fontsize=10, shape=plain];
+  edge [fontname="Helvetica", fontsize=9];
+
+  table [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
+      <TR><TD ALIGN="LEFT"><B>peers (peer_table)</B>   one per context</TD></TR>
+      <TR><TD ALIGN="LEFT">peer_by_addr_: map endpoint to shared_ptr&lt;mdp_peer&gt;</TD></TR>
+      <TR><TD ALIGN="LEFT">peer_by_id_: map peer_id to the same shared_ptr</TD></TR>
+      <TR><TD ALIGN="LEFT">last_peer_id_   guarded by peer_mutex_</TD></TR>
+      <TR><TD ALIGN="LEFT">created: connect, blacklist, first datagram (mdp-recv)</TD></TR>
+      <TR><TD ALIGN="LEFT">erased: sender_evict_idle_peers (mdp-send)</TD></TR>
+      <TR><TD ALIGN="LEFT">budget: reassembly_budget (bytes_, messages_), shared</TD></TR>
+      <TR><TD ALIGN="LEFT">by every peer window; recovery_set of the instance</TD></TR>
+    </TABLE>>];
+
+  peer [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#ffffff">
+      <TR><TD ALIGN="LEFT"><B>mdp_peer</B>   one per remote endpoint, shared_ptr</TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>under mtx</B></TD></TR>
+      <TR><TD ALIGN="LEFT">out_queue: deque of queued_message (id, payload, queued_at)</TD></TR>
+      <TR><TD ALIGN="LEFT">last_id: last id given by enqueue</TD></TR>
+      <TR><TD ALIGN="LEFT">tracked: deque of message_status, tracked_base</TD></TR>
+      <TR><TD ALIGN="LEFT">backlog: deque of due retransmissions waiting for a slot</TD></TR>
+      <TR><TD ALIGN="LEFT">swin: sender_window (what we sent to the peer)</TD></TR>
+      <TR><TD ALIGN="LEFT">rwin: receiver_window (what the peer sent to us)</TD></TR>
+      <TR><TD ALIGN="LEFT">max_id_seen, stale_seen, stale_warn_at</TD></TR>
+      <TR><TD ALIGN="LEFT">my_inc, peer_inc, established, generation, closing</TD></TR>
+      <TR><TD ALIGN="LEFT">evicted: set when the peer leaves the table</TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>atomics, no lock</B></TD></TR>
+      <TR><TD ALIGN="LEFT">pinned, blacklisted, mtu_refused, path_mtu, id_exhausted</TD></TR>
+      <TR><TD ALIGN="LEFT">last_rx_ns (mdp-recv writes, eviction reads)</TD></TR>
+      <TR><TD ALIGN="LEFT">hello_due (mdp-recv sets, mdp-send clears)</TD></TR>
+      <TR><TD ALIGN="LEFT">delivery_queue_length (messages of this peer in rx_queue)</TD></TR>
+      <TR><TD ALIGN="LEFT">ctrs (atomic_counters), latency, recovery histograms</TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>mdp-send only, no lock</B></TD></TR>
+      <TR><TD ALIGN="LEFT">last_heartbeat_sent, announced_watermark, last_notice_sent</TD></TR>
+    </TABLE>>];
+
+  swin [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
+      <TR><TD ALIGN="LEFT"><B>sender_window</B>   swin: pure state machine, time is an argument</TD></TR>
+      <TR><TD ALIGN="LEFT">pending_: map id to entry (payload, attempts, deadline, queued_at, first_tx, blocks)</TD></TR>
+      <TR><TD ALIGN="LEFT">by_deadline_: set (deadline, id), single-datagram messages</TD></TR>
+      <TR><TD ALIGN="LEFT">block_deadlines_: set (deadline, id, block), blocks of larger messages</TD></TR>
+      <TR><TD ALIGN="LEFT">emit_queue_: deque of ids with blocks never sent, in order</TD></TR>
+      <TR><TD ALIGN="LEFT">awaiting_: map id to deadline (received-confirmed, delivered not yet)</TD></TR>
+      <TR><TD ALIGN="LEFT">awaiting_by_deadline_: set (deadline, id)</TD></TR>
+      <TR><TD ALIGN="LEFT">last_sent_, watermark_ (never decreases), anomalies_</TD></TR>
+      <TR><TD ALIGN="LEFT">moved by: on_sent, take, poll (mdp-send, collect_tx);</TD></TR>
+      <TR><TD ALIGN="LEFT">on_entries, on_block_entry, refuse (mdp-recv)</TD></TR>
+    </TABLE>>];
+
+  rwin [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
+      <TR><TD ALIGN="LEFT"><B>receiver_window</B>   rwin: pure state machine, time is an argument</TD></TR>
+      <TR><TD ALIGN="LEFT">pccmid_: highest watermark the peer announced (ids up to it settled)</TD></TR>
+      <TR><TD ALIGN="LEFT">confirmed_: map id to rec (sends, due): accepted ids; the duplicate set</TD></TR>
+      <TR><TD ALIGN="LEFT">delivered_: map id to rec: delivered entries still repeated</TD></TR>
+      <TR><TD ALIGN="LEFT">refused_: map id to rec; refused_by_due_: set (due, id)</TD></TR>
+      <TR><TD ALIGN="LEFT">by_due_: set (due, type, id): when each entry is next sent</TD></TR>
+      <TR><TD ALIGN="LEFT">rasm_: map id to reassembly (data, bitmap, have, times)</TD></TR>
+      <TR><TD ALIGN="LEFT">expiry_: set (last progress + timeout, id)</TD></TR>
+      <TR><TD ALIGN="LEFT">report_due_: set (due, id): progress reports of blocks</TD></TR>
+      <TR><TD ALIGN="LEFT">unsent_, rasm_bytes_</TD></TR>
+      <TR><TD ALIGN="LEFT">moved by: classify, accept, add_block, on_watermark (mdp-recv);</TD></TR>
+      <TR><TD ALIGN="LEFT">on_delivered (receive); poll, expire, poll_refused (mdp-send)</TD></TR>
+    </TABLE>>];
+
+  clock [shape=note, label="No timer thread: every deadline above is an ordered set.\lmdp-send looks at the front of each set on every round\l(swin.poll, swin.take, rwin.poll, rwin.expire,\lsender_evict_idle_peers) and acts on what is due.\lBack-off: wait after the k-th send is base * 2^min(k, 6).\l", style=filled, fillcolor="#ffffff"];
+
+  table -> peer [label="shared_ptr"];
+  peer -> swin [label="swin"];
+  peer -> rwin [label="rwin"];
+  swin -> clock [style=dotted, arrowhead=none];
+  rwin -> clock [style=dotted, arrowhead=none];
+}

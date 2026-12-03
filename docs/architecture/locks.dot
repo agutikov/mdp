@@ -1,0 +1,37 @@
+// Every mutex and condition variable of the library: what it guards, who takes it, in which order.
+digraph locks {
+  rankdir=TB;
+  nodesep=0.35; ranksep=0.6;
+  fontname="Helvetica"; fontsize=12;
+  node [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#fff4d6"];
+  edge [fontname="Helvetica", fontsize=9];
+
+  mtx [label="mdp_peer::mtx   (one per peer)\lguards: out_queue, tracked, tracked_base, last_id, swin, backlog,\lrwin, max_id_seen, stale counters, my_inc, peer_inc, established,\lgeneration, closing, evicted\lnot under it (atomics): pinned, blacklisted, last_rx_ns, hello_due,\lpath_mtu, mtu_refused, delivery_queue_length, counters\lnot under it (mdp-send only): last_heartbeat_sent,\lannounced_watermark, last_notice_sent\ltaken by: application (enqueue, on_delivered, state_of, stats_snapshot),\lmdp-recv (handle_*, observe), mdp-send (rwin.poll, expire, collect_tx,\levict_if_idle), stop (quiescent)\l"];
+
+  rx_mutex [label="context::impl::rx_mutex\lguards: rx_queue, rx_full_warned\lcondition variables: rx_cv (receive waits; deliver notify_one;\lrequest_stop notify_all), rx_drained_cv (stop waits; receive\lnotifies when the queue became empty)\ltaken by: mdp-recv (deliver, under the peer lock), application\l(receive: the peer lock is taken after it is released), stop\l"];
+
+  budget [label="reassembly_budget::m_\lguards: bytes_, messages_\lshared by the windows of all peers (reserve, release)\ltaken by: whoever holds a peer lock and adds a block,\ldrops or resets a reassembly; stats readers\l"];
+
+  event_mutex [label="context::impl::event_mutex\lguards: events, events_overflow_warned\lcondition variable: event_cv (poll_events waits;\lpush_event and request_stop notify_all)\ltaken by: any thread that publishes an event, no peer\llock held; application (poll_events)\l"];
+
+  peer_mutex_ [label="peer_table::peer_mutex_\lguards: peer_by_addr_, peer_by_id_, last_peer_id_\lone lookup, insert or erase; get_all_peers copies\lthe shared_ptrs out and releases it\ltaken by: every thread\l"];
+
+  trace [label="trace_ring::mutex_\lguards: ring_, records_\lleaf: nothing is taken while it is held\ltaken by: every thread that records a message\l"];
+
+  filter [label="loss_filter::state::direction::m   (tx and rx: one each)\lguards: random generator, script position, counters\lof that direction; held while it decides one datagram; leaf\ltaken by: mdp-send (tx), mdp-recv (rx)\l"];
+
+  err [label="context::impl::error_mutex\lguards: first_error\lleaf; fail() releases it before the log line,\lrequest_stop and on_error\ltaken by: either library thread (fail), application (failed, last_error)\l"];
+
+  life [label="context::impl::lifecycle_mutex\lguards: started, stopped\lheld for the whole of start() and stop() (begin_closing,\lquiescent polling, join, waiting for the application)\ltaken by: application (start, stop)\l"];
+
+  order [shape=note, fillcolor="#ffffff", label="Lock order (declared at the top of peer.h): the peer lock first,\lthen rx_mutex or the budget; never the reverse. The two red edges\lare the only places where one of these mutexes is held while another\lis taken. event_mutex, peer_mutex_, the trace and filter mutexes and\lerror_mutex are leaves; lifecycle_mutex is held outside all of them.\l"];
+
+  mtx -> rx_mutex [label="deliver() runs\nunder the peer lock", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+  mtx -> budget [label="add_block, drop, reset\nunder the peer lock", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+  rx_mutex -> event_mutex [style=invis]; budget -> peer_mutex_ [style=invis];
+  event_mutex -> trace [style=invis]; peer_mutex_ -> filter [style=invis];
+  trace -> err [style=invis]; filter -> life [style=invis];
+  {rank=same; event_mutex; peer_mutex_;}
+  {rank=same; trace; filter;}
+  {rank=same; err; life; order;}
+}

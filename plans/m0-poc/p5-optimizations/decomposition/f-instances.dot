@@ -1,0 +1,18 @@
+// F: several contexts (instances) per process on different ports; the application splits the peers.
+digraph f {
+  rankdir=LR; nodesep=0.35; ranksep=0.7; fontname="Helvetica"; fontsize=12;
+  node [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#ffffff"];
+  edge [fontname="Helvetica", fontsize=9];
+  label="F: several instances, each with its own port, threads and state (possible now, no library change)"; labelloc=t;
+  app [label="application: chooses the instance of each peer\l(a peer talks to one port)\lsums the statistics of the instances\l", fillcolor="#f2f2f2"];
+  subgraph cluster_i0 { label="context 0, port p0"; style=rounded; color="#3366aa";
+    R0 [label="mdp-recv", fillcolor="#e6f0fb"]; S0 [label="mdp-send", fillcolor="#e6f0fb"];
+    st0 [label="own peer_table, peer.mtx per peer,\lrx_queue, events, budget, counters, socket", fillcolor="#fff4d6"]; }
+  subgraph cluster_i1 { label="context 1, port p1"; style=rounded; color="#3366aa";
+    R1 [label="mdp-recv", fillcolor="#e6f0fb"]; S1 [label="mdp-send", fillcolor="#e6f0fb"];
+    st1 [label="own peer_table, peer.mtx per peer,\lrx_queue, events, budget, counters, socket", fillcolor="#fff4d6"]; }
+  note [shape=note, label="shared between instances: nothing in the library\lthe cost is in the application: peers need to know both ports,\lthe load must be split, messages of one peer cannot use two instances,\lthe memory (slots, budgets, queues) is per instance\lcpu: two threads per instance (config::receiver_cpu, sender_cpu)\l"];
+  app -> R0 [style=invis]; app -> st0 [label="send, receive,\npoll_events"]; app -> st1;
+  R0 -> st0 [dir=both]; S0 -> st0 [dir=both]; R1 -> st1 [dir=both]; S1 -> st1 [dir=both];
+  st1 -> note [style=dotted, arrowhead=none];
+}

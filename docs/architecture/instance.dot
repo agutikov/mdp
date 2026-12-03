@@ -1,0 +1,72 @@
+// What one context keeps besides the peers: the delivery and event queues, the datagram slots of the two threads, the filter holds, the timing storage.
+digraph instance {
+  rankdir=LR;
+  nodesep=0.4; ranksep=0.7;
+  fontname="Helvetica"; fontsize=12;
+  node [fontname="Helvetica", fontsize=10, shape=plain];
+  edge [fontname="Helvetica", fontsize=9];
+
+  impl [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#ffffff">
+      <TR><TD ALIGN="LEFT"><B>context::impl</B>   one per context</TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>sockets and threads</B></TD></TR>
+      <TR><TD ALIGN="LEFT">sock: asio::ip::udp::socket, io: io_context (handle only)</TD></TR>
+      <TR><TD ALIGN="LEFT">receiver_thread (mdp-recv), sender_thread (mdp-send)</TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>to the application</B></TD></TR>
+      <TR><TD ALIGN="LEFT">rx_queue: deque of rx_entry   under rx_mutex, rx_cv, rx_drained_cv</TD></TR>
+      <TR><TD ALIGN="LEFT">  push: mdp-recv (deliver)   pop: receive(), drop_unread()</TD></TR>
+      <TR><TD ALIGN="LEFT">events: deque of event   under event_mutex, event_cv</TD></TR>
+      <TR><TD ALIGN="LEFT">  push: any thread (push_event; oldest dropped at the bound)</TD></TR>
+      <TR><TD ALIGN="LEFT">  pop: poll_events()</TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>lifecycle</B></TD></TR>
+      <TR><TD ALIGN="LEFT">lifecycle_mutex (started, stopped), error_mutex (first_error)</TD></TR>
+      <TR><TD ALIGN="LEFT">stop_flag, closing: atomics read by both loops</TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>timing, only when configured</B></TD></TR>
+      <TR><TD ALIGN="LEFT">latency: latency_set, recovery: recovery_set</TD></TR>
+      <TR><TD ALIGN="LEFT">  h_: concurrent_histogram, relaxed atomics, no lock</TD></TR>
+      <TR><TD ALIGN="LEFT">trace: trace_ring: ring_ of message_record under mutex_</TD></TR>
+      <TR><TD ALIGN="LEFT">ctrs, io_ctrs: relaxed atomic counters</TD></TR>
+    </TABLE>>];
+
+  rstate [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
+      <TR><TD ALIGN="LEFT"><B>receiver_state</B> rstate   owner: mdp-recv only, no lock</TD></TR>
+      <TR><TD ALIGN="LEFT">rstate.storage: one buffer, MAX_MSG slots of header + block_size</TD></TR>
+      <TR><TD ALIGN="LEFT">rstate.messages: vector of mmsghdr, one per slot (recvmmsg argument)</TD></TR>
+      <TR><TD ALIGN="LEFT">rstate.iovecs: vector of iovec, one per slot</TD></TR>
+      <TR><TD ALIGN="LEFT">rstate.addrs: vector of sockaddr_in, the source of each datagram</TD></TR>
+      <TR><TD ALIGN="LEFT">rstate.held: multimap (release time, held_datagram: address,</TD></TR>
+      <TR><TD ALIGN="LEFT">  datagram buffer): what a packet filter delayed, at most 100'000</TD></TR>
+    </TABLE>>];
+
+  sstate [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
+      <TR><TD ALIGN="LEFT"><B>sender_state</B> sstate   owner: mdp-send only, no lock</TD></TR>
+      <TR><TD ALIGN="LEFT">sstate.header_store, sstate.payload_store: messages_capacity (1024) slots</TD></TR>
+      <TR><TD ALIGN="LEFT">sstate.messages: vector of mmsghdr; sstate.iovecs: header + payload</TD></TR>
+      <TR><TD ALIGN="LEFT">sstate.tags: vector of tx_tag (class, peer, retransmission) per slot</TD></TR>
+      <TR><TD ALIGN="LEFT">sstate.scratch: one datagram, what the filter reads</TD></TR>
+      <TR><TD ALIGN="LEFT">sstate.batch, sstate.batch_tags: what sendmmsg takes this round</TD></TR>
+      <TR><TD ALIGN="LEFT">sstate.held: multimap (release time, held_datagram: peer, tag, buffer)</TD></TR>
+      <TR><TD ALIGN="LEFT">sstate.released: deque of held_datagram due this round</TD></TR>
+      <TR><TD ALIGN="LEFT">next_eviction_check: time of the next idle-peer scan</TD></TR>
+    </TABLE>>];
+
+  flt [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#ffffff">
+      <TR><TD ALIGN="LEFT"><B>loss_filter::state</B>   when a filter is configured</TD></TR>
+      <TR><TD ALIGN="LEFT">tx, rx: direction, each with its mutex m, random generator,</TD></TR>
+      <TR><TD ALIGN="LEFT">  fault script, atomic counters</TD></TR>
+    </TABLE>>];
+
+  peers [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
+      <TR><TD ALIGN="LEFT"><B>peers</B> (peer_table), budget (reassembly_budget)</TD></TR>
+      <TR><TD ALIGN="LEFT">see state.dot</TD></TR>
+    </TABLE>>];
+
+  impl -> rstate [label="rstate"];
+  impl -> sstate [label="sstate"];
+  impl -> peers [label="peers, budget"];
+  impl -> flt [label="cfg.filter (hook shares the state)", style=dashed];
+}

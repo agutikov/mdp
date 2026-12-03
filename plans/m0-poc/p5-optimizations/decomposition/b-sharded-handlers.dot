@@ -1,0 +1,19 @@
+// B: A with N handlers; the datagrams of one peer always go to the same handler.
+digraph b {
+  rankdir=LR; nodesep=0.35; ranksep=0.7; fontname="Helvetica"; fontsize=12;
+  node [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#ffffff"];
+  edge [fontname="Helvetica", fontsize=9];
+  label="B: receive thread + N handlers, sharded by peer"; labelloc=t;
+  app [label="application threads", fillcolor="#f2f2f2"];
+  R [label="mdp-recv  (drain and route)\lrecvmmsg; reads the source address of each datagram,\lh = hash(address) mod N, appends the slot to handler h's batch\ltouches: sock (read), N rings (push), slots\l", fillcolor="#e6f0fb"];
+  r0 [label="ring 0\l(SPSC)", fillcolor="#fff4d6"]; r1 [label="ring 1\l(SPSC)", fillcolor="#fff4d6"]; rn [label="ring N-1\l(SPSC)", fillcolor="#fff4d6"];
+  H0 [label="handler 0\lpeers with hash = 0: their rwin, swin,\lreassembly; datagrams of a peer stay in order", fillcolor="#e6f0fb"];
+  H1 [label="handler 1", fillcolor="#e6f0fb"]; Hn [label="handler N-1", fillcolor="#e6f0fb"];
+  S [label="mdp-send (unchanged)", fillcolor="#e6f0fb"];
+  shared [label="shared by the handlers:\lrx_queue (rx_mutex): N producers; or one queue per handler,\lmerged by receive() (order between peers is not defined)\levents (event_mutex), peer_table (peer_mutex_: creation only,\lor one shard per handler), budget m_ (one counter pair for all)\lcounters of the instance: atomics, contended by N+2 threads\lpeer.mtx: handler h, S and the application: no handler-handler contention\l", shape=note];
+  R -> r0; R -> r1; R -> rn;
+  r0 -> H0; r1 -> H1; rn -> Hn;
+  H0 -> shared; H1 -> shared; Hn -> shared [label="push"];
+  shared -> app;
+  H0 -> S [dir=both, style=dashed, label="peer.mtx"];
+}

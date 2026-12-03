@@ -6,6 +6,7 @@ tools/gen_verdict_docs.py
 tools/gen_run_schema.py
 tools/gen_metrics_index.py
 tools/gen_baseline_stats.py
+tools/gen_diagrams.py
 tools/bench/coverage.py
 tests/bench/make_report_fixtures.py
 tools/bench/report.py tests/bench/fixtures/runs --out tests/bench/fixtures/results --orientation

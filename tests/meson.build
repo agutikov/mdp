@@ -222,6 +222,11 @@ endif
 test('run_schema', find_program('python3'), timeout : 120,
     args : [files('run/test_validate_run.py')])
 
+# The diagram generator (tools/gen_diagrams.py) on a small tree: stamps, a seeded stale rendering, a seeded dead
+# function name, a thread, mutex or queue missing from the inventory; skipped when dot or plantuml is not installed.
+test('diagrams', find_program('python3'), timeout : 300,
+    args : [files('diagrams/test_gen_diagrams.py')])
+
 # The verdicts on recorded runs and on those runs changed in the ways a defect would change them (slower, a clock step, a
 # series cut short, a limit broken); tools/verify_run.py on files. No timing is asserted.
 test('verdict_fixtures', find_program('python3'), timeout : 120,
