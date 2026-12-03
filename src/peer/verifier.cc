@@ -13,7 +13,7 @@ uint64_t verifier::hash(uint32_t src, int cls, uint64_t seq, uint32_t size)
     return x ^ (x >> 31);
 }
 
-verdict verifier::check(mdp::peer_id from, std::span<const std::byte> in, payload::header& h)
+verdict verifier::check(source_ref from, std::span<const std::byte> in, payload::header& h)
 {
     auto problem = payload::check(in, verify_, h);
     std::lock_guard<std::mutex> lock(m_);
@@ -91,7 +91,7 @@ verdict verifier::check(mdp::peer_id from, std::span<const std::byte> in, payloa
     return verdict::ok;
 }
 
-void verifier::forget_peer(mdp::peer_id from)
+void verifier::forget_peer(source_ref from)
 {
     std::lock_guard<std::mutex> lock(m_);
     peer_src_.erase(from);

@@ -9,6 +9,9 @@
 #include "verdicts.h"
 #include "verifier.h"
 
+#include "mdp/buffer.h"
+#include "mdp/config.h"
+
 #include <random>
 #include <string>
 

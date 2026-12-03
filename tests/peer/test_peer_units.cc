@@ -7,6 +7,7 @@
 #include "summary.h"
 #include "verifier.h"
 
+#include "mdp/buffer.h"
 #include "mdp/stats.h"
 
 #include <glaze/glaze.hpp>

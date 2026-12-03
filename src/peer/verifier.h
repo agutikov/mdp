@@ -6,8 +6,6 @@
 
 #include "payload.h"
 
-#include "mdp/messages.h"
-
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -15,6 +13,9 @@
 #include <span>
 
 namespace peer {
+
+// What the receiver tells one sender by: the library peer number for mdp_peer, a connection or an address for the others.
+using source_ref = uint64_t;
 
 enum class verdict
 {
@@ -72,10 +73,10 @@ public:
     explicit verifier(bool verify) : verify_(verify) {}
 
     // Checks one received message. `h` is valid for ok, control and duplicate.
-    verdict check(mdp::peer_id from, std::span<const std::byte> in, payload::header& h);
+    verdict check(source_ref from, std::span<const std::byte> in, payload::header& h);
 
     // The peer started a new run: its next message may come from another source.
-    void forget_peer(mdp::peer_id from);
+    void forget_peer(source_ref from);
 
     verifier_totals totals() const;
     std::map<stream_key, stream_state> streams() const;
@@ -92,7 +93,7 @@ private:
     bool verify_;
     mutable std::mutex m_;
     std::map<stream_key, stream_state> streams_;
-    std::map<mdp::peer_id, uint32_t> peer_src_;
+    std::map<source_ref, uint32_t> peer_src_;
     verifier_totals t_;
 };
 
