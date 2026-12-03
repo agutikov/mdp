@@ -14,6 +14,7 @@ Orchestration, with a stand-in peer of known behaviour (tests/bench/fake_peer.py
   * refusal: an environment check that differs or cannot be read refuses the run and nothing is started; the CPU scripts are
     told that power is a label unless --require-performance; rows that need the owner's environment (namespaces, physical
     hosts, heterogeneous paths) are refused with that reason; no `up` or `down` is ever run;
+  * a CPU budget that is the word `unrestricted` is every CPU the runner may use, recorded as their count;
   * the power state: mains power, profile and governor read from a fake /sys: orientation_only and the loud banner unless all
     three are performance; --require-performance refuses instead;
   * the dirty flag: a temporary git repository, clean and modified: the flag and the run id;
@@ -308,6 +309,31 @@ def test_refusals(tmp):
     check("REFUSED" in r.stdout and "needs owner environment" in r.stdout, "a heterogeneous row is refused: " + r.stdout[-300:])
 
 
+def test_unrestricted(tmp):
+    """A budget that is the word `unrestricted` is every CPU the runner may use, as a count in the record (it was a TypeError)."""
+    lab = fresh(tmp, "unrestricted")
+    with open(lab.sweep) as f:
+        text = f.read()
+    assert "cores = 2" in text
+    with open(lab.sweep, "w") as f:
+        f.write(text.replace("cores = 2", 'cores = "unrestricted"'))
+    n = len(os.sched_getaffinity(0))
+    r = lab.run("--dry-run", "--only", "repeat=1", "--only", "value=1")
+    check(r.returncode == 0 and "(budget %d)" % n in r.stdout, "dry run: the budget is the %d CPUs the runner may use: %s" % (n, r.stdout[-300:] + r.stderr[-300:]))
+    r = lab.run("--only", "repeat=1", "--only", "value=1")
+    check(r.returncode == 0 and len(lab.starts()) == 2, "the point runs, two processes: exit %d %s" % (r.returncode, r.stderr[-300:]))
+    if lab.run_dirs():
+        b = lab.doc(lab.run_dirs()[0], "bench.json")
+        check(b["cpu_budget"] == n and isinstance(b["cpu_budget"], int), "the record's budget is the count: %r" % b["cpu_budget"])
+        got = lab.starts()[0]["cpus"] if lab.starts() else ""
+        check(len(hostenv_parse(got)) == n, "every process is pinned to all %d CPUs: %s" % (n, got))
+
+
+def hostenv_parse(text):
+    from lib import hostenv
+    return hostenv.parse_cpulist(text)
+
+
 def test_power(tmp):
     lab = fresh(tmp, "power")
     only = ["--only", "repeat=1", "--only", "value=1"]
@@ -506,7 +532,7 @@ def main():
         print("SKIPPED: setpriv (util-linux) is not installed")
         return 0
     with tempfile.TemporaryDirectory(prefix="bench_runner_test_") as tmp:
-        for t in (test_order_layout_resume, test_refusals, test_power, test_dirty, test_cleanup, test_spread):
+        for t in (test_order_layout_resume, test_refusals, test_unrestricted, test_power, test_dirty, test_cleanup, test_spread):
             t(tmp)
         if real:
             test_real(tmp, *real)

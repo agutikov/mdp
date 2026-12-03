@@ -1,1 +1,1 @@
-dry run of cores=unrestricted: failed (TypeError)
+dry run of cores=unrestricted: planned, 1 cpu line

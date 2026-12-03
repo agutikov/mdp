@@ -134,6 +134,9 @@ class Runner:
         for run in planner.expand(self.sweep):
             if selected(run, only):
                 run["_grace"] = self.grace
+                if run["cpu_budget"] == "unrestricted":
+                    # every CPU the runner may use, pinned as any other budget; the record holds a count (docs/run-record.md)
+                    run["cpu_budget"] = len(self.allowed)
                 out.append(run)
         return out
 

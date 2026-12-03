@@ -1,6 +1,6 @@
 # F-026 — the runner ends with a TypeError on a sweep point whose CPU budget is `unrestricted`
 
-**Kind:** bug (benchmark process, not the library). **Status:** confirmed (`tools/witnesses/F-026`), found by P4-S1 (the
+**Kind:** bug (benchmark process, not the library). **Status:** found by P4-S1 (`tools/witnesses/F-026`), fixed, regression ([regressions.md](regressions.md)) (the
 sweeps `cores_iops` and `reqresp_cores`, whose last value is the ideas' "unrestricted").
 
 The sweep parser accepts `cores = "unrestricted"` (`tools/bench/sweep.py`, the last value of the CPU-core row of the matrix) and the plan
@@ -18,5 +18,7 @@ dry run of cores=unrestricted: failed (TypeError)
 budget (the performance cores first, one hardware thread per core, then the siblings, then the efficiency cores), recorded as the
 integer count of them (`docs/run-record.md`: `cpu_budget` is an integer).
 
-**Fix** (the commit that moves this row to the regressions): the runner resolves the word to the count of CPUs it may use before
-anything reads the budget; `--dry-run` and the sweep header do the same; a test plans the point on a stand-in host.
+**Fix.** `Runner.runs()` resolves the word to the count of CPUs the runner may use before anything reads the budget (the dry run,
+the sweep header and the record see an integer); `tests/bench/test_runner.py` (`test_unrestricted`) plans and runs the point on the
+stand-in peer and holds the count in the record and the pinning to every CPU. The sweeps `cores_iops` and `reqresp_cores` were
+run again from the start after the fix (the invocation that met the word had stopped after its first repeat).
