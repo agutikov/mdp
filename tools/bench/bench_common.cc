@@ -87,6 +87,7 @@ void add_common_options(CLI::App& app, options& o)
                    "Receiver: stop when this many sources announced their end and everything arrived");
     app.add_flag("--no-verify", o.no_verify, "Do not fill and check the payloads (the rates are then wire rates)");
     app.add_flag("--quiet", o.quiet, "Print nothing");
+    app.add_flag("--hold", o.hold, "After the outputs are written print `holding` and wait for the standard input to close");
     app.add_option("--json", o.json, "Write the summary (the document of mdp_peer --json, with the statistics under stats)");
     app.add_option("--csv", o.csv, "Write the statistics series (the columns of the statistics schema)");
     app.add_option("--summary-csv", o.summary_csv, "Write the flat fields of the summary as one CSV row");
@@ -522,9 +523,6 @@ std::string account::stats_json(const finish_info& f) const
 
 int account::finish(const finish_info& f)
 {
-    // The process stays a moment before its last readings, so that the collectors, which sample it from outside every 50 ms,
-    // see the memory it ends with (the verdicts compare the two).
-    usleep(static_cast<useconds_t>(std::min<int64_t>(o_.linger_ns, 200'000'000) / 1000));
     drain_end_ns_ = now_ns();
     auto thr = peer::thread_cpu_now();
     sample_series();
@@ -786,6 +784,14 @@ int account::finish(const finish_info& f)
         fflush(stdout);
     } else if (!s.failure.empty()) {
         fprintf(stderr, "%s: %s\n", tool_.c_str(), s.failure.c_str());
+    }
+    if (o_.hold) {
+        // A driver that samples this process from outside reads its last figures now, then closes the standard input.
+        printf("holding\n");
+        fflush(stdout);
+        char c;
+        while (::read(0, &c, 1) > 0) {
+        }
     }
     return static_cast<int>(s.exit_status);
 }

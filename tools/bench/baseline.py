@@ -49,8 +49,10 @@ class Proc:
         self.name = name
         self.base = os.path.join(work, name)
         self.json, self.csv, self.verdicts = self.base + ".json", self.base + ".csv", self.base + ".verdicts.json"
-        cmd = [exe, "--json", self.json, "--csv", self.csv, "--verdicts", self.verdicts] + args
-        self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        # --hold: the process waits at the end, alive, until its standard input closes, so that the collectors take their last
+        # sample of a process that has its final memory and CPU (the verdicts compare them with the process's own readings)
+        cmd = [exe, "--hold", "--json", self.json, "--csv", self.csv, "--verdicts", self.verdicts] + args
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.attached = collect.Attached(self.p.pid, perf=perf)
         self.port = None
         self.out = ""
@@ -63,7 +65,19 @@ class Proc:
             raise RuntimeError("%s: no listening line: %r" % (self.name, line))
         self.port = int(m.group(1))
 
-    def wait(self, timeout=300):
+    def wait_holding(self):
+        """Reads the process's output until it says it holds (its outputs are written), or ends."""
+        for line in self.p.stdout:
+            self.out += line
+            if line.strip() == "holding":
+                self.holding = True
+                break
+
+    def release(self, timeout=300):
+        """The collectors take their last sample of the live process; then it exits."""
+        if getattr(self, "holding", False):
+            self.attached.sampler.stop()
+        self.p.stdin.close()
         out, _ = self.p.communicate(timeout=timeout)
         self.out += out or ""
         return self.p.returncode
@@ -104,7 +118,9 @@ def run_native(kind, a, work, exe):
     tx = Proc(exe, work, "sender", ["--listen", LOCAL + ":0", "--dest", "%s:%d" % (LOCAL, rx.port)] + native_args(a) + load
               + shlex.split(a.sender_args))
     tx.wait_listening() if kind == "udp_mmsg" else None
-    codes = [tx.wait(), rx.wait()]
+    tx.wait_holding()
+    rx.wait_holding()
+    codes = [tx.release(), rx.release()]
     host = window.stop()
     results = [(p,) + p.document(host) for p in (tx, rx)]
     return results, codes, {}

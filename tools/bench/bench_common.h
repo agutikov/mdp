@@ -52,6 +52,7 @@ struct options
     int expect_sources = 0;
     bool no_verify = false;
     bool quiet = false;
+    bool hold = false; // wait for the end of the standard input before exiting
     std::string json, csv, summary_csv, verdicts;
     std::string drain_timeout_text = "30s";
     std::string linger_text = "500ms";

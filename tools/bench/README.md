@@ -31,6 +31,9 @@ the rules are written. Exit status: 0 written and no verdict failed, 1 a verdict
   percentile estimator, and nothing links `libmdp`).
 * the flags that name a load: `--pattern`, `--profile` (`iops` 64 B, `bulk` 1 MiB), `--size`, `--count`, `--duration`,
   `--outstanding`, `--rate`, `--expect-sources`, and the outputs `--json`, `--csv`, `--summary-csv`, `--verdicts`.
+* `--hold`: after the outputs are written the process prints `holding` and waits for its standard input to close; `baseline.py`
+  uses it so that the collectors take their last sample of a live process with its final memory (the verdicts compare it with
+  the process's own last reading), whatever the load of the host.
 * a corrupted-byte negative test: `--inject-corruption N` flips one bit of every Nth message after its checksum; the
   receiver's integrity verdict fails and its exit status is 1.
 
