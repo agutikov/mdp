@@ -22,7 +22,7 @@ version of the goals and of the analysis is in the root `README.md`
 | 3 acceptable bytes/s | Blocks of 1, 4, 8 KiB; selective block retransmission | One copy per transmission; no GSO/GRO (probe: 8.7x datagrams/s at 1 KiB on loopback, Q-010) | W-15 |
 | 4 message size: 4 MiB at MTU 1500, 64-256 MiB at MTU 9000 | Limits 7.8 / 127.2 / 510.5 MiB for 1 / 4 / 8 KiB blocks | All blocks of a started message go before any later message (`src/mdp/sender_window.h:10-14`, `src/mdp/peer.cc:186-205`): a 4 KiB request queued behind a 256 MiB transfer waits for all of it; reassembly memory bounded only for all peers together (default 4 x the largest message: about 2 GiB at 8 KiB blocks); sender memory counted in messages, not bytes; 256 MiB needs 8 KiB blocks | W-3, W-14 |
 | 5 messages, not streams | `send`/`receive` of whole messages, `mdp::buffer` payloads | No request/response pairing: the application correlates answers itself (as `mdp_peer reqresp` does) | W-10 |
-| 6 clusters: storage, databases | Several contexts per process on different ports; per-peer statistics | Any datagram creates a peer (F-007), no admission; no path-MTU check: a block above the path MTU is fragmented by IP (the socket leaves discovery at the system default, `src/mdp/context.cc:85-88`); a 4 KiB I/O plus an application header no longer fits one 4 KiB block; one peer pair is one context, one core per direction | W-9, W-11, W-12, W-13 |
+| 6 clusters: storage, databases | Several contexts per process on different ports; per-peer statistics | Any datagram creates a peer (F-007), no admission; path MTU read, not discovered (W-9 built in P2-S5b: no fragmentation, per-peer error); a 4 KiB I/O plus an application header no longer fits one 4 KiB block; one peer pair is one context, one core per direction | W-9, W-11, W-12, W-13 |
 
 ## 2. Work items
 
@@ -108,6 +108,7 @@ Don't-fragment socket, the MTU checked per peer before data is sent, `EMSGSIZE`
 a per-peer error (today it would fail the whole instance). **In M0: stage
 P2-S5b** (`m0-poc/p2-metrics/s5b-mtu-guard.md`), so that no P3/P4 run
 fragments. Path-MTU discovery that adapts (probing) stays M2 (WP1.12).
+Built in P2-S5b: `docs/api.md`, "Datagram size and the MTU"; the choices taken are O-051..O-053.
 
 **W-10 Request/response in the API** (goals 5, 6). `send` a request, answer it
 with `reply(request, payload)`; the answer carries the request's id; the
