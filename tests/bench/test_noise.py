@@ -9,6 +9,7 @@
   * the committed results/noise.json (when the results are committed) is a valid file with a bound for every class
   * ceilings.py reads the runs the reports leave out (iperf2's flags) and none that has another flag or a failed verdict;
   * the command line writes the file and --check finds it the same, or changed
+  * extras.py counts the runs as ceilings.py does, and its rate of a point is the report's median of the same runs
 """
 import json
 import os
@@ -22,6 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 sys.path.insert(0, HERE)
 import make_report_fixtures as fx  # noqa: E402
 import ceilings  # noqa: E402
+import extras  # noqa: E402
 import noise as noise_tool  # noqa: E402
 from lib import aggregate as ag  # noqa: E402
 from lib import noisebound as nz  # noqa: E402
@@ -179,6 +181,26 @@ def test_ceilings(tmp):
     check("| 64B | iperf_tcp | 5 / 5 | 100 | 98 .. 102 | 4.0 % |" in text and "| 64B | tcp_framed | 3 / 5 | 99 | 98 .. 101 | 3.0 % |" in text, "the table: median, range, spread: %s" % text)
 
 
+def test_extras(tmp):
+    """extras.py: the same runs are counted as in ceilings.py, the rate of a point is the median the report prints, a figure the records lack is `-`."""
+    base = os.path.join(tmp, "extras")
+    klass, param = SWEEPS["swp_iops"]
+    rates = [100.0, 102.0, 98.0, 101.0, 99.0]
+    for i, rate in enumerate(rates, 1):
+        flags = [("noisy_neighbour", "environment", "other work")] if i == 1 else []
+        rid, b, rec = fx.run_record("swp_iops", klass, "tcp_framed", param, 64, i, rate, 64, (1.0, 2.0, 3.0), 1000.0, flags=flags, performance=False)
+        fx.write_run(base, "swp_iops", rid, b, rec)
+    text = "\n".join(extras.table(base, "swp_iops", None))
+    counted = [r for r in rates[1:]]
+    med = sorted(counted)[len(counted) // 2 - 1:len(counted) // 2 + 1]
+    expect = "%.6g" % ((med[0] + med[1]) / 2)
+    check("| 64B | tcp_framed | 4 | %s |" % expect in text, "the rate is the median of the four counted runs (%s): %s" % (expect, text))
+    check(text.count("| - |") >= 3, "datagrams, confirmation bytes and retransmissions of a run with no library counters are '-': %s" % text)
+    pts = ag.aggregate([r for r in ag.read_sweep(base, "swp_iops", True) if r["kind"] == "used"])
+    med_report = [p["stats"]["messages_per_s"]["median"] for p in pts.values()][0]
+    check("%.6g" % med_report == expect, "the report's median %.6g and extras' %s are one number" % (med_report, expect))
+
+
 def test_calibrations(tmp):
     base = os.path.join(tmp, "calib", "swp_load", "_calibration")
     for variant, value, ref in (("unoptimized", "10.0", 100.0), ("unoptimized", "overload", 110.0), ("unoptimized", "50.0", 105.0), ("tcp_framed", "10.0", 1000.0)):
@@ -211,6 +233,7 @@ def main():
         test_reader(doc)
         test_cli(tmp, doc)
         test_ceilings(tmp)
+        test_extras(tmp)
         test_calibrations(tmp)
     if failures:
         print("test_noise: %d FAILED" % len(failures))

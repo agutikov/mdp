@@ -100,7 +100,7 @@ python3 tools/bench/plan.py --all --check
 step "benchmark report (tools/bench/report.py): statistics by hand, every exclusion reason, orientation labels, damaged records, byte-identical reruns, class separation; the committed fixture results are checked with the generators"
 python3 tests/bench/test_report.py
 
-step "noise bound (tools/bench/noise.py, lib/noisebound.py) and ceilings.py: the bound from runs of known spreads and drifts by hand, the confirming take, the file read back and every refusal, the committed results/noise.json valid; the calibration and ceiling tables from synthetic runs"
+step "noise bound (tools/bench/noise.py, lib/noisebound.py), ceilings.py and extras.py: the bound from runs of known spreads and drifts by hand, the confirming take, the file read back and every refusal, the committed results/noise.json valid; the calibration and ceiling tables from synthetic runs, extras.py counting the runs as ceilings.py does and agreeing with the report's median"
 python3 tests/bench/test_noise.py
 
 step "harness validation (tools/bench/validate): the deterministic part, structure only: the binomial bound a read-back loss is judged by, the shim's seeded drop counts, the netem read-back's dry run and verdicts, the stub of known cost, the recovered-cost arithmetic, the /proc observer against the collectors, core placement through the runner; the validation runs that read the clock are by name (validate.py), never here"

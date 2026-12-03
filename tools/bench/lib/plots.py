@@ -29,7 +29,7 @@ AXIS_LABELS = {
     "size": "message size", "outstanding": "outstanding requests", "loss": "packet loss (%)", "rtt": "round trip set by netem (s)",
     "offered_load": "offered load (% of the closed-loop maximum)", "peers": "peers", "cores": "CPUs", "sockbuf": "socket buffer",
     "transfer": "background transfer", "mtu": "MTU (bytes)", "duplication": "duplication (%)", "reorder": "reordering (%)",
-    "tcp_buffer": "TCP read buffer", "burst_drop": "burst length (datagrams)", "outage": "outage (s)",
+    "tcp_buffer": "TCP read buffer", "block_size": "block size", "burst_drop": "burst length (datagrams)", "outage": "outage (s)",
 }
 LOSS_PARAMS = ("loss",)
 KINDS = ("throughput", "latency", "cpu", "loss", "rtt")

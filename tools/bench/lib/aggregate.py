@@ -267,7 +267,7 @@ def human_bytes(n):
     return "%dB" % n
 
 
-BYTE_PARAMS = ("size", "sockbuf", "transfer", "tcp_buffer")
+BYTE_PARAMS = ("size", "sockbuf", "transfer", "tcp_buffer", "block_size")
 
 
 def value_text(param, v):
