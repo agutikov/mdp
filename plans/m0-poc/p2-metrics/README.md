@@ -41,3 +41,26 @@ defines them first, S3 adds the recovery time of a request after a loss burst.
 Catalogue complete; each verification mutation caught; a P1 scenario run
 produces a summary where every metric of the ideas' table is present or
 explicitly "unavailable (reason)".
+
+## Exit criteria met, with evidence
+
+Report with the runs, the mutation catches, the stop sequence and the MTU guard shown with real output:
+[report.md](report.md) (every run is re-taken by `tools/report_p2_runs.sh`). Evidence per stage; a test name is run by
+`meson test -C build NAME` unless another build is named; `./run_tests.sh` runs all of them.
+
+| Stage | Exit criterion | Evidence |
+| --- | --- | --- |
+| S1 | Each metric has a test or a named check that fails when its definition is violated | 77 metrics on `docs/metrics/`, every `Check:` line names a check of `tests/metrics/metric_checks.py`; `tools/gen_metrics_index.py --check` fails on an unknown check, field or link; `metrics_selftest` breaks a counter or field per check (46 checks, 109 violations caught); `metrics_runs` applies each to fresh loopback runs; `metrics_histogram` |
+| S2 | Histogram against an exact sorted reference, error bound stated and tested; overhead of enabling measured once with `perf stat` and reported | `metrics_histogram` (seeded uniform, two-cluster, heavy-tailed data; bound in `docs/metrics/04-tail-latency.md`), `timing`, `timing_alloc` (off allocates nothing); overhead in [s2-overhead.md](s2-overhead.md) (orientation only, `tools/overhead_timing.py`) |
+| S3 | Scripted loss patterns through the filter give known values; conservation invariants hold | `recovery` (single drop, burst, periodic, outage, duplicates, reorder window, spurious, blocks, counts and bounds from the timeout, no clock); `metrics_runs` scripted scenarios; F-014 witness `tests/peer` `retransmitted_share_with_filter` |
+| S4 | Collector self-tests on synthetic load; a missing source is "unavailable", never zero | `collect_threads` (a pinned busy thread against its CPU clock), `collect_kernel` (sent = queued + dropped), `collect_fingerprint`, `collect_figures`, `collect_pair`, `collect_allocs` (`build/alloc`); check `collected_unavailable_is_not_zero` |
+| S5 | Seeded fault-injection runs give the expected verdicts; a deliberately broken receiver build is caught by each check | `verdicts`, `verdict_fixtures`, `peer` (scenario table), `peer_loss_heavy` (heavy, seeds x faults); `mutation` in `build/mutation` (`python3 tests/mutation/run_mutations.py`: skip dedup, corrupt after the checksum, leak a buffer, stall the drain, each caught by its verdict); `tools/check_no_mutations.sh` |
+| S5b | Error path tested without root; owner-run namespace script at MTU 1500 | `mtu` (the size table, `getsockopt(IP_MTU_DISCOVER)`, loopback at every block size, three error paths, `EMSGSIZE` injected); script `tools/env/mtu_netns.sh` written and its syntax and `--dry-run` checked in the gate; **owner-run part pending** (O-061) |
+| S5c | Confirmed set at the sender = set the receiving application got, under filter faults | `stop_sequence` (packet-level script with computed answers, a new peer while closing, a lost last confirmation, refusal at the sender, an application that never reads, invariance under seeded drop / duplicate / reorder at several stop moments in both directions of a 4 KiB request/response run); report section 4.3 |
+| S6 | Schema validation of real runs; docs generated, not hand-written | `run_schema` (the committed example and damaged copies that must fail), `peer` (every scenario's run through `tools/validate_run.py`), `peer_units` (Glaze round trip); `tools/gen_run_schema.py --check`, `tools/gen_peer_schema.py --check`, `tools/gen_verdict_docs.py --check` |
+| S7 | Owner-readable report; gate green | [report.md](report.md); `./run_tests.sh` and `meson test -C build --suite heavy` once on the closing commit (recorded in [STATUS](../../STATUS.md)) |
+
+Phase exit: the catalogue is complete (S1), each verification mutation is caught (S5), and a run of a P1 scenario gives a
+summary in which every metric of the ideas' table is present or explicitly unavailable with its reason (report section 5;
+`tools/metrics_table.py` and the test `run_schema`, class `MetricsTable`). Found and left open at the close: F-017,
+O-059, the owner-run script (O-061), the profile of the numbers (O-060).

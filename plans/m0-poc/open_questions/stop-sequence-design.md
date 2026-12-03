@@ -178,7 +178,7 @@ retry limit: the test sizes the limit so that cannot happen); several seeds and 
 O-054 two budgets and their API shape, O-055 the notice names the ids and what a closing peer does, O-056 what the
 closing side does for an unknown address and after the socket is closed.
 
-## Open point found while building (parked, not acted on)
+## Open point found while building (parked, not acted on; owner question O-059)
 
 Both ends stopping at once: A closes its socket first; a message B sent that reached A after that is neither
 confirmed nor named in a notice (A never saw it), so B's `stop` waits for it up to its network budget and returns
@@ -187,3 +187,5 @@ bounded, but slow in the common "both sides shut down together" case. A candidat
 socket close that carries the highest id seen, so a peer can end the ids above it as refused; it adds a field to the
 notice, so it is the owner's call (wire change). The test `stop_sequence` (both ends stop) asserts the invariant
 sets, not the return values.
+
+The options and the default (leave as is) are the owner-ledger question O-059.

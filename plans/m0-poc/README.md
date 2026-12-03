@@ -69,6 +69,30 @@ From P1 (closed, report [p1-refactor/report.md](p1-refactor/report.md)):
   both builds are `buildtype=debug`, which P1a-A2 examines.
 - Owner-ledger defaults taken during P1: O-025 .. O-031.
 
+From P2 (closed, report [p2-metrics/report.md](p2-metrics/report.md); its section 9 lists the blind spots):
+
+- Findings: [F-017](findings/F-017-responder-cpu-per-message.md) (the responder's `cpu_ns_per_msg` does not count its
+  responses; witness `tools/witnesses/F-017`, open, to be fixed with a run check first thing in P3) and
+  [F-015](findings/F-015-delivered-count.md) (open until the delivered confirmation is removed in P5, Q-014).
+- Entry points P3's runner calls: `tools/collect/run_collected.py` (a pair on loopback with the collectors; `--config`,
+  `--sender-args`, `--receiver-args`), `tools/run_record.py` (`build`, `write`: the run record), `tools/validate_run.py DIR`,
+  `tools/verify_run.py` (verdicts), `tools/metrics_table.py DIR` (the metrics of the catalogue read from a record).
+  The runner must pass `latency_histograms=true` and `recovery_histograms=true` (and `message_trace_capacity` when it
+  wants the trace): all three are off by default, also in `mdp_peer`, so a run without them has no library latency or
+  recovery distributions (the peer's own `rtt_*`, `confirm_*` and `oneway_*` need no key).
+- Sanitizer builds need a wider memory slack for the `bounded_memory` verdict: `mdp_peer --rss-slack` (O-049; ASan's
+  quarantine is not a leak). A run for a result is a release build.
+- Numbers to re-take under AC and the `performance` profile before any is a result (O-060): the report, the overhead
+  note [p2-metrics/s2-overhead.md](p2-metrics/s2-overhead.md), the example `tools/collect/example/`, and the numbers of P1a
+  (checksum, throughput gap), all labelled orientation only where they stand.
+- Owner-run: the namespace script `tools/env/mtu_netns.sh` (veth pair at MTU 1500; commands in the report, section 7;
+  O-061); optionally `sudo sysctl -w kernel.perf_event_paranoid=1` so that the hardware counters include the kernel
+  (O-046; the collectors print it, never run it).
+- Metrics that are `partly` in the catalogue: `tx_bytes_per_s`, `rx_bytes_per_s`, `queue_peak` (computed from the CSV
+  series by `tools/metrics_table.py`, no summary field), `cpu_per_request` (no field divides the CPU by requests; F-017).
+- Owner question O-059 (both ends stopping at once) and the defaults taken in P2, O-039 .. O-061.
+- Observation, not a finding: row `lossy-heavy-delivered-events` of [open_questions/README.md](open_questions/README.md).
+
 ## Findings and open questions
 
 - [findings/](findings/) — audit results of the original code (F-NNN).

@@ -75,3 +75,15 @@ that belong after M0 (proposals, not commitments):
 | Implement or drop `peer_start_heartbeat_timeout`, `max_confirmation_delay` | P1a / M1 | `reserved-config-keys` |
 | Wake-up instead of the 1 ms idle sleep of the sender | P5 candidate | F-008 |
 
+## Open items moved up from P2 (closed)
+
+| Item | Placed in | Note |
+| --- | --- | --- |
+| A final notice at the socket close carrying the highest id seen, so that when both ends stop at once the other end ends the ids above it as refused at once (today: its network budget, then `timeout`) | M1 wire revision (with W-17's notice); a P5 change only by the owner's word | O-059, default: leave as is; [stop-sequence-design.md](m0-poc/open_questions/stop-sequence-design.md) |
+| The delivered confirmation and its best-effort events (`delivered_repeats`, `delivery_timeout`) removed | P5 (W-4, Q-014) | closes F-015 and the `lossy-heavy-delivered-events` observation |
+| A summary field for CPU per request and a responder's `cpu_ns_per_msg` that counts its responses | P3 start (fix with a run check) | F-017 |
+| Hardware counters that include the kernel; per-core-type counts (P and E cores) and the `running_percent` description | P3 (owner: `perf_event_paranoid`, O-046), collectors | the counts of a hybrid CPU are added today |
+| One-way latency across hosts (a common clock) | M2 | O-006; same-host only in M0 |
+| NIC-level drops, interrupt coalescing and driver queues (loopback has none) | P3 environment scripts (veth, owner hardware), M3 | unavailable in every P2 run |
+| Path-MTU discovery that adapts, beyond the error | M2 (WP1.12) | W-9 is the error only |
+| Allocation counting in a release build (today: a counting `operator new` in a test build, whole process) | M3 (buffer pool, WP4) | O-045 |
