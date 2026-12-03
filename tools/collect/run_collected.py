@@ -140,6 +140,7 @@ def main():
     with open(os.path.join(a.out, "fingerprint.json"), "w") as f:
         json.dump(fp, f, indent=2)
     for name, summary, doc in results:
+        doc["label"] = fp["label"]
         with open(os.path.join(a.out, name + ".json"), "w") as f:
             json.dump(collect.merge(summary, doc), f, indent=1)
     print(report(results, fp))

@@ -93,6 +93,21 @@ class Registry(unittest.TestCase):
             self.assertTrue(unit and text, k)
 
 
+class Examples(unittest.TestCase):
+    """The committed example of a run (tools/collect/example) stays in step with the registry and the rules."""
+
+    def test_examples(self):
+        import json
+        import os
+        d = os.path.join(helpers.COLLECT, "example")
+        for name in ("sender.json", "receiver.json"):
+            with open(os.path.join(d, name)) as f:
+                doc = json.load(f)
+            self.assertEqual(fields.unregistered(doc["collectors"]), set(), name)
+            self.assertTrue(doc["collectors"]["label"].startswith(("orientation only", "measurement host")))
+            self.assertEqual(mc.collected_unavailable_is_not_zero({"peers": [{"name": name, "collected": doc["collectors"]}]}), [])
+
+
 class UnavailableRule(unittest.TestCase):
     """The check that an unavailable figure carries no value: it must catch a zero."""
 

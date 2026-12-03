@@ -9,6 +9,7 @@ FIELDS = {
     "reason": ("text", "why a figure is unavailable"),
     "owner_command": ("text", "the command the owner may run to make it available; the collectors never run it"),
     "collectors_version": ("integer", "version of the document layout"),
+    "label": ("text", "what the numbers are worth on this host: `orientation only: ...` unless on mains power in the performance profile"),
     # process
     "process": ("section", "CPU, memory, context switches and faults of the process, sampled from /proc/<pid>"),
     "pid": ("integer", "process id"),

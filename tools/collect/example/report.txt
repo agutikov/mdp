@@ -1,0 +1,32 @@
+host: orientation only: profile=balanced, ac=True, governor=powersave
+== sender (pid 1396124): 9348.527977824246 msgs/s, exit 0
+  cpu 0.23 s over 0.50 s observed (10 samples); rss 8024064, peak 8024064; ctx switches 2973 voluntary, 12 involuntary; faults 487 minor 0 major
+    thread mdp_peer   tid 1396124 cpu 0.00 s share 0.000
+    thread mdp-recv   tid 1396128 cpu 0.05 s share 0.100
+    thread mdp-send   tid 1396129 cpu 0.07 s share 0.139
+    thread peer-evt   tid 1396130 cpu 0.00 s share 0.000
+    thread peer-rx    tid 1396131 cpu 0.04 s share 0.080
+    thread peer-gen   tid 1396132 cpu 0.02 s share 0.040
+  sockets: port 37271 rx-queue peak 13824 tx-queue peak 0 drops 0
+  ss -uamn: Recv-Q peak 0 Send-Q peak 0
+  perf (user): cycles 360772128, instructions 584561265, cache_misses 51572
+  derived: messages=6000, payload_bytes=24576000, messages_per_cpu_s=2.477e+04, cpu_window_basis=count, sendmmsg_datagrams_per_call=18.31, recvmmsg_datagrams_per_call=11.06, counter_scope=user, cycles_per_message=6.013e+04, cycles_per_payload_byte=14.68, instructions_per_message=9.743e+04, instructions_per_cycle=1.62
+  allocations: 137595 allocations, 38914087 bytes, 22.93 per message
+  stability: 12 intervals, tx_packets CV 0.903, stalls 0 (longest 0 ms)
+== receiver (pid 1396116): 9406.93834889211 msgs/s, exit 0
+  cpu 0.22 s over 0.50 s observed (10 samples); rss 7917568, peak 7917568; ctx switches 2458 voluntary, 8 involuntary; faults 481 minor 0 major
+    thread mdp_peer   tid 1396116 cpu 0.00 s share 0.000
+    thread mdp-recv   tid 1396120 cpu 0.04 s share 0.079
+    thread mdp-send   tid 1396121 cpu 0.08 s share 0.159
+    thread peer-evt   tid 1396122 cpu 0.00 s share 0.000
+    thread peer-rx    tid 1396123 cpu 0.06 s share 0.119
+  sockets: port 50394 rx-queue peak 2304 tx-queue peak 0 drops 0
+  ss -uamn: Recv-Q peak 0 Send-Q peak 0
+  perf (user): cycles 332573119, instructions 570906589, cache_misses 29140
+  derived: messages=3000, payload_bytes=12288000, messages_per_cpu_s=1.362e+04, cpu_window_basis=receive, sendmmsg_datagrams_per_call=19.82, recvmmsg_datagrams_per_call=4.753, counter_scope=user, cycles_per_message=1.109e+05, cycles_per_payload_byte=27.06, instructions_per_message=1.903e+05, instructions_per_cycle=1.717
+  allocations: 134442 allocations, 38776364 bytes, 44.81 per message
+  stability: 12 intervals, tx_packets CV 0.890, stalls 0 (longest 0 ms)
+host counters over the run (whole network namespace): udp in_datagrams 25026, no_ports 0, in_errors 0, out_datagrams 25027, rcvbuf_errors 0, sndbuf_errors 0, in_csum_errors 0, mem_errors 0
+  ip fragmentation: frag_oks 0, frag_fails 0, frag_creates 0, reasm_timeout 0, reasm_reqds 0, reasm_oks 0, reasm_fails 0
+  softirq: NET_RX 25059 NET_TX 0 of 27666 (NET_RX share 0.906)
+written to <out>

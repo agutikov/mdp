@@ -1,0 +1,102 @@
+{
+  "fingerprint_version": 1,
+  "kernel": {
+    "release": "7.3.4-3-MANJARO",
+    "version": "#1 SMP PREEMPT_DYNAMIC Sun, 15 Nov 2026 15:48:27 +0000",
+    "machine": "x86_64"
+  },
+  "cpu": {
+    "available": true,
+    "model": "Intel(R) Core(TM) i9-14900HX",
+    "logical_cpus": 32,
+    "smt_active": true,
+    "hybrid_core_types": {
+      "cpu_core": "0-15",
+      "cpu_atom": "16-31"
+    },
+    "governor": {
+      "powersave": 32
+    },
+    "scaling_driver": "intel_pstate",
+    "turbo_enabled": true,
+    "memory_total_bytes": 33332432896
+  },
+  "power": {
+    "available": true,
+    "ac_online": true,
+    "platform_profile": "balanced"
+  },
+  "sysctl": {
+    "available": true,
+    "perf_event_paranoid": 2,
+    "rmem_max": 4194304,
+    "wmem_max": 4194304,
+    "rmem_default": 212992,
+    "wmem_default": 212992,
+    "netdev_max_backlog": 1000
+  },
+  "interfaces": {
+    "lo": {
+      "available": true,
+      "mtu": 65536,
+      "tx_queue_len": 1000,
+      "qdisc": "noqueue",
+      "offloads": {
+        "rx-checksumming": "on",
+        "tx-checksumming": "on",
+        "scatter-gather": "on",
+        "tcp-segmentation-offload": "on",
+        "generic-segmentation-offload": "on",
+        "generic-receive-offload": "on",
+        "large-receive-offload": "off",
+        "tx-udp-segmentation": "on",
+        "rx-gro-list": "off",
+        "rx-udp-gro-forwarding": "off"
+      },
+      "driver": {
+        "available": false,
+        "reason": "ethtool exited 71: Cannot get driver information: Operation not supported"
+      }
+    }
+  },
+  "build": {
+    "available": true,
+    "directory": "<build>",
+    "options": {
+      "buildtype": "release",
+      "optimization": "3",
+      "debug": false,
+      "cpp_std": "c++23",
+      "b_sanitize": [],
+      "b_lto": false,
+      "b_ndebug": "false",
+      "warning_level": "3",
+      "mdp_trace": false,
+      "count_allocs": false
+    },
+    "library_compile": {
+      "compiler": "c++",
+      "flags": [
+        "-fdiagnostics-color=always",
+        "-D_GLIBCXX_ASSERTIONS=1",
+        "-D_FILE_OFFSET_BITS=64",
+        "-std=c++23",
+        "-O3",
+        "-fPIC",
+        "-DSPDLOG_SHARED_LIB",
+        "-DSPDLOG_COMPILED_LIB",
+        "-DSPDLOG_FMT_EXTERNAL",
+        "-pthread",
+        "-DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG"
+      ],
+      "compiler_version": "c++ (GCC) 16.2.1 20260810"
+    }
+  },
+  "git": {
+    "available": true,
+    "commit": "ba3bde6c2a3bba09616a0387bfcc2aed699f4cf9",
+    "dirty": true
+  },
+  "python": "3.14.10",
+  "label": "orientation only: profile=balanced, ac=True, governor=powersave"
+}
