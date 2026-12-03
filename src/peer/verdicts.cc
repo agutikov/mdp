@@ -98,12 +98,12 @@ verdict_result loss_accounting(const run_evidence& e)
         why.push_back(num(e.responses_received) + " responses for " + num(e.requests_sent) + " requests");
     }
     // Sent: sent - confirmed - timed out - restarted = outstanding, and nothing is outstanding after the drain.
-    const uint64_t ended = e.app_confirmed + e.app_timed_out + e.app_restarted;
+    const uint64_t ended = e.app_confirmed + e.app_timed_out + e.app_restarted + e.app_refused;
     const uint64_t accounted = ended + e.outstanding_at_stop;
     if (e.app_sent != accounted) {
         why.push_back("sent " + num(e.app_sent) + " messages but confirmed " + num(e.app_confirmed) + " + timed out " +
-                      num(e.app_timed_out) + " + ended by a restart " + num(e.app_restarted) + " + outstanding " +
-                      num(e.outstanding_at_stop));
+                      num(e.app_timed_out) + " + ended by a restart " + num(e.app_restarted) + " + refused " +
+                      num(e.app_refused) + " + outstanding " + num(e.outstanding_at_stop));
     }
     if (e.outstanding_at_stop) {
         why.push_back(num(e.outstanding_at_stop) + " messages still outstanding after the drain");
@@ -117,6 +117,9 @@ verdict_result loss_accounting(const run_evidence& e)
             why.push_back("the library counts " + num(e.lib_timed_out) + " timeouts, the application saw " +
                           num(e.app_timed_out));
         }
+        if (e.lib_refused != e.app_refused) {
+            why.push_back("the library counts " + num(e.lib_refused) + " refusals, the application saw " + num(e.app_refused));
+        }
         if (e.lib_peer_restarted != e.app_restarted) {
             why.push_back("the library counts " + num(e.lib_peer_restarted) + " restarts, the application saw " +
                           num(e.app_restarted));
@@ -127,6 +130,9 @@ verdict_result loss_accounting(const run_evidence& e)
     }
     if (e.app_restarted) {
         why.push_back(num(e.app_restarted) + " messages ended by a restart of the peer (outcome unknown)");
+    }
+    if (e.app_refused) {
+        why.push_back(num(e.app_refused) + " messages refused by a closing peer (known not delivered)");
     }
     return by_reasons(why,
                       "sent " + num(e.app_sent) + " = confirmed " + num(e.app_confirmed) +

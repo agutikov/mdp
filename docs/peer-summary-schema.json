@@ -35,6 +35,7 @@
     "tx_timed_out",
     "tx_delivery_timed_out",
     "tx_peer_restarted",
+    "tx_refused",
     "send_queue_full_retries",
     "late_sends",
     "schedule_lag_max_us",
@@ -157,6 +158,7 @@
     "tx_timed_out",
     "tx_delivery_timed_out",
     "tx_peer_restarted",
+    "tx_refused",
     "send_queue_full_retries",
     "late_sends",
     "schedule_lag_max_us",
@@ -382,6 +384,11 @@
     "tx_peer_restarted": {
       "type": "integer",
       "description": "Messages ended because the peer started a new run before confirming them: outcome unknown",
+      "minimum": 0
+    },
+    "tx_refused": {
+      "type": "integer",
+      "description": "Messages a closing peer refused: known not delivered",
       "minimum": 0
     },
     "send_queue_full_retries": {

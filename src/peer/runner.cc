@@ -182,7 +182,8 @@ private:
     // counters (atomics: written by one thread, read by others)
     std::atomic<uint64_t> tx_msgs_{ 0 }, tx_bytes_{ 0 }, tx_conf_{ 0 }, tx_conf_bytes_{ 0 }, tx_delivered_{ 0 },
         tx_timed_out_{ 0 };
-    std::atomic<uint64_t> tx_delivery_timed_out_{ 0 }, tx_peer_restarted_{ 0 }, queue_full_retries_{ 0 }, late_sends_{ 0 };
+    std::atomic<uint64_t> tx_delivery_timed_out_{ 0 }, tx_peer_restarted_{ 0 }, tx_refused_{ 0 }, queue_full_retries_{ 0 },
+        late_sends_{ 0 };
     std::atomic<uint64_t> lag_max_ns_{ 0 };
     std::atomic<uint64_t> requests_sent_{ 0 }, responses_received_{ 0 }, requests_timed_out_{ 0 }, late_responses_{ 0 },
         responses_sent_{ 0 }, eos_sent_{ 0 };
@@ -462,9 +463,11 @@ void runner::handle_terminal(mdp::peer_id peer, const record& r, mdp::event_type
         }
         return;
     }
-    // timeout, a restart of the peer, or a path that cannot carry a datagram (counted with the timeouts): the outcome is
-    // unknown
-    if (type == mdp::event_type::peer_restarted) {
+    // refused by a closing peer: known not delivered; timeout, a restart of the peer, or a path that cannot carry a datagram
+    // (counted with the timeouts): the outcome is unknown
+    if (type == mdp::event_type::refused_by_peer) {
+        tx_refused_++;
+    } else if (type == mdp::event_type::peer_restarted) {
         tx_peer_restarted_++;
     } else {
         tx_timed_out_++;
@@ -904,6 +907,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.tx_timed_out = tx_timed_out_;
     s.tx_delivery_timed_out = tx_delivery_timed_out_;
     s.tx_peer_restarted = tx_peer_restarted_;
+    s.tx_refused = tx_refused_;
     s.send_queue_full_retries = queue_full_retries_;
     s.late_sends = late_sends_;
     s.schedule_lag_max_us = static_cast<double>(lag_max_ns_) / 1e3;
@@ -1044,6 +1048,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     ev.app_confirmed = app_confirmed_;
     ev.app_timed_out = tx_timed_out_;
     ev.app_restarted = tx_peer_restarted_;
+    ev.app_refused = tx_refused_;
     {
         std::lock_guard<std::mutex> lock(tm_);
         ev.outstanding_at_stop = pending_count_;
@@ -1054,6 +1059,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     ev.lib_confirmed_received = st.counters.messages_confirmed_received;
     ev.lib_timed_out = st.counters.messages_timed_out + st.counters.messages_datagram_exceeds_mtu;
     ev.lib_peer_restarted = st.counters.messages_peer_restarted;
+    ev.lib_refused = st.counters.messages_refused_by_peer;
     ev.lib_window_anomalies = st.counters.window_anomalies;
     ev.drain_completed = drain_completed_;
     ev.library_quiet = library_quiet_;
@@ -1233,12 +1239,13 @@ int runner::run()
     drain_stats_ = ctx_->stats_snapshot();
     tick(now_ns(), true);
 
-    // Stop the application threads, then the library (which drains once more).
+    // Stop the library with its sequence while the application threads still take what it holds: what the library
+    // confirmed reaches receive(), what the peers refused reaches poll_events(); then the threads end.
+    library_quiet_ = ctx_->stop(std::chrono::milliseconds(2000), std::chrono::milliseconds(2000));
     stop_rx_ = true;
     rx_thread_.join();
     stop_evt_ = true;
     evt_thread_.join();
-    library_quiet_ = ctx_->stop(std::chrono::milliseconds(2000));
     if (ctx_->failed() && !failed_) {
         fail("library stopped: " + ctx_->last_error()->message);
     }

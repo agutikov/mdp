@@ -91,18 +91,19 @@ def cross_check(doc, s):
         bad.append("verification_clean %s but the verdicts say %s" % (s["verification_clean"], clean))
     for field, key in (("rx_messages", "rx_messages"), ("rx_verified", "rx_verified"), ("rx_mismatches", "rx_mismatches"),
                        ("rx_duplicates", "rx_duplicates"), ("rx_missing", "rx_missing"), ("app_timed_out", "tx_timed_out"),
-                       ("app_restarted", "tx_peer_restarted"), ("requests_sent", "requests_sent"),
+                       ("app_restarted", "tx_peer_restarted"), ("app_refused", "tx_refused"), ("requests_sent", "requests_sent"),
                        ("responses_received", "responses_received")):
-        if ev[field] != s[key]:
-            bad.append("evidence %s %d != summary %s %d" % (field, ev[field], key, s[key]))
+        # (a run recorded before refusals existed has no such field: 0)
+        if ev.get(field, 0) != s.get(key, 0):
+            bad.append("evidence %s %d != summary %s %d" % (field, ev.get(field, 0), key, s.get(key, 0)))
     if s["drain_completed"] != (ev["drain_completed"] and ev["library_quiet"]):
         bad.append("drain_completed differs from the evidence")
     c = s["stats"]["counters"]
     for field, key in (("lib_messages_delivered", "messages_delivered"), ("lib_confirmed_received", "messages_confirmed_received"),
-                       ("lib_timed_out", "messages_timed_out"), ("lib_peer_restarted", "messages_peer_restarted"),
+                       ("lib_timed_out", "messages_timed_out"), ("lib_peer_restarted", "messages_peer_restarted"), ("lib_refused", "messages_refused_by_peer"),
                        ("lib_window_anomalies", "window_anomalies")):
-        if ev[field] != c[key]:
-            bad.append("evidence %s %d != library %s %d" % (field, ev[field], key, c[key]))
+        if ev.get(field, 0) != c.get(key, 0):
+            bad.append("evidence %s %d != library %s %d" % (field, ev.get(field, 0), key, c.get(key, 0)))
     # the same quantity, measured by two tools: the collectors' resident memory (VmHWM, sampled from outside)
     proc = (s.get("collectors") or {}).get("process") or {}
     if proc.get("available") and ev["rss_available"] and ev["series"]:

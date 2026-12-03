@@ -44,6 +44,7 @@ A status is one of `pass`, `fail`, `unavailable` (could not be judged: nothing i
 | `app_confirmed` | integer | Of them, messages the peer confirmed as received |
 | `app_timed_out` | integer | Of them, messages the library gave up: outcome unknown |
 | `app_restarted` | integer | Of them, messages ended because the peer started a new run: outcome unknown |
+| `app_refused` | integer | Of them, messages a closing peer refused: known not delivered |
 | `outstanding_at_stop` | integer | Of them, messages with no outcome when the run stopped |
 | `requests_sent` | integer | reqresp: requests sent |
 | `responses_received` | integer | reqresp: good responses received |
@@ -51,6 +52,7 @@ A status is one of `pass`, `fail`, `unavailable` (could not be judged: nothing i
 | `lib_confirmed_received` | integer | Library counter messages_confirmed_received at the end |
 | `lib_timed_out` | integer | Library counters messages_timed_out and messages_datagram_exceeds_mtu (a path that cannot carry a datagram) at the end: messages given up, outcome unknown |
 | `lib_peer_restarted` | integer | Library counter messages_peer_restarted at the end |
+| `lib_refused` | integer | Library counter messages_refused_by_peer at the end |
 | `lib_window_anomalies` | integer | Library counter window_anomalies at the end |
 | `drain_completed` | boolean | Nothing was pending, no response owed and every expected source complete when the drain ended |
 | `library_quiet` | boolean | The library reported quiet when stopped with a drain |

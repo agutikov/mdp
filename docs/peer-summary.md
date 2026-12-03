@@ -40,6 +40,7 @@ this order. The machine-readable form is [peer-summary-schema.json](peer-summary
 | `tx_timed_out` | integer | Messages given up by the library: outcome unknown |
 | `tx_delivery_timed_out` | integer | Messages received by the peer whose delivered confirmation did not arrive in time |
 | `tx_peer_restarted` | integer | Messages ended because the peer started a new run before confirming them: outcome unknown |
+| `tx_refused` | integer | Messages a closing peer refused: known not delivered |
 | `send_queue_full_retries` | integer | send() calls refused with queue_full and tried again |
 | `late_sends` | integer | Open loop: messages sent more than 1 ms after their intended time |
 | `schedule_lag_max_us` | number | Open loop: largest delay of a message behind its intended send time, microseconds |

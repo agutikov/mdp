@@ -122,7 +122,10 @@ every response it owes was sent, and, with `--expect-sources N`, until `N`
 sources announced their end and everything they announced has arrived, for at
 most `--drain-timeout` (30 s). It then keeps answering for `--linger` (500 ms)
 so that its last confirmations reach the other side, stops the library with
-a drain, and writes the summary. A receiver without `--expect-sources` runs
+the stop sequence (a short budget for each part, while the
+peer's own threads still take messages and events: what the library confirmed is
+verified, a message a closing peer refused is counted as `tx_refused`, known not
+delivered), and writes the summary. A receiver without `--expect-sources` runs
 until `--duration` or SIGINT/SIGTERM.
 
 The exit status is 0 unless a **verdict** failed (see [metrics/13-verdicts.md](metrics/13-verdicts.md)):

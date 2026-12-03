@@ -256,6 +256,7 @@
         "app_confirmed",
         "app_timed_out",
         "app_restarted",
+        "app_refused",
         "outstanding_at_stop",
         "requests_sent",
         "responses_received",
@@ -263,6 +264,7 @@
         "lib_confirmed_received",
         "lib_timed_out",
         "lib_peer_restarted",
+        "lib_refused",
         "lib_window_anomalies",
         "drain_completed",
         "library_quiet",
@@ -360,6 +362,11 @@
           "description": "Of them, messages ended because the peer started a new run: outcome unknown",
           "minimum": 0
         },
+        "app_refused": {
+          "type": "integer",
+          "description": "Of them, messages a closing peer refused: known not delivered",
+          "minimum": 0
+        },
         "outstanding_at_stop": {
           "type": "integer",
           "description": "Of them, messages with no outcome when the run stopped",
@@ -393,6 +400,11 @@
         "lib_peer_restarted": {
           "type": "integer",
           "description": "Library counter messages_peer_restarted at the end",
+          "minimum": 0
+        },
+        "lib_refused": {
+          "type": "integer",
+          "description": "Library counter messages_refused_by_peer at the end",
           "minimum": 0
         },
         "lib_window_anomalies": {

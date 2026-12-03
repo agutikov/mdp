@@ -68,10 +68,10 @@ def C(p):
     return p["s"]["stats"]["counters"]
 
 
-def mtu_ended(c):
-    # Messages ended because a datagram did not fit the path MTU: an outcome like a timeout (recorded runs
-    # from before the counter existed have none).
-    return c.get("messages_datagram_exceeds_mtu", 0)
+def other_ended(c):
+    # Messages ended because a datagram did not fit the path MTU (an outcome like a timeout) or because a
+    # closing peer refused them (known not delivered): recorded runs from before the counters existed have none.
+    return c.get("messages_datagram_exceeds_mtu", 0) + c.get("messages_refused_by_peer", 0)
 
 
 def G(p):
@@ -108,10 +108,10 @@ def packet_classes_sum(run):
         for label, c in scopes(p):
             w = "%s %s" % (p["name"], label)
             for what in ("packets", "bytes"):
-                tx = c["tx_data_" + what] + c["tx_confirmation_" + what] + c["tx_heartbeat_" + what]
+                tx = c["tx_data_" + what] + c["tx_confirmation_" + what] + c["tx_heartbeat_" + what] + c.get("tx_closing_" + what, 0)
                 if c["tx_" + what] != tx:
                     bad.append("%s: tx_%s %d != sum of classes %d" % (w, what, c["tx_" + what], tx))
-                rx = (c["rx_data_" + what] + c["rx_confirmation_" + what] + c["rx_heartbeat_" + what] +
+                rx = (c["rx_data_" + what] + c["rx_confirmation_" + what] + c["rx_heartbeat_" + what] + c.get("rx_closing_" + what, 0) +
                       c["rx_other_" + what] + c["rx_malformed_" + what])
                 if c["rx_" + what] != rx:
                     bad.append("%s: rx_%s %d != sum of classes %d" % (w, what, c["rx_" + what], rx))
@@ -385,7 +385,7 @@ def library_latency_consistent(run):
                         total = sum(e["latency"][k][f] for e in st["peers"])
                         if total != st["latency"][k][f]:
                             bad.append("%s: %s %s over the peers %d != instance %d" % (w, k, f, total, st["latency"][k][f]))
-        outcomes = (c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + mtu_ended(c) +
+        outcomes = (c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + other_ended(c) +
                     c["messages_delivered"])
         if tr["capacity"] == 0:
             if tr["records"] or tr["overwritten"]:
@@ -454,7 +454,7 @@ def message_conservation(run):
         if s["tx_messages"] == 0 or not s["drain_completed"]:
             continue
         seen = True
-        ended = s["tx_confirmed"] + s["tx_timed_out"] + s["tx_peer_restarted"]
+        ended = s["tx_confirmed"] + s["tx_timed_out"] + s["tx_peer_restarted"] + s.get("tx_refused", 0)
         if ended < s["tx_messages"]:
             bad.append("%s: %d messages sent, %d confirmed, %d given up, %d ended by restart: %d outstanding after the drain" %
                        (w, s["tx_messages"], s["tx_confirmed"], s["tx_timed_out"], s["tx_peer_restarted"], s["tx_messages"] - ended))
@@ -474,7 +474,7 @@ def given_up_is_not_clean(run):
     bad = []
     for p in run["peers"]:
         s = S(p)
-        if (s["tx_timed_out"] or s["tx_peer_restarted"]) and (s["verification_clean"] or s["exit_status"] == 0):
+        if (s["tx_timed_out"] or s["tx_peer_restarted"] or s.get("tx_refused", 0)) and (s["verification_clean"] or s["exit_status"] == 0):
             bad.append("%s: messages given up or restarted but the run is clean" % p["name"])
         c = C(p)
         if c["messages_timed_out"] < s["tx_timed_out"]:
@@ -709,7 +709,7 @@ def series_rows(p, scope="instance"):
 
 @check("timeseries_conservation")
 def timeseries_conservation(run):
-    """Counters never decrease between samples, time increases, and the interval rates add up to the final count."""
+    """Counters never decrease between samples, time never goes back, and the interval rates add up to the final count."""
     bad = []
     seen = False
     for p in run["peers"]:
@@ -718,8 +718,8 @@ def timeseries_conservation(run):
             continue
         seen = True
         t = [float(r["t_ms"]) for r in rows]
-        if any(b <= a for a, b in zip(t, t[1:])):
-            bad.append("%s: t_ms not increasing" % p["name"])
+        if any(b < a for a, b in zip(t, t[1:])):  # whole milliseconds: two samples may share one
+            bad.append("%s: t_ms decreases" % p["name"])
         for k in ("tx_packets", "rx_packets", "tx_bytes", "rx_bytes", "messages_delivered", "retransmissions_data"):
             v = [int(r[k]) for r in rows]
             if any(b < a for a, b in zip(v, v[1:])):
@@ -879,7 +879,7 @@ def retry_count_conservation(run):
         w = p["name"]
         ordered_summary(x, ("p50", "p95", "p99", "p999", "max"), w, bad, "retry_count")
         ordered_summary(blk, ("p50", "p95", "p99", "p999", "max"), w, bad, "block_retry_count")
-        outcomes = c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + mtu_ended(c)
+        outcomes = c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + other_ended(c)
         if x["count"] != outcomes:
             bad.append("%s: %d retry samples, %d messages reached an outcome" % (w, x["count"], outcomes))
         if x["count"] and not (x["max"] <= x["sum"]):
@@ -924,7 +924,7 @@ def recovery_time_bounds(run):
                            (w, x["sum_ns"], x["p50_ns"], x["count"], rto))
             if x["max_ns"] > s["run_s"] * 1e9:
                 bad.append("%s: recovery %d ns above the run %.3f s" % (w, x["max_ns"], s["run_s"]))
-        if rec["episodes_unrecovered"] > c["messages_timed_out"] + c["messages_peer_restarted"] + mtu_ended(c):
+        if rec["episodes_unrecovered"] > c["messages_timed_out"] + c["messages_peer_restarted"] + other_ended(c):
             bad.append("%s: %d unrecovered episodes, %d messages given up" % (w, rec["episodes_unrecovered"], c["messages_timed_out"]))
     need(seen, "no retransmission")
     return bad
@@ -970,14 +970,14 @@ def library_message_conservation(run):
             continue
         seen = True
         accepted = s["tx_messages"] + s["eos_sent"] + s["responses_sent"]
-        ended = (c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + mtu_ended(c) +
+        ended = (c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + other_ended(c) +
                  G(p)["pending_transmissions"])
         if accepted != ended:
             bad.append("%s: %d messages sent, %d confirmed + %d given up + %d ended by restart + %d pending" %
-                       (p["name"], accepted, c["messages_confirmed_received"], c["messages_timed_out"] + mtu_ended(c),
+                       (p["name"], accepted, c["messages_confirmed_received"], c["messages_timed_out"] + other_ended(c),
                         c["messages_peer_restarted"], G(p)["pending_transmissions"]))
     need(seen, "no drained peer")
-    if not any(C(p)["messages_timed_out"] or C(p)["messages_peer_restarted"] or mtu_ended(C(p)) for p in run["peers"]):
+    if not any(C(p)["messages_timed_out"] or C(p)["messages_peer_restarted"] or other_ended(C(p)) for p in run["peers"]):
         confirmed = total(run, lambda p: C(p)["messages_confirmed_received"])
         delivered = total(run, lambda p: C(p)["messages_delivered"])
         if confirmed != delivered:

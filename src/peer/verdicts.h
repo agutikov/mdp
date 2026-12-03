@@ -56,6 +56,7 @@
     X(app_confirmed, u, "Of them, messages the peer confirmed as received") \
     X(app_timed_out, u, "Of them, messages the library gave up: outcome unknown") \
     X(app_restarted, u, "Of them, messages ended because the peer started a new run: outcome unknown") \
+    X(app_refused, u, "Of them, messages a closing peer refused: known not delivered") \
     X(outstanding_at_stop, u, "Of them, messages with no outcome when the run stopped") \
     X(requests_sent, u, "reqresp: requests sent") \
     X(responses_received, u, "reqresp: good responses received") \
@@ -63,6 +64,7 @@
     X(lib_confirmed_received, u, "Library counter messages_confirmed_received at the end") \
     X(lib_timed_out, u, "Library counters messages_timed_out and messages_datagram_exceeds_mtu (a path that cannot carry a datagram) at the end: messages given up, outcome unknown") \
     X(lib_peer_restarted, u, "Library counter messages_peer_restarted at the end") \
+    X(lib_refused, u, "Library counter messages_refused_by_peer at the end") \
     X(lib_window_anomalies, u, "Library counter window_anomalies at the end") \
     X(drain_completed, b, "Nothing was pending, no response owed and every expected source complete when the drain ended") \
     X(library_quiet, b, "The library reported quiet when stopped with a drain") \
