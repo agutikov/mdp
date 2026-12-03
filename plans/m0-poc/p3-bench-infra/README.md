@@ -203,3 +203,36 @@ reqresp_outstanding_mtu9000: 1 refused
 [2/8] tcp_framed.heterogeneous=none.r1.525c00f2df: REFUSED: needs owner environment (O-067): tools/env/netns.sh --mtu 9000 check differs (exit 1): FAIL: namespace mdp-a is absent
 [1/1] unoptimized.outstanding=1.r1.8b0f174d0f: REFUSED: physical environment: the hosts are the owner's (O-005); the runner starts no process on another host
 ```
+
+### S5 Aggregation and reports
+
+Done. [tools/bench/README.md](../../../tools/bench/README.md) ("Report"): `tools/bench/report.py RUNS --out DIR [--orientation] [--check]`.
+A run counts only with no flag and no failed verdict; `--orientation` lets in the two orientation flags, labelled; a damaged record
+is reported and fails the command. Plots are `.plot.json` sources and matplotlib `.svg` pictures stamped with the source hash (O-082).
+Defaults O-082..O-086. Held by `python3 tests/bench/test_report.py` (gate step) and by `--check` over the committed synthetic
+fixtures `tests/bench/fixtures/` in `tools/generators.list`; no timing assertion.
+
+One short loopback sweep (`--quick`: 3 s, 3 repeats; 18 runs), **orientation only, profile=balanced** (AC on, governor
+`powersave`); not a result, and not committed:
+
+```
+$ tools/bench/run.py reqresp_outstanding_mtu9000 --quick --only value=16,256 --runs-dir /tmp/real
+$ tools/bench/report.py /tmp/real --out /tmp/res
+reqresp_outstanding_mtu9000        class reqresp  6 points; runs: 0 used, 18 excluded, 0 not run, 0 damaged
+$ tools/bench/report.py /tmp/real --out /tmp/res --orientation
+reqresp_outstanding_mtu9000        class reqresp  6 points; runs: 18 used, 0 excluded, 0 not run, 0 damaged; ORIENTATION ONLY
+$ tools/bench/report.py /tmp/real --out /tmp/res --orientation --check
+report: ok (12 files, 1 sweeps)
+```
+
+The first form leaves every run out (`power_state`, `quick_override`) and lists them; the second is the page below (the points table
+of `reqresp_outstanding_mtu9000.md`, every row `orientation only`):
+
+| value | variant | status | runs used / read | median | min .. max | IQR (q1 .. q3) | spread | rtt p50 us | rtt p99 us | rtt p99.9 us | cpu ns per request | commit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 16 | tcp_framed | orientation only | 3 / 3 | 87566 | 84742 .. 91031 | 86154 .. 89299 | 7.2% | 114.7 | 213.0 | 294.9 | 16003 | d21586de09ae |
+| 256 | tcp_framed | orientation only | 3 / 3 | 101946 | 101871 .. 102215 | 101908 .. 102081 | 0.3% | 1573 | 1835 | 2884 | 15518 | d21586de09ae |
+| 16 | udp_mmsg | orientation only | 3 / 3 | 127071 | 127014 .. 127199 | 127043 .. 127135 | 0.1% | 106.5 | 196.6 | 196.6 | 14817 | d21586de09ae |
+| 256 | udp_mmsg | orientation only | 3 / 3 | 131629 | 131616 .. 131754 | 131622 .. 131692 | 0.1% | 1049 | 1966 | 1966 | 14277 | d21586de09ae |
+| 16 | unoptimized | orientation only | 3 / 3 | 11436 | 11220 .. 11598 | 11328 .. 11517 | 3.3% | 1311 | 2598 | 2607 | 85195 | d21586de09ae |
+| 256 | unoptimized | orientation only | 3 / 3 | 85648 | 85333 .. 85695 | 85491 .. 85672 | 0.4% | 2884 | 4194 | 4719 | 26714 | d21586de09ae |
