@@ -15,7 +15,7 @@ waits for its own ruling (as O-036 did).
 3. Microbenchmark the alternatives in isolation (`tools/microbench/`, one
    executable per area, same interface for each candidate, realistic key and
    size distributions taken from P4 runs, not uniform random).
-4. Implement behind the existing interface on its own branch; behaviour
+4. Implement behind the existing interface (commits on `devel`, one delta per commit group); behaviour
    **invariant**: the property and integration tests of P1/P2 pass unchanged and
    the delivered set/bytes are identical against the unoptimized build on the
    same seeded scenarios (oracle from P1).
@@ -26,6 +26,41 @@ waits for its own ruling (as O-036 did).
    noise on others, complexity noted); otherwise revert and record the negative
    result in `evaluation/` (negative results are results).
 7. One bottleneck at a time; merge, then re-profile before choosing the next.
+
+## Stages
+
+| Stage | Brief | Output |
+| --- | --- | --- |
+| [S1 Setup](s1-setup.md) | Baseline freeze, harness-side costs removed and the baseline re-taken (`unoptimized-peer`), microbenchmark harness, invariance command, interleaved A/B comparison, the keep rule. | Tools; baseline rows |
+| [S2 Candidates](s2-candidates.md) | Candidate briefs from the P4-S8 ranked list only; assignment to slots; wire/API/dependency candidates become ledger rows. Plans only. | `candidates/`, ordered slot list |
+| [S3 One confirmation](s3-one-confirmation.md) | W-4: the second confirmation removed, `delivered` named (Q-014, R-24). First: it changes every later profile. | `opt-confirm-1` |
+| [S4 Sender scheduling](s4-sender-scheduling.md) | W-3: small messages between the blocks of large ones (R-23), judged on the mixed row. | `opt-sched-1` |
+| [S5 Memory and copies](s5-memory-and-copies.md) | Slot: allocations, copies, pools, allocators by preload. | `opt-mem-n` |
+| [S6 Windows and lookup](s6-windows-and-lookup.md) | Slot: node-based windows, id and peer lookup, queues. | `opt-window-n`, `opt-lookup-n` |
+| [S7 Synchronization](s7-synchronization.md) | Slot: locks, atomics, counters, clock reads. | `opt-sync-n` |
+| [S8 Scheduling and batching](s8-scheduling-and-batching.md) | Slot: idle sleep (F-008), batch sizes, budgets. | `opt-sched-n` |
+| [S9 Build flags](s9-build-flags.md) | Slot: `-O3`, LTO, `-march=native`, allocators as separate rows. | Rows, recommendations |
+| [S10 Assemble](s10-assemble.md) | `optimized` variant, per-delta table (alone and cumulative), full re-take, headroom, report. | `report.md`, `results/p5/` |
+
+S5-S9 are slots: [S2](s2-candidates.md) fills them from the profiles of P4-S8, drops the ones with nothing supported
+and may add one. One candidate is one unit of work inside a slot (method below). After every kept delta the profile
+is re-taken before the next candidate is chosen (step 7), so the order inside a slot is provisional.
+
+## Keep or revert (written before any number is seen)
+
+- Kept only if: the effect on the target metric exceeds the noise bound (`results/noise.json`: the class bound or a
+  listed point's own) on interleaved A/B runs; no must-not-move row regresses beyond that bound; invariance passes
+  (delivered set, bytes, verdicts); the complexity is noted in one paragraph. While the environment state is
+  "orientation only" (O-100) the effect must exceed twice the bound, and S10 re-decides on a confirmed state.
+- A result inside the bound is a negative result: reverted, with a file under `evaluation/` (hypothesis, numbers,
+  why). Negative results are results (R-10).
+- Always must-not-move: delivered set and bytes, verdicts, `bounded_memory`, latency tail of the primary workload
+  (unless it is the target), the gate (TSan included).
+- A change to the peer changes the baseline: the unoptimized library is re-measured with it (S1).
+- Wire format, API and new dependencies are not part of a candidate's authority: a candidate that needs one stops
+  at a ledger row (R-22 asks for cheaper machinery, not for a protocol change by default).
+- Commits are on `devel` (owner's instruction), one delta per commit group, each with its own named delta and
+  before/after table; a reverted candidate leaves only its `evaluation/` file.
 
 ## Candidate catalogue (order set by P4, not by this list)
 
