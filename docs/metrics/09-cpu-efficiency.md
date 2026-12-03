@@ -6,14 +6,14 @@ CPU time is that of the whole process (user plus system) over the window, divide
 
 ### `cpu_ns_per_message`
 
-$(U + S)_\text{window} / (N_\text{sent} + N_\text{received})$: process CPU nanoseconds per message sent plus message received. A message is one `send()` or one `receive()` of the application, not a datagram.
+$(U + S)_\text{window} / (N_\text{sent} + N_\text{received})$: process CPU nanoseconds per message sent plus message received. A message is one `send()` or one `receive()` of the application, not a datagram: a responder counts the responses it sends as well as the requests it receives.
 
 - **Unit:** nanoseconds per message
 - **Measured:** peer
 - **Names:** `cpu_ns_per_msg`
 - **Status:** available
 - **Cost:** one `getrusage` call at each end of the window
-- **Check:** `cpu_per_msg_per_byte`
+- **Check:** `cpu_per_msg_per_byte`, `cpu_per_message_handled`
 
 ### `cpu_ns_per_payload_byte`
 
@@ -28,7 +28,7 @@ $(U + S)_\text{window} / (B_\text{sent} + B_\text{received})$ over payload bytes
 
 ### `cpu_per_request`
 
-CPU of a process per completed request, at the requester and at the responder separately: $(U + S)_\text{window} / N_\text{requests}$. The field the peer exports divides by the messages handled (sent plus received), not by requests.
+CPU of a process per completed request, at the requester and at the responder separately: $(U + S)_\text{window} / N_\text{requests}$. The field the peer exports divides by the messages handled (sent, responses sent and received), which is twice the requests at either end of a request/response run, not by requests.
 
 - **Unit:** nanoseconds per request
 - **Measured:** peer (both ends)

@@ -77,7 +77,7 @@ all pages share (windows, clocks, notation, the three places a number can come f
 | [`allocations`](08-resources.md#allocations) | 08 | allocations per message; bytes per message | external (a counting `operator new` preloaded into `mdp_peer`: a `-Dcount_allocs=true` test build, `libmdp_count_allocs.so`) | available | `allocations_per_message_consistent` |
 | [`reassembly_memory`](08-resources.md#reassembly_memory) | 08 | bytes | library (gauge); peer (peak) | available | `reassembly_within_limit`, `drained_gauges_zero` |
 | [`queue_peak`](08-resources.md#queue_peak) | 08 | messages | library (gauges, from the time series) | partly | `gauges_sum_over_peers` |
-| [`cpu_ns_per_message`](09-cpu-efficiency.md#cpu_ns_per_message) | 09 | nanoseconds per message | peer | available | `cpu_per_msg_per_byte` |
+| [`cpu_ns_per_message`](09-cpu-efficiency.md#cpu_ns_per_message) | 09 | nanoseconds per message | peer | available | `cpu_per_msg_per_byte`, `cpu_per_message_handled` |
 | [`cpu_ns_per_payload_byte`](09-cpu-efficiency.md#cpu_ns_per_payload_byte) | 09 | nanoseconds per byte | peer | available | `cpu_per_msg_per_byte` |
 | [`cpu_per_request`](09-cpu-efficiency.md#cpu_per_request) (headline) | 09 | nanoseconds per request | peer (both ends) | partly | `cpu_per_msg_per_byte` |
 | [`messages_per_s_per_core`](09-cpu-efficiency.md#messages_per_s_per_core) | 09 | messages per CPU second | peer (`cpu_ns_per_msg`), inverted by the collectors | available | `efficiency_figures_consistent` |
@@ -143,6 +143,7 @@ the self-test gives it an example that satisfies the definition and one that vio
 | `batch_counters_consistent` | Every datagram goes through a counted sendmmsg/recvmmsg call; a call carries at least one datagram. | run | `syscall_rate`, `batch_size`, `socket_buffer_size` |
 | `collected_unavailable_is_not_zero` | A figure that could not be collected is `available: false` with a reason and no value, never 0; a figure derived from one is unavailable too. | run | `cycles_per_message`, `socket_drops` |
 | `context_switches_consistent` | Context switches: whole numbers that add up over the threads, and a process that exchanged datagrams has switched. | run | `context_switches` |
+| `cpu_per_message_handled` | The CPU of the window over the messages sent, responses sent and messages received is most of the process CPU and never more. | run | `cpu_ns_per_message` |
 | `cpu_per_msg_per_byte` | Known answer for fixed sizes: both CPU figures share one numerator, so their ratio is the mean message size. | run | `cpu_ns_per_message`, `cpu_ns_per_payload_byte`, `cpu_per_request` |
 | `cpu_threads_le_process` | Per-thread CPU times add up to no more than the process's, and no thread runs longer than the run. | run | `cpu_utilization_process`, `cpu_utilization_thread` |
 | `decided_counters_consistent` | What the library decides to send, counted before the packet filter, agrees with what it handed to the kernel and with what the filter did: tx = decided - dropped + duplicated (a batch stop() interrupted aside); without a filter they are equal. | run | `datagrams_retransmitted`, `retransmitted_share`, `protocol_overhead` |

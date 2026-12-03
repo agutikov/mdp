@@ -202,6 +202,9 @@ MUTATIONS = {
     "cpu_threads_le_process": ("uni_4k", [("a thread above the process", lambda r: set_(summ(r, "sender"), "cpu_recv_thread_s", 100.0))]),
     "reassembly_within_limit": ("large_drop", [("peak above the limit", lambda r: set_(summ(r, "receiver"), "reassembly_bytes_peak", 16 * 1024 * 1024 + 1))]),
     "cpu_per_msg_per_byte": ("uni_4k", [("per message figure doubled", lambda r: summ(r, "sender").__setitem__("cpu_ns_per_msg", summ(r, "sender")["cpu_ns_per_msg"] * 2))]),
+    "cpu_per_message_handled": ("reqresp_4k", [
+        ("the responder leaves its responses out of the count (the figure doubles)", lambda r: set_(summ(r, "receiver"), "cpu_ns_per_msg", summ(r, "receiver")["cpu_ns_per_msg"] * 2)),
+        ("the figure is a quarter", lambda r: set_(summ(r, "sender"), "cpu_ns_per_msg", summ(r, "sender")["cpu_ns_per_msg"] / 4))]),
     "batch_counters_consistent": ("uni_4k", [("a datagram sent outside sendmmsg", lambda r: bump(mc.IO(peer(r, "sender")), "sendmmsg_datagrams")),
                                              ("more calls than datagrams", lambda r: set_(mc.IO(peer(r, "sender")), "sendmmsg_calls", mc.IO(peer(r, "sender"))["sendmmsg_datagrams"] + 1))]),
     "timeseries_conservation": ("uni_4k", [("a counter that goes backwards", break_series)]),

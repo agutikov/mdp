@@ -31,6 +31,8 @@ import verify_run  # noqa: E402  (the comparison of a verdict document with its 
 HEADER = 20  # bytes of a datagram header (include/mdp/config.h, datagram_header_size)
 EOS_PAYLOAD = 56  # bytes of the peer's end-of-stream marker (the test header)
 TICK_S = 0.01  # clock tick resolution of the per-thread CPU times
+CPU_SHARE_MAX = 1.02  # the CPU of a window is a part of the CPU of the process (the margin: the two reads are a moment apart)
+CPU_SHARE_MIN = 0.3  # and not a small part of it (a run with an outage idles inside its window)
 
 CHECKS = {}  # id -> (function, kind)  kind: "run" or "predicate"
 
@@ -675,6 +677,31 @@ def cpu_per_msg_per_byte(run):
         ratio = s["cpu_ns_per_msg"] / s["cpu_ns_per_byte"]
         if abs(ratio - run["fixed_size"]) > 0.02 * run["fixed_size"]:
             bad.append("%s: cpu_ns_per_msg / cpu_ns_per_byte = %.1f, messages are %d bytes" % (p["name"], ratio, run["fixed_size"]))
+    need(seen, "no CPU figures")
+    return bad
+
+
+@check("cpu_per_message_handled")
+def cpu_per_message_handled(run):
+    """The CPU of the window over the messages sent, responses sent and messages received is most of the process CPU and never more.
+
+    A message is one send() or one receive(). The window is a part of the life of the process, so the product cannot
+    exceed the process CPU; a peer that leaves its responses out of the count reads twice the value and fails that bound.
+    """
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        s = S(p)
+        total_ns = (s["cpu_user_s"] + s["cpu_system_s"]) * 1e9
+        if s["cpu_ns_per_msg"] <= 0 or total_ns <= 0:
+            continue
+        seen = True
+        handled = s["tx_messages"] + s["responses_sent"] + s["rx_messages"]
+        share = s["cpu_ns_per_msg"] * handled / total_ns
+        if share > CPU_SHARE_MAX or share < CPU_SHARE_MIN:
+            bad.append("%s: cpu_ns_per_msg %.0f over %d messages sent, responses sent and messages received is %.2f of "
+                       "the process CPU %.3f s (expected between %.2f and %.2f)"
+                       % (p["name"], s["cpu_ns_per_msg"], handled, share, total_ns / 1e9, CPU_SHARE_MIN, CPU_SHARE_MAX))
     need(seen, "no CPU figures")
     return bad
 

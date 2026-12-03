@@ -21,8 +21,7 @@ responder cpu_ns_per_msg is the CPU over messages sent plus received: no
 responder cpu_ns_per_msg is the CPU over the requests received only: yes
 ```
 
-**Status: confirmed (wrong answer in a reported field), open.** Not fixed in P2-S7 (a phase close changes no
-product code). The fix is to count the responses sent in `handled` and `handled_bytes`; the test that holds it is
-a run check on a `reqresp` pair (the CPU of each end over `tx_messages + responses_sent + rx_messages` equals its
-`cpu_ns_per_msg`), next to `cpu_per_msg_per_byte`. Until then the CPU per request of a responder is its
-`cpu_user_s + cpu_system_s` over the requests it received; the P2 report takes it that way. Kind: bug.
+**Status: fixed at the start of P3, regression ([regressions.md](regressions.md)).** `handled` and `handled_bytes` count
+the responses sent (`src/peer/runner.cc`). Held by the scenario `responder_cpu_per_message` of `tests/peer/run_peer_tests.py`
+and by the run check `cpu_per_message_handled` (the CPU of the window over the messages sent, the responses sent and the
+messages received is most of the process CPU and never more; the unfixed responder read 1.9 of it). Kind: bug.

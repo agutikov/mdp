@@ -71,8 +71,8 @@ From P1 (closed, report [p1-refactor/report.md](p1-refactor/report.md)):
 
 From P2 (closed, report [p2-metrics/report.md](p2-metrics/report.md); its section 9 lists the blind spots):
 
-- Findings: [F-017](findings/F-017-responder-cpu-per-message.md) (the responder's `cpu_ns_per_msg` does not count its
-  responses; witness `tools/witnesses/F-017`, open, to be fixed with a run check first thing in P3) and
+- Findings: [F-017](findings/F-017-responder-cpu-per-message.md) (the responder's `cpu_ns_per_msg` did not count its
+  responses; fixed at the start of P3 with a run check) and
   [F-015](findings/F-015-delivered-count.md) (open until the delivered confirmation is removed in P5, Q-014).
 - Entry points P3's runner calls: `tools/collect/run_collected.py` (a pair on loopback with the collectors; `--config`,
   `--sender-args`, `--receiver-args`), `tools/run_record.py` (`build`, `write`: the run record), `tools/validate_run.py DIR`,
@@ -89,7 +89,7 @@ From P2 (closed, report [p2-metrics/report.md](p2-metrics/report.md); its sectio
   O-061); optionally `sudo sysctl -w kernel.perf_event_paranoid=1` so that the hardware counters include the kernel
   (O-046; the collectors print it, never run it).
 - Metrics that are `partly` in the catalogue: `tx_bytes_per_s`, `rx_bytes_per_s`, `queue_peak` (computed from the CSV
-  series by `tools/metrics_table.py`, no summary field), `cpu_per_request` (no field divides the CPU by requests; F-017).
+  series by `tools/metrics_table.py`, no summary field), `cpu_per_request` (no field divides the CPU by requests).
 - Owner question O-059 (both ends stopping at once) and the defaults taken in P2, O-039 .. O-061.
 - Observation, not a finding: row `lossy-heavy-delivered-events` of [open_questions/README.md](open_questions/README.md).
 

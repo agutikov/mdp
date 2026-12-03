@@ -64,7 +64,7 @@ struct snap
 {
     bool taken = false;
     int64_t t = 0;
-    uint64_t tx_msgs = 0, tx_bytes = 0, tx_conf = 0, tx_conf_bytes = 0, rx_ok = 0, rx_bytes = 0;
+    uint64_t tx_msgs = 0, tx_bytes = 0, resp_msgs = 0, resp_bytes = 0, tx_conf = 0, tx_conf_bytes = 0, rx_ok = 0, rx_bytes = 0;
     uint64_t lib_tx_packets = 0, lib_rx_packets = 0;
     uint64_t cpu_ns = 0;
 };
@@ -186,7 +186,7 @@ private:
         late_sends_{ 0 };
     std::atomic<uint64_t> lag_max_ns_{ 0 };
     std::atomic<uint64_t> requests_sent_{ 0 }, responses_received_{ 0 }, requests_timed_out_{ 0 }, late_responses_{ 0 },
-        responses_sent_{ 0 }, eos_sent_{ 0 };
+        responses_sent_{ 0 }, response_bytes_{ 0 }, eos_sent_{ 0 };
     std::atomic<uint64_t> rx_messages_{ 0 }, rx_ok_{ 0 }, rx_bytes_{ 0 };
     std::atomic<int64_t> last_rx_ns_{ 0 }, last_tx_conf_ns_{ 0 }, first_rx_ns_{ 0 };
     std::atomic<uint64_t> reassembly_peak_{ 0 };
@@ -342,6 +342,8 @@ snap runner::take_snapshot()
     s.t = now_ns();
     s.tx_msgs = tx_msgs_;
     s.tx_bytes = tx_bytes_;
+    s.resp_msgs = responses_sent_;
+    s.resp_bytes = response_bytes_;
     s.tx_conf = tx_conf_;
     s.tx_conf_bytes = tx_conf_bytes_;
     s.rx_ok = rx_ok_;
@@ -746,6 +748,7 @@ void runner::flush_jobs()
         r.size = job.size;
         track(job.peer, sm.id, r);
         responses_sent_++;
+        response_bytes_ += job.size;
         std::lock_guard<std::mutex> lock(jobs_m_);
         jobs_.pop_front();
     }
@@ -960,8 +963,10 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
         s.payload_gbit_per_s = s.payload_gbytes_per_s * 8;
         s.tx_packets_per_s = static_cast<double>(b.lib_tx_packets - a.lib_tx_packets) / win;
         s.rx_packets_per_s = static_cast<double>(b.lib_rx_packets - a.lib_rx_packets) / win;
-        uint64_t handled = (b.tx_msgs - a.tx_msgs) + d_rx;
-        uint64_t handled_bytes = (b.tx_bytes - a.tx_bytes) + d_rx_bytes;
+        // A message is one send() or one receive() of the application: the load sent, the responses sent, the
+        // messages received.
+        uint64_t handled = (b.tx_msgs - a.tx_msgs) + (b.resp_msgs - a.resp_msgs) + d_rx;
+        uint64_t handled_bytes = (b.tx_bytes - a.tx_bytes) + (b.resp_bytes - a.resp_bytes) + d_rx_bytes;
         if (handled > 0) {
             s.cpu_ns_per_msg = static_cast<double>(b.cpu_ns - a.cpu_ns) / static_cast<double>(handled);
         }

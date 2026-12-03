@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# F-017 witness (against the current build): in a request/response run the responder's
-# cpu_ns_per_msg divides the CPU of the window by the requests it received only; the
-# responses it sent are not counted (tx_messages counts the load a peer generates, not the
-# answers), although the field is defined per message sent plus message received. The
-# requester sends and receives one message per request and is not affected.
+# F-017 witness (against the current build; its expected output records the fixed behaviour): in a
+# request/response run the responder's cpu_ns_per_msg divided the CPU of the window by the requests
+# it received only; the responses it sent were not counted (tx_messages counts the load a peer
+# generates, not the answers), although the field is defined per message sent plus message received.
+# The requester sends and receives one message per request and was not affected. The check is also
+# in tests/peer/run_peer_tests.py (responder_cpu_per_message) and tests/metrics/metric_checks.py
+# (cpu_per_message_handled, on every run).
 # PEER overrides the mdp_peer path.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)

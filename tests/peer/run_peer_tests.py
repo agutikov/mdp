@@ -304,6 +304,27 @@ def retransmitted_share_with_filter():
 
 
 @scenario
+def responder_cpu_per_message():
+    """cpu_ns_per_msg divides the CPU of the window by the messages sent, the responses sent and the messages received, at the
+    responder as at the requester (the run of the former witness: the responder left its responses out and read twice the value).
+    The window is a part of the life of the process, so the figure times the messages handled cannot exceed the process CPU."""
+    r = receiver("cp_r", 1, ["--pattern", "reqresp"])
+    s = run_peer("cp_s", ["--pattern", "reqresp", "--dest", r.dest(), "--count", "2000", "--size", "4KiB", "--outstanding", "16"])
+    r.wait()
+    clean(s, "cpu requester")
+    clean(r, "cpu responder")
+    check(r.summary["responses_sent"] == 2000 and s.summary["responses_received"] == 2000, "cpu: the requests were answered")
+    for who, p in (("requester", s), ("responder", r)):
+        m = p.summary
+        handled = m["tx_messages"] + m["responses_sent"] + m["rx_messages"]
+        check(handled >= 4000, "cpu %s: %d messages handled" % (who, handled))
+        total_ns = (m["cpu_user_s"] + m["cpu_system_s"]) * 1e9
+        share = m["cpu_ns_per_msg"] * handled / total_ns
+        check(0.3 <= share <= 1.02, "cpu %s: cpu_ns_per_msg x messages handled is %.2f of the process CPU" % (who, share))
+        check(abs(m["cpu_ns_per_msg"] / m["cpu_ns_per_byte"] - 4096) <= 0.02 * 4096, "cpu %s: bytes per message" % who)
+
+
+@scenario
 def scripted_faults():
     """A scripted burst and a duplicate every 5th datagram: deterministic counts, delivered once each, the request recovery
     reported with a scripted fault in a request/response run."""
