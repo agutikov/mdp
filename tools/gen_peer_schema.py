@@ -6,13 +6,18 @@
 
 The JSON file is a JSON Schema (draft 2020-12) of the document written by
 `mdp_peer --json` and carries the column order of `--summary-csv` under
-"x-csv-columns". The markdown file is the same list as a table. Neither is
-edited by hand.
+"x-csv-columns". Every flat field carries its unit ("x-unit"), the metrics that
+define it ("x-definition", links into docs/metrics/) and, for a time that is a
+difference of the clocks of two processes, "x-one-host-only". The markdown file is the
+same list as a table. Neither is edited by hand.
 """
 import json
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import metric_pages  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 HEADER = os.path.join(ROOT, "src", "peer", "summary.h")
@@ -21,6 +26,13 @@ OUT_MD = os.path.join(ROOT, "docs", "peer-summary.md")
 
 TYPES = {"u": "integer", "d": "number", "s": "string", "b": "boolean"}
 TYPE_NAMES = {"u": "integer", "d": "number", "s": "string", "b": "boolean"}
+# What one unit of a value is. A field whose unit is not here fails the generator, so a new field says what it counts.
+UNITS = {
+    "version", "text", "flag", "number", "status", "ratio", "samples", "messages", "requests", "responses", "markers", "sources", "calls",
+    "bytes", "seconds", "milliseconds", "microseconds", "nanoseconds per message", "nanoseconds per byte",
+    "messages per second", "gigabytes per second", "gigabits per second", "datagrams per second",
+}
+SCOPES = {"": "", "one_host": "valid on one host only: a difference of the readings of the clocks of two processes"}
 
 
 def macro_body(text, name):
@@ -32,24 +44,29 @@ def macro_body(text, name):
 
 def fields(text):
     hist = macro_body(text, "MDP_PEER_HISTOGRAM")
-    hist_rows = re.findall(r'X\(p##_(\w+),\s*(\w),\s*what\s*"((?:[^"\\]|\\.)*)"\)', hist)
+    hist_rows = re.findall(r'X\(p##_(\w+),\s*(\w),\s*"([^"]*)",\s*scope,\s*what\s*"((?:[^"\\]|\\.)*)"\)', hist)
     body = macro_body(text, "MDP_PEER_SUMMARY_FIELDS")
     out = []
     for line in body.split("\\\n"):
         line = line.strip()
-        m = re.match(r'X\((\w+),\s*(\w),\s*"((?:[^"\\]|\\.)*)"\)', line)
+        m = re.match(r'X\((\w+),\s*(\w),\s*"([^"]*)",\s*"([^"]*)",\s*"((?:[^"\\]|\\.)*)"\)', line)
         if m:
-            out.append((m.group(1), m.group(2), m.group(3)))
+            out.append(m.groups())
             continue
-        m = re.match(r'MDP_PEER_HISTOGRAM\(X,\s*(\w+),\s*"((?:[^"\\]|\\.)*)"\)', line)
+        m = re.match(r'MDP_PEER_HISTOGRAM\(X,\s*(\w+),\s*"((?:[^"\\]|\\.)*)",\s*"([^"]*)"\)', line)
         if m:
-            for suffix, t, tail in hist_rows:
-                out.append((m.group(1) + "_" + suffix, t, m.group(2) + tail))
+            for suffix, t, unit, tail in hist_rows:
+                out.append((m.group(1) + "_" + suffix, t, unit, m.group(3), m.group(2) + tail))
             continue
         if line:
             raise SystemExit("gen_peer_schema: cannot read line: %r" % line)
     if not out:
         raise SystemExit("gen_peer_schema: no fields found")
+    for name, _, unit, scope, _ in out:
+        if unit not in UNITS:
+            raise SystemExit("gen_peer_schema: field %s: unit %r is not in UNITS" % (name, unit))
+        if scope not in SCOPES:
+            raise SystemExit("gen_peer_schema: field %s: scope %r is not one of %s" % (name, scope, sorted(SCOPES)))
     return out
 
 
@@ -57,9 +74,15 @@ def build():
     text = open(HEADER).read()
     version = int(re.search(r"#define MDP_PEER_SUMMARY_SCHEMA_VERSION\s+(\d+)", text).group(1))
     fs = fields(text)
+    defs = metric_pages.definitions()
     props = {}
-    for name, t, desc in fs:
-        p = {"type": TYPES[t], "description": desc}
+    for name, t, unit, scope, desc in fs:
+        p = {"type": TYPES[t], "description": desc, "x-unit": unit}
+        links = metric_pages.paths(defs, name, "metrics/")
+        if links:
+            p["x-definition"] = links
+        if scope:
+            p["x-one-host-only"] = True
         if t == "u":
             p["minimum"] = 0
         props[name] = p
@@ -88,7 +111,7 @@ def build():
         "type": "object",
         "description": "The library statistics at the end of the run, the document of mdp::stats_to_json() (stats-schema.json)",
     }
-    names = [n for n, _, _ in fs]
+    names = [f[0] for f in fs]
     schema = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "mdp_peer summary (--json)",
@@ -111,11 +134,16 @@ def build():
         "[statistics.md](statistics.md)); `--summary-csv PATH` writes a header and one row of the flat fields in",
         "this order. The machine-readable form is [peer-summary-schema.json](peer-summary-schema.json).",
         "",
-        "| Field | Type | Meaning |",
-        "| --- | --- | --- |",
+        "Each field has a unit and, where a metric of the catalogue is made from it, the metrics that define it",
+        "(links into [metrics/](metrics/README.md)). A field marked *one host only* is a difference of the readings of",
+        "the clocks of two processes: it means something only when both ran on one host.",
+        "",
+        "| Field | Type | Unit | Definition | Meaning |",
+        "| --- | --- | --- | --- | --- |",
     ]
-    for name, t, desc in fs:
-        md.append("| `%s` | %s | %s |" % (name, TYPE_NAMES[t], desc))
+    for name, t, unit, scope, desc in fs:
+        note = " (*one host only*)" if scope else ""
+        md.append("| `%s` | %s | %s%s | %s | %s |" % (name, TYPE_NAMES[t], unit, note, metric_pages.links(defs, name, "metrics/"), desc))
     md.append("")
     return json.dumps(schema, indent=2) + "\n", "\n".join(md)
 

@@ -4,8 +4,15 @@
 
 #include "options.h"
 #include "payload.h"
+#include "summary.h"
 #include "verifier.h"
 
+#include "mdp/stats.h"
+
+#include <glaze/glaze.hpp>
+
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <random>
 #include <string>
@@ -220,6 +227,99 @@ static void streams()
     CHECK(x.check(1, e.cspan(), h) == verdict::duplicate);
 }
 
+// The summary document: every field is written under its own name, in the order of the field list, and reads back into the
+// same value (a number that is not finite is written as 0); written again from what was read it is the same text.
+static void set_field(uint64_t& v, int i)
+{
+    v = 1'000'003ull * static_cast<uint64_t>(i) + 7;
+}
+static void set_field(double& v, int i)
+{
+    v = i + 0.1 * (i % 7) + 0.0625;
+}
+static void set_field(std::string& v, int i)
+{
+    v = "text \"" + std::to_string(i) + "\" \\ \t, ;";
+}
+static void set_field(bool& v, int i)
+{
+    v = i % 2 == 0;
+}
+
+struct source_doc
+{
+    std::vector<source_row> sources;
+};
+
+static void summary_round_trip()
+{
+    summary s;
+    int n = 0;
+#define X(name, type, unit, scope, desc) set_field(s.name, ++n);
+    MDP_PEER_SUMMARY_FIELDS(X)
+#undef X
+    std::vector<source_row> rows(2);
+    rows[0] = { 3, "data", 400, 1638400, 2, 1, 403, true, "00ff00ff00ff00ff" };
+    rows[1] = { 4, "response", 5, 20480, 0, 0, 0, false, "" };
+    mdp::stats st;
+    st.peer_count = 0;
+    std::string stats_json = mdp::stats_to_json(st);
+    std::string json = summary_to_json(s, rows, stats_json);
+
+    // the keys are those of the field list, once each, in its order, then the sources and the statistics
+    size_t at = 0;
+    int fields = 0;
+#define X(name, type, unit, scope, desc)                                                                                       \
+    {                                                                                                                          \
+        size_t p = json.find("\"" #name "\":", at);                                                                            \
+        CHECK(p != std::string::npos && p >= at);                                                                              \
+        at = p == std::string::npos ? at : p + 1;                                                                              \
+        fields++;                                                                                                              \
+    }
+    MDP_PEER_SUMMARY_FIELDS(X)
+#undef X
+    CHECK(fields > 100);
+    CHECK(json.find("\"sources\":", at) != std::string::npos);
+    CHECK(json.find("\"stats\":" + stats_json) != std::string::npos);
+
+    summary back;
+    constexpr glz::opts lenient{ .error_on_unknown_keys = false };
+    CHECK(!glz::read<lenient>(back, json));
+    source_doc doc;
+    CHECK(!glz::read<lenient>(doc, json));
+#define X(name, type, unit, scope, desc) CHECK_EQ(back.name, s.name);
+    MDP_PEER_SUMMARY_FIELDS(X)
+#undef X
+    CHECK_EQ(doc.sources.size(), rows.size());
+    for (size_t i = 0; i < rows.size() && i < doc.sources.size(); i++) {
+        CHECK_EQ(doc.sources[i].src, rows[i].src);
+        CHECK_EQ(doc.sources[i].stream, rows[i].stream);
+        CHECK_EQ(doc.sources[i].received, rows[i].received);
+        CHECK_EQ(doc.sources[i].bytes, rows[i].bytes);
+        CHECK_EQ(doc.sources[i].duplicates, rows[i].duplicates);
+        CHECK_EQ(doc.sources[i].missing, rows[i].missing);
+        CHECK_EQ(doc.sources[i].announced, rows[i].announced);
+        CHECK_EQ(doc.sources[i].ended, rows[i].ended);
+        CHECK_EQ(doc.sources[i].digest, rows[i].digest);
+    }
+    CHECK_EQ(summary_to_json(back, doc.sources, stats_json), json);
+
+    // not finite: written as 0
+    summary bad = s;
+    bad.msgs_per_s = std::nan("");
+    bad.rtt_us_p99 = INFINITY;
+    summary zero;
+    CHECK(!glz::read<lenient>(zero, summary_to_json(bad, rows, stats_json)));
+    CHECK_EQ(zero.msgs_per_s, 0.0);
+    CHECK_EQ(zero.rtt_us_p99, 0.0);
+    CHECK_EQ(zero.rtt_us_p50, s.rtt_us_p50);
+
+    // the one-row CSV has the same fields in the same order
+    std::string header = summary_csv_header();
+    CHECK(header.rfind("schema,tool,profile,", 0) == 0);
+    CHECK_EQ(static_cast<int>(std::count(header.begin(), header.end(), ',')) + 1, fields);
+}
+
 int main()
 {
     sizes();
@@ -227,5 +327,6 @@ int main()
     rates();
     payloads();
     streams();
+    summary_round_trip();
     return CHECK_RESULT();
 }

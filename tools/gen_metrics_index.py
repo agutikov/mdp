@@ -63,7 +63,7 @@ def known_names():
         m = re.search(r"#define %s\(X\)((?:[^\n]*\\\n)*[^\n]*)" % macro, text)
         names |= set(re.findall(r"X\((\w+),", m.group(1)))
     peer = load(os.path.join(ROOT, "tools", "gen_peer_schema.py"), "gen_peer_schema")
-    names |= {n for n, _, _ in peer.fields(open(peer.HEADER).read())}
+    names |= {f[0] for f in peer.fields(open(peer.HEADER).read())}
     keys = open(os.path.join(ROOT, "docs", "config-keys.md")).read()
     names |= set(re.findall(r"^\| `(\w+)` \|", keys, re.M))
     names |= set(load(os.path.join(ROOT, "tools", "collect", "fields.py"), "collect_fields").FIELDS)

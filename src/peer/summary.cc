@@ -66,7 +66,7 @@ std::string summary_to_json(const summary& s, const std::vector<source_row>& sou
     // The fields are those of the summary struct (an aggregate, reflected by
     // Glaze in declaration order); a number that is not finite is written as 0.
     summary clean = s;
-#define X(name, type, desc) finite_or_zero(clean.name);
+#define X(name, type, unit, scope, desc) finite_or_zero(clean.name);
     MDP_PEER_SUMMARY_FIELDS(X)
 #undef X
     std::string out;
@@ -84,7 +84,7 @@ std::string summary_to_json(const summary& s, const std::vector<source_row>& sou
 std::string summary_csv_header()
 {
     std::string out;
-#define X(name, type, desc) out += (out.empty() ? "" : ","), out += #name;
+#define X(name, type, unit, scope, desc) out += (out.empty() ? "" : ","), out += #name;
     MDP_PEER_SUMMARY_FIELDS(X)
 #undef X
     return out;
@@ -93,7 +93,7 @@ std::string summary_csv_header()
 std::string summary_csv_row(const summary& s)
 {
     std::string out;
-#define X(name, type, desc) out += (out.empty() ? "" : ","), out += csv_cell(text(s.name));
+#define X(name, type, unit, scope, desc) out += (out.empty() ? "" : ","), out += csv_cell(text(s.name));
     MDP_PEER_SUMMARY_FIELDS(X)
 #undef X
     return out;
