@@ -87,6 +87,12 @@ python3 tools/udp_shim.py --selftest
 step "invariance (original build vs this build, loss-robust, one run each)"
 python3 tools/invariance/run.py --repeat 1
 
+step "owner-run scripts (tools/env): syntax and --dry-run; the gate never runs them for real"
+for script in tools/env/*.sh; do
+    bash -n "$script"
+    "$script" --dry-run run >/dev/null
+done
+
 step "release voice"
 tools/release_voice.sh
 
