@@ -46,6 +46,11 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     const int64_t created_ns;
     std::atomic<bool> id_exhausted{ false };
 
+    // The MTU of the route to the peer when it was last looked up (0: not known), and whether the
+    // largest datagram does not fit it: then nothing is sent to the peer and send() refuses.
+    std::atomic<uint64_t> path_mtu{ 0 };
+    std::atomic<bool> mtu_refused{ false };
+
     // Counters of the datagrams attributed to this peer.
     atomic_counters ctrs;
 
@@ -166,6 +171,12 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     // received confirmation (the caller holds mtx). Events (messages ended by a
     // restart) are appended.
     observation observe(uint64_t author, uint64_t answers, std::vector<mdp::sender_window::event>& events);
+
+    // The path to the peer cannot carry a datagram: every message that is queued, sent or waiting
+    // for a delivered confirmation ends (events are appended; the pending and queued ones with
+    // datagram_exceeds_mtu), nothing is kept for retransmission, and the peer is refused for data.
+    // Returns true when the peer was not refused before.
+    bool refuse_path(std::vector<mdp::sender_window::event>& events);
 
     // Explicit reset toward this peer: a new, greater incarnation of ours, and the state of the old run dropped.
     void reset_run(uint64_t candidate_incarnation, std::vector<mdp::sender_window::event>& events);

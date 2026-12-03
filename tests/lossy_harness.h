@@ -190,6 +190,9 @@ inline outcome run(const test_case& c)
                     case mdp::event_type::peer_restarted:
                         fresh = false; // the pair does not restart in these runs
                         break;
+                    case mdp::event_type::datagram_exceeds_mtu:
+                        fresh = false; // loopback carries every block size
+                        break;
                 }
                 event_errors += fresh ? 0 : 1; // an event is produced once
             }

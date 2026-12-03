@@ -49,7 +49,7 @@ A status is one of `pass`, `fail`, `unavailable` (could not be judged: nothing i
 | `responses_received` | integer | reqresp: good responses received |
 | `lib_messages_delivered` | integer | Library counter messages_delivered at the end |
 | `lib_confirmed_received` | integer | Library counter messages_confirmed_received at the end |
-| `lib_timed_out` | integer | Library counter messages_timed_out at the end |
+| `lib_timed_out` | integer | Library counters messages_timed_out and messages_datagram_exceeds_mtu (a path that cannot carry a datagram) at the end: messages given up, outcome unknown |
 | `lib_peer_restarted` | integer | Library counter messages_peer_restarted at the end |
 | `lib_window_anomalies` | integer | Library counter window_anomalies at the end |
 | `drain_completed` | boolean | Nothing was pending, no response owed and every expected source complete when the drain ended |

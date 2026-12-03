@@ -29,14 +29,16 @@ namespace mdp {
 /** Result of handing one message to the library for one peer. */
 enum class send_status
 {
-    ok,                 // queued; `id` is valid
-    queue_full,         // config::max_enqueued_messages messages already wait for this peer; try again later
-    message_too_large,  // larger than config::max_message_size
-    empty_message,      // zero-length payloads are not supported
-    unknown_peer,       // no such peer id
-    peer_blacklisted,   // the peer is blacklisted (context::blacklist())
-    stopped,            // the context was stopped, or is draining
-    id_space_exhausted, // the peer's message ids ran out; the instance fails with error_code::id_space_exhausted
+    ok,                   // queued; `id` is valid
+    queue_full,           // config::max_enqueued_messages messages already wait for this peer; try again later
+    message_too_large,    // larger than config::max_message_size
+    empty_message,        // zero-length payloads are not supported
+    unknown_peer,         // no such peer id
+    peer_blacklisted,     // the peer is blacklisted (context::blacklist())
+    stopped,              // the context was stopped, or is draining
+    id_space_exhausted,   // the peer's message ids ran out; the instance fails with error_code::id_space_exhausted
+    datagram_exceeds_mtu, // the largest datagram does not fit the path to the peer (see "Datagram size and the MTU" in
+                          // mdp/context.h)
 };
 
 const char* to_string(send_status status);
@@ -71,6 +73,8 @@ enum class event_type
     timeout,           // given up after the retry limit: the outcome is unknown (the peer may have it)
     delivery_timeout,  // received by the peer, but no delivered confirmation arrived in time; it may still be delivered
     peer_restarted,    // the peer started a new run before confirming the message: the outcome is unknown (it may have had it)
+    datagram_exceeds_mtu, // the kernel refused a datagram to the peer as larger than the path MTU: the peer is refused, nothing
+                          // more is sent to it, the outcome is unknown
 };
 
 /** Something that happened to the message `id` sent to `peer`. */
@@ -84,13 +88,14 @@ struct event
 /** Where a message sent to a peer is. */
 enum class message_status
 {
-    unknown,           // never sent, or older than config::max_tracked_messages
-    queued,            // accepted by send(), not yet handed to the kernel
-    sent,              // handed to the kernel, not confirmed
-    received_by_peer,  // the peer confirmed receipt
-    delivered_by_peer, // the peer's application consumed it
-    timed_out,         // given up after the retry limit; the outcome is unknown
-    peer_restarted,    // the peer started a new run before confirming it; the outcome is unknown
+    unknown,              // never sent, or older than config::max_tracked_messages
+    queued,               // accepted by send(), not yet handed to the kernel
+    sent,                 // handed to the kernel, not confirmed
+    received_by_peer,     // the peer confirmed receipt
+    delivered_by_peer,    // the peer's application consumed it
+    timed_out,            // given up after the retry limit; the outcome is unknown
+    peer_restarted,       // the peer started a new run before confirming it; the outcome is unknown
+    datagram_exceeds_mtu, // ended because a datagram did not fit the path MTU to the peer; the outcome is unknown
 };
 
 const char* to_string(message_status status);
@@ -116,6 +121,8 @@ struct peer_info
     bool connected = false; // pinned: never evicted
     bool active = false;
     bool blacklisted = false;
+    bool mtu_refused =
+        false; // a datagram does not fit the path to the peer: nothing is sent to it (connect() again once the path changed)
 };
 
 } // namespace mdp

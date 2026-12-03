@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP statistics snapshot (mdp::stats_to_json)",
   "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
-  "x-schema-version": 10,
+  "x-schema-version": 11,
   "x-csv-columns": [
     "schema",
     "t_ms",
@@ -53,6 +53,9 @@
     "messages_timed_out",
     "messages_delivery_timed_out",
     "messages_peer_restarted",
+    "messages_datagram_exceeds_mtu",
+    "datagrams_refused_mtu",
+    "peers_refused_mtu",
     "retransmissions_data",
     "tx_decided_packets",
     "tx_decided_bytes",
@@ -80,12 +83,16 @@
     "delivery_queue_length",
     "ccmid",
     "pccmid",
+    "path_mtu",
+    "mtu_refused",
     "recvmmsg_calls",
     "recvmmsg_datagrams",
     "sendmmsg_calls",
     "sendmmsg_datagrams",
     "socket_receive_buffer",
-    "socket_send_buffer"
+    "socket_send_buffer",
+    "max_datagram_on_wire",
+    "interface_mtu"
   ],
   "x-csv-notes": "One row with scope 'instance' (peer and address empty, peer gauges empty) and one row per peer with scope 'peer' (io counters and socket sizes empty) per write; t_ms is the time since the writer was created.",
   "type": "object",
@@ -106,7 +113,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 10,
+      "const": 11,
       "description": "Schema version"
     },
     "peer_count": {
@@ -199,6 +206,9 @@
         "messages_timed_out",
         "messages_delivery_timed_out",
         "messages_peer_restarted",
+        "messages_datagram_exceeds_mtu",
+        "datagrams_refused_mtu",
+        "peers_refused_mtu",
         "retransmissions_data",
         "tx_decided_packets",
         "tx_decided_bytes",
@@ -441,6 +451,21 @@
           "minimum": 0,
           "description": "Messages ended because the peer started a new run before confirming them (outcome unknown)"
         },
+        "messages_datagram_exceeds_mtu": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages ended because a datagram to the peer was larger than the path MTU (outcome unknown)"
+        },
+        "datagrams_refused_mtu": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Datagrams the kernel refused as larger than the path MTU (EMSGSIZE): not sent, never fragmented"
+        },
+        "peers_refused_mtu": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Times a peer was refused for data because the largest datagram does not fit the path to it (connect(), first contact, or a datagram refused by the kernel)"
+        },
         "retransmissions_data": {
           "type": "integer",
           "minimum": 0,
@@ -580,7 +605,9 @@
       "additionalProperties": false,
       "required": [
         "socket_receive_buffer",
-        "socket_send_buffer"
+        "socket_send_buffer",
+        "max_datagram_on_wire",
+        "interface_mtu"
       ],
       "properties": {
         "socket_receive_buffer": {
@@ -592,6 +619,16 @@
           "type": "integer",
           "minimum": 0,
           "description": "Send buffer size in bytes the kernel accepted for the socket (SO_SNDBUF read back; Linux caps the request at net.core.wmem_max)"
+        },
+        "max_datagram_on_wire": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Largest datagram on the wire in bytes: IPv4 and UDP headers (28), the datagram header (20) and block_size; the MTU of every path must be at least this, IP never fragments"
+        },
+        "interface_mtu": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "MTU in bytes of the interface the instance is bound to; 0 when it is bound to all addresses or the MTU is not known"
         }
       }
     },
@@ -836,6 +873,8 @@
         "gauges",
         "ccmid",
         "pccmid",
+        "path_mtu",
+        "mtu_refused",
         "latency",
         "recovery"
       ],
@@ -864,6 +903,16 @@
           "type": "integer",
           "minimum": 0,
           "description": "Watermark announced by the peer (peers_complete_confirmed_msg_id)"
+        },
+        "path_mtu": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "MTU in bytes of the route to the peer, as found at connect() or at the first datagram from it; 0 when not known"
+        },
+        "mtu_refused": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "1 while the peer is refused for data because the largest datagram does not fit the path to it, else 0"
         },
         "latency": {
           "$ref": "#/$defs/latency"

@@ -10,7 +10,9 @@
  * contexts and the library has no mutable global state.
  *
  * Lifecycle
- *   context c(cfg);   binds the socket; throws std::system_error on failure
+ *   context c(cfg);   binds the socket; throws std::system_error on failure, and
+ *                     mdp::mtu_error when the interface it is bound to cannot
+ *                     carry the largest datagram (see "Datagram size and the MTU")
  *   c.start();        starts the two threads; throws std::logic_error if
  *                     already started, std::system_error if a thread cannot
  *                     be created
@@ -41,6 +43,22 @@
  *   from an evicted peer creates it again with a new id. A peer id is valid
  *   until the peer is evicted. blacklist() makes the context ignore an address:
  *   its datagrams are dropped without a reply and send() to it fails.
+ *
+ * Datagram size and the MTU
+ *   IP never fragments a datagram of the library (the socket is created with
+ *   IP_PMTUDISC_DO): a datagram larger than the MTU is an error. The largest datagram
+ *   is max_datagram_on_wire(block_size) bytes (28 + 20 + block_size). When the context
+ *   is bound to one address, the MTU of that interface is checked at construction
+ *   (mdp::mtu_error). connect() checks the MTU of the route to the address and throws
+ *   mdp::mtu_error when it is too small; a peer that appears by a datagram is
+ *   checked at its first datagram and, when too small, refused for data: send() to
+ *   it returns send_status::datagram_exceeds_mtu and the error is logged and counted.
+ *   Other peers are not affected. When the kernel refuses a datagram while sending
+ *   (EMSGSIZE: the path MTU dropped), that peer is refused the same way and every
+ *   message to it that was queued or sent and unconfirmed ends with the event and
+ *   state datagram_exceeds_mtu (the outcome is unknown); nothing is retried as it was
+ *   and nothing is fragmented. connect() again takes a refusal back when the route
+ *   now carries the datagram. config::mtu_source replaces the system's MTU answers.
  *
  * Restarts
  *   Every run of an instance has an incarnation (incarnation(): start time and
@@ -163,7 +181,10 @@ public:
     /// @name Peers
     /// @{
 
-    /// Adds the peer at `address` if needed and pins it. Returns its id.
+    /// Adds the peer at `address` if needed and pins it. Returns its id. Throws
+    /// std::invalid_argument for an address that is not IPv4 and mdp::mtu_error when the
+    /// route to `address` cannot carry the largest datagram (see "Datagram size and the
+    /// MTU"); nothing is sent to it then.
     peer_id connect(const endpoint& address);
 
     /// Unpins a peer so that it may be evicted when idle (see "Peers"). Returns

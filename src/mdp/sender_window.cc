@@ -100,11 +100,11 @@ void sender_window::abandon(msg_id id, time_point now, actions& a)
     pending_.erase(it);
 }
 
-sender_window::actions sender_window::abandon_all(time_point now)
+sender_window::actions sender_window::abandon_all(time_point now, event_kind pending_kind)
 {
     actions a;
     for (auto& [id, e] : pending_) {
-        a.events.push_back(ended(event_kind::peer_restarted, id, e));
+        a.events.push_back(ended(pending_kind, id, e));
         if (obs_) {
             end_tracking(e, false, now);
         }

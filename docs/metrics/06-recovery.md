@@ -19,11 +19,11 @@ Time from the transmission of a datagram to the retransmission that replaces it:
 
 ### `retry_count`
 
-How many times each message was retransmitted, as a distribution $\{k : n_k\}$ (messages retransmitted $k$ times); for a message of blocks, the retransmissions of all its blocks, and `block_retry_count` is the distribution per block. It covers every message that reached an outcome at the sender (confirmed, given up, ended by a restart), so $\sum n_k$ is $N_\text{confirmed} + N_\text{timed out} + N_\text{restarted}$ and, with nothing pending after the drain, $\sum k\, n_k = $ `tx_decided_retransmission_packets`: the retransmissions decided, counted before the packet filter, so that one the filter drops is a retry of its message.
+How many times each message was retransmitted, as a distribution $\{k : n_k\}$ (messages retransmitted $k$ times); for a message of blocks, the retransmissions of all its blocks, and `block_retry_count` is the distribution per block. It covers every message that reached an outcome at the sender (confirmed, given up, ended by a restart or by a path that cannot carry a datagram), so $\sum n_k$ is $N_\text{confirmed} + N_\text{timed out} + N_\text{restarted} + N_\text{mtu}$ and, with nothing pending after the drain, $\sum k\, n_k = $ `tx_decided_retransmission_packets`: the retransmissions decided, counted before the packet filter, so that one the filter drops is a retry of its message.
 
 - **Unit:** retransmissions per message; retransmissions per block
 - **Measured:** library (the sender)
-- **Names:** `retry_count`, `block_retry_count`, `retransmissions_data`, `tx_decided_retransmission_packets`, `messages_confirmed_received`, `messages_timed_out`, `messages_peer_restarted`
+- **Names:** `retry_count`, `block_retry_count`, `retransmissions_data`, `tx_decided_retransmission_packets`, `messages_confirmed_received`, `messages_timed_out`, `messages_peer_restarted`, `messages_datagram_exceeds_mtu`
 - **Status:** available
 - **Cost:** one histogram insertion per message that ends, one per block of a larger message
 - **Check:** `retry_count_conservation`, `library_message_conservation`

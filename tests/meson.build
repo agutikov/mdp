@@ -28,6 +28,15 @@ foreach t : ['errors', 'overflow']
     test(t, exe, timeout : 600)
 endforeach
 
+# A datagram larger than the MTU is an error: the check, don't-fragment mode, the MTU source, and EMSGSIZE while
+# sending (defined in the executable like the failures of test_errors, so it exports its symbols).
+test('mtu', executable('test_mtu', 'test_mtu.cc',
+        include_directories : [inc, tests_inc, internal_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep],
+        export_dynamic : true),
+    timeout : 120)
+
 # Peer used by the invariance harness (see tools/invariance/run.py).
 executable('helper_peer', 'helper_peer.cc',
     include_directories : [inc, include_directories('../src/peer')],

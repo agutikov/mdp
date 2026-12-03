@@ -387,7 +387,7 @@
         },
         "lib_timed_out": {
           "type": "integer",
-          "description": "Library counter messages_timed_out at the end",
+          "description": "Library counters messages_timed_out and messages_datagram_exceeds_mtu (a path that cannot carry a datagram) at the end: messages given up, outcome unknown",
           "minimum": 0
         },
         "lib_peer_restarted": {

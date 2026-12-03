@@ -32,7 +32,7 @@ In priority order:
 | 3 | Blocks of 1, 4 and 8 KiB; selective retransmission of blocks. | Every transmission copies its block into the datagram; no UDP segmentation or receive offload. |
 | 4 | Largest message 7.8 MiB with 1 KiB blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB: 4 MiB fits at MTU 1500, 256 MiB needs 8 KiB blocks. | All blocks of a message go out before any message queued after it, so a large message delays the small ones behind it. Reassembly memory is bounded for all peers together (`max_reassembly_bytes`, by default four times the largest message), not per peer; the sender's memory is bounded in messages, not bytes. |
 | 5 | `send` and `receive` take whole messages; the payload is an `mdp::buffer`. | No request/response pairing: the application matches answers to requests itself. |
-| 6 | Several contexts per process, each on its own port; statistics per peer. | Any datagram from a new address creates a peer (no admission, no authentication); IPv4 only; the path MTU is not checked, so a datagram larger than it is fragmented by IP. |
+| 6 | Several contexts per process, each on its own port; statistics per peer; a datagram larger than the MTU is an error, never fragmented (the MTU is checked per peer). | Any datagram from a new address creates a peer (no admission, no authentication); IPv4 only; the path MTU is read, not discovered: a path that shrinks later ends that peer's messages with an error. |
 
 `mdp_peer --pattern reqresp --size 4KiB --outstanding N` runs the reference
 case of goal 1 and reports answered requests per second and round-trip percentiles
@@ -67,7 +67,8 @@ case of goal 1 and reports answered requests per second and round-trip percentil
   queues messages for `receive()`; the watermark the sender announces is the
   highest id below every unconfirmed one ([docs/api.md](docs/api.md)).
 - Messages larger than one block are cut into blocks of `block_size` (1, 4 or
-  8 KiB; 1 KiB by default, MTU 1500; 4 and 8 KiB need MTU 9000), confirmed
+  8 KiB; 1 KiB by default, MTU 1500; 4 and 8 KiB need MTU 9000; a datagram
+  larger than the MTU is an error, never fragmented), confirmed
   with one bitmap of all blocks, retransmitted selectively and reassembled by
   the receiver within `max_incomplete_messages`, `max_reassembly_bytes` and
   `reassembly_timeout`. The bitmap fits one datagram, which bounds

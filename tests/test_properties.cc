@@ -188,6 +188,9 @@ outcome run(uint64_t seed, const scenario& sc)
                 case sender_window::event_kind::peer_restarted:
                     fail("peer_restarted in a run without restarts");
                     break;
+                case sender_window::event_kind::datagram_exceeds_mtu:
+                    fail("datagram_exceeds_mtu in a window without a socket");
+                    break;
             }
         }
         out.ignored += a.ignored_entries;

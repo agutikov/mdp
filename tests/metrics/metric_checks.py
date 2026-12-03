@@ -68,6 +68,12 @@ def C(p):
     return p["s"]["stats"]["counters"]
 
 
+def mtu_ended(c):
+    # Messages ended because a datagram did not fit the path MTU: an outcome like a timeout (recorded runs
+    # from before the counter existed have none).
+    return c.get("messages_datagram_exceeds_mtu", 0)
+
+
 def G(p):
     return p["s"]["stats"]["gauges"]
 
@@ -379,7 +385,8 @@ def library_latency_consistent(run):
                         total = sum(e["latency"][k][f] for e in st["peers"])
                         if total != st["latency"][k][f]:
                             bad.append("%s: %s %s over the peers %d != instance %d" % (w, k, f, total, st["latency"][k][f]))
-        outcomes = c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + c["messages_delivered"]
+        outcomes = (c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + mtu_ended(c) +
+                    c["messages_delivered"])
         if tr["capacity"] == 0:
             if tr["records"] or tr["overwritten"]:
                 bad.append("%s: no trace but %d records" % (w, tr["records"]))
@@ -872,7 +879,7 @@ def retry_count_conservation(run):
         w = p["name"]
         ordered_summary(x, ("p50", "p95", "p99", "p999", "max"), w, bad, "retry_count")
         ordered_summary(blk, ("p50", "p95", "p99", "p999", "max"), w, bad, "block_retry_count")
-        outcomes = c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"]
+        outcomes = c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + mtu_ended(c)
         if x["count"] != outcomes:
             bad.append("%s: %d retry samples, %d messages reached an outcome" % (w, x["count"], outcomes))
         if x["count"] and not (x["max"] <= x["sum"]):
@@ -917,7 +924,7 @@ def recovery_time_bounds(run):
                            (w, x["sum_ns"], x["p50_ns"], x["count"], rto))
             if x["max_ns"] > s["run_s"] * 1e9:
                 bad.append("%s: recovery %d ns above the run %.3f s" % (w, x["max_ns"], s["run_s"]))
-        if rec["episodes_unrecovered"] > c["messages_timed_out"] + c["messages_peer_restarted"]:
+        if rec["episodes_unrecovered"] > c["messages_timed_out"] + c["messages_peer_restarted"] + mtu_ended(c):
             bad.append("%s: %d unrecovered episodes, %d messages given up" % (w, rec["episodes_unrecovered"], c["messages_timed_out"]))
     need(seen, "no retransmission")
     return bad
@@ -963,13 +970,14 @@ def library_message_conservation(run):
             continue
         seen = True
         accepted = s["tx_messages"] + s["eos_sent"] + s["responses_sent"]
-        ended = c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + G(p)["pending_transmissions"]
+        ended = (c["messages_confirmed_received"] + c["messages_timed_out"] + c["messages_peer_restarted"] + mtu_ended(c) +
+                 G(p)["pending_transmissions"])
         if accepted != ended:
             bad.append("%s: %d messages sent, %d confirmed + %d given up + %d ended by restart + %d pending" %
-                       (p["name"], accepted, c["messages_confirmed_received"], c["messages_timed_out"], c["messages_peer_restarted"],
-                        G(p)["pending_transmissions"]))
+                       (p["name"], accepted, c["messages_confirmed_received"], c["messages_timed_out"] + mtu_ended(c),
+                        c["messages_peer_restarted"], G(p)["pending_transmissions"]))
     need(seen, "no drained peer")
-    if not any(C(p)["messages_timed_out"] or C(p)["messages_peer_restarted"] for p in run["peers"]):
+    if not any(C(p)["messages_timed_out"] or C(p)["messages_peer_restarted"] or mtu_ended(C(p)) for p in run["peers"]):
         confirmed = total(run, lambda p: C(p)["messages_confirmed_received"])
         delivered = total(run, lambda p: C(p)["messages_delivered"])
         if confirmed != delivered:

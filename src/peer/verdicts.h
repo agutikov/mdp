@@ -61,7 +61,7 @@
     X(responses_received, u, "reqresp: good responses received") \
     X(lib_messages_delivered, u, "Library counter messages_delivered at the end") \
     X(lib_confirmed_received, u, "Library counter messages_confirmed_received at the end") \
-    X(lib_timed_out, u, "Library counter messages_timed_out at the end") \
+    X(lib_timed_out, u, "Library counters messages_timed_out and messages_datagram_exceeds_mtu (a path that cannot carry a datagram) at the end: messages given up, outcome unknown") \
     X(lib_peer_restarted, u, "Library counter messages_peer_restarted at the end") \
     X(lib_window_anomalies, u, "Library counter window_anomalies at the end") \
     X(drain_completed, b, "Nothing was pending, no response owed and every expected source complete when the drain ended") \

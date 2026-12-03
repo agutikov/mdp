@@ -54,7 +54,8 @@ deterministically). `--pattern`:
   `--block-size 4KiB`, 511 MiB with `--block-size 8KiB` (or a lower
   `max_message_size` in `--config`); a `--size` above it is refused at start.
   Both peers need the same `--block-size` (1KiB, 4KiB or 8KiB; the MTU must be
-  1500 for 1 KiB and 9000 for the others).
+  1500 for 1 KiB and 9000 for the others; a datagram larger than the MTU of the
+  route to a `--dest` is an error at start, nothing is sent).
 - `--rate`: `Nmsg/s`, `Nbps` (payload bits per second; `k`, `M`, `G` allowed),
   `N%` of `--reference` (a rate), or `max` (the default).
   A finite rate is **open loop**: message *n* has the intended send time

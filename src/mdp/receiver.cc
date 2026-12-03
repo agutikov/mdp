@@ -26,6 +26,7 @@ static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& a
     peer = inst.peers.get_or_create_peer(addr, &created);
     if (created) {
         SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", to_string(addr));
+        inst.check_new_peer(*peer);
     }
     peer->last_rx_ns.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
     count_rx(peer->ctrs, p.cls, p.why, len);

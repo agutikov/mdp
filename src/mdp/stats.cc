@@ -38,6 +38,8 @@ const char* to_string(record_kind kind)
             return "timed_out";
         case record_kind::peer_restarted:
             return "peer_restarted";
+        case record_kind::datagram_exceeds_mtu:
+            return "datagram_exceeds_mtu";
         case record_kind::received:
             return "received";
     }

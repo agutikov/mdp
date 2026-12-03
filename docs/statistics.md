@@ -14,8 +14,8 @@ any thread at any time, also after `stop()`.
   the identities below are exact.
 - **Gauges** are the amount of state that exists now: pending transmissions,
   pending confirmations, incomplete messages, delivery queue length, and per
-  peer `ccmid` / `pccmid` (the watermarks). The instance gauges are the sums
-  over the peers. Gauges that sit behind a lock are read under it; the others
+  peer `ccmid` / `pccmid` (the watermarks), `path_mtu` and `mtu_refused`. The instance gauges
+  are the sums over the peers (not the peer-only ones). Gauges that sit behind a lock are read under it; the others
   are mirrored by the thread that changes them.
 - **Packet classes.** A sent datagram is `data`, `confirmation` (service packet
   with confirmation entries) or `heartbeat` (service packet with only the
@@ -67,7 +67,17 @@ any thread at any time, also after `stop()`.
   exceeds `max_reassembly_bytes`.
 - Socket batching: `recvmmsg_datagrams / recvmmsg_calls` and
   `sendmmsg_datagrams / sendmmsg_calls` are the mean batch fill.
-- **Socket sizes** (`socket`, instance only): `socket_receive_buffer` and
+- **Datagram size and the MTU.** `peers_refused_mtu` counts the times a peer was refused for
+  data because the largest datagram does not fit its path (at `connect()`, at the first datagram
+  from it, or after the kernel refused a datagram); `datagrams_refused_mtu` the datagrams the kernel
+  refused as larger than the path MTU (`EMSGSIZE`: not sent, never fragmented);
+  `messages_datagram_exceeds_mtu` the messages that ended for it (event and state
+  `datagram_exceeds_mtu`, outcome unknown). Per peer, `path_mtu` is the MTU of the route found at
+  `connect()` or at the first datagram (0: not known) and `mtu_refused` is 1 while the peer is
+  refused. See [api.md](api.md), "Datagram size and the MTU".
+- **Socket sizes** (`socket`, instance only): `max_datagram_on_wire` and `interface_mtu` are
+  the largest datagram on the wire (28 + 20 + `block_size`) and the MTU of the interface the
+  instance is bound to (0: bound to every address, or not known); `socket_receive_buffer` and
   `socket_send_buffer`, the sizes the kernel accepted for the configuration keys
   of the same names, read back after setting them. Linux caps a request at
   `net.core.rmem_max` / `net.core.wmem_max` without an error (and keeps as much
@@ -102,7 +112,8 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
   relaxed atomic additions per sample, no lock and no allocation; a snapshot taken while the
   instance runs is not one instant (its count is the sum of the buckets it read).
 - **Message trace** (`message_trace_capacity` = records): a ring of the last records, one per
-  message that reached an outcome at the sender (`confirmed`, `timed_out`, `peer_restarted`) and one
+  message that reached an outcome at the sender (`confirmed`, `timed_out`, `peer_restarted`,
+  `datagram_exceeds_mtu`) and one
   per message `receive()` returned (`received`), each with its stamps in nanoseconds of
   `steady_clock` (see `message_record`). `context::message_trace(out)` appends the records,
   oldest first. A full ring overwrites its oldest record; `trace.records`, `trace.capacity` and
@@ -121,8 +132,9 @@ receiver the distance of reordering, in `recovery`, per peer and for the instanc
   transmission: at least the retransmission timeout in force, `packet_retransmission_timeout` times 2 to the
   power of the number of earlier retransmissions (at most 6).
 - `retry_count`: one sample per message that reached an outcome at the sender (confirmed, timed out, ended by
-  a restart): its retransmissions, the blocks of a larger message together. The count of samples is
-  `messages_confirmed_received + messages_timed_out + messages_peer_restarted`; after a drain their sum is
+  a restart, a path that cannot carry a datagram): its retransmissions, the blocks of a larger message
+  together. The count of samples is `messages_confirmed_received + messages_timed_out +
+  messages_peer_restarted + messages_datagram_exceeds_mtu`; after a drain their sum is
   `tx_decided_retransmission_packets`.
 - `block_retry_count`: one sample per transmitted block of such a larger message: how often it was sent again.
 - `recovery_time` (nanoseconds): one sample per recovery episode, from the first transmission of the first datagram

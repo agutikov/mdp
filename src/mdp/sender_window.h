@@ -94,11 +94,12 @@ public:
 
     enum class event_kind
     {
-        received,         // received-confirmed
-        delivered,        // delivered-confirmed
-        timeout,          // abandoned after the retry limit (outcome unknown)
-        delivery_timeout, // received, but no delivered-confirmation in time
-        peer_restarted,   // the peer started a new run: the outcome is unknown
+        received,             // received-confirmed
+        delivered,            // delivered-confirmed
+        timeout,              // abandoned after the retry limit (outcome unknown)
+        delivery_timeout,     // received, but no delivered-confirmation in time
+        peer_restarted,       // the peer started a new run: the outcome is unknown
+        datagram_exceeds_mtu, // a datagram to the peer did not fit the path MTU: the outcome is unknown
     };
 
     // Stamps (steady_clock) of the message an event ends, for the timing statistics: set
@@ -164,8 +165,10 @@ public:
     // The peer started a new run (or the state toward it is reset): every pending
     // message ends with `peer_restarted` (its outcome is unknown), every message
     // that waits for a delivered-confirmation with `delivery_timeout`; all
-    // deadlines are gone. Ids continue: the watermark becomes the last id sent.
-    actions abandon_all(time_point now);
+    // deadlines are gone. Ids continue: the watermark becomes the last id sent. `pending_kind` is
+    // the event of the pending messages (peer_restarted, or datagram_exceeds_mtu when the path to
+    // the peer cannot carry a datagram).
+    actions abandon_all(time_point now, event_kind pending_kind = event_kind::peer_restarted);
 
     // True while `block` of message `id` is waiting for a confirmation.
     bool block_wanted(msg_id id, uint32_t block) const;

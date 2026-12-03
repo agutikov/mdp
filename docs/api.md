@@ -29,7 +29,8 @@ size carries, `8 * (block_size - 24) * block_size` (7.8 MiB with the default 1 K
 blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB; a lower value can be
 configured). One that does not fit a block (`block_size`: 1 KiB, 4 KiB or 8 KiB;
 a datagram is the 20-byte header plus at most one block, so the MTU must be at
-least `block_size + 48`: 1500 for 1 KiB, 9000 for 4 KiB and 8 KiB) is sent as
+least `block_size + 48`: 1500 for 1 KiB, 9000 for 4 KiB and 8 KiB; see "Datagram
+size and the MTU") is sent as
 blocks, confirmed and retransmitted block by block and reassembled by the
 receiver; the application sees whole messages only, delivered once. The receiver
 holds incomplete messages within `max_incomplete_messages`,
@@ -60,6 +61,47 @@ between the last message sent and the peer's watermark has reached
 
 Limits: message ids to one peer run to 2^53; beyond that `send()` returns
 `id_space_exhausted` and the instance stops with that error.
+
+## Datagram size and the MTU
+
+IP never fragments a datagram of the library: one lost fragment loses the whole
+datagram, and a 16-bit IP id that wraps at a high packet rate lets IPv4 reassembly
+join fragments of different datagrams, which the 16-bit UDP checksum can miss
+while the library's own checksum is off by default. A datagram larger than the
+MTU is therefore an error, never a warning. The largest datagram of an instance is
+`28 + 20 + block_size` bytes on the wire (IPv4 and UDP headers, the datagram
+header, one block): 1072, 4144 and 8240 bytes for the three block sizes
+(`max_datagram_on_wire(block)`, `datagram_fits_mtu(mtu, block)` in `config.h`;
+the statistics carry the first as `socket.max_datagram_on_wire`).
+
+- The socket is created with `IP_MTU_DISCOVER` set to `IP_PMTUDISC_DO`: the kernel
+  never fragments, and a datagram above the path MTU it knows fails with `EMSGSIZE`.
+- **The interface.** When the context is bound to one address, the MTU of its
+  interface is read at construction (`socket.interface_mtu`); if the largest
+  datagram does not fit, the constructor throws `mtu_error` (`what()` names the MTU
+  and the datagram size) and no context exists. Bound to `0.0.0.0` there is no
+  one interface to ask and nothing is checked at construction.
+- **A peer.** `connect()` reads the MTU of the route to the address (a connected UDP
+  socket and `IP_MTU`) every time it is called; when the largest datagram does not
+  fit, it throws `mtu_error` and nothing is sent to that address (`peers_refused_mtu`
+  counts it). A peer that appears by a datagram gets the same check at its first
+  datagram: if the route is too small the peer is refused for data, an error is
+  logged and counted, `send()` to it returns `datagram_exceeds_mtu`,
+  `peer_info::mtu_refused` and the peer gauge `mtu_refused` are set, and
+  nothing is queued for it. Other peers are not affected. The MTU found is the peer
+  gauge `path_mtu` (0: the system gave none, and the datagram is sent: the kernel
+  still never fragments). Calling `connect()` again looks the route up again and
+  takes the refusal back when the datagram fits.
+- **A path that shrinks.** When the kernel refuses a datagram with `EMSGSIZE` while
+  sending (an ICMP "fragmentation needed" lowered the path MTU after the check),
+  that datagram is dropped and counted (`datagrams_refused_mtu`), and that peer is
+  refused for data: every message to it that was queued or sent and not confirmed
+  ends with event and state `datagram_exceeds_mtu` (the outcome is unknown: the peer may
+  have had it; `messages_datagram_exceeds_mtu`), nothing is retried as it was and
+  nothing is fragmented. The context and the other peers go on; the error is not
+  reported through `last_error()`.
+- `config::mtu_source` replaces the system's answers for tests and simulations;
+  empty (the default), the system is asked.
 
 ## Peers
 

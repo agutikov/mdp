@@ -88,7 +88,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 10
+#define MDP_STATS_SCHEMA_VERSION 11
 
 // clang-format off
 
@@ -138,6 +138,9 @@
     X(messages_timed_out, "Messages abandoned after the retransmission limit") \
     X(messages_delivery_timed_out, "Received-confirmed messages whose delivered-confirmation did not arrive in time") \
     X(messages_peer_restarted, "Messages ended because the peer started a new run before confirming them (outcome unknown)") \
+    X(messages_datagram_exceeds_mtu, "Messages ended because a datagram to the peer was larger than the path MTU (outcome unknown)") \
+    X(datagrams_refused_mtu, "Datagrams the kernel refused as larger than the path MTU (EMSGSIZE): not sent, never fragmented") \
+    X(peers_refused_mtu, "Times a peer was refused for data because the largest datagram does not fit the path to it (connect(), first contact, or a datagram refused by the kernel)") \
     X(retransmissions_data, "Data message retransmissions") \
     X(tx_decided_packets, "Datagrams the sender decided to send, counted before the packet filter (a dropped one is in it, a duplicate is not)") \
     X(tx_decided_bytes, "Bytes of those datagrams, headers included") \
@@ -166,13 +169,16 @@
     X(sendmmsg_calls, "sendmmsg() calls that sent datagrams") \
     X(sendmmsg_datagrams, "Datagrams sent by sendmmsg()")
 
-// Gauges kept for every peer, summed for the instance.
-// Sizes the kernel gave the instance's socket, read back after setting them
-// (instance only, fixed after construction): X(name, description).
+// Sizes of the instance's socket and of its datagrams (instance only, fixed after construction): the
+// buffer sizes the kernel gave the socket, read back after setting them, and the datagram size
+// against the MTU: X(name, description).
 #define MDP_SOCKET_SIZES(X) \
     X(socket_receive_buffer, "Receive buffer size in bytes the kernel accepted for the socket (SO_RCVBUF read back; Linux caps the request at net.core.rmem_max)") \
-    X(socket_send_buffer, "Send buffer size in bytes the kernel accepted for the socket (SO_SNDBUF read back; Linux caps the request at net.core.wmem_max)")
+    X(socket_send_buffer, "Send buffer size in bytes the kernel accepted for the socket (SO_SNDBUF read back; Linux caps the request at net.core.wmem_max)") \
+    X(max_datagram_on_wire, "Largest datagram on the wire in bytes: IPv4 and UDP headers (28), the datagram header (20) and block_size; the MTU of every path must be at least this, IP never fragments") \
+    X(interface_mtu, "MTU in bytes of the interface the instance is bound to; 0 when it is bound to all addresses or the MTU is not known")
 
+// Gauges kept for every peer, summed for the instance.
 #define MDP_GAUGES(X) \
     X(pending_transmissions, "Sent messages waiting for a received-confirmation") \
     X(pending_confirmations, "Confirmation entries we owe the peer: not yet passed by its watermark, or delivered entries still repeated") \
@@ -183,7 +189,9 @@
 // Peer-only gauges.
 #define MDP_PEER_GAUGES(X) \
     X(ccmid, "Highest message id we sent that the peer confirmed (complete_confirmed_msg_id)") \
-    X(pccmid, "Watermark announced by the peer (peers_complete_confirmed_msg_id)")
+    X(pccmid, "Watermark announced by the peer (peers_complete_confirmed_msg_id)") \
+    X(path_mtu, "MTU in bytes of the route to the peer, as found at connect() or at the first datagram from it; 0 when not known") \
+    X(mtu_refused, "1 while the peer is refused for data because the largest datagram does not fit the path to it, else 0")
 
 // The latency kinds: X(name, description). Times are differences of steady_clock readings.
 #define MDP_LATENCY_KINDS(X) \
@@ -338,10 +346,11 @@ struct stats
 // How a record of the message trace ended.
 enum class record_kind
 {
-    confirmed,      // sent, and the peer confirmed receipt
-    timed_out,      // sent (or kept waiting), given up after the retry limit
-    peer_restarted, // sent, ended because the peer started a new run
-    received,       // returned to the application by receive()
+    confirmed,            // sent, and the peer confirmed receipt
+    timed_out,            // sent (or kept waiting), given up after the retry limit
+    peer_restarted,       // sent, ended because the peer started a new run
+    datagram_exceeds_mtu, // ended because a datagram did not fit the path MTU to the peer
+    received,             // returned to the application by receive()
 };
 
 const char* to_string(record_kind kind);

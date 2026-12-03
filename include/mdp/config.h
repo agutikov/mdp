@@ -12,7 +12,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 
 #include <spdlog/common.h>
@@ -44,6 +46,7 @@ enum class error_code
     send_failed,            // sendmmsg() failed with an unrecoverable errno
     confirmations_overflow, // more than config::max_pending_confirmations unacknowledged confirmations for one peer
     id_space_exhausted,     // message ids to one peer passed 2^53
+    datagram_exceeds_mtu,   // thrown, not reported later (see mtu_error): the largest datagram does not fit an MTU
 };
 
 struct error
@@ -77,6 +80,16 @@ struct log_config
     std::shared_ptr<spdlog::logger> logger;
 };
 
+// Where the library learns an MTU (config::mtu_source): `remote` empty asks for the MTU of the interface the context
+// is bound to (`local` is its address), otherwise for the MTU of the route from this host to
+// `remote`. Returns the MTU in bytes, or nothing when it is not known (the datagram is then sent
+// and the kernel, which never fragments, refuses one that does not fit). The default (an empty
+// config::mtu_source) asks the system: the interface by its address, the route through a
+// connected UDP socket. A replacement is for tests and simulations; it is called from the
+// constructor of the context, from connect() and from the receiver thread (the first datagram
+// of an unknown peer), and must not call into the context.
+using mtu_lookup = std::function<std::optional<size_t>(const endpoint& local, const std::optional<endpoint>& remote)>;
+
 // Whether datagrams carry a checksum: `crc32c` computes a CRC-32C of the header
 // (without the checksum field) and the payload on send and checks it on receive
 // (a datagram that fails is dropped and counted); `off` (the default) writes no
@@ -86,6 +99,22 @@ enum class checksum_mode
 {
     off,
     crc32c,
+};
+
+// Thrown by the constructor of a context when the largest datagram does not fit the MTU of
+// the interface it is bound to, and by context::connect() when it does not fit the MTU of
+// the route to the peer (see "Datagram size and the MTU" in mdp/context.h).
+// `code` is error_code::datagram_exceeds_mtu; what() names both sizes.
+struct mtu_error : std::runtime_error
+{
+    mtu_error(const std::string& what, size_t mtu, size_t datagram_on_wire) :
+        std::runtime_error(what), mtu(mtu), datagram_on_wire(datagram_on_wire)
+    {
+    }
+
+    error_code code = error_code::datagram_exceeds_mtu;
+    size_t mtu;              // the MTU found, bytes
+    size_t datagram_on_wire; // the largest datagram, IPv4 and UDP headers included, bytes
 };
 
 // Size of the header every datagram starts with (see docs/protocol.md).
@@ -100,6 +129,23 @@ inline constexpr size_t block_size_large = 8192;  // MTU 9000
 constexpr bool valid_block_size(size_t block)
 {
     return block == block_size_small || block == block_size_medium || block == block_size_large;
+}
+
+// Datagrams are never fragmented by IP. The largest datagram of an instance is
+// datagram_header_size + block_size bytes of UDP payload; on the wire it also carries the
+// 20-byte IPv4 header (no options) and the 8-byte UDP header. A link whose MTU is smaller than
+// that cannot carry the instance's blocks: 1072, 4144 and 8240 bytes for the three block sizes.
+inline constexpr size_t ip_udp_header_size = 28;
+
+constexpr size_t max_datagram_on_wire(size_t block)
+{
+    return ip_udp_header_size + datagram_header_size + block;
+}
+
+// True when a datagram of the largest size for `block` fits a path of `mtu` bytes.
+constexpr bool datagram_fits_mtu(size_t mtu, size_t block)
+{
+    return mtu >= max_datagram_on_wire(block);
 }
 
 // The largest message a block size carries: the whole block bitmap of an
@@ -170,7 +216,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(delivered_repeats, count, "5", applied, "Times a delivered confirmation is sent again after its first send (nothing acknowledges it); repeats back off like confirmations") \
     X(delivery_timeout, duration, "60s", applied, "How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout") \
     X(checksum, text, "off", applied, "Datagram checksum: crc32c (CRC-32C of the header and the payload, computed and checked) or off (neither); both ends should agree") \
-    X(block_size, size, "1024", applied, "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K); a message larger than a block is sent as blocks; both ends must use the same value") \
+    X(block_size, size, "1024", applied, "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K; a datagram larger than the MTU is an error, never fragmented); a message larger than a block is sent as blocks; both ends must use the same value") \
     X(max_message_size, size, "0", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 24) * block_size (7.8 MiB for 1K, 127.2 MiB for 4K, 510.5 MiB for 8K); a lower value is allowed") \
     X(max_enqueued_messages, count, "100000", applied, "Messages to one peer that are queued or sent and not yet confirmed as received; beyond it send() fails with queue_full") \
     X(max_enqueued_packets, count, "65536", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep)") \
@@ -270,6 +316,9 @@ struct config
 
     // Optional packet filter hook, off when empty; see packet_filter.
     packet_filter filter;
+
+    // Optional source of the MTU, off when empty (the system is asked); see mtu_lookup.
+    mtu_lookup mtu_source;
 
     // The values in effect: max_message_size and max_reassembly_bytes with the
     // 0 defaults resolved.

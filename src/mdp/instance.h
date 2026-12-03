@@ -110,6 +110,18 @@ struct context::impl
     // Records the timing of a message of `peer` that reached its outcome (when the timing is on).
     void time_outcome(mdp_peer& peer, const sender_window::event& e, record_kind kind, time_point now);
 
+    // The MTU toward `remote`, or of the bound interface when it is empty: config::mtu_source when
+    // set, else the system's answer. Nothing when it is not known.
+    std::optional<size_t> lookup_mtu(const std::optional<endpoint>& remote) const;
+
+    // Counts and logs a peer refused for data because the largest datagram does not fit its path
+    // (`mtu` bytes). `how` says where it was found.
+    void note_peer_refused(mdp_peer& peer, size_t mtu, const char* how);
+
+    // Looks up the route to a peer that has just appeared (a datagram from an unknown address)
+    // and refuses it for data when the largest datagram does not fit.
+    void check_new_peer(mdp_peer& peer);
+
     // Counts (and warns about) sender window misuse detected for `peer`.
     void note_anomalies(mdp_peer& peer);
 

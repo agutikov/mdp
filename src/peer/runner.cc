@@ -462,7 +462,8 @@ void runner::handle_terminal(mdp::peer_id peer, const record& r, mdp::event_type
         }
         return;
     }
-    // timeout or a restart of the peer: the outcome is unknown
+    // timeout, a restart of the peer, or a path that cannot carry a datagram (counted with the timeouts): the outcome is
+    // unknown
     if (type == mdp::event_type::peer_restarted) {
         tx_peer_restarted_++;
     } else {
@@ -1051,7 +1052,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     ev.responses_received = responses_received_;
     ev.lib_messages_delivered = st.counters.messages_delivered;
     ev.lib_confirmed_received = st.counters.messages_confirmed_received;
-    ev.lib_timed_out = st.counters.messages_timed_out;
+    ev.lib_timed_out = st.counters.messages_timed_out + st.counters.messages_datagram_exceeds_mtu;
     ev.lib_peer_restarted = st.counters.messages_peer_restarted;
     ev.lib_window_anomalies = st.counters.window_anomalies;
     ev.drain_completed = drain_completed_;

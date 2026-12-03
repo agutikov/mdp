@@ -91,9 +91,12 @@ def check_stats(schema, doc, csv_path, exact_rows=True):
             errors.append("expected %d rows, got %d" % (2 * (1 + npeers), len(body)))
         if not body:
             errors.append("no CSV rows")
-        peer_gauges = [n for n in cols if n in ("ccmid", "pccmid")]
+        # peer only: the gauges of a peer that the instance does not sum
+        peer_only = set(schema["$defs"]["peer"]["properties"]) - {"id", "address", "counters", "gauges", "latency", "recovery"}
+        peer_gauges = [n for n in cols if n in peer_only]
         # instance only: io counters and socket sizes
-        io_cols = [n for n in cols if n.startswith(("recvmmsg_", "sendmmsg_", "socket_"))]
+        socket_cols = set(schema["$defs"]["socket"]["properties"])
+        io_cols = [n for n in cols if n.startswith(("recvmmsg_", "sendmmsg_")) or n in socket_cols]
         last_t = -1
         counter_cols = list(schema["$defs"]["counters"]["properties"]) + io_cols
         last_counters = {}

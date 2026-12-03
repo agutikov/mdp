@@ -42,7 +42,12 @@ The bitmap has `block - 24` bytes: the datagram is the 20-byte header, the
 entry and the bitmap. The largest message is `8 * (block - 24) * block` bytes; `max_message_size` may be
 set lower and defaults to it. The network MTU has to be at least
 `20 + block + 28` (IPv4 and UDP headers): 1 KiB blocks fit an MTU of 1500, 4 KiB
-and 8 KiB blocks need 9000. Both peers must use the same block size; the
+and 8 KiB blocks need 9000 (at least 1072, 4144 and 8240 bytes). IP never
+fragments a datagram: one lost fragment would lose the whole datagram, and
+reassembly can join fragments of different datagrams, which the UDP checksum can
+miss. The socket forbids fragmentation, the MTU is read per peer before data goes
+to it, and a datagram that does not fit is an error that ends the messages to that
+peer, not a warning ([docs/api.md](api.md), "Datagram size and the MTU"). Both peers must use the same block size; the
 protocol does not negotiate it, and a datagram longer than the receiver's
 `20 + block` arrives truncated and is dropped as malformed.
 

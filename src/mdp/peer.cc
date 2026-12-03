@@ -100,6 +100,24 @@ mdp_peer::observation mdp_peer::observe(uint64_t author, uint64_t answers, std::
     return o;
 }
 
+bool mdp_peer::refuse_path(std::vector<sender_window::event>& events)
+{
+    const bool first = !mtu_refused.exchange(true, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(mtx);
+    auto a = swin.abandon_all(std::chrono::steady_clock::now(), sender_window::event_kind::datagram_exceeds_mtu);
+    apply(a.events);
+    events.insert(events.end(), a.events.begin(), a.events.end());
+    backlog.clear();
+    while (!out_queue.empty()) {
+        const queued_message m = std::move(out_queue.front());
+        out_queue.pop_front();
+        swin.skip(m.id);
+        set_state(m.id, message_status::queued, message_status::datagram_exceeds_mtu);
+        events.push_back({ sender_window::event_kind::datagram_exceeds_mtu, m.id, m.queued_at, {}, m.payload->size() });
+    }
+    return first;
+}
+
 void mdp_peer::reset_run(uint64_t candidate_incarnation, std::vector<sender_window::event>& events)
 {
     std::lock_guard<std::mutex> lock(mtx);
@@ -152,6 +170,9 @@ void mdp_peer::apply(const std::vector<sender_window::event>& events)
                 break;
             case sender_window::event_kind::peer_restarted:
                 set_state(e.id, message_status::sent, message_status::peer_restarted);
+                break;
+            case sender_window::event_kind::datagram_exceeds_mtu:
+                set_state(e.id, message_status::sent, message_status::datagram_exceeds_mtu);
                 break;
             case sender_window::event_kind::delivery_timeout:
                 break;
@@ -311,6 +332,8 @@ mdp::peer_stats mdp_peer::stats_snapshot()
         s.ccmid = swin.watermark();
         s.pccmid = rwin.pccmid();
     }
+    s.path_mtu = path_mtu.load(std::memory_order_relaxed);
+    s.mtu_refused = mtu_refused.load(std::memory_order_relaxed) ? 1 : 0;
     s.gauges.delivery_queue_length = delivery_queue_length.load(std::memory_order_relaxed);
     return s;
 }

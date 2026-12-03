@@ -1,11 +1,13 @@
 #include "mdp/context.h"
 
 #include "instance.h"
+#include "mtu.h"
 #include "mutation.h"
 
 #include <spdlog/sinks/stdout_color_sinks.h>
 
 #include <algorithm>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdexcept>
@@ -92,6 +94,13 @@ context::impl::impl(config c) :
     }
     stamp_received = latency || trace;
     sock.open(cfg.listen.protocol());
+    {
+        // IP never fragments a datagram of ours: one above the path MTU fails with EMSGSIZE.
+        int mode = IP_PMTUDISC_DO;
+        if (::setsockopt(sock.native_handle(), IPPROTO_IP, IP_MTU_DISCOVER, &mode, sizeof(mode)) != 0) {
+            throw std::system_error(errno, std::generic_category(), "setsockopt(IP_MTU_DISCOVER)");
+        }
+    }
     sock.bind(cfg.listen);
     sock.set_option(asio::ip::udp::socket::receive_buffer_size(clamp_buffer(cfg.socket_receive_buffer)));
     sock.set_option(asio::ip::udp::socket::send_buffer_size(clamp_buffer(cfg.socket_send_buffer)));
@@ -106,6 +115,7 @@ context::impl::impl(config c) :
         sock.get_option(sb);
         socket_sizes.socket_send_buffer = static_cast<uint64_t>(sb.value());
     }
+    socket_sizes.max_datagram_on_wire = max_datagram_on_wire(cfg.block_size);
     if (cfg.filter) {
         // The receiver thread releases datagrams the filter held back: it must wake up.
         timeval tv{ 0, 1000 };
@@ -117,6 +127,20 @@ context::impl::impl(config c) :
     }
     log = base->clone(to_string(sock.local_endpoint()));
     log->set_level(cfg.log.level);
+    // The interface the context is bound to must carry the largest datagram: otherwise the
+    // context cannot work at all.
+    if (auto mtu = lookup_mtu(std::nullopt)) {
+        socket_sizes.interface_mtu = *mtu;
+        if (!datagram_fits_mtu(*mtu, cfg.block_size)) {
+            const std::string text = "the largest datagram is " + std::to_string(max_datagram_on_wire(cfg.block_size)) +
+                                     " bytes (block_size " + std::to_string(cfg.block_size) +
+                                     ", 20 header, 28 IPv4 and UDP) but the MTU of " + to_string(sock.local_endpoint()) +
+                                     " is " + std::to_string(*mtu) +
+                                     ": IP would fragment it, which is refused; use a smaller block_size or raise the MTU";
+            SPDLOG_LOGGER_ERROR(log, "[context] {}", text);
+            throw mtu_error("mdp::context: " + text, *mtu, max_datagram_on_wire(cfg.block_size));
+        }
+    }
     if (auto want = static_cast<uint64_t>(clamp_buffer(cfg.socket_receive_buffer)), got = socket_sizes.socket_receive_buffer;
         got < want) {
         SPDLOG_LOGGER_WARN(log,
@@ -140,6 +164,39 @@ context::impl::impl(config c) :
                            "a large message that stalls that long may not complete",
                            cfg.reassembly_timeout.count(),
                            cfg.packet_retransmission_timeout.count());
+    }
+}
+
+std::optional<size_t> context::impl::lookup_mtu(const std::optional<endpoint>& remote) const
+{
+    if (cfg.mtu_source) {
+        return cfg.mtu_source(sock.local_endpoint(), remote);
+    }
+    return remote ? system_route_mtu(*remote) : system_interface_mtu(sock.local_endpoint());
+}
+
+void context::impl::note_peer_refused(mdp_peer& peer, size_t mtu, const char* how)
+{
+    add(peer.ctrs.peers_refused_mtu);
+    add(ctrs.peers_refused_mtu);
+    SPDLOG_LOGGER_ERROR(
+        log,
+        "[peers] peer {} refused for data ({}): the largest datagram is {} bytes (block_size {}) but the MTU of the "
+        "path is {}; nothing is sent to it",
+        to_string(peer.addr),
+        how,
+        max_datagram_on_wire(cfg.block_size),
+        cfg.block_size,
+        mtu);
+}
+
+void context::impl::check_new_peer(mdp_peer& peer)
+{
+    auto mtu = lookup_mtu(peer.addr);
+    peer.path_mtu.store(mtu.value_or(0), std::memory_order_relaxed);
+    if (mtu && !datagram_fits_mtu(*mtu, cfg.block_size)) {
+        peer.mtu_refused.store(true, std::memory_order_relaxed);
+        note_peer_refused(peer, *mtu, "first contact");
     }
 }
 
@@ -251,6 +308,12 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
                 add(ctrs.messages_peer_restarted);
                 time_outcome(peer, e, record_kind::peer_restarted, now);
                 push_event(event_type::peer_restarted, peer.id, e.id);
+                break;
+            case sender_window::event_kind::datagram_exceeds_mtu:
+                add(peer.ctrs.messages_datagram_exceeds_mtu);
+                add(ctrs.messages_datagram_exceeds_mtu);
+                time_outcome(peer, e, record_kind::datagram_exceeds_mtu, now);
+                push_event(event_type::datagram_exceeds_mtu, peer.id, e.id);
                 break;
         }
     }

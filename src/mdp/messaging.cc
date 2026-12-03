@@ -29,6 +29,8 @@ const char* to_string(send_status status)
             return "stopped";
         case send_status::id_space_exhausted:
             return "id_space_exhausted";
+        case send_status::datagram_exceeds_mtu:
+            return "datagram_exceeds_mtu";
     }
     return "?";
 }
@@ -50,6 +52,8 @@ const char* to_string(message_status status)
             return "timed_out";
         case message_status::peer_restarted:
             return "peer_restarted";
+        case message_status::datagram_exceeds_mtu:
+            return "datagram_exceeds_mtu";
     }
     return "?";
 }
@@ -85,6 +89,10 @@ sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte>
         r.status = send_status::peer_blacklisted;
         return r;
     }
+    if (peer->mtu_refused.load(std::memory_order_relaxed)) {
+        r.status = send_status::datagram_exceeds_mtu;
+        return r;
+    }
     if (!copy) {
         copy = std::make_shared<const buffer>(payload);
     }
@@ -110,6 +118,7 @@ peer_info info_of(const context::impl& in, mdp_peer& p)
     i.address = p.addr;
     i.connected = p.pinned.load(std::memory_order_relaxed);
     i.blacklisted = p.blacklisted.load(std::memory_order_relaxed);
+    i.mtu_refused = p.mtu_refused.load(std::memory_order_relaxed);
     int64_t last = p.last_rx_ns.load(std::memory_order_relaxed);
     if (last != 0) {
         auto age = std::chrono::steady_clock::now().time_since_epoch() - std::chrono::steady_clock::duration(last);
@@ -125,11 +134,45 @@ peer_id context::connect(const endpoint& address)
     if (!address.address().is_v4()) {
         throw std::invalid_argument("mdp::context::connect(): only IPv4 is supported");
     }
+    // The route is looked up every time: a peer refused earlier is accepted again once the path
+    // carries the largest datagram.
+    const auto mtu = impl_->lookup_mtu(address);
+    if (mtu && !datagram_fits_mtu(*mtu, impl_->cfg.block_size)) {
+        const size_t datagram = max_datagram_on_wire(impl_->cfg.block_size);
+        auto peer = impl_->peers.get_peer_by_addr(address);
+        if (!peer) {
+            // Refused before a record exists: counted for the instance only.
+            add(impl_->ctrs.peers_refused_mtu);
+            SPDLOG_LOGGER_ERROR(
+                impl_->log,
+                "[peers] peer {} refused (connect): the largest datagram is {} bytes (block_size {}) but the MTU of "
+                "the path is {}",
+                to_string(address),
+                datagram,
+                impl_->cfg.block_size,
+                *mtu);
+        } else {
+            peer->path_mtu.store(*mtu, std::memory_order_relaxed);
+            if (!peer->mtu_refused.exchange(true, std::memory_order_relaxed)) {
+                impl_->note_peer_refused(*peer, *mtu, "connect");
+            } else {
+                add(peer->ctrs.peers_refused_mtu);
+                add(impl_->ctrs.peers_refused_mtu);
+            }
+        }
+        throw mtu_error("mdp::context::connect(): the largest datagram to " + to_string(address) + " is " +
+                            std::to_string(datagram) + " bytes (block_size " + std::to_string(impl_->cfg.block_size) +
+                            ") but the MTU of the path is " + std::to_string(*mtu) + ": IP would fragment it, which is refused",
+                        *mtu,
+                        datagram);
+    }
     bool created = false;
     auto peer = impl_->peers.get_or_create_peer(address, &created);
     if (created) {
         SPDLOG_LOGGER_INFO(impl_->log, "[peers] new peer {}", to_string(address));
     }
+    peer->path_mtu.store(mtu.value_or(0), std::memory_order_relaxed);
+    peer->mtu_refused.store(false, std::memory_order_relaxed);
     peer->pinned.store(true, std::memory_order_relaxed);
     return peer->id;
 }

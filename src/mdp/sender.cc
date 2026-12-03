@@ -364,6 +364,26 @@ static void sender_build_batch(mdp::context::impl& inst, std::chrono::steady_clo
     }
 }
 
+// The kernel refused the datagram `tag` describes as larger than the path MTU to its peer. The
+// datagram is counted and dropped; the first time for a peer, the peer is refused for data and
+// its messages end with an error event (see mdp_peer::refuse_path).
+static void sender_refuse_datagram(mdp::context::impl& inst, const tx_tag& tag, std::chrono::steady_clock::time_point now)
+{
+    mdp_peer& peer = *tag.peer;
+    add(inst.ctrs.datagrams_refused_mtu);
+    add(peer.ctrs.datagrams_refused_mtu);
+    std::vector<mdp::sender_window::event> events;
+    if (peer.refuse_path(events)) {
+        // What the kernel knows of the path now (an ICMP "fragmentation needed" lowered it).
+        const auto mtu = inst.lookup_mtu(peer.addr);
+        if (mtu) {
+            peer.path_mtu.store(*mtu, std::memory_order_relaxed);
+        }
+        inst.note_peer_refused(peer, mtu.value_or(0), "the kernel refused a datagram");
+    }
+    inst.publish_events(peer, events, now);
+}
+
 static void sender_send_messages(mdp::context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     sender_state& sstate = inst.sstate;
@@ -387,6 +407,14 @@ static void sender_send_messages(mdp::context::impl& inst, std::chrono::steady_c
             SPDLOG_LOGGER_DEBUG(inst.log, "[sender] sendmmsg(): r={}, errno={} ({})", r, err, strerror(err));
 
             if (err == EAGAIN || err == EWOULDBLOCK || err == EINTR || err == ECONNREFUSED) {
+                continue;
+            }
+            if (err == EMSGSIZE) {
+                // The datagram at the head of the batch is larger than the path MTU (the path
+                // changed after the check at connect(), or the check could not tell): it is not
+                // sent and nothing is fragmented. This peer ends, the others go on.
+                sender_refuse_datagram(inst, sstate.batch_tags[sstate.msg_sent], now);
+                sstate.msg_sent++;
                 continue;
             }
             // stop() shuts the socket down to wake the receiver: a send that races it fails with EPIPE; that is not a failure.
@@ -488,7 +516,7 @@ static void sender_thread_task(mdp::context::impl& inst)
 
     // Next - the messages queued by send() and retransmissions
     for (auto& peer : peers) {
-        if (!peer->blacklisted.load(std::memory_order_relaxed)) {
+        if (!peer->blacklisted.load(std::memory_order_relaxed) && !peer->mtu_refused.load(std::memory_order_relaxed)) {
             sender_prepare_data_messages(inst, *peer, now);
         }
     }
