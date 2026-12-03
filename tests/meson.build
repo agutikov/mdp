@@ -142,6 +142,12 @@ test('bench', find_program('python3'), timeout : 600,
     args : [files('bench/run_bench_tests.py'), udp_mmsg_exe, tcp_framed_exe, mdp_peer_exe],
     depends : [udp_mmsg_exe, tcp_framed_exe, mdp_peer_exe])
 
+# The benchmark runner (tools/bench/run.py): orchestration with a stand-in peer of known behaviour (order, pinning, refusals, power
+# state, dirty flag, cleanup, resume) and a tiny loopback run of each program whose record is validated. Structure only.
+test('bench_runner', find_program('python3'), timeout : 600,
+    args : [files('bench/test_runner.py'), mdp_peer_exe, tcp_framed_exe, udp_mmsg_exe],
+    depends : [udp_mmsg_exe, tcp_framed_exe, mdp_peer_exe])
+
 # The loss matrix at the peer with 3000 messages and 12 seeds: meson test -C build --suite heavy
 test('peer_loss_heavy', find_program('python3'), timeout : 3600, suite : ['heavy'],
     args : [files('peer/run_peer_tests.py'), mdp_peer_exe,

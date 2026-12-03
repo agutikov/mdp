@@ -151,3 +151,75 @@ scripts.
 Rows of the matrix that are not a configuration of the library are `out` in `sweeps/matrix.toml` with their reason; the
 coverage table `sweeps/COVERAGE.md` is generated (`coverage.py`), and `--check` also compares `matrix.toml` with the table of
 the ideas, so a changed matrix or a file that stops covering a value fails the gate.
+
+# Runner
+
+`tools/bench/run.py` runs a sweep end to end: for every run of the plan (`plan.py`, repeat-major) it checks the environment, pins
+the processes, attaches the collectors, warms up, measures, drains, tears down, builds the run record and says what the run is
+worth. The code is `tools/bench/lib/` (`hostenv.py` the checks, power and CPUs, `procs.py` the children, `execute.py` the
+processes and drivers, `runner.py` the run and the flags, `store.py` ids and state, `spread.py` the comparison).
+
+```
+python3 tools/bench/run.py reqresp_outstanding_mtu9000 --dry-run --only variant=unoptimized --only value=64 --only repeat=1
+python3 tools/bench/run.py reqresp_outstanding_mtu9000 --quick --only value=16,256 --runs-dir /tmp/a    # a short invocation
+python3 tools/bench/run.py reqresp_outstanding_mtu9000 --compare /tmp/a/reqresp_outstanding_mtu9000 /tmp/b/reqresp_outstanding_mtu9000
+python3 tests/bench/test_runner.py [MDP_PEER TCP_FRAMED UDP_MMSG]     # held by meson test bench_runner
+```
+
+`--only variant=A,B value=V,W repeat=N` (repeatable) runs a part; values are written as in the file (`4KiB`, `500ms`) or as numbers.
+`--quick` shortens the sweep to 3 s of load, 1 s of warm-up and 3 repeats; the override is in every run (`bench.quick`), a flag
+`quick_override` makes the run ineligible, and the run ids differ from the full run's. Nothing is started by `--dry-run`.
+
+## What happens to a run
+
+1. **Refusal first.** A run is refused, with its reason printed and in `status.json`, when: the sweep is `out`; the environment is
+   `physical` (the hosts are the owner's); a driver needs one network path per peer (`heterogeneous`); the CPU budget does not
+   fit the host; a program is not built; or a `check` command of the plan (`tools/env`) exits non-zero (1 differs) or 3 (state
+   not readable). A network row's reason starts `needs owner environment`: the runner never runs `up` or `down` (those are the
+   owner's, as root), it only reads, and enters namespaces only as root when the owner has brought them up. The CPU scripts
+   (`cpu.sh`, `loopback.sh`) are told `--governor any --profile any --no-ac` (power is a label, below) and `--app-cpu LIST`
+   (the pinned CPUs are online); `--require-performance` leaves the power checks as written.
+2. **The power state is recorded, never changed.** Unless the host is on mains power, in the `performance` profile, with the
+   `performance` governor on the run's CPUs (all read from sysfs; unreadable counts as not), every run is `orientation_only` with the
+   reasons in `bench.orientation_reasons`, and the runner prints a banner at the start and the end of the sweep. `--require-performance`
+   refuses such runs instead.
+3. **Pinning.** The budget (`cores`) is a set of CPUs shared by every process of the run, the same for every variant: one hardware
+   thread per physical core, the performance cores of a hybrid processor first, the core of CPU 0 last (`--cpus LIST` overrides).
+   Every process is started `setpriv --pdeathsig KILL [ip netns exec NS] taskset -c CPUS PROGRAM ...` in its own session; the
+   affinity is read back from `/proc` into `bench.placement`. The runner pins itself outside the set when it can.
+4. **Processes.** In plan order (responders first, then the shim, requesters, the large transfer), each on a port the runner
+   chose free; the next process starts when the port of the one that others call is bound. `mdp_peer` gets
+   `latency_histograms=true` and `recovery_histograms=true` from the plan (the library defaults are off) and `--rss-slack`
+   only when it was built with a sanitizer. The baselines are started with `--hold`, so the collectors take their last sample of a
+   live process; the collectors are those of `tools/collect` (`perf` only when the sweep lists it); a missing one is reported
+   unavailable with its reason, never zero.
+5. **Drivers.** `calibrate` (one closed-loop run of the same point and variant, cached; its rate is the 100 % an offered load is a
+   percentage of), `restart` (the responder is killed and started again on its port, see O-079), `outage` on a network (written,
+   needs root, not run), `heterogeneous` (refused). On the loopback the library's `--outage`, `--script` and filter flags do what the
+   drivers do on a network.
+6. **End.** The run ends when every process has exited (or holds); a process that exits with 2 or more, dies by a signal, writes no
+   summary or is still running after duration + the grace (`--grace`, 60 s) fails the run. Every child is killed on any error, on
+   SIGINT/SIGTERM (exit 130, the run is `incomplete`) and by the kernel when the runner is killed. The environment `check` is
+   run again afterwards (`environment_changed`).
+7. **Record.** `run_record.py` builds `run.json` and `series.csv` from the peers' files, with verdicts evaluated by `mdp_peer
+   --evaluate`; the fingerprint (kernel, CPU model, governor, power, NIC, build flags, commit, **dirty flag**) is read per run;
+   `validate_run.py` checks the result; the `bench` section (docs/run-record.md) is added. A run without its record fails.
+
+## The run folder, resume, flags
+
+`runs/<sweep>/<run-id>/` (`runs/` is git-ignored): `status.json` (running, complete, incomplete, failed, refused), `bench.json`
+(the `bench` section), `plan.json`, `commands.txt` (every command line, pinning included), `run.json`, `series.csv`, each process's
+output files and log. The id is content-addressed (variant, value, repeat, and a hash of sweep, commit plus the uncommitted
+changes of a dirty tree, quick override and `--tag`): running a sweep again skips complete runs and redoes refused, failed and
+interrupted ones; `--force` runs all again; `--tag NAME` makes a second invocation of the same tree.
+
+Flags (always recorded in `bench.flags`; a run is `eligible` when no flag of a class its sweep requires, `eligibility.require`,
+is set): `verdict_failed` (verdicts), `collector_missing` (collectors), `power_state` (governor), `dirty_tree`,
+`git_state_unknown` (clean_tree), `build_not_release`, `build_sanitizer`, `build_unknown`, `placement`, `environment_changed`,
+`noisy_neighbour` (the other work on the run's CPUs in the half second before the start is above `--noise-limit`, 20 %; the load
+average is recorded for information), `quick_override` (environment). A dirty tree is flagged in the fingerprint
+(`fingerprint.git.dirty`) and in the flags.
+
+The original (`result.json`, packets per second, no record) and iperf2 (the pair driver `iperf.py` writes the record) are run too;
+the limit: when the runner is killed with SIGKILL during an iperf run the kernel kills `iperf.py` but not the iperf2 programs it
+started (SIGINT and SIGTERM kill the whole group).

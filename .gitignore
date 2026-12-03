@@ -5,3 +5,4 @@ build
 logs/
 *.log
 __pycache__/
+runs/
