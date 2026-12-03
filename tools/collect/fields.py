@@ -95,7 +95,7 @@ FIELDS = {
     "instructions": ("instructions", "retired instructions of the process from attach to exit"),
     "cache_misses": ("misses", "cache misses of the process from attach to exit"),
     "value": ("count", "the counter, summed over core types"),
-    "running_percent": ("percent", "share of the time the counter was on the PMU (below 100: multiplexed)"),
+    "running_percent": ("percent", "share of the process's time the counter was counting; the smallest over the core types. A CPU with two core types lists each event once per type, each line with the share of the time the process ran on that type (`perf stat -x, -e cycles:u -- COMMAND`, field 5 of each line; the shares of the types add up to about 100), so a value below 100 there is the share on the less used type, not multiplexing; on a CPU with one core type it is multiplexing"),
     # allocations
     "allocations": ("section or count", "operator new calls of the process (count_allocs build, preloaded counter)"),
     "allocated_bytes": ("bytes", "bytes requested by those calls"),
