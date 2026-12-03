@@ -9,24 +9,24 @@ All three come from the time series of the library's counters (one row per sampl
 Coefficient of variation of the rate per sampling interval: with $r_i = \Delta c_i / \Delta t_i$ the rate of a counter in interval $i$ (for instance `tx_packets` or `messages_delivered`), $\mathrm{CV} = \sigma(r) / \mu(r)$. It needs counters that never decrease, time that increases, and interval deltas that add up to the final count; a time series that fails this has no variance.
 
 - **Unit:** ratio (dimensionless)
-- **Measured:** library (CSV time series)
-- **Names:** `tx_packets`, `rx_packets`, `messages_delivered`
-- **Status:** partly
-- **Missing:** a summary field; computed from the CSV time series
+The collectors compute it from the peer's CSV (`tx_packets_cv`, `rx_packets_cv`, `messages_delivered_cv`, `intervals`); a counter that goes backwards, a time that does not increase, or a counter that never advanced has no variance (unavailable, not 0).
+
+- **Measured:** library (CSV time series), computed by the collectors
+- **Names:** `tx_packets`, `rx_packets`, `messages_delivered`, `tx_packets_cv`, `rx_packets_cv`, `messages_delivered_cv`, `intervals`
+- **Status:** available
 - **Cost:** a CSV row per sampling interval
-- **Check:** `timeseries_conservation`
+- **Check:** `timeseries_conservation`, `stability_figures_consistent`
 
 ### `stalls`
 
-Intervals in which a counter made no progress while work was pending: $\Delta\text{rx\_packets} = 0$ and $\Delta\text{tx\_packets} = 0$ with `pending_transmissions` above 0. Their count and their longest run.
+Intervals in which a counter made no progress while work was pending: $\Delta\text{rx\_packets} = 0$ and $\Delta\text{tx\_packets} = 0$ with `pending_transmissions` above 0 at both ends of the interval. Their count (`stall_intervals`) and the longest run of consecutive ones (`longest_stall_ms`).
 
 - **Unit:** intervals; milliseconds
-- **Measured:** library (CSV time series)
-- **Names:** `tx_packets`, `rx_packets`, `pending_transmissions`
-- **Status:** partly
-- **Missing:** a summary field; computed from the CSV time series
+- **Measured:** library (CSV time series), computed by the collectors
+- **Names:** `tx_packets`, `rx_packets`, `pending_transmissions`, `stall_intervals`, `longest_stall_ms`
+- **Status:** available
 - **Cost:** a CSV row per sampling interval
-- **Check:** `timeseries_conservation`
+- **Check:** `timeseries_conservation`, `stability_figures_consistent`
 
 ### `per_peer_fairness`
 

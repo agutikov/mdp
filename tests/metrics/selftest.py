@@ -14,6 +14,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "collect"))
+import common as collect_common  # noqa: E402
+import derived as collect_derived  # noqa: E402
 import metric_checks as mc  # noqa: E402
 
 FIXTURES = {}
@@ -70,6 +73,79 @@ def break_series(run):
 
 def unequal_sources(run):
     summ(run, "receiver")["sources"][0]["received"] -= 20
+
+
+def col(run, name="sender"):
+    return peer(run, name)["collected"]
+
+
+def with_counters(run, name="sender"):
+    """Give the process hardware counters (the fixture may come from a host that has none), consistent with the summary."""
+    c = col(run, name)
+    c["perf"] = collect_common.ok(scope="user", cycles=collect_common.ok(value=5_000_000, running_percent=100.0),
+                                  instructions=collect_common.ok(value=9_000_000, running_percent=100.0),
+                                  cache_misses=collect_common.unavailable("not supported"))
+    c["derived"] = collect_derived.derive(summ(run, name), c["perf"])
+
+
+def break_derived(key, factor):
+    def f(run):
+        with_counters(run)
+        col(run)["derived"][key] *= factor
+    return f
+
+
+def drop_unavailable_reason(run):
+    del col(run)["allocations"]["reason"]
+
+
+def a_number_from_nothing(run):
+    col(run)["perf"] = collect_common.unavailable("perf not found in PATH")
+    col(run)["derived"]["cycles_per_message"] = 5.0
+
+
+def set_drops(run):
+    s = col(run, "receiver")["sockets"]
+    s["sockets"][0]["drops"] = 10 ** 6
+    s["drops"] = 10 ** 6
+
+
+def host_udp(key, value):
+    def f(run):
+        col(run)["kernel"]["udp"][key] = value
+    return f
+
+
+def all_switches_zero(run):
+    p = col(run)["process"]
+    for k in ("voluntary_ctxt_switches", "involuntary_ctxt_switches"):
+        p[k] = 0
+        for t in p["threads"]:
+            t[k] = 0
+
+
+def thread_backwards(run):
+    p = col(run)["process"]
+    tid = str(p["threads"][0]["tid"])
+    rows = [r for r in p["series"] if tid in r["threads"]]
+    rows[0]["threads"][tid] = 50.0
+    rows[-1]["threads"][tid] = 1.0
+
+
+def rename_thread(run):
+    for t in col(run)["process"]["threads"]:
+        if t["name"] == "mdp-recv":
+            t["name"] = "other"
+
+
+def process_series_backwards(run):
+    rows = col(run)["process"]["series"]
+    rows[1]["cpu_s"], rows[0]["cpu_s"] = 1.0, 2.0
+
+
+def first_sample_above_peak(run):
+    p = col(run)["process"]
+    p["series"][0]["rss_bytes"] = p["rss_peak_bytes"] + 1
 
 
 # check id -> (fixture, [(what is broken, function applied to a copy of the run)])
@@ -150,6 +226,49 @@ MUTATIONS = {
         ("a request that completed before the last drop", lambda r: set_(summ(r), "request_recovery_ms", -5.0)),
         ("a recovery longer than the run", lambda r: set_(summ(r), "request_recovery_ms", 1e9)),
         ("a slow request and no retransmission", lambda r: set_(counters(r), "tx_decided_retransmission_packets", 0))]),
+    "collected_unavailable_is_not_zero": ("uni_4k", [
+        ("an unavailable figure that carries a value", lambda r: col(r)["allocations"].update(allocations=0)),
+        ("an unavailable figure without a reason", drop_unavailable_reason),
+        ("a figure derived from a counter that was not collected", a_number_from_nothing)]),
+    "rss_consistent": ("large_drop", [
+        ("a peak below the resident size", lambda r: set_(col(r, "receiver")["process"], "rss_peak_bytes", 1)),
+        ("a sample above the peak", first_sample_above_peak),
+        ("more held for reassembly than ever resident", lambda r: set_(summ(r, "receiver"), "reassembly_bytes_peak", 2 ** 40))]),
+    "thread_cpu_series_consistent": ("uni_4k", [
+        ("a thread above the process", lambda r: set_(col(r)["process"]["threads"][1], "cpu_s", 100.0)),
+        ("the process far from what the peer itself read", lambda r: set_(col(r)["process"], "cpu_s", 100.0)),
+        ("process CPU that goes backwards", process_series_backwards),
+        ("CPU of a thread that goes backwards", thread_backwards),
+        ("the library receiver thread not found", rename_thread)]),
+    "context_switches_consistent": ("uni_4k", [
+        ("a total that is not the sum over the threads", lambda r: bump(col(r)["process"], "voluntary_ctxt_switches", 5)),
+        ("datagrams exchanged and no switch counted", all_switches_zero)]),
+    "socket_drops_consistent": ("uni_4k", [
+        ("drops above the datagrams lost", set_drops),
+        ("fewer datagrams out at the host than the run sent", host_udp("out_datagrams", 0)),
+        ("fewer datagrams in at the host than the run received", host_udp("in_datagrams", 0)),
+        ("a host counter that went backwards", host_udp("in_errors", -3))]),
+    "kernel_shares_consistent": ("uni_4k", [
+        ("NET_RX above all softirqs", lambda r: set_(col(r)["kernel"]["softirq"], "net_rx", col(r)["kernel"]["softirq"]["total"] + 1)),
+        ("a share that is not NET_RX over the total", lambda r: set_(col(r)["kernel"]["softirq"], "net_rx_share", 0.0)),
+        ("more datagrams reassembled than fragments received", lambda r: set_(col(r)["kernel"]["ip"], "reasm_oks", 5)),
+        ("fewer fragments than datagrams fragmented", lambda r: set_(col(r)["kernel"]["ip"], "frag_oks", 5)),
+        ("a queue far above the socket buffer", lambda r: set_(col(r, "receiver")["sockets"]["sockets"][0], "rx_queue_peak", 10 ** 9))]),
+    "efficiency_figures_consistent": ("uni_4k", [
+        ("messages per CPU second not the inverse of CPU per message", lambda r: bump(col(r)["derived"], "messages_per_cpu_s", 1000.0)),
+        ("datagrams per call not datagrams over calls", lambda r: bump(col(r)["derived"], "sendmmsg_datagrams_per_call", 1.0)),
+        ("cycles per message doubled", break_derived("cycles_per_message", 2)),
+        ("cycles per byte halved", break_derived("cycles_per_payload_byte", 0.5)),
+        ("instructions per cycle off", break_derived("instructions_per_cycle", 3)),
+        ("messages not those of the summary", lambda r: bump(col(r)["derived"], "messages", 1))]),
+    "stability_figures_consistent": ("uni_4k", [
+        ("a CV that is not the one of the series", lambda r: bump(col(r, "receiver")["stability"], "tx_packets_cv", 0.25)),
+        ("a stall that is not in the series", lambda r: bump(col(r, "receiver")["stability"], "stall_intervals", 1)),
+        ("intervals not rows minus one", lambda r: bump(col(r, "receiver")["stability"], "intervals", 1))]),
+    "allocations_per_message_consistent": ("alloc_4k", [
+        ("fewer allocations than messages", lambda r: set_(col(r)["allocations"], "allocations", 3)),
+        ("fewer bytes allocated than payload handled", lambda r: set_(col(r)["allocations"], "allocated_bytes", 100)),
+        ("a per-message figure that is not the total over the messages", lambda r: bump(col(r)["allocations"], "allocations_per_message", 5.0))]),
     "watermark_order": ("uni_4k", [("a watermark ahead of its owner", lambda r: set_(peer(r, "receiver")["s"]["stats"]["peers"][0], "pccmid", 10**9))]),
 }
 

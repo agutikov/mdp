@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""run_metrics.py MDP_PEER [--capture DIR]
+"""run_metrics.py MDP_PEER [--capture DIR] [--alloc-lib LIB]
 
-Runs mdp_peer scenarios on loopback and applies every invariant check of
-metric_checks.py to each run. A check that applies to no scenario fails the
-run: a check that is never exercised does not hold anything.
+Runs mdp_peer scenarios on loopback, with the collectors of tools/collect attached to every process, and applies every
+invariant check of metric_checks.py to each run. A check that applies to no scenario fails the run: a check that is
+never exercised does not hold anything.
 
   --capture DIR   also write each run as DIR/NAME.json (the fixtures of selftest.py)
+  --alloc-lib LIB libmdp_count_allocs.so of a -Dcount_allocs=true build: one more scenario runs with the allocation
+                  counter preloaded. Without it the allocation check applies to no scenario and a loud notice says so.
 """
 import csv
 import json
@@ -17,7 +19,12 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "collect"))
+import allocs  # noqa: E402
+import collect  # noqa: E402
+import kernelnet  # noqa: E402
 import metric_checks as mc  # noqa: E402
+import series as collect_series  # noqa: E402
 
 LOCAL = "127.0.0.1"
 COMMON = ["--log-level", "warn", "--stats-interval", "50ms", "--linger", "200ms", "--drain-timeout", "30s"]
@@ -27,12 +34,15 @@ BLOCK = 1024
 
 
 class Proc:
-    def __init__(self, peer, work, name, args):
+    def __init__(self, peer, work, name, args, alloc_lib=None):
         self.name = name
         self.json = os.path.join(work, name + ".json")
         self.csv = os.path.join(work, name + ".csv")
+        self.counts = os.path.join(work, name + ".allocs") if alloc_lib else None
         cmd = [peer, "--listen", LOCAL + ":0", "--json", self.json, "--csv", self.csv] + COMMON + args
-        self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        env = allocs.preload_env(alloc_lib, self.counts) if alloc_lib else None
+        self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        self.attached = collect.Attached(self.p.pid, allocs_file=self.counts)
         line = self.p.stdout.readline()
         while line.startswith("[") and "listening on" not in line:
             line = self.p.stdout.readline()
@@ -50,30 +60,35 @@ class Proc:
         self.out += out
         return self.p.returncode
 
-    def result(self):
+    def result(self, host):
         with open(self.json) as f:
             s = json.load(f)
         with open(self.csv) as f:
             rows = list(csv.DictReader(f))
-        return {"name": self.name, "s": s, "series": rows}
+        return {"name": self.name, "s": s, "series": rows, "collected": self.attached.finish(s, rows, host)}
 
 
 def scenario(peer, name, sender_args, receiver_args=(), senders=1, config=FAST, faults=False, fixed_size=None,
-             limits=None, equal_sources=False):
+             limits=None, equal_sources=False, alloc_lib=None):
     work = tempfile.mkdtemp(prefix="mdp_metrics_%s_" % name)
     cfg = ["--config", config]
-    rx = Proc(peer, work, "receiver", cfg + list(receiver_args) + (["--expect-sources", str(senders)] if senders else []))
+    window = kernelnet.HostWindow()
+    window.start()
+    rx = Proc(peer, work, "receiver", cfg + list(receiver_args) + (["--expect-sources", str(senders)] if senders else []),
+              alloc_lib)
     txs = []
     for i in range(senders):
-        txs.append(Proc(peer, work, "sender%d" % i if senders > 1 else "sender", cfg + ["--dest", rx.dest()] + list(sender_args)))
+        txs.append(Proc(peer, work, "sender%d" % i if senders > 1 else "sender", cfg + ["--dest", rx.dest()] + list(sender_args),
+                        alloc_lib))
     codes = [t.wait() for t in txs] + [rx.wait()]
     procs = txs + [rx]
-    run = {"name": name, "peers": [p.result() for p in procs], "fixed_size": fixed_size, "faults": faults,
+    host = window.stop()
+    run = {"name": name, "peers": [p.result(host) for p in procs], "fixed_size": fixed_size, "faults": faults,
            "closed": True, "block": BLOCK, "limits": limits or {}, "equal_sources": equal_sources, "exit_codes": codes}
     return run
 
 
-def scenarios(peer):
+def scenarios(peer, alloc_lib=None):
     yield scenario(peer, "uni_4k", ["--size", "4KiB", "--count", "600", "--outstanding", "16"], fixed_size=4096)
     yield scenario(peer, "reqresp_4k", ["--pattern", "reqresp", "--size", "4KiB", "--count", "600", "--outstanding", "16"],
                    fixed_size=4096)
@@ -96,22 +111,37 @@ def scenarios(peer):
                    faults=True, fixed_size=1024)
     yield scenario(peer, "three_to_one", ["--size", "1KiB", "--count", "150", "--outstanding", "8"], senders=3,
                    fixed_size=1024, equal_sources=True)
+    if alloc_lib:  # the allocation counter is preloaded into both peers
+        yield scenario(peer, "alloc_4k", ["--size", "4KiB", "--count", "600", "--outstanding", "16"], fixed_size=4096,
+                       alloc_lib=alloc_lib)
 
 
 SERIES_FIXTURES = ("uni_4k", "large_drop")  # the fixtures that keep their time series
 
 
+def keep_of(n):
+    """Indices of at most 6 samples of n, always the first and the last."""
+    return {round(i * (n - 1) / 5) for i in range(6)} if n > 6 else set(range(n))
+
+
 def thin(run):
     """A fixture: the same run with at most 6 samples per time series (always the first and the last), and
-    no series at all except in SERIES_FIXTURES."""
+    no series at all except in SERIES_FIXTURES; the collectors' own series are thinned the same way and their
+    stability figures taken again from the thinned series."""
     out = json.loads(json.dumps(run))
     for p in out["peers"]:
+        proc = p["collected"]["process"]
+        if proc["available"]:
+            keep = keep_of(len(proc["series"]))
+            proc["series"] = [r for i, r in enumerate(proc["series"]) if i in keep]
         if run["name"] not in SERIES_FIXTURES:
             p["series"] = None
+            p["collected"]["stability"] = collect_series.stability([])
             continue
         times = sorted({float(r["t_ms"]) for r in p["series"]})
         keep = {times[round(i * (len(times) - 1) / 5)] for i in range(6)} if len(times) > 6 else set(times)
         p["series"] = [r for r in p["series"] if float(r["t_ms"]) in keep]
+        p["collected"]["stability"] = collect_series.stability(p["series"])
     return out
 
 
@@ -122,10 +152,15 @@ def main():
         i = argv.index("--capture")
         capture = argv[i + 1]
         del argv[i:i + 2]
+    alloc_lib = None
+    if "--alloc-lib" in argv:
+        i = argv.index("--alloc-lib")
+        alloc_lib = argv[i + 1]
+        del argv[i:i + 2]
     peer = argv[0]
     applied = {k: 0 for k, (_, kind) in mc.CHECKS.items() if kind == "run"}
     failures = []
-    for run in scenarios(peer):
+    for run in scenarios(peer, alloc_lib):
         name = run["name"]
         for p in run["peers"]:
             if p["s"]["exit_status"] != 0:
@@ -151,7 +186,10 @@ def main():
             with open(os.path.join(capture, name + ".json"), "w") as f:
                 json.dump(thin(run), f, separators=(",", ":"), sort_keys=True)
     for cid, n in applied.items():
-        if n == 0:
+        if n == 0 and cid in mc.NEEDS_ALLOCATION_BUILD and not alloc_lib:
+            sys.stderr.write("\n" + "!" * 72 + "\nNOTICE: check %s NOT exercised: no allocation counter (-Dcount_allocs=true "
+                             "build) was given.\n" % cid + "!" * 72 + "\n")
+        elif n == 0:
             failures.append("check %s applied to no scenario" % cid)
     for f in failures:
         print("FAILED: " + f)

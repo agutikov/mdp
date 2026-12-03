@@ -10,7 +10,7 @@ A page is `NN-name.md`: a title line, one summary line, free text, then one sect
   definition ...
   - **Unit:** ...
   - **Measured:** library, peer or an external tool
-  - **Names:** `counter`, `field` ...    every name must exist (stats.h, summary.h, config keys)
+  - **Names:** `counter`, `field` ...    every name must exist (stats.h, summary.h, config keys, tools/collect/fields.py)
   - **Status:** available | partly | not available
   - **Missing:** what is not exported (required unless available)
   - **Cost:** what collecting it costs
@@ -66,6 +66,7 @@ def known_names():
     names |= {n for n, _, _ in peer.fields(open(peer.HEADER).read())}
     keys = open(os.path.join(ROOT, "docs", "config-keys.md")).read()
     names |= set(re.findall(r"^\| `(\w+)` \|", keys, re.M))
+    names |= set(load(os.path.join(ROOT, "tools", "collect", "fields.py"), "collect_fields").FIELDS)
     return names
 
 

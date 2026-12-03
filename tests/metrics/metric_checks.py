@@ -10,7 +10,8 @@ functions of numbers: they define what a metric that is not exported yet must
 satisfy, and are held by `selftest.py` on a satisfying and a violating example.
 
 Run structure:
-  run["peers"]         list of {"name", "s": summary JSON (with "stats"), "series": CSV rows or None}
+  run["peers"]         list of {"name", "s": summary JSON (with "stats"), "series": CSV rows or None,
+                       "collected": the collectors' document of the process (tools/collect) or None}
   run["fixed_size"]    every load message has this payload size (bytes), or None
   run["faults"]        some peer installed fault flags (drop, duplicate, reorder, corrupt)
   run["closed"]        the peers talk only to each other on loopback, nothing else on the sockets
@@ -19,6 +20,7 @@ Run structure:
 """
 
 import math
+import statistics
 
 HEADER = 20  # bytes of a datagram header (include/mdp/config.h, datagram_header_size)
 EOS_PAYLOAD = 56  # bytes of the peer's end-of-stream marker (the test header)
@@ -27,6 +29,8 @@ TICK_S = 0.01  # clock tick resolution of the per-thread CPU times
 CHECKS = {}  # id -> (function, kind)  kind: "run" or "predicate"
 
 # Checks that are meson tests of their own: id -> test name in tests/meson.build.
+NEEDS_ALLOCATION_BUILD = {"allocations_per_message_consistent"}  # applies only to a run with the counter preloaded
+
 EXTERNAL = {"percentile_reference": "metrics_histogram", "histogram_concurrent": "timing", "off_mode_no_allocation": "timing_alloc"}
 
 
@@ -665,12 +669,6 @@ def batch_counters_consistent(run):
     return bad
 
 
-@check("predicate_socket_drops_explain_loss", "predicate")
-def predicate_socket_drops_explain_loss(kernel_drops, datagrams_lost):
-    """Datagrams the kernel dropped at the receive buffer are datagrams that were sent and not received: drops <= lost."""
-    return [] if 0 <= kernel_drops <= datagrams_lost else ["kernel drops %d, datagrams lost %d" % (kernel_drops, datagrams_lost)]
-
-
 # ---- stability ---------------------------------------------------------------
 
 def series_rows(p, scope="instance"):
@@ -980,31 +978,335 @@ def request_recovery_time(run):
     return bad
 
 
-@check("predicate_efficiency_figures", "predicate")
-def predicate_efficiency_figures(cycles, instructions, messages, payload_bytes):
-    """Cycles and instructions per message and per byte come from one counter pair: the per-byte figure times the bytes is the per-message figure times the messages."""
-    if messages <= 0 or payload_bytes <= 0:
-        return ["no messages or bytes"]
-    per_msg, per_byte = cycles / messages, cycles / payload_bytes
+# ---- collectors (tools/collect): resources, CPU efficiency, kernel, stability ----------------------------------------
+
+def COL(p):
+    c = p.get("collected")
+    need(c, "no collectors document")
+    return c
+
+
+def walk_figures(doc, path=""):
+    """Every dict of a collectors document with its path."""
+    if isinstance(doc, dict):
+        yield path or "/", doc
+        for k, v in doc.items():
+            yield from walk_figures(v, path + "/" + str(k))
+    elif isinstance(doc, list):
+        for i, v in enumerate(doc):
+            yield from walk_figures(v, "%s/%d" % (path, i))
+
+
+@check("collected_unavailable_is_not_zero")
+def collected_unavailable_is_not_zero(run):
+    """A figure that could not be collected is `available: false` with a reason and no value, never 0; a figure derived from one is unavailable too."""
     bad = []
-    if not close(per_msg * messages, per_byte * payload_bytes):
-        bad.append("cycles per message and per byte disagree")
-    if instructions < 0 or cycles < 0:
-        bad.append("negative counter")
+    for p in run["peers"]:
+        col = COL(p)
+        for path, d in walk_figures(col):
+            if "available" not in d:
+                continue
+            where = "%s%s" % (p["name"], path)
+            if d["available"] is False:
+                if not isinstance(d.get("reason"), str) or not d["reason"]:
+                    bad.append("%s: unavailable without a reason" % where)
+                extra = set(d) - {"available", "reason", "owner_command", "perf_event_paranoid"}
+                if extra:
+                    bad.append("%s: unavailable but carries %s" % (where, sorted(extra)))
+            elif "reason" in d:
+                bad.append("%s: available and has a reason" % where)
+        der, perf = col["derived"], col["perf"]
+        for name, src in (("cycles_per_message", "cycles"), ("cycles_per_payload_byte", "cycles"), ("instructions_per_message", "instructions")):
+            if isinstance(der.get(name), (int, float)) and not (perf.get("available") and perf[src].get("available")):
+                bad.append("%s: %s is a number but %s was not collected" % (p["name"], name, src))
+        if isinstance(col["allocations"].get("allocations_per_message"), (int, float)) and not col["allocations"]["available"]:
+            bad.append("%s: allocations_per_message is a number but the counter is unavailable" % p["name"])
     return bad
 
 
-@check("predicate_unavailable_is_not_zero", "predicate")
-def predicate_unavailable_is_not_zero(value, available):
-    """A figure that could not be collected is reported as unavailable, never as 0."""
-    return [] if available or value is None else ["unavailable reported as %r" % (value,)]
+@check("rss_consistent")
+def rss_consistent(run):
+    """Resident memory: the peak is at least every value sampled and at least what the library holds for reassembly."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        proc = COL(p)["process"]
+        if not proc["available"] or "rss_bytes" not in proc:
+            continue
+        seen = True
+        w = p["name"]
+        if not 0 < proc["rss_bytes"] <= proc["rss_peak_bytes"]:
+            bad.append("%s: rss %s, peak %s" % (w, proc["rss_bytes"], proc["rss_peak_bytes"]))
+        for r in proc["series"]:
+            if r["rss_bytes"] is not None and r["rss_bytes"] > proc["rss_peak_bytes"]:
+                bad.append("%s: a sample of %d bytes above the peak %d" % (w, r["rss_bytes"], proc["rss_peak_bytes"]))
+                break
+        if S(p)["reassembly_bytes_peak"] > proc["rss_peak_bytes"]:
+            bad.append("%s: reassembly held %d bytes, more than the resident peak %d" % (w, S(p)["reassembly_bytes_peak"], proc["rss_peak_bytes"]))
+    need(seen, "no resident size collected")
+    return bad
+
+
+@check("thread_cpu_series_consistent")
+def thread_cpu_series_consistent(run):
+    """Per-thread CPU: grows with time, no thread above one core, threads add up to no more than the process, and the process agrees with the peer's own reading."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        proc = COL(p)["process"]
+        if not proc["available"]:
+            continue
+        seen = True
+        w = p["name"]
+        n = len(proc["threads"])
+        tick = TICK_S * (n + 1)
+        names = {t["name"] for t in proc["threads"]}
+        for need_name in ("mdp-send", "mdp-recv"):
+            if need_name not in names:
+                bad.append("%s: no thread %s among %s" % (w, need_name, sorted(names)))
+        if sum(t["cpu_s"] for t in proc["threads"]) > proc["cpu_s"] + tick:
+            bad.append("%s: threads add up to %.3f s, the process used %.3f s" % (w, sum(t["cpu_s"] for t in proc["threads"]), proc["cpu_s"]))
+        for t in proc["threads"]:
+            if t["cpu_s"] > proc["observed_s"] + TICK_S + proc["interval_s"]:
+                bad.append("%s: thread %s used %.3f s in %.3f s" % (w, t["name"], t["cpu_s"], proc["observed_s"]))
+            if abs(t["user_s"] + t["system_s"] - t["cpu_s"]) > 1e-9:
+                bad.append("%s: thread %s: user + system != cpu" % (w, t["name"]))
+        rows = proc["series"]
+        if any(b["t_s"] <= a["t_s"] or b["cpu_s"] < a["cpu_s"] for a, b in zip(rows, rows[1:])):
+            bad.append("%s: time or process CPU does not grow in the series" % w)
+        for t in proc["threads"]:
+            v = [r["threads"][str(t["tid"])] for r in rows if str(t["tid"]) in r["threads"]]
+            if any(b < a for a, b in zip(v, v[1:])):
+                bad.append("%s: CPU of thread %s goes backwards" % (w, t["name"]))
+        # the peer's own reading (getrusage at the end of its run) against the last sample: sampled up to an interval before exit
+        s = S(p)
+        own = s["cpu_user_s"] + s["cpu_system_s"]
+        slack = 4 * TICK_S + 0.15 * max(own, proc["cpu_s"]) + 2 * proc["interval_s"] * n
+        if abs(own - proc["cpu_s"]) > slack:
+            bad.append("%s: process CPU %.3f s collected, %.3f s by the peer itself (slack %.3f)" % (w, proc["cpu_s"], own, slack))
+        if s["cpu_threads_known"]:
+            for key, name in (("cpu_recv_thread_s", "mdp-recv"), ("cpu_send_thread_s", "mdp-send")):
+                mine = sum(t["cpu_s"] for t in proc["threads"] if t["name"] == name)
+                if abs(mine - s[key]) > 4 * TICK_S + 0.15 * max(mine, s[key]) + 2 * proc["interval_s"]:
+                    bad.append("%s: %s %.3f s collected, %.3f s by the peer" % (w, name, mine, s[key]))
+    need(seen, "no per-thread CPU collected")
+    return bad
+
+
+@check("context_switches_consistent")
+def context_switches_consistent(run):
+    """Context switches: whole numbers that add up over the threads, and a process that exchanged datagrams has switched."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        proc = COL(p)["process"]
+        if not proc["available"]:
+            continue
+        seen = True
+        w = p["name"]
+        for k in ("voluntary_ctxt_switches", "involuntary_ctxt_switches"):
+            if not isinstance(proc[k], int) or proc[k] < 0:
+                bad.append("%s: %s = %r" % (w, k, proc[k]))
+            elif proc[k] != sum(t[k] for t in proc["threads"]):
+                bad.append("%s: %s is not the sum over the threads" % (w, k))
+        if C(p)["tx_packets"] + C(p)["rx_packets"] > 0 and proc["voluntary_ctxt_switches"] + proc["involuntary_ctxt_switches"] == 0:
+            bad.append("%s: datagrams were exchanged and no context switch was counted" % w)
+        recv = [t for t in proc["threads"] if t["name"] == "mdp-recv"]
+        if recv and IO(p)["recvmmsg_calls"] > 0 and proc["voluntary_ctxt_switches"] == 0:
+            bad.append("%s: the receiver thread made %d calls and never blocked" % (w, IO(p)["recvmmsg_calls"]))
+    need(seen, "no context switches collected")
+    return bad
+
+
+@check("socket_drops_consistent")
+def socket_drops_consistent(run):
+    """Kernel drops are datagrams sent and not received, so they never exceed the datagrams lost; the host's UDP counters cover everything the run sent and received."""
+    need(run["closed"], "other traffic on the sockets")
+    bad = []
+    seen = False
+    drops = 0
+    for p in run["peers"]:
+        s = COL(p)["sockets"]
+        if s["available"]:
+            seen = True
+            drops += s["drops"]
+            if s["drops"] != sum(x["drops"] for x in s["sockets"]) or any(x["drops"] < 0 for x in s["sockets"]):
+                bad.append("%s: socket drops %d do not add up" % (p["name"], s["drops"]))
+    need(seen, "no socket drops collected")
+    tx, rx = total(run, lambda p: C(p)["tx_packets"]), total(run, lambda p: IO(p)["recvmmsg_datagrams"])
+    if drops > max(tx - rx, 0):
+        bad.append("kernel drops %d exceed the datagrams lost, %d sent and %d received" % (drops, tx, rx))
+    host = COL(run["peers"][0])["kernel"]
+    if host["udp"]["available"]:
+        u = host["udp"]
+        for k, v in u.items():
+            if isinstance(v, int) and not isinstance(v, bool) and v < 0:
+                bad.append("host counter %s went backwards by %d" % (k, -v))
+        if drops > u["in_errors"]:
+            bad.append("sockets dropped %d datagrams, the host counted %d UdpInErrors" % (drops, u["in_errors"]))
+        if u["rcvbuf_errors"] > u["in_errors"]:
+            bad.append("UdpRcvbufErrors %d above UdpInErrors %d" % (u["rcvbuf_errors"], u["in_errors"]))
+        if u["out_datagrams"] < tx:
+            bad.append("the run sent %d datagrams, the host counted %d UdpOutDatagrams" % (tx, u["out_datagrams"]))
+        if u["in_datagrams"] < rx:
+            bad.append("the run received %d datagrams, the host counted %d UdpInDatagrams" % (rx, u["in_datagrams"]))
+    ip = host["ip"]
+    if ip["available"] and any(isinstance(v, int) and v < 0 for v in ip.values()):
+        bad.append("an IP fragmentation counter went backwards")
+    return bad
+
+
+@check("kernel_shares_consistent")
+def kernel_shares_consistent(run):
+    """Softirq shares are ratios of counts of the same window, IP fragments are at least the datagrams fragmented, and no socket queue holds much more than its receive buffer."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        col = COL(p)
+        w = p["name"]
+        k = col["kernel"]
+        sirq = k["softirq"]
+        if sirq["available"]:
+            seen = True
+            if sirq["net_rx"] < 0 or sirq["net_tx"] < 0 or sirq["net_rx"] + sirq["net_tx"] > sirq["total"]:
+                bad.append("%s: softirq NET_RX %d + NET_TX %d of %d" % (w, sirq["net_rx"], sirq["net_tx"], sirq["total"]))
+            share = sirq["net_rx_share"]
+            if isinstance(share, (int, float)):
+                if not 0 <= share <= 1 or not close(share * sirq["total"], sirq["net_rx"], rel=1e-9):
+                    bad.append("%s: NET_RX share %.4f of %d is not %d" % (w, share, sirq["total"], sirq["net_rx"]))
+            elif sirq["total"] > 0:
+                bad.append("%s: softirqs ran and the share is unavailable" % w)
+        ip = k["ip"]
+        if ip["available"] and isinstance(ip["frag_creates"], int) and ip["frag_creates"] < ip["frag_oks"]:
+            bad.append("%s: %d fragments for %d datagrams fragmented" % (w, ip["frag_creates"], ip["frag_oks"]))
+        if ip["available"] and isinstance(ip["reasm_reqds"], int) and ip["reasm_oks"] > ip["reasm_reqds"]:
+            bad.append("%s: %d datagrams reassembled from %d fragments" % (w, ip["reasm_oks"], ip["reasm_reqds"]))
+        s = col["sockets"]
+        if s["available"]:
+            seen = True
+            limit = p["s"]["stats"]["socket"]["socket_receive_buffer"] + 64 * 1024  # an skb in flight may overshoot
+            for x in s["sockets"]:
+                if x["rx_queue_peak"] > limit:
+                    bad.append("%s: receive queue of %d bytes in a socket with a buffer of %d" % (w, x["rx_queue_peak"], limit - 64 * 1024))
+            ss = s.get("ss", {})
+            if ss.get("available") and ss["recv_q_peak"] > limit:
+                bad.append("%s: ss Recv-Q %d above the buffer" % (w, ss["recv_q_peak"]))
+    need(seen, "no kernel counters collected")
+    return bad
+
+
+@check("efficiency_figures_consistent")
+def efficiency_figures_consistent(run):
+    """Per-core and per-message figures come from one set of counts: messages per CPU second times CPU per message is a second; cycles per message times messages is the per-byte figure times the bytes; datagrams per call is datagrams over calls."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        d, s = COL(p)["derived"], S(p)
+        w = p["name"]
+        seen = True
+        if d["messages"] != s["tx_messages"] + s["rx_verified"]:
+            bad.append("%s: derived messages %d != tx_messages + rx_verified" % (w, d["messages"]))
+        if d["payload_bytes"] != s["tx_payload_bytes"] + s["rx_verified_bytes"]:
+            bad.append("%s: derived payload bytes disagree with the summary" % w)
+        mpc = d["messages_per_cpu_s"]
+        if isinstance(mpc, (int, float)):
+            if not close(mpc * s["cpu_ns_per_msg"], 1e9, rel=1e-9):
+                bad.append("%s: messages_per_cpu_s %.1f x cpu_ns_per_msg %.1f is not 1e9" % (w, mpc, s["cpu_ns_per_msg"]))
+        elif s["cpu_ns_per_msg"] > 0:
+            bad.append("%s: the peer has CPU per message and the per-core figure is unavailable" % w)
+        for k in ("sendmmsg", "recvmmsg"):
+            v = d[k + "_datagrams_per_call"]
+            io = IO(p)
+            if io[k + "_calls"] and (not isinstance(v, (int, float)) or not close(v * io[k + "_calls"], io[k + "_datagrams"])):
+                bad.append("%s: %s datagrams per call %r, counters say %d / %d" % (w, k, v, io[k + "_datagrams"], io[k + "_calls"]))
+            if isinstance(v, (int, float)) and v < 1:
+                bad.append("%s: %s datagrams per call %.3f below 1" % (w, k, v))
+        perf = COL(p)["perf"]
+        if perf["available"]:
+            cyc, ins = perf["cycles"], perf["instructions"]
+            if cyc["available"]:
+                if d["messages"] > 0 and not close(d["cycles_per_message"] * d["messages"], cyc["value"], rel=1e-9):
+                    bad.append("%s: cycles per message x messages != cycles" % w)
+                if d["payload_bytes"] > 0 and not close(d["cycles_per_payload_byte"] * d["payload_bytes"], cyc["value"], rel=1e-9):
+                    bad.append("%s: cycles per byte x bytes != cycles" % w)
+                if cyc["value"] <= 0:
+                    bad.append("%s: no cycles counted" % w)
+            if cyc["available"] and ins["available"] and not close(d["instructions_per_cycle"] * cyc["value"], ins["value"], rel=1e-9):
+                bad.append("%s: instructions per cycle x cycles != instructions" % w)
+    need(seen, "no run")
+    return bad
+
+
+@check("stability_figures_consistent")
+def stability_figures_consistent(run):
+    """Rate variance and stalls recomputed from the CSV time series agree with the collected figures."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        st = COL(p)["stability"]
+        rows = series_rows(p)
+        if not st["available"] or len(rows) < 3:
+            continue
+        seen = True
+        w = p["name"]
+        t = [float(r["t_ms"]) for r in rows]
+        if st["intervals"] != len(rows) - 1:
+            bad.append("%s: %d intervals for %d rows" % (w, st["intervals"], len(rows)))
+        for k in ("tx_packets", "rx_packets", "messages_delivered"):
+            v = [int(r[k]) for r in rows]
+            rates = [(b - a) / ((tb - ta) / 1000.0) for a, b, ta, tb in zip(v, v[1:], t, t[1:])]
+            mean = statistics.fmean(rates)
+            got = st[k + "_cv"]
+            if mean > 0 and isinstance(got, (int, float)):
+                want = statistics.pstdev(rates) / mean
+                if not close(got, want, rel=1e-9, absolute=1e-12) or got < 0:
+                    bad.append("%s: %s CV %.6f, recomputed %.6f" % (w, k, got, want))
+            elif mean > 0:
+                bad.append("%s: %s advanced and its CV is unavailable" % (w, k))
+            elif isinstance(got, (int, float)):
+                bad.append("%s: %s did not advance and has a CV" % (w, k))
+        stalled = [i for i in range(len(rows) - 1)
+                   if rows[i + 1]["rx_packets"] == rows[i]["rx_packets"] and rows[i + 1]["tx_packets"] == rows[i]["tx_packets"]
+                   and int(rows[i]["pending_transmissions"]) > 0 and int(rows[i + 1]["pending_transmissions"]) > 0]
+        if st["stall_intervals"] != len(stalled):
+            bad.append("%s: %d stalled intervals, recomputed %d" % (w, st["stall_intervals"], len(stalled)))
+        if (st["stall_intervals"] == 0) != (st["longest_stall_ms"] == 0):
+            bad.append("%s: %d stalls with a longest of %.1f ms" % (w, st["stall_intervals"], st["longest_stall_ms"]))
+        if st["longest_stall_ms"] > t[-1] - t[0] + 1e-6:
+            bad.append("%s: a stall longer than the series" % w)
+    need(seen, "no time series with a stability figure")
+    return bad
+
+
+@check("allocations_per_message_consistent")
+def allocations_per_message_consistent(run):
+    """With the counting allocator: every message costs at least one allocation, the bytes allocated cover the payload the process handled, and the per-message figure is the total over the messages."""
+    bad = []
+    seen = False
+    for p in run["peers"]:
+        a = COL(p)["allocations"]
+        if not a["available"]:
+            continue
+        seen = True
+        d = COL(p)["derived"]
+        w = p["name"]
+        if a["deallocations"] > a["allocations"]:
+            bad.append("%s: %d deallocations for %d allocations" % (w, a["deallocations"], a["allocations"]))
+        if "allocations_per_message" not in a:
+            bad.append("%s: no per-message figure for %d messages" % (w, d["messages"]))
+            continue
+        if not close(a["allocations_per_message"] * d["messages"], a["allocations"], rel=1e-9):
+            bad.append("%s: allocations per message x messages != allocations" % w)
+        if a["allocations"] < d["messages"]:
+            bad.append("%s: %d allocations for %d messages" % (w, a["allocations"], d["messages"]))
+        if a["allocated_bytes"] < d["payload_bytes"]:
+            bad.append("%s: %d bytes allocated for %d bytes of payload handled" % (w, a["allocated_bytes"], d["payload_bytes"]))
+    need(seen, "the allocation counter was not preloaded")
+    return bad
 
 
 def predicate_cases():
     """Good and violating example for every predicate check: (id, good args, bad args)."""
     return [
         ("predicate_retransmitted_share", (10_400, 104_000, 0.1), (673 * 1044, 7_550_000, 0.001146)),
-        ("predicate_socket_drops_explain_loss", (5, 9), (12, 9)),
-        ("predicate_efficiency_figures", (5e6, 9e6, 1000, 4_096_000), (5e6, 9e6, 0, 4_096_000)),
-        ("predicate_unavailable_is_not_zero", (None, False), (0, False)),
     ]
