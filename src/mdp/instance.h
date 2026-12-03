@@ -74,6 +74,7 @@ struct context::impl
     // Messages waiting for receive(), and events waiting for poll_events().
     std::mutex rx_mutex;
     std::condition_variable rx_cv;
+    std::condition_variable rx_drained_cv; // the delivery queue became empty (stop waits for the application)
     std::deque<rx_entry> rx_queue;
     std::mutex event_mutex;
     std::condition_variable event_cv;
@@ -81,7 +82,10 @@ struct context::impl
     bool events_overflow_warned = false;
 
     std::atomic<bool> stop_flag{ false };
-    std::atomic<bool> draining{ false }; // stop(timeout) is waiting: send() refuses new messages
+    // stop(timeout) is running its sequence: send() refuses new messages, new peers and new message ids
+    // are refused (see "Stopping" in mdp/context.h).
+    std::atomic<bool> closing{ false };
+    std::atomic<bool> closing_peer_logged{ false };
 
     std::mutex lifecycle_mutex; // start()/stop()
     bool started = false;
@@ -127,8 +131,18 @@ struct context::impl
 
     bool rx_full_warned = false; // under rx_mutex
 
-    // True when nothing is waiting to be sent or confirmed (see "Draining" in context.h).
+    // True when nothing is waiting to be sent or confirmed (see "Stopping" in context.h). With `closing` the
+    // peers' watermarks must also have passed everything confirmed or refused to them.
     bool quiescent();
+
+    // Starts closing: new peers and new ids are refused, every peer is told.
+    void begin_closing();
+
+    // Drops what is left in the delivery queue; returns how many messages.
+    uint64_t drop_unread();
+
+    // The local address (kept: the socket is closed by stop()).
+    endpoint local;
 
     // Unblocks the receiver thread and makes both loops exit.
     void request_stop();

@@ -8,6 +8,8 @@
 //   confirmed     ids accepted and confirmed (received entry) that pccmid has
 //                 not passed yet; they also are the duplicate-detection set
 //   delivered     delivered entries still being repeated (bounded retries)
+//   refused       ids of new messages refused while the instance is closing, named in the
+//                 closing notice (repeated with back-off) until the peer's watermark passes them
 //   reassembly    messages larger than one block that are not complete: the
 //                 buffer, the bitmap of the blocks present, and when the next
 //                 progress report (blocks entry: the whole bitmap) is due
@@ -121,6 +123,7 @@ public:
         mismatch,          // size or block length differs from the earlier blocks or the size model: dropped
         limit,             // a reassembly limit would be exceeded: dropped unconfirmed
         queue_full,        // complete, but the delivery refused it: the block is not recorded
+        refused, // a new message while closing (add_block with accept_new false): nothing stored; the caller refuse()s it
     };
 
     // The delivery of a complete message (the buffer is taken, i.e. moved from,
@@ -153,7 +156,16 @@ public:
 
     // A block of a message larger than one datagram (see block_verdict). All
     // limits are checked before any memory is obtained.
-    block_verdict add_block(const block_in& b, time_point now, const deliver_fn& deliver);
+    // With `accept_new` false a block of a message the window knows nothing about is `refused`.
+    block_verdict add_block(const block_in& b, time_point now, const deliver_fn& deliver, bool accept_new = true);
+
+    // The instance is closing and refuses the new message `id` (classified fresh, or `refused` by add_block):
+    // its id is kept to be named in the closing notice, due now (again, when it was named before). False when
+    // `max_refused` ids are kept already (the id is not recorded).
+    bool refuse(msg_id id, time_point now, size_t max_refused);
+
+    // Refused ids that are due, at most `max_ids`; schedules their next naming.
+    std::vector<msg_id> poll_refused(time_point now, size_t max_ids);
 
     // The peer announced a watermark; older announcements (reordering) are
     // ignored. Incomplete messages up to it are released (the sender gave up).
@@ -180,11 +192,12 @@ public:
     uint64_t pccmid() const { return pccmid_; }
     size_t confirmed() const { return confirmed_.size(); }
     size_t delivered() const { return delivered_.size(); }
+    size_t refused() const { return refused_.size(); }
     size_t incomplete() const { return rasm_.size(); }
     size_t reassembly_bytes() const { return rasm_bytes_; }
     // Entries not yet sent for the first time.
     size_t unsent() const { return unsent_; }
-    bool empty() const { return confirmed_.empty() && delivered_.empty() && rasm_.empty(); }
+    bool empty() const { return confirmed_.empty() && delivered_.empty() && rasm_.empty() && refused_.empty(); }
     time_point next_due() const;
 
 private:
@@ -216,6 +229,8 @@ private:
     uint64_t pccmid_ = 0;
     std::map<msg_id, rec> confirmed_;
     std::map<msg_id, rec> delivered_;
+    std::map<msg_id, rec> refused_;
+    std::set<std::pair<time_point, msg_id>> refused_by_due_;
     std::set<key> by_due_;
     size_t unsent_ = 0;
     std::map<msg_id, reassembly> rasm_;

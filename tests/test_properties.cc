@@ -191,6 +191,9 @@ outcome run(uint64_t seed, const scenario& sc)
                 case sender_window::event_kind::datagram_exceeds_mtu:
                     fail("datagram_exceeds_mtu in a window without a socket");
                     break;
+                case sender_window::event_kind::refused_by_peer:
+                    fail("refused_by_peer in a run without a closing peer");
+                    break;
             }
         }
         out.ignored += a.ignored_entries;
@@ -250,6 +253,9 @@ outcome run(uint64_t seed, const scenario& sc)
                             break;
                         case bv::queue_full:
                             out.queue_full++;
+                            break;
+                        case bv::refused:
+                            fail("block refused as closing in a run that never closes");
                             break;
                         case bv::oversized:
                         case bv::mismatch:

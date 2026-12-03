@@ -70,13 +70,13 @@ def check_stats(schema, doc, csv_path, exact_rows=True):
     if doc["peer_count"] != len(doc["peers"]):
         errors.append("peer_count differs from the number of peers")
     c = doc["counters"]
-    if c["rx_packets"] != sum(c["rx_%s_packets" % k] for k in ("data", "confirmation", "heartbeat", "other", "malformed")):
+    if c["rx_packets"] != sum(c["rx_%s_packets" % k] for k in ("data", "confirmation", "heartbeat", "closing", "other", "malformed")):
         errors.append("rx_packets is not the sum of the classes (instance stopped, must be exact)")
-    if c["tx_packets"] != sum(c["tx_%s_packets" % k] for k in ("data", "confirmation", "heartbeat")):
+    if c["tx_packets"] != sum(c["tx_%s_packets" % k] for k in ("data", "confirmation", "heartbeat", "closing")):
         errors.append("tx_packets is not the sum of the classes (instance stopped, must be exact)")
-    if c["tx_bytes"] != sum(c["tx_%s_bytes" % k] for k in ("data", "confirmation", "heartbeat")):
+    if c["tx_bytes"] != sum(c["tx_%s_bytes" % k] for k in ("data", "confirmation", "heartbeat", "closing")):
         errors.append("tx_bytes is not the sum of the classes")
-    if c["rx_bytes"] != sum(c["rx_%s_bytes" % k] for k in ("data", "confirmation", "heartbeat", "other", "malformed")):
+    if c["rx_bytes"] != sum(c["rx_%s_bytes" % k] for k in ("data", "confirmation", "heartbeat", "closing", "other", "malformed")):
         errors.append("rx_bytes is not the sum of the classes")
 
     cols = schema["x-csv-columns"]

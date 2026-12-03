@@ -23,7 +23,7 @@ How many times each message was retransmitted, as a distribution $\{k : n_k\}$ (
 
 - **Unit:** retransmissions per message; retransmissions per block
 - **Measured:** library (the sender)
-- **Names:** `retry_count`, `block_retry_count`, `retransmissions_data`, `tx_decided_retransmission_packets`, `messages_confirmed_received`, `messages_timed_out`, `messages_peer_restarted`, `messages_datagram_exceeds_mtu`
+- **Names:** `retry_count`, `block_retry_count`, `retransmissions_data`, `tx_decided_retransmission_packets`, `messages_confirmed_received`, `messages_timed_out`, `messages_peer_restarted`, `messages_datagram_exceeds_mtu`, `messages_refused_by_peer`
 - **Status:** available
 - **Cost:** one histogram insertion per message that ends, one per block of a larger message
 - **Check:** `retry_count_conservation`, `library_message_conservation`

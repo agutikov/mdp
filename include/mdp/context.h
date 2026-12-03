@@ -18,8 +18,8 @@
  *                     be created
  *   c.stop();         stops both threads and joins them; idempotent; returns
  *                     after the threads have exited. A stopped context
- *                     cannot be started again. stop(timeout) first drains:
- *                     see below.
+ *                     cannot be started again. stop(timeout) first runs the
+ *                     stop sequence: see "Stopping".
  *   ~context()        calls stop()
  *
  * Errors
@@ -103,15 +103,35 @@
  *   peer's application took it with receive() (best effort: the confirmation
  *   is repeated a limited number of times).
  *
- * Draining
+ * Stopping
  *   stop() ends the threads at once: messages not yet confirmed stay
- *   unconfirmed. stop(timeout) first refuses new messages (send() returns
- *   `stopped`) and lets the threads run until every accepted message was
- *   confirmed as received or reported as timed out and every confirmation
- *   owed has been sent once, or until `timeout` has passed; receive() keeps
- *   working meanwhile. It returns true when nothing was left at the end. It
- *   does not wait for delivered confirmations, for the application to take
- *   what is in the delivery queue, or for peers to stop repeating.
+ *   unconfirmed, what is in the delivery queue stays there. stop(timeout) (or
+ *   stop(network_timeout, application_timeout), one budget for each of the
+ *   parts 2 and 3) runs a sequence so that what was confirmed is not lost:
+ *   1. Closing. send() returns `stopped`. New peers are refused (no record, no
+ *      reply) and so are new message ids from known peers (not stored, not
+ *      confirmed). A closing notice tells every peer, which ends the messages
+ *      the notice names as refused_by_peer (known not delivered: send them
+ *      elsewhere) and those it still has queued for this context the same way.
+ *      Messages already seen are finished: blocks of an incomplete message are
+ *      taken, duplicates of confirmed ones are answered again; the messages this
+ *      context sent run on to their confirmation or timeout.
+ *   2. Network closed. When nothing seen is incomplete, nothing owed is pending
+ *      and every peer's watermark has passed every id confirmed or refused to it
+ *      (the peer has seen the confirmations), or the network budget has passed,
+ *      both threads stop and the socket is closed: the kernel drops what arrives
+ *      later (a peer that still sends gets timeouts, outcome unknown).
+ *   3. The application takes what is queued. receive() keeps working during
+ *      the whole sequence, from another thread than the one in stop(). stop()
+ *      waits until the delivery queue is empty, up to the application budget;
+ *      what is left is dropped, counted in messages_dropped_at_stop and logged
+ *      with the number. No delivered_by_peer confirmation is sent after the
+ *      socket is closed.
+ *   It returns true when nothing was left: no own message pending, nothing owed,
+ *   nothing incomplete, every peer saw the last confirmations, nothing dropped.
+ *   A budget of 0 for both is the immediate stop(); a network budget of 0 closes
+ *   the socket at once and only drains the application. poll_events() and
+ *   stats_snapshot() work after stop(); local_endpoint() keeps its value.
  *
  * Threads
  *   Every member function may be called from any thread at any time. Calls
@@ -151,9 +171,13 @@ public:
 
     void start();
 
-    /// Stops the threads (see "Draining"); true when no message and no owed
-    /// confirmation was left pending.
+    /// Stops the threads, with the stop sequence when `drain_timeout` is positive (see "Stopping"; the same budget
+    /// for the network part and for the application part); true when nothing was left.
     bool stop(std::chrono::milliseconds drain_timeout = std::chrono::milliseconds(0));
+
+    /// The same with a budget of its own for each part of the sequence (see "Stopping"): the network part
+    /// (closing, the peers' last confirmations) and the application part (receive() takes the queue).
+    bool stop(std::chrono::milliseconds network_timeout, std::chrono::milliseconds application_timeout);
 
     // The bound local address (useful when config::listen has port 0).
     endpoint local_endpoint() const;

@@ -81,7 +81,41 @@ void receiver_window::mark_dirty(msg_id id, reassembly& r, time_point now)
     report_due_.insert({ r.report_due, id });
 }
 
-receiver_window::block_verdict receiver_window::add_block(const block_in& b, time_point now, const deliver_fn& deliver)
+bool receiver_window::refuse(msg_id id, time_point now, size_t max_refused)
+{
+    auto it = refused_.find(id);
+    if (it == refused_.end()) {
+        if (refused_.size() >= max_refused) {
+            return false;
+        }
+        it = refused_.emplace(id, rec{}).first;
+    } else {
+        refused_by_due_.erase({ it->second.due, id });
+    }
+    it->second.due = now;
+    refused_by_due_.insert({ now, id });
+    return true;
+}
+
+std::vector<msg_id> receiver_window::poll_refused(time_point now, size_t max_ids)
+{
+    std::vector<msg_id> out;
+    while (!refused_by_due_.empty() && refused_by_due_.begin()->first <= now && out.size() < max_ids) {
+        const msg_id id = refused_by_due_.begin()->second;
+        refused_by_due_.erase(refused_by_due_.begin());
+        rec& r = refused_[id];
+        r.sends++;
+        r.due = now + backoff(params_.delay, r.sends);
+        refused_by_due_.insert({ r.due, id });
+        out.push_back(id);
+    }
+    return out;
+}
+
+receiver_window::block_verdict receiver_window::add_block(const block_in& b,
+                                                          time_point now,
+                                                          const deliver_fn& deliver,
+                                                          bool accept_new)
 {
     if (b.id <= pccmid_) {
         return block_verdict::stale;
@@ -92,6 +126,9 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b, tim
     }
     const uint64_t p = params_.block_size;
     auto it = rasm_.find(b.id);
+    if (it == rasm_.end() && !accept_new) {
+        return block_verdict::refused;
+    }
     if (it == rasm_.end()) {
         // A message we know nothing about: every check precedes the allocation.
         if (b.total > params_.max_message_size || b.total > max_message_size_for(p)) {
@@ -151,6 +188,8 @@ void receiver_window::reset()
     pccmid_ = 0;
     confirmed_.clear();
     delivered_.clear();
+    refused_.clear();
+    refused_by_due_.clear();
     by_due_.clear();
     unsent_ = 0;
 }
@@ -173,6 +212,11 @@ void receiver_window::on_watermark(uint64_t w)
     pccmid_ = w;
     while (!rasm_.empty() && rasm_.begin()->first <= w) {
         drop(rasm_.begin());
+    }
+    while (!refused_.empty() && refused_.begin()->first <= w) {
+        auto it = refused_.begin();
+        refused_by_due_.erase({ it->second.due, it->first });
+        refused_.erase(it);
     }
     while (!confirmed_.empty() && confirmed_.begin()->first <= w) {
         auto it = confirmed_.begin();
@@ -245,6 +289,9 @@ time_point receiver_window::next_due() const
     time_point t = by_due_.empty() ? time_point::max() : std::get<0>(*by_due_.begin());
     if (!report_due_.empty()) {
         t = std::min(t, report_due_.begin()->first);
+    }
+    if (!refused_by_due_.empty()) {
+        t = std::min(t, refused_by_due_.begin()->first);
     }
     if (!expiry_.empty()) {
         t = std::min(t, expiry_.begin()->first);

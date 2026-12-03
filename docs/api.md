@@ -12,12 +12,12 @@ IPv6 listen address.
 
 | Area | State |
 | --- | --- |
-| `context`, `start`, `stop` (`stop(timeout)` drains), `stats_snapshot`, errors, logging | complete |
+| `context`, `start`, `stop` (`stop(timeout)` runs the stop sequence, see Stopping), `stats_snapshot`, errors, logging | complete |
 | `connect`, `disconnect`, `blacklist`, `peers(active\|connected\|all)`, `peer` | complete; an unpinned, idle peer silent for `peer_heartbeat_timeout` is evicted and `config::on_peer_evicted` is called |
 | `incarnation`, `reset_peer`, `config::on_peer_restarted` | complete: a peer that starts again on the same address is recognised, see Peers |
 | `send`, `send_batch` | complete: one copy of the payload into library storage, one id per (message, peer) |
 | `receive` | complete; messages arrive from all peers in arrival order, each once |
-| `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout`, `peer_restarted` are produced |
+| `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout`, `peer_restarted`, `refused_by_peer`, `datagram_exceeds_mtu` are produced |
 | `message_state`, `message_states` | all states are reported |
 | `config::from_string`, `from_dict`, `to_string` | complete; two keys are still `reserved` (see config-keys.md) |
 | `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay, reorder and single-bit corruption on both directions, scripted faults by position and outages, off by default |
@@ -61,6 +61,55 @@ between the last message sent and the peer's watermark has reached
 
 Limits: message ids to one peer run to 2^53; beyond that `send()` returns
 `id_space_exhausted` and the instance stops with that error.
+
+## Stopping
+
+`stop()` ends the two threads at once: messages not yet confirmed stay unconfirmed
+and what is in the delivery queue stays there. `stop(timeout)` runs a sequence that
+keeps the promise of a confirmation: a message the library confirmed is in the
+application's hands, so it reaches `receive()` unless the application does not take
+it in time. `stop(network_timeout, application_timeout)` gives each part its own
+budget; `stop(timeout)` gives both the same one, so the whole is at most twice that.
+The call blocks, so `receive()` has to be called from another thread meanwhile.
+
+1. **Closing.** `send()` returns `stopped`. New peers are refused (no record, no
+   reply; counted `peers_refused_closing`) and so are new message ids from known
+   peers (not stored, not confirmed; counted `messages_refused_closing`). Messages
+   already seen are finished: blocks of an incomplete message are taken, a duplicate
+   of a confirmed message is answered again. The messages this context sent run on
+   to their confirmation or timeout. A **closing notice** tells every peer that
+   new ids are refused and names the ids that were; the peer ends those messages
+   (and the ones it still has queued for this context) with the event and state
+   `refused_by_peer`: the message was not delivered, and the application can send it
+   elsewhere. A message sent to an address that had no record ends as a `timeout` at
+   its sender (outcome unknown), as one sent to a closed socket does.
+2. **Network closed.** When nothing seen is incomplete, nothing owed is pending and
+   every peer's watermark has passed every id this context confirmed or refused to
+   it (so the peer has the confirmations), or when the network budget has passed,
+   both threads stop and the socket is closed: the kernel drops what arrives later.
+   A confirmation lost on the way is thus sent again before the socket closes.
+3. **The application takes what is queued.** The call waits until `receive()` has
+   taken every queued message, up to the application budget; the rest is dropped,
+   counted in `messages_dropped_at_stop` (instance and peer) and logged with the
+   number. After the socket is closed no `delivered_by_peer` confirmation is sent
+   for what the application takes.
+
+It returns true when nothing was left: no own message pending, nothing owed,
+nothing incomplete, every peer saw the last confirmations and nothing was dropped.
+A network budget of 0 closes the socket at once and only drains the application;
+`stop()` with no budget is the immediate stop. `poll_events()`, `message_state()` and
+`stats_snapshot()` work after the stop, and so does `local_endpoint()`.
+
+```cpp
+std::thread app([&] {                       // the application keeps taking messages
+    std::vector<mdp::received_message> in;
+    while (!done) { ctx.receive(in, 64, 100ms); handle(in); in.clear(); }
+});
+bool clean = ctx.stop(5s, 2s);              // up to 5 s for the network, 2 s for the application
+done = true;
+app.join();
+auto s = ctx.stats_snapshot();              // s.counters.messages_dropped_at_stop: confirmed, never received
+```
 
 ## Datagram size and the MTU
 

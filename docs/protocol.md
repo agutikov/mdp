@@ -65,8 +65,8 @@ protocol does not negotiate it, and a datagram longer than the receiver's
   header and its own block size. An example: 5000 bytes at 1 KiB blocks are 5
   datagrams, four of 1044 bytes and one of 20 + 904.
 - **Service**: flag `0x80`; the low four bits are the type. Type 1 is the
-  confirmation; a service packet of another type is counted as `other` and
-  ignored.
+  confirmation, type 2 the closing notice; a service packet of another type is
+  counted as `other` and ignored.
 - **Confirmation**: payload is a watermark word, an incarnation word, then
   entries (a packet with only the two words is a heartbeat). The incarnation
   word is the sender's incarnation (below). The watermark word is the
@@ -86,6 +86,56 @@ protocol does not negotiate it, and a datagram longer than the receiver's
   still wanted is reported again). The sender ORs what it learns; a message is
   complete when all its blocks are confirmed or a `0x40` entry arrives.
 
+- **Closing notice**: payload is the sender's incarnation word, then zero or more
+  words that have `0x04` (refused) in the top byte and a message id below. The
+  header id field names the incarnation of the receiver's run it addresses, as in a
+  confirmation. A sender that is stopping sends it (see Stopping); a datagram of
+  another shape is malformed.
+
+## Stopping
+
+A context that is told to stop with a timeout does not just go silent: that would
+make a sender retry into a closed socket until its retry limit and report a
+timeout, an unknown outcome, for messages that may be delivered, and would let a
+confirmation lost on the last round end a delivered message as timed out. The
+sequence, in the owner's order:
+
+1. The stopping context refuses what is new and finishes what it has seen. A
+   datagram from an address with no peer record gets no record and no reply. A
+   data datagram with a message id it has not seen (or the first block of a message
+   it has not begun) is not stored and not confirmed; its id is kept as *refused*.
+   Everything already seen goes on as before. It sends a closing notice to each
+   peer at once, again at every `peer_heartbeat_delay` (the notice tells the peer the
+   context is stopping, also when it names nothing) and when an id is refused, until
+   the peer's watermark passes the id. A peer that reads the notice marks the sender
+   as closing: the messages the notice names end as refused (the sender could not
+   know from "closing" alone which of its unconfirmed messages the other side never
+   saw, so the notice names them), the messages it still has queued for it end the
+   same way without being sent, and every advance of its own watermark is announced
+   at once.
+2. When nothing is incomplete, nothing owed is pending and every peer's watermark has
+   passed every id confirmed or refused to it, or when the network budget is spent,
+   the stopping context stops reading and closes the socket.
+3. It waits until the application has taken every message queued for it, up to the
+   application budget, then drops the rest, counted and logged.
+
+Examples (the test `stop_sequence` runs them). *A refused id:*
+peer B has sent ids 1, 2, 3 (confirmed, in the stopping context A's queue) and id 4
+is on its way; B has id 5 queued. A starts to stop and sends the notice (no ids) and
+a heartbeat. B ends 5 as refused, unsent. Id 4 reaches A: not seen, refused, the
+next notice names 4; B ends 4 as refused, its watermark becomes 5 and B announces it.
+A's confirmed ids 1 to 3 and refused id 4 are passed: A closes the socket. B saw
+1, 2, 3 received and 4, 5 refused; A's application gets 1, 2 and 3. *A lost
+confirmation:* A has confirmed id 1 and the datagram was lost. A starts to stop: the
+confirmation is not passed by B's watermark, so A keeps the socket open and repeats
+it; B has it, its watermark becomes 1, A closes. Without the wait, A would close at
+once and B would send id 1 into the void and report a timeout after its retry limit,
+though A's application has the message.
+
+After step 2 no delivered confirmation is sent for what the application takes in
+step 3, and a message sent to the stopped context after the socket closed is given
+up at its sender after its retry limit.
+
 ## Incarnations
 
 Every run of an instance has an incarnation: a 56-bit value, never 0, made of
@@ -96,7 +146,7 @@ word of every confirmation, heartbeats included. The header of a confirmation
 also names, in its id field, the incarnation of the receiver's run that the
 sender answers: the one it knows for that address, or 0 when it knows none.
 
-A heartbeat is the hello: a peer record that exists announces the instance's
+A heartbeat is the hello (a closing notice carries the incarnation too and is read by the same rules): a peer record that exists announces the instance's
 incarnation at once and again every `peer_heartbeat_delay`, and replies at once
 to a confirmation that came from a run it did not know, or that did not answer its
 own incarnation.

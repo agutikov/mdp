@@ -162,6 +162,38 @@ static void sstate_prepare_heartbeat(mdp::context::impl& inst, mdp_peer& peer, c
     }
 }
 
+// The closing notice to a peer while this instance is closing: at once, then at every heartbeat delay (also
+// empty: it tells the peer we are stopping), and when refused ids are due (the ids of new messages that
+// arrived while closing, repeated with back-off until the peer's watermark passes them).
+static void sstate_prepare_closing(mdp::context::impl& inst, mdp_peer& peer, const confirmation_head& head, mdp::time_point now)
+{
+    sender_state& sstate = inst.sstate;
+    const size_t capacity = static_cast<size_t>(sstate.payload_max_size) / sizeof(uint64_t) - 1;
+    for (int i = 0; i < 4 && sstate.msg_count < sstate.messages_capacity; i++) {
+        std::vector<uint64_t> ids;
+        {
+            std::lock_guard<std::mutex> lock(peer.mtx);
+            for (uint64_t id : peer.rwin.poll_refused(now, capacity)) {
+                ids.push_back(id);
+            }
+        }
+        if (ids.empty() && (i > 0 || peer.last_notice_sent + inst.cfg.peer_heartbeat_delay > now)) {
+            return;
+        }
+        const uint32_t size = static_cast<uint32_t>((ids.size() + 1) * sizeof(uint64_t));
+        std::byte* out = sstate_prepare_service_msg(
+            sstate, peer.addr, mdp::wire::service_closing, size, tx_tag{ pkt_class::closing, &peer, 0 }, head.answers);
+        if (out == nullptr) {
+            return;
+        }
+        mdp::wire::encode_closing(std::span<std::byte>(out, size), head.incarnation, ids);
+        peer.last_notice_sent = now;
+        if (ids.size() < capacity) {
+            return;
+        }
+    }
+}
+
 // The confirmations that are due for the peer, or a heartbeat when the last
 // service packet is older than the heartbeat delay.
 static void sender_prepare_service_messages(mdp::context::impl& inst, mdp_peer& peer, mdp::time_point now)
@@ -170,10 +202,14 @@ static void sender_prepare_service_messages(mdp::context::impl& inst, mdp_peer& 
     // Taken before the incarnations are read: news that arrives meanwhile sets it again.
     const bool hello = peer.hello_due.exchange(false, std::memory_order_relaxed);
     confirmation_head head;
+    bool peer_closing;
     {
         std::lock_guard<std::mutex> lock(peer.mtx);
         head = { peer.swin.watermark(), peer.my_inc, peer.peer_inc };
+        peer_closing = peer.closing;
     }
+    // A peer that is closing waits for our watermark to pass what it confirmed or refused: tell it at every advance.
+    const bool watermark_news = peer_closing && head.watermark > peer.announced_watermark;
     inst.note_anomalies(peer);
 
     // Incomplete messages that got no new block for too long are released.
@@ -209,15 +245,20 @@ static void sender_prepare_service_messages(mdp::context::impl& inst, mdp_peer& 
     }
     if (any) {
         peer.last_heartbeat_sent = now;
+        peer.announced_watermark = head.watermark;
     } else if (sstate.msg_count >= sstate.messages_capacity) {
         if (hello) {
             peer.hello_due.store(true, std::memory_order_relaxed);
         }
-    } else if (hello || peer.last_heartbeat_sent + inst.cfg.peer_heartbeat_delay <= now) {
+    } else if (hello || watermark_news || peer.last_heartbeat_sent + inst.cfg.peer_heartbeat_delay <= now) {
         // A heartbeat is also the hello: it announces our incarnation, and is repeated every
         // delay until the peer has answered (and after, as a heartbeat).
         sstate_prepare_heartbeat(inst, peer, head);
         peer.last_heartbeat_sent = now;
+        peer.announced_watermark = head.watermark;
+    }
+    if (inst.closing.load(std::memory_order_acquire)) {
+        sstate_prepare_closing(inst, peer, head, now);
     }
 }
 

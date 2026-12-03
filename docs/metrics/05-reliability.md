@@ -61,7 +61,7 @@ Datagrams received that failed validation, by reason, each with exactly one reas
 
 ### `messages_given_up`
 
-Messages with an unknown outcome: given up after the retransmission limit (`messages_timed_out`, `tx_timed_out` for load messages) or ended because the peer started a new run (`messages_peer_restarted`, `tx_peer_restarted`); a message ended because the path to the peer cannot carry a datagram (`messages_datagram_exceeds_mtu`) is given up too and counts with the timeouts at the application (`tx_timed_out`). Any of them makes the run not clean and its exit status not 0. After the drain: messages sent = confirmed + given up + ended by restart, with nothing outstanding.
+Messages with an unknown outcome: given up after the retransmission limit (`messages_timed_out`, `tx_timed_out` for load messages) or ended because the peer started a new run (`messages_peer_restarted`, `tx_peer_restarted`); a message ended because the path to the peer cannot carry a datagram (`messages_datagram_exceeds_mtu`) is given up too and counts with the timeouts at the application (`tx_timed_out`). A message a closing peer refused (`messages_refused_by_peer`, `tx_refused`) was not delivered, and the sender knows it; it is an outcome of its own, counted next to the others, and also makes the run not clean. Any of them makes the run not clean and its exit status not 0. After the drain: messages sent = confirmed + given up + ended by restart, with nothing outstanding.
 
 - **Unit:** messages
 - **Measured:** library; peer

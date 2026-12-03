@@ -98,7 +98,7 @@ case of goal 1 and reports answered requests per second and round-trip percentil
   `delivered_by_peer` event is best effort ([docs/api.md](docs/api.md)).
 - `peer_start_heartbeat_timeout` and `max_confirmation_delay` are accepted and
   stored but not used ([docs/config-keys.md](docs/config-keys.md)).
-- `stop()` is immediate; `stop(timeout)` drains first (see `context.h`).
+- `stop()` is immediate; `stop(timeout)` runs the stop sequence: new peers and message ids are refused, what was confirmed is finished and reaches `receive()`, the rest is dropped and counted at the timeout (see "Stopping" in [docs/api.md](docs/api.md)).
 - A peer that starts again on the same address is recognised by its incarnation (start time and process id, announced in every confirmation): the old state is dropped at once, messages still unconfirmed to the old run end as `peer_restarted` (outcome unknown), ids to it continue, and nothing is sent to a peer before it has answered the instance's incarnation ([docs/protocol.md](docs/protocol.md)). A datagram of the old run that is still on its way when the new run is recognised carries no incarnation and is taken as the new run's. If the clock of a restarted peer stepped back so that its new run looks older, its confirmations are dropped (`stale_incarnation`, warned) until the old state is evicted.
 - IPv4 only.
 

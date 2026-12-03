@@ -113,6 +113,12 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
                     std::vector<tx_item>& items,
                     std::vector<mdp::sender_window::event>& events);
 
+    // The peer is closing (its closing notice arrived, under mtx): messages queued for it end refused
+    // without being sent, and its watermark is announced at every advance. Cleared when the peer restarts.
+    bool closing = false;
+    uint64_t announced_watermark = 0; // the watermark of the last service datagram prepared for the peer (sender thread only)
+    std::chrono::steady_clock::time_point last_notice_sent{}; // our last closing notice to the peer (sender thread only)
+
     // The entries of a confirmation from the peer; events to publish are returned.
     mdp::sender_window::actions on_entries(std::span<const uint64_t> entries, mdp::time_point now);
 
@@ -171,6 +177,13 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     // received confirmation (the caller holds mtx). Events (messages ended by a
     // restart) are appended.
     observation observe(uint64_t author, uint64_t answers, std::vector<mdp::sender_window::event>& events);
+
+    // A closing notice from the peer (`o` is what observe() said about it): the peer is marked closing, and
+    // when the notice answers this run the pending messages it names end as refused. Events are returned.
+    mdp::sender_window::actions on_closing_notice(const observation& o,
+                                                  std::span<const uint64_t> ids,
+                                                  mdp::time_point now,
+                                                  bool& first);
 
     // The path to the peer cannot carry a datagram: every message that is queued, sent or waiting
     // for a delivered confirmation ends (events are appended; the pending and queued ones with

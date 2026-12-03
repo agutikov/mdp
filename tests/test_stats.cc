@@ -134,7 +134,7 @@ static void scripted_sequence()
     }
 
     // 5. a service datagram of a type the library does not know
-    d = inject(b, r, raw::datagram(0x80 | 0x02, 0, {}).cspan());
+    d = inject(b, r, raw::datagram(0x80 | 0x03, 0, {}).cspan());
     expect(d, "other", 1, 20, &mdp::counters::rx_other_packets, &mdp::counters::rx_other_bytes);
 
     // 6. malformed: shorter than the header
@@ -173,10 +173,11 @@ static void scripted_sequence()
     CHECK_EQ(c.rx_malformed_packets, 3u);
     CHECK_EQ(c.rx_bytes, 120u * 2 + 36 + 60 + 20 + 1 + 70 + 32);
     CHECK_EQ(c.rx_packets,
-             c.rx_data_packets + c.rx_confirmation_packets + c.rx_heartbeat_packets + c.rx_other_packets +
-                 c.rx_malformed_packets);
+             c.rx_data_packets + c.rx_confirmation_packets + c.rx_heartbeat_packets + c.rx_closing_packets +
+                 c.rx_other_packets + c.rx_malformed_packets);
     CHECK_EQ(c.rx_bytes,
-             c.rx_data_bytes + c.rx_confirmation_bytes + c.rx_heartbeat_bytes + c.rx_other_bytes + c.rx_malformed_bytes);
+             c.rx_data_bytes + c.rx_confirmation_bytes + c.rx_heartbeat_bytes + c.rx_closing_bytes + c.rx_other_bytes +
+                 c.rx_malformed_bytes);
     CHECK_EQ(c.rx_malformed_packets,
              c.malformed_short_header + c.malformed_size_exceeds_datagram + c.malformed_confirmation_size);
     CHECK_EQ(c.malformed_flags, 0u);

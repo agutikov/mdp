@@ -9,7 +9,7 @@
  * (message, peer) pair gets its own id. A message is retransmitted until the
  * peer confirms it or the retry limit is reached; the peer's application gets
  * it at most once, and exactly once unless the sender reports a timeout or a
- * peer restart. A
+ * peer restart; a message the peer refused because it is closing was not delivered. A
  * message of up to config::max_message_size bytes is accepted; one that does not
  * fit a block (config::block_size) is sent as blocks and delivered whole.
  * What a message went through is reported by events (context::poll_events())
@@ -35,7 +35,7 @@ enum class send_status
     empty_message,        // zero-length payloads are not supported
     unknown_peer,         // no such peer id
     peer_blacklisted,     // the peer is blacklisted (context::blacklist())
-    stopped,              // the context was stopped, or is draining
+    stopped,              // the context was stopped, or is stopping (closing)
     id_space_exhausted,   // the peer's message ids ran out; the instance fails with error_code::id_space_exhausted
     datagram_exceeds_mtu, // the largest datagram does not fit the path to the peer (see "Datagram size and the MTU" in
                           // mdp/context.h)
@@ -71,6 +71,7 @@ enum class event_type
     received_by_peer,  // the peer confirmed that the message reached it
     delivered_by_peer, // the peer's application consumed it
     timeout,           // given up after the retry limit: the outcome is unknown (the peer may have it)
+    refused_by_peer,   // the peer is closing and refused the message: it was not stored, known not delivered
     delivery_timeout,  // received by the peer, but no delivered confirmation arrived in time; it may still be delivered
     peer_restarted,    // the peer started a new run before confirming the message: the outcome is unknown (it may have had it)
     datagram_exceeds_mtu, // the kernel refused a datagram to the peer as larger than the path MTU: the peer is refused, nothing
@@ -94,6 +95,7 @@ enum class message_status
     received_by_peer,     // the peer confirmed receipt
     delivered_by_peer,    // the peer's application consumed it
     timed_out,            // given up after the retry limit; the outcome is unknown
+    refused_by_peer,      // the peer is closing and refused it: known not delivered (send it elsewhere)
     peer_restarted,       // the peer started a new run before confirming it; the outcome is unknown
     datagram_exceeds_mtu, // ended because a datagram did not fit the path MTU to the peer; the outcome is unknown
 };

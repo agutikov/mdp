@@ -193,6 +193,9 @@ inline outcome run(const test_case& c)
                     case mdp::event_type::datagram_exceeds_mtu:
                         fresh = false; // loopback carries every block size
                         break;
+                    case mdp::event_type::refused_by_peer:
+                        fresh = false; // nobody closes in these runs
+                        break;
                 }
                 event_errors += fresh ? 0 : 1; // an event is produced once
             }

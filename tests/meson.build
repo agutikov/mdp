@@ -37,6 +37,13 @@ test('mtu', executable('test_mtu', 'test_mtu.cc',
         export_dynamic : true),
     timeout : 120)
 
+# The stop sequence: closing, the closing notice, the linger, the application's drain, invariance under faults.
+test('stop_sequence', executable('test_stop', 'test_stop.cc',
+        include_directories : [inc, tests_inc, internal_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep]),
+    timeout : 600)
+
 # Peer used by the invariance harness (see tools/invariance/run.py).
 executable('helper_peer', 'helper_peer.cc',
     include_directories : [inc, include_directories('../src/peer')],

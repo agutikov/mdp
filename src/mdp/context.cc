@@ -102,6 +102,7 @@ context::impl::impl(config c) :
         }
     }
     sock.bind(cfg.listen);
+    local = sock.local_endpoint();
     sock.set_option(asio::ip::udp::socket::receive_buffer_size(clamp_buffer(cfg.socket_receive_buffer)));
     sock.set_option(asio::ip::udp::socket::send_buffer_size(clamp_buffer(cfg.socket_send_buffer)));
     {
@@ -125,18 +126,17 @@ context::impl::impl(config c) :
     if (!base) {
         base = std::make_shared<spdlog::logger>("", std::make_shared<spdlog::sinks::stderr_color_sink_mt>());
     }
-    log = base->clone(to_string(sock.local_endpoint()));
+    log = base->clone(to_string(local));
     log->set_level(cfg.log.level);
     // The interface the context is bound to must carry the largest datagram: otherwise the
     // context cannot work at all.
     if (auto mtu = lookup_mtu(std::nullopt)) {
         socket_sizes.interface_mtu = *mtu;
         if (!datagram_fits_mtu(*mtu, cfg.block_size)) {
-            const std::string text = "the largest datagram is " + std::to_string(max_datagram_on_wire(cfg.block_size)) +
-                                     " bytes (block_size " + std::to_string(cfg.block_size) +
-                                     ", 20 header, 28 IPv4 and UDP) but the MTU of " + to_string(sock.local_endpoint()) +
-                                     " is " + std::to_string(*mtu) +
-                                     ": IP would fragment it, which is refused; use a smaller block_size or raise the MTU";
+            const std::string text =
+                "the largest datagram is " + std::to_string(max_datagram_on_wire(cfg.block_size)) + " bytes (block_size " +
+                std::to_string(cfg.block_size) + ", 20 header, 28 IPv4 and UDP) but the MTU of " + to_string(local) + " is " +
+                std::to_string(*mtu) + ": IP would fragment it, which is refused; use a smaller block_size or raise the MTU";
             SPDLOG_LOGGER_ERROR(log, "[context] {}", text);
             throw mtu_error("mdp::context: " + text, *mtu, max_datagram_on_wire(cfg.block_size));
         }
@@ -170,9 +170,9 @@ context::impl::impl(config c) :
 std::optional<size_t> context::impl::lookup_mtu(const std::optional<endpoint>& remote) const
 {
     if (cfg.mtu_source) {
-        return cfg.mtu_source(sock.local_endpoint(), remote);
+        return cfg.mtu_source(local, remote);
     }
-    return remote ? system_route_mtu(*remote) : system_interface_mtu(sock.local_endpoint());
+    return remote ? system_route_mtu(*remote) : system_interface_mtu(local);
 }
 
 void context::impl::note_peer_refused(mdp_peer& peer, size_t mtu, const char* how)
@@ -309,6 +309,13 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
                 time_outcome(peer, e, record_kind::peer_restarted, now);
                 push_event(event_type::peer_restarted, peer.id, e.id);
                 break;
+            case sender_window::event_kind::refused_by_peer:
+                add(peer.ctrs.messages_refused_by_peer);
+                add(ctrs.messages_refused_by_peer);
+                time_outcome(peer, e, record_kind::refused_by_peer, now);
+                SPDLOG_LOGGER_DEBUG(log, "[sender] message {} to {} refused: the peer is closing", e.id, to_string(peer.addr));
+                push_event(event_type::refused_by_peer, peer.id, e.id);
+                break;
             case sender_window::event_kind::datagram_exceeds_mtu:
                 add(peer.ctrs.messages_datagram_exceeds_mtu);
                 add(ctrs.messages_datagram_exceeds_mtu);
@@ -423,6 +430,7 @@ void context::start()
 
 bool context::impl::quiescent()
 {
+    const bool lingering = closing.load(std::memory_order_acquire);
     for (auto& peer : peers.get_all_peers()) {
         if (peer->blacklisted.load(std::memory_order_relaxed)) {
             continue;
@@ -431,34 +439,98 @@ bool context::impl::quiescent()
         if (!peer->out_queue.empty() || !peer->backlog.empty() || peer->swin.pending() != 0 || peer->rwin.unsent() != 0) {
             return false;
         }
+        // Closing: nothing seen is incomplete, and the peer's watermark has passed every id confirmed or
+        // refused to it (it has seen our last confirmations and notices).
+        if (lingering && (peer->rwin.incomplete() != 0 || peer->rwin.confirmed() != 0 || peer->rwin.refused() != 0)) {
+            return false;
+        }
     }
     return true;
 }
 
+void context::impl::begin_closing()
+{
+    closing.store(true, std::memory_order_release);
+    // Every peer is told our watermark at once; the closing notices follow from the sender thread.
+    for (auto& peer : peers.get_all_peers()) {
+        peer->hello_due.store(true, std::memory_order_relaxed);
+    }
+    SPDLOG_LOGGER_INFO(log, "[context] stopping: no new peers or message ids are taken, the peers are told");
+}
+
+uint64_t context::impl::drop_unread()
+{
+    std::deque<rx_entry> left;
+    {
+        std::lock_guard<std::mutex> lock(rx_mutex);
+        left.swap(rx_queue);
+    }
+    for (auto& e : left) {
+        e.peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
+        add(e.peer->ctrs.messages_dropped_at_stop);
+        add(ctrs.messages_dropped_at_stop);
+    }
+    if (!left.empty()) {
+        SPDLOG_LOGGER_WARN(
+            log,
+            "[context] stop: {} confirmed message(s) were not taken by the application with receive() in time and "
+            "are dropped (counted in messages_dropped_at_stop)",
+            left.size());
+    }
+    return left.size();
+}
+
 bool context::stop(std::chrono::milliseconds drain_timeout)
 {
+    return stop(drain_timeout, drain_timeout);
+}
+
+bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milliseconds application_timeout)
+{
     std::lock_guard<std::mutex> lock(impl_->lifecycle_mutex);
-    if (drain_timeout.count() > 0 && impl_->started && !impl_->stopped && !impl_->stopping()) {
-        impl_->draining.store(true, std::memory_order_release);
-        auto end = std::chrono::steady_clock::now() + drain_timeout;
-        while (std::chrono::steady_clock::now() < end && !impl_->stopping() && !impl_->quiescent()) {
+    impl& in = *impl_;
+    // The sequence of "Stopping" in context.h; without a budget the threads stop at once.
+    const bool sequence =
+        (network_timeout.count() > 0 || application_timeout.count() > 0) && in.started && !in.stopped && !in.stopping();
+    uint64_t dropped = 0;
+    bool network_clean = false;
+    if (sequence) {
+        // 1. Closing, 2. the network part: until nothing seen is incomplete, nothing owed is pending and every peer
+        // saw the last confirmations, or the budget ends.
+        in.begin_closing();
+        const auto end = std::chrono::steady_clock::now() + network_timeout;
+        while (std::chrono::steady_clock::now() < end && !in.stopping() && !in.quiescent()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+        // What the application takes from now on is not announced to the senders (the socket closes next).
+        network_clean = in.quiescent();
     }
-    impl_->stopped = true;
-    impl_->request_stop();
-    if (impl_->receiver_thread.joinable()) {
-        impl_->receiver_thread.join();
+    in.stopped = true;
+    in.request_stop();
+    if (in.receiver_thread.joinable()) {
+        in.receiver_thread.join();
     }
-    if (impl_->sender_thread.joinable()) {
-        impl_->sender_thread.join();
+    if (in.sender_thread.joinable()) {
+        in.sender_thread.join();
     }
-    return impl_->quiescent();
+    if (sequence) {
+        // The socket is closed: the kernel drops what arrives from now on.
+        asio::error_code ec;
+        in.sock.close(ec);
+        SPDLOG_LOGGER_INFO(in.log, "[context] stop: network closed, waiting for the application to take the received messages");
+        // 3. The application part: until receive() took every queued message, or the budget ends; the rest is dropped.
+        {
+            std::unique_lock<std::mutex> rx_lock(in.rx_mutex);
+            in.rx_drained_cv.wait_for(rx_lock, application_timeout, [&] { return in.rx_queue.empty(); });
+        }
+        dropped = in.drop_unread();
+    }
+    return (sequence ? network_clean : in.quiescent()) && dropped == 0;
 }
 
 endpoint context::local_endpoint() const
 {
-    return impl_->sock.local_endpoint();
+    return impl_->local;
 }
 
 uint64_t context::incarnation() const

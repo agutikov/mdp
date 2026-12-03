@@ -22,6 +22,21 @@ static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& a
         }
         return peer;
     }
+    // A closing instance takes no new peers and has nothing to say to a stranger; a closing notice
+    // from an address that is not a peer is of no use to anybody.
+    peer = inst.peers.get_peer_by_addr(addr);
+    if (!peer && p.cls == pkt_class::closing) {
+        return nullptr;
+    }
+    if (!peer && inst.closing.load(std::memory_order_acquire)) {
+        add(inst.ctrs.peers_refused_closing);
+        if (!inst.closing_peer_logged.exchange(true, std::memory_order_relaxed)) {
+            SPDLOG_LOGGER_INFO(inst.log,
+                               "[peers] closing: datagrams from {} (no peer record) are dropped, no record is made",
+                               to_string(addr));
+        }
+        return nullptr;
+    }
     bool created = false;
     peer = inst.peers.get_or_create_peer(addr, &created);
     if (created) {
@@ -76,6 +91,18 @@ static void note_stale(context::impl& inst, mdp_peer& peer)
                        peer.rwin.pccmid());
 }
 
+// A new message while this instance is closing (under the peer lock): not stored, not confirmed; its id
+// is kept to be named in the closing notice.
+static void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::chrono::steady_clock::time_point now)
+{
+    add(peer.ctrs.messages_refused_closing);
+    add(inst.ctrs.messages_refused_closing);
+    if (!peer.rwin.refuse(id, now, inst.cfg.max_pending_confirmations)) {
+        SPDLOG_LOGGER_DEBUG(
+            inst.log, "[receiver] closing: refusal of message {} from {} not kept (too many)", id, to_string(peer.addr));
+    }
+}
+
 // A block of a message larger than one datagram. Returns false when the peer
 // was evicted meanwhile.
 static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
@@ -89,9 +116,11 @@ static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer
     }
     using bv = receiver_window::block_verdict;
     const msg_id id = p.h.id;
-    auto v = peer->rwin.add_block({ id, p.h.size, p.h.block, p.payload }, now, [&](buffer& complete) {
-        return inst.deliver(peer, id, std::move(complete));
-    });
+    auto v = peer->rwin.add_block(
+        { id, p.h.size, p.h.block, p.payload },
+        now,
+        [&](buffer& complete) { return inst.deliver(peer, id, std::move(complete)); },
+        !inst.closing.load(std::memory_order_acquire));
     auto count = [&](std::atomic<uint64_t> atomic_counters::* c) {
         add(peer->ctrs.*c);
         add(inst.ctrs.*c);
@@ -128,6 +157,9 @@ static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer
         case bv::queue_full:
             count(&atomic_counters::rx_queue_full);
             break;
+        case bv::refused:
+            refuse_new(inst, *peer, id, now);
+            break;
     }
     return true;
 }
@@ -161,6 +193,10 @@ static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>
             return true;
         case receiver_window::verdict::fresh:
             break;
+    }
+    if (inst.closing.load(std::memory_order_acquire)) {
+        refuse_new(inst, *peer, p.h.id, now);
+        return true;
     }
     if (buffer msg(p.payload); !inst.deliver(peer, p.h.id, std::move(msg))) {
         // Not confirmed: the sender retransmits when there is room.
@@ -200,25 +236,29 @@ static void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wi
                        "previous run: its confirmations are dropped until the old state is evicted (peer_heartbeat_timeout)",
                        peer.stale_inc_seen,
                        to_string(peer.addr),
-                       p.incarnation(),
+                       p.cls == pkt_class::closing ? p.closing_incarnation() : p.incarnation(),
                        p.answers(),
                        peer.peer_inc,
                        peer.my_inc);
 }
 
-static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+// Applies the incarnation (`author`) and the run answered of a confirmation or closing notice: a greater
+// incarnation is a new run of the peer, whose old state is dropped (its ended messages are published, the
+// restart is logged and reported). False when the peer was evicted meanwhile.
+static bool observe_datagram(context::impl& inst,
+                             const std::shared_ptr<mdp_peer>& peer,
+                             const wire::parsed& p,
+                             uint64_t author,
+                             mdp_peer::observation& o,
+                             std::chrono::steady_clock::time_point now)
 {
-    auto now = std::chrono::steady_clock::now();
-    // Whose confirmation is it, and which run of ours does it answer? A greater incarnation is
-    // a new run of the peer; entries and the watermark count only when it answers our run.
-    mdp_peer::observation o;
     std::vector<sender_window::event> ended;
     {
         std::lock_guard<std::mutex> lock(peer->mtx);
         if (peer->evicted) {
             return false;
         }
-        o = peer->observe(p.incarnation(), p.answers(), ended);
+        o = peer->observe(author, p.answers(), ended);
     }
     if (o.restarted) {
         add(peer->ctrs.peers_restarted);
@@ -228,7 +268,7 @@ static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_pe
                            "what was received from its old run is forgotten",
                            to_string(peer->addr),
                            o.old_inc,
-                           p.incarnation(),
+                           author,
                            ended.size());
     }
     if (!ended.empty()) {
@@ -236,6 +276,48 @@ static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_pe
     }
     if (o.restarted && inst.cfg.on_peer_restarted) {
         inst.cfg.on_peer_restarted(peer->id, peer->addr);
+    }
+    return true;
+}
+
+// A closing notice: the peer is stopping. The ids it names ended as refused (known not delivered).
+static bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+{
+    auto now = std::chrono::steady_clock::now();
+    mdp_peer::observation o;
+    if (!observe_datagram(inst, peer, p, p.closing_incarnation(), o, now)) {
+        return false;
+    }
+    if (o.stale || o.foreign) {
+        note_stale_incarnation(inst, *peer, p, o.stale);
+        return true;
+    }
+    std::vector<uint64_t> ids;
+    p.for_each_refused([&](uint64_t id) { ids.push_back(id); });
+    bool first = false;
+    auto a = peer->on_closing_notice(o, ids, now, first);
+    if (first) {
+        SPDLOG_LOGGER_INFO(inst.log, "[peers] {} is closing: new messages to it are refused", to_string(peer->addr));
+    }
+    inst.publish_events(*peer, a.events, now);
+    if (a.ignored_entries) {
+        add(peer->ctrs.confirmations_ignored, a.ignored_entries);
+        add(inst.ctrs.confirmations_ignored, a.ignored_entries);
+    }
+    inst.note_anomalies(*peer);
+    // Tell the closing peer our watermark at once (see the sender thread).
+    peer->hello_due.store(true, std::memory_order_relaxed);
+    return true;
+}
+
+static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+{
+    auto now = std::chrono::steady_clock::now();
+    // Whose confirmation is it, and which run of ours does it answer? A greater incarnation is
+    // a new run of the peer; entries and the watermark count only when it answers our run.
+    mdp_peer::observation o;
+    if (!observe_datagram(inst, peer, p, p.incarnation(), o, now)) {
+        return false;
     }
     if (o.stale || o.foreign) {
         note_stale_incarnation(inst, *peer, p, o.stale);
@@ -315,7 +397,8 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
         }
         bool done = p.cls == pkt_class::data
                         ? (p.h.flags == wire::flag_multipart ? handle_block_msg(inst, peer, p) : handle_data_msg(inst, peer, p))
-                        : handle_confirm_msg(inst, peer, p);
+                    : p.cls == pkt_class::closing ? handle_closing_msg(inst, peer, p)
+                                                  : handle_confirm_msg(inst, peer, p);
         if (done) {
             return;
         }

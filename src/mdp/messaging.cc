@@ -50,6 +50,8 @@ const char* to_string(message_status status)
             return "delivered_by_peer";
         case message_status::timed_out:
             return "timed_out";
+        case message_status::refused_by_peer:
+            return "refused_by_peer";
         case message_status::peer_restarted:
             return "peer_restarted";
         case message_status::datagram_exceeds_mtu:
@@ -68,7 +70,7 @@ sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte>
 {
     sent_message r;
     r.peer = id;
-    if (in.stopping() || in.draining.load(std::memory_order_acquire)) {
+    if (in.stopping() || in.closing.load(std::memory_order_acquire)) {
         r.status = send_status::stopped;
         return r;
     }
@@ -286,6 +288,9 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
             add(impl_->ctrs.messages_delivered);
             taken.push_back({ std::move(e.peer), e.id, e.generation, e.entered, size });
             impl_->rx_queue.pop_front();
+        }
+        if (impl_->rx_queue.empty() && !taken.empty()) {
+            impl_->rx_drained_cv.notify_all();
         }
     }
     // The application has the messages: the senders are told (outside rx_mutex,

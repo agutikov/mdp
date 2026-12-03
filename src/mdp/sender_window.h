@@ -97,6 +97,7 @@ public:
         received,             // received-confirmed
         delivered,            // delivered-confirmed
         timeout,              // abandoned after the retry limit (outcome unknown)
+        refused_by_peer,      // the peer is closing and refused the message: known not delivered
         delivery_timeout,     // received, but no delivered-confirmation in time
         peer_restarted,       // the peer started a new run: the outcome is unknown
         datagram_exceeds_mtu, // a datagram to the peer did not fit the path MTU: the outcome is unknown
@@ -142,6 +143,11 @@ public:
 
     // Entry words of a confirmation (wire::make_entry): received, delivered.
     actions on_entries(std::span<const uint64_t> entries, time_point now);
+
+    // The peer refused these ids (it is closing, closing notice): every one that is pending ends with
+    // `refused_by_peer` and leaves the window (the watermark passes it); the others are ignored
+    // (counted in ignored_entries).
+    actions refuse(std::span<const uint64_t> ids, time_point now);
 
     // Number of blocks of pending message `id` sent as blocks (0: not pending, or
     // a single-packet message): the length of the bitmap of its blocks entry.

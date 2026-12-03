@@ -267,6 +267,25 @@ sender_window::actions sender_window::on_entries(std::span<const uint64_t> entri
     return a;
 }
 
+sender_window::actions sender_window::refuse(std::span<const uint64_t> ids, time_point now)
+{
+    actions a;
+    for (uint64_t id : ids) {
+        auto it = pending_.find(id);
+        if (it == pending_.end()) {
+            a.ignored_entries++;
+            continue;
+        }
+        erase_deadlines(id, it->second);
+        a.events.push_back(ended(event_kind::refused_by_peer, id, it->second));
+        if (obs_) {
+            end_tracking(it->second, false, now);
+        }
+        pending_.erase(it);
+    }
+    return a;
+}
+
 sender_window::actions sender_window::poll(time_point now)
 {
     actions a;

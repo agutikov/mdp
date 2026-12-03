@@ -16,10 +16,13 @@
 // the whole message, `block` the index of the block, and the payload is the
 // rest of the datagram: block_size bytes for every block but the last, which
 // carries the rest of the message; see blocks.h). A service datagram has the
-// service flag; the only service type is the confirmation: its payload is the
+// service flag; its type is the confirmation or the closing notice. A confirmation's payload is the
 // sender's watermark word, the sender's incarnation word, then zero or more
 // entries; the id field of its header names the incarnation of the receiver's
-// run that the sender answers (0: it knows none). An entry starts
+// run that the sender answers (0: it knows none). A closing notice (the sender is
+// stopping: it takes no new peers and no new message ids) has the sender's incarnation word,
+// then zero or more refused entries naming the ids it refused; the id field of its header
+// is as in a confirmation. An entry starts
 // with a word that has its type in the top byte and a message id in the low 56
 // bits; the blocks entry continues with the bitmap of all blocks of the message
 // (ceil(blocks / 64) words), whose length the reader knows from the message.
@@ -42,13 +45,16 @@ constexpr uint8_t flag_multipart = 0x20;
 constexpr uint8_t flag_cancelled = 0x10;
 constexpr uint8_t flag_service_type_mask = 0x0F;
 constexpr uint8_t service_confirmation = 0x01;
+constexpr uint8_t service_closing = 0x02;
 
 // Entry types of a confirmation: the message (all of it) was received; the
 // application took the message; some blocks of a multi-block message were
-// received (a window of its bitmap follows).
+// received (a window of its bitmap follows). The refused entry is in a closing notice only: the
+// message was refused because the sender of the notice is closing.
 constexpr uint8_t entry_received = 0x40;
 constexpr uint8_t entry_delivered = 0x08;
 constexpr uint8_t entry_blocks = 0x20;
+constexpr uint8_t entry_refused = 0x04;
 
 constexpr uint64_t id_mask = (1ull << 56) - 1;
 
@@ -86,6 +92,7 @@ enum class pkt_class
     data,
     confirmation,
     heartbeat,
+    closing,
     other,
     malformed,
 };
@@ -148,6 +155,13 @@ constexpr uint64_t entry_id(uint64_t word)
 // (big-endian). `out` must hold 8 * (2 + entries.size()) bytes.
 void encode_confirmation(std::span<std::byte> out, uint64_t watermark, uint64_t incarnation, std::span<const uint64_t> entries);
 
+// Serializes a closing notice payload: the sender's incarnation, then one refused entry per id
+// (big-endian). `out` must hold 8 * (1 + ids.size()) bytes.
+void encode_closing(std::span<std::byte> out, uint64_t incarnation, std::span<const uint64_t> ids);
+
+// Words of a closing notice before the entries: the incarnation.
+constexpr size_t closing_prefix_bytes = 8;
+
 // Words of a confirmation before the entries: the watermark and the incarnation.
 constexpr size_t confirmation_prefix_words = 2;
 constexpr size_t confirmation_prefix_bytes = 8 * confirmation_prefix_words;
@@ -208,6 +222,16 @@ struct parsed
     // The sender's incarnation, and the incarnation of the receiver's run it answers (0: none).
     uint64_t incarnation() const;
     uint64_t answers() const { return h.id; }
+
+    // Closing notice only: the sender's incarnation, and the refused ids in order.
+    uint64_t closing_incarnation() const;
+    template<class F>
+    void for_each_refused(F&& f) const
+    {
+        for (size_t off = closing_prefix_bytes; off + 8 <= payload.size(); off += 8) {
+            f(entry_id(get_u64(payload.subspan(off).first<8>())));
+        }
+    }
     // Calls f(const entry_view&) for every entry, in order. The length of a
     // blocks entry depends on the message: blocks_of(id) is the number of
     // blocks of message `id` (0: not known). The walk stops at the first blocks
@@ -223,6 +247,9 @@ struct parsed
                 return walk::malformed;
             }
             off += 8;
+            if (v.type == entry_refused) {
+                return walk::malformed; // only a closing notice carries refused entries
+            }
             if (v.type == entry_blocks) {
                 uint64_t blocks = blocks_of(v.id);
                 if (blocks == 0) {
@@ -260,7 +287,9 @@ struct parsed
 // at least 1 and a message id in 1..id_limit; a confirmation payload is a multiple of 8 bytes, at least two words; its
 // watermark word has no flags and is at most id_limit, its incarnation word is not 0 and has no bits above 56; every entry is
 // of one of the three entry types and has an id in 1..id_limit (entries after the first blocks entry are read when its bitmap
-// size is known: see for_each_entry). A service datagram of another type is `other` (not inspected further).
+// size is known: see for_each_entry). A closing notice is a multiple of 8 bytes, at least 8, at most one block; its
+// incarnation word is not 0 and has no bits above 56; every word after it is a refused entry with an id in 1..id_limit.
+// A service datagram of another type is `other` (not inspected further).
 parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_checksum, size_t block_size);
 
 } // namespace mdp::wire

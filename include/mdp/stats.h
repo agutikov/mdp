@@ -11,12 +11,13 @@
  * before it shows it in its class). Gauges say how much state exists now.
  *
  * Packet classes. Every datagram handed to the kernel is one of data,
- * confirmation (service packet with confirmation entries) or heartbeat
- * (service packet carrying only the watermark). Every datagram received is
+ * confirmation (service packet with confirmation entries), heartbeat
+ * (service packet carrying only the watermark) or closing (the notice of an
+ * instance that is stopping). Every datagram received is
  * one of those, `other` (a service packet of an unknown type) or `malformed`,
  * so that
- *   tx_packets = tx_data + tx_confirmation + tx_heartbeat
- *   rx_packets = rx_data + rx_confirmation + rx_heartbeat + rx_other + rx_malformed
+ *   tx_packets = tx_data + tx_confirmation + tx_heartbeat + tx_closing
+ *   rx_packets = rx_data + rx_confirmation + rx_heartbeat + rx_closing + rx_other + rx_malformed
  * and the same for bytes. Bytes are whole datagrams, header included.
  * Malformed datagrams are counted by reason (exactly one reason each) and
  * dropped: they are never read beyond the bytes received, never confirmed and
@@ -37,13 +38,13 @@
  * log-linear histograms (mdp/histogram.h, each percentile within 12.5 % above the
  * true value) per peer and for the instance, summarised in `latency`; the
  * second, delivered confirmation is not timed. Messages that were not confirmed
- * (timed out, ended by a restart) are in none of the sender-side histograms.
+ * (timed out, ended by a restart, refused by a closing peer) are in none of the sender-side histograms.
  * With the histograms off every summary is zero and `latency_histograms` is false:
  * a zero then means "not measured".
  *
  * Message trace (config::message_trace_capacity, 0 = off): a ring of the
  * last records, one per message that reached an outcome at the sender (confirmed,
- * timed out, ended by a restart) and one per message returned by receive(),
+ * timed out, ended by a restart, refused by a closing peer) and one per message returned by receive(),
  * with the same stamps; older records are overwritten and counted. Read with
  * context::message_trace().
  *
@@ -88,7 +89,7 @@
 
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 11
+#define MDP_STATS_SCHEMA_VERSION 12
 
 // clang-format off
 
@@ -102,6 +103,8 @@
     X(tx_confirmation_bytes, "Bytes of confirmation datagrams sent") \
     X(tx_heartbeat_packets, "Heartbeat datagrams sent") \
     X(tx_heartbeat_bytes, "Bytes of heartbeat datagrams sent") \
+    X(tx_closing_packets, "Closing notices sent (service datagrams telling a peer this instance is stopping and which message ids it refused)") \
+    X(tx_closing_bytes, "Bytes of closing notices sent") \
     X(rx_packets, "Datagrams received") \
     X(rx_bytes, "Bytes received, headers included") \
     X(rx_data_packets, "Well-formed data datagrams received") \
@@ -110,6 +113,8 @@
     X(rx_confirmation_bytes, "Bytes of well-formed confirmation datagrams received") \
     X(rx_heartbeat_packets, "Well-formed heartbeat datagrams received") \
     X(rx_heartbeat_bytes, "Bytes of well-formed heartbeat datagrams received") \
+    X(rx_closing_packets, "Well-formed closing notices received") \
+    X(rx_closing_bytes, "Bytes of well-formed closing notices received") \
     X(rx_other_packets, "Service datagrams of an unknown type received") \
     X(rx_other_bytes, "Bytes of service datagrams of an unknown type received") \
     X(rx_malformed_packets, "Malformed datagrams received (sum of the reasons)") \
@@ -138,6 +143,10 @@
     X(messages_timed_out, "Messages abandoned after the retransmission limit") \
     X(messages_delivery_timed_out, "Received-confirmed messages whose delivered-confirmation did not arrive in time") \
     X(messages_peer_restarted, "Messages ended because the peer started a new run before confirming them (outcome unknown)") \
+    X(messages_refused_by_peer, "Messages ended because the peer was closing and refused them (known not delivered: the peer did not store them)") \
+    X(messages_refused_closing, "Data datagrams of new messages refused while this instance is closing: not stored, not confirmed (a retransmission counts again)") \
+    X(peers_refused_closing, "Datagrams from an address with no peer record dropped while this instance is closing: no record is made, nothing is sent") \
+    X(messages_dropped_at_stop, "Confirmed messages still in the delivery queue when stop() ran out of time for the application: dropped, never returned by receive()") \
     X(messages_datagram_exceeds_mtu, "Messages ended because a datagram to the peer was larger than the path MTU (outcome unknown)") \
     X(datagrams_refused_mtu, "Datagrams the kernel refused as larger than the path MTU (EMSGSIZE): not sent, never fragmented") \
     X(peers_refused_mtu, "Times a peer was refused for data because the largest datagram does not fit the path to it (connect(), first contact, or a datagram refused by the kernel)") \
@@ -349,6 +358,7 @@ enum class record_kind
     confirmed,            // sent, and the peer confirmed receipt
     timed_out,            // sent (or kept waiting), given up after the retry limit
     peer_restarted,       // sent, ended because the peer started a new run
+    refused_by_peer,      // the peer was closing and refused it: known not delivered
     datagram_exceeds_mtu, // ended because a datagram did not fit the path MTU to the peer
     received,             // returned to the application by receive()
 };

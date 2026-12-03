@@ -334,8 +334,9 @@ void receiver_restart()
     CHECK_EQ(distinct2.size(), all2.size());
     for (auto& [id, s] : second) {
         auto st = a.message_state(pr, id);
+        // (r1 announced that it was closing: a message queued before A saw the new run is refused, never sent)
         CHECK(st == mdp::message_status::peer_restarted || st == mdp::message_status::received_by_peer ||
-              st == mdp::message_status::delivered_by_peer);
+              st == mdp::message_status::delivered_by_peer || st == mdp::message_status::refused_by_peer);
         if (st == mdp::message_status::received_by_peer || st == mdp::message_status::delivered_by_peer) {
             CHECK(distinct2.count(s) == 1);
         }

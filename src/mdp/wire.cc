@@ -232,6 +232,19 @@ void encode_confirmation(std::span<std::byte> out, uint64_t watermark, uint64_t 
     }
 }
 
+void encode_closing(std::span<std::byte> out, uint64_t incarnation, std::span<const uint64_t> ids)
+{
+    put_u64(out.subspan<0, 8>(), incarnation);
+    for (size_t i = 0; i < ids.size(); i++) {
+        put_u64(out.subspan(closing_prefix_bytes + 8 * i).first<8>(), make_entry(entry_refused, ids[i]));
+    }
+}
+
+uint64_t parsed::closing_incarnation() const
+{
+    return get_u64(payload.first<8>());
+}
+
 uint64_t parsed::watermark() const
 {
     return get_u64(payload.first<8>());
@@ -253,7 +266,7 @@ size_t parse_entry_word(std::span<const std::byte> payload, size_t offset, entry
     out.word = w;
     out.type = entry_type(w);
     out.id = entry_id(w);
-    if (out.type != entry_received && out.type != entry_delivered && out.type != entry_blocks) {
+    if (out.type != entry_received && out.type != entry_delivered && out.type != entry_blocks && out.type != entry_refused) {
         why = malformed_reason::flags;
         return 0;
     }
@@ -339,6 +352,27 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
     if ((rest & ~flag_service_type_mask) != 0 || r.h.block != 0) {
         return bad(malformed_reason::flags);
     }
+    if (rest == service_closing) {
+        if (r.h.size < closing_prefix_bytes || r.h.size % 8 != 0 || r.h.size > block_size) {
+            return bad(malformed_reason::confirmation_size);
+        }
+        uint64_t inc = r.closing_incarnation();
+        if (inc == 0 || (inc & ~incarnation_mask) != 0) {
+            return bad(malformed_reason::flags);
+        }
+        for (size_t off = closing_prefix_bytes; off < r.payload.size(); off += 8) {
+            entry_view v;
+            malformed_reason why = malformed_reason::none;
+            if (parse_entry_word(r.payload, off, v, why) == 0) {
+                return bad(why);
+            }
+            if (v.type != entry_refused) {
+                return bad(malformed_reason::flags);
+            }
+        }
+        r.cls = pkt_class::closing;
+        return r;
+    }
     if (rest != service_confirmation) {
         r.cls = pkt_class::other;
         return r;
@@ -364,6 +398,9 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
         malformed_reason why = malformed_reason::none;
         if (parse_entry_word(r.payload, off, v, why) == 0) {
             return bad(why);
+        }
+        if (v.type == entry_refused) {
+            return bad(malformed_reason::flags);
         }
         if (v.type == entry_blocks) {
             break;

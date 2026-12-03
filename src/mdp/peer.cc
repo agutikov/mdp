@@ -71,6 +71,7 @@ void mdp_peer::drop_run_state(std::vector<sender_window::event>& events)
     stale_seen = 0;
     stale_warn_at = 1;
     established = false;
+    closing = false;
     hello_due.store(true, std::memory_order_relaxed);
 }
 
@@ -174,6 +175,9 @@ void mdp_peer::apply(const std::vector<sender_window::event>& events)
             case sender_window::event_kind::datagram_exceeds_mtu:
                 set_state(e.id, message_status::sent, message_status::datagram_exceeds_mtu);
                 break;
+            case sender_window::event_kind::refused_by_peer:
+                set_state(e.id, message_status::sent, message_status::refused_by_peer);
+                break;
             case sender_window::event_kind::delivery_timeout:
                 break;
         }
@@ -187,6 +191,14 @@ void mdp_peer::collect_tx(mdp::time_point now,
                           std::vector<sender_window::event>& events)
 {
     std::lock_guard<std::mutex> lock(mtx);
+    // The peer is closing: what is queued for it is not sent, it ends refused (known not delivered).
+    while (closing && !out_queue.empty()) {
+        const queued_message m = std::move(out_queue.front());
+        out_queue.pop_front();
+        swin.skip(m.id);
+        set_state(m.id, message_status::queued, message_status::refused_by_peer);
+        events.push_back({ sender_window::event_kind::refused_by_peer, m.id, m.queued_at, {}, m.payload->size() });
+    }
     if (!established) {
         // Data wait until the peer has answered our incarnation; a message that waits for as
         // long as the retransmissions of a sent one would take ends like it.
@@ -235,6 +247,22 @@ void mdp_peer::collect_tx(mdp::time_point now,
             room--;
         }
     }
+}
+
+sender_window::actions mdp_peer::on_closing_notice(const observation& o,
+                                                   std::span<const uint64_t> ids,
+                                                   mdp::time_point now,
+                                                   bool& first)
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    first = !closing;
+    closing = true;
+    sender_window::actions a;
+    if (o.answered) {
+        a = swin.refuse(ids, now);
+        apply(a.events);
+    }
+    return a;
 }
 
 sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, mdp::time_point now)

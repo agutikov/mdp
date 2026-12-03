@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP statistics snapshot (mdp::stats_to_json)",
   "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
-  "x-schema-version": 11,
+  "x-schema-version": 12,
   "x-csv-columns": [
     "schema",
     "t_ms",
@@ -17,6 +17,8 @@
     "tx_confirmation_bytes",
     "tx_heartbeat_packets",
     "tx_heartbeat_bytes",
+    "tx_closing_packets",
+    "tx_closing_bytes",
     "rx_packets",
     "rx_bytes",
     "rx_data_packets",
@@ -25,6 +27,8 @@
     "rx_confirmation_bytes",
     "rx_heartbeat_packets",
     "rx_heartbeat_bytes",
+    "rx_closing_packets",
+    "rx_closing_bytes",
     "rx_other_packets",
     "rx_other_bytes",
     "rx_malformed_packets",
@@ -53,6 +57,10 @@
     "messages_timed_out",
     "messages_delivery_timed_out",
     "messages_peer_restarted",
+    "messages_refused_by_peer",
+    "messages_refused_closing",
+    "peers_refused_closing",
+    "messages_dropped_at_stop",
     "messages_datagram_exceeds_mtu",
     "datagrams_refused_mtu",
     "peers_refused_mtu",
@@ -113,7 +121,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 11,
+      "const": 12,
       "description": "Schema version"
     },
     "peer_count": {
@@ -170,6 +178,8 @@
         "tx_confirmation_bytes",
         "tx_heartbeat_packets",
         "tx_heartbeat_bytes",
+        "tx_closing_packets",
+        "tx_closing_bytes",
         "rx_packets",
         "rx_bytes",
         "rx_data_packets",
@@ -178,6 +188,8 @@
         "rx_confirmation_bytes",
         "rx_heartbeat_packets",
         "rx_heartbeat_bytes",
+        "rx_closing_packets",
+        "rx_closing_bytes",
         "rx_other_packets",
         "rx_other_bytes",
         "rx_malformed_packets",
@@ -206,6 +218,10 @@
         "messages_timed_out",
         "messages_delivery_timed_out",
         "messages_peer_restarted",
+        "messages_refused_by_peer",
+        "messages_refused_closing",
+        "peers_refused_closing",
+        "messages_dropped_at_stop",
         "messages_datagram_exceeds_mtu",
         "datagrams_refused_mtu",
         "peers_refused_mtu",
@@ -271,6 +287,16 @@
           "minimum": 0,
           "description": "Bytes of heartbeat datagrams sent"
         },
+        "tx_closing_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Closing notices sent (service datagrams telling a peer this instance is stopping and which message ids it refused)"
+        },
+        "tx_closing_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of closing notices sent"
+        },
         "rx_packets": {
           "type": "integer",
           "minimum": 0,
@@ -310,6 +336,16 @@
           "type": "integer",
           "minimum": 0,
           "description": "Bytes of well-formed heartbeat datagrams received"
+        },
+        "rx_closing_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Well-formed closing notices received"
+        },
+        "rx_closing_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of well-formed closing notices received"
         },
         "rx_other_packets": {
           "type": "integer",
@@ -450,6 +486,26 @@
           "type": "integer",
           "minimum": 0,
           "description": "Messages ended because the peer started a new run before confirming them (outcome unknown)"
+        },
+        "messages_refused_by_peer": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages ended because the peer was closing and refused them (known not delivered: the peer did not store them)"
+        },
+        "messages_refused_closing": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data datagrams of new messages refused while this instance is closing: not stored, not confirmed (a retransmission counts again)"
+        },
+        "peers_refused_closing": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Datagrams from an address with no peer record dropped while this instance is closing: no record is made, nothing is sent"
+        },
+        "messages_dropped_at_stop": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Confirmed messages still in the delivery queue when stop() ran out of time for the application: dropped, never returned by receive()"
         },
         "messages_datagram_exceeds_mtu": {
           "type": "integer",

@@ -67,6 +67,10 @@ inline void count_tx(atomic_counters& c, pkt_class cls, uint64_t bytes)
             add(c.tx_heartbeat_packets);
             add(c.tx_heartbeat_bytes, bytes);
             break;
+        case pkt_class::closing:
+            add(c.tx_closing_packets);
+            add(c.tx_closing_bytes, bytes);
+            break;
         default:
             break;
     }
@@ -89,6 +93,10 @@ inline void count_rx(atomic_counters& c, pkt_class cls, malformed_reason why, ui
         case pkt_class::heartbeat:
             add(c.rx_heartbeat_packets);
             add(c.rx_heartbeat_bytes, bytes);
+            break;
+        case pkt_class::closing:
+            add(c.rx_closing_packets);
+            add(c.rx_closing_bytes, bytes);
             break;
         case pkt_class::other:
             add(c.rx_other_packets);

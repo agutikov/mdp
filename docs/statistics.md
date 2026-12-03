@@ -18,12 +18,18 @@ any thread at any time, also after `stop()`.
   are the sums over the peers (not the peer-only ones). Gauges that sit behind a lock are read under it; the others
   are mirrored by the thread that changes them.
 - **Packet classes.** A sent datagram is `data`, `confirmation` (service packet
-  with confirmation entries) or `heartbeat` (service packet with only the
-  watermark). A received datagram is one of those, `other` (service packet of an
+  with confirmation entries), `heartbeat` (service packet with only the
+  watermark) or `closing` (the notice of an instance that is stopping). A received datagram is one of those, `other` (service packet of an
   unknown type) or `malformed`. Hence
-  `tx_packets = tx_data + tx_confirmation + tx_heartbeat` and
-  `rx_packets = rx_data + rx_confirmation + rx_heartbeat + rx_other + rx_malformed`,
+  `tx_packets = tx_data + tx_confirmation + tx_heartbeat + tx_closing` and
+  `rx_packets = rx_data + rx_confirmation + rx_heartbeat + rx_closing + rx_other + rx_malformed`,
   and the same for bytes (whole datagrams, header included).
+- **Stopping** (see [api.md](api.md#stopping)): `messages_refused_closing` counts the data datagrams of new
+  messages refused while the instance is closing (not stored, not confirmed; a retransmission counts again),
+  `peers_refused_closing` the datagrams from an address with no peer record dropped meanwhile,
+  `messages_dropped_at_stop` the confirmed messages that were still queued when the application budget of
+  `stop()` ran out, and `messages_refused_by_peer` the messages this instance sent that a closing peer refused
+  (known not delivered; an outcome of its own next to confirmed, timed out and ended by a restart).
 - **Malformed** datagrams are counted by reason and dropped: `malformed_short_header`,
   `malformed_size_exceeds_datagram`, `malformed_confirmation_size`,
   `malformed_flags`, `malformed_checksum`, `malformed_id`,
@@ -132,9 +138,9 @@ receiver the distance of reordering, in `recovery`, per peer and for the instanc
   transmission: at least the retransmission timeout in force, `packet_retransmission_timeout` times 2 to the
   power of the number of earlier retransmissions (at most 6).
 - `retry_count`: one sample per message that reached an outcome at the sender (confirmed, timed out, ended by
-  a restart, a path that cannot carry a datagram): its retransmissions, the blocks of a larger message
+  a restart, a path that cannot carry a datagram, a refusal by a closing peer): its retransmissions, the blocks of a larger message
   together. The count of samples is `messages_confirmed_received + messages_timed_out +
-  messages_peer_restarted + messages_datagram_exceeds_mtu`; after a drain their sum is
+  messages_peer_restarted + messages_datagram_exceeds_mtu + messages_refused_by_peer`; after a drain their sum is
   `tx_decided_retransmission_packets`.
 - `block_retry_count`: one sample per transmitted block of such a larger message: how often it was sent again.
 - `recovery_time` (nanoseconds): one sample per recovery episode, from the first transmission of the first datagram

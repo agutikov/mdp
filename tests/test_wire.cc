@@ -218,7 +218,7 @@ static void validation()
     CHECK(why(raw::datagram(0x81 | 0x20, 0, raw::words({ 0 }).cspan())) == malformed_reason::flags);
     CHECK(why(raw::datagram(0x81 | 0x10, 0, raw::words({ 0 }).cspan())) == malformed_reason::flags);
     // unknown service type: class other, not inspected
-    CHECK(parse(raw::datagram(0x82, 0, {}).cspan(), false, true, B).cls == pkt_class::other);
+    CHECK(parse(raw::datagram(0x83, 0, {}).cspan(), false, true, B).cls == pkt_class::other);
     CHECK(parse(raw::datagram(0x8F, 0, raw::filled(3, 1).cspan()).cspan(), false, true, B).cls == pkt_class::other);
 
     // ids and sizes of data messages
@@ -250,11 +250,78 @@ static void validation()
     CHECK(why(raw::datagram(0, 1, {})) == malformed_reason::empty_message);
 }
 
+// The closing notice: a fixed vector (checksum computed independently with a bitwise CRC-32C), the round trip, and
+// every shape that is not one.
+static void closing_notice()
+{
+    // Notice of incarnation 0x102 that answers the run 7 of its reader and refuses the ids 5 and 9.
+    mdp::buffer vec = hex("820000000000000700000018000000009df44bad000000000000010204000000000000050400000000000009");
+    auto p = parse(vec.cspan(), false, true, B);
+    CHECK(p.cls == pkt_class::closing);
+    CHECK_EQ(p.closing_incarnation(), 0x102u);
+    CHECK_EQ(p.answers(), 7u);
+    std::vector<uint64_t> ids;
+    p.for_each_refused([&](uint64_t id) { ids.push_back(id); });
+    CHECK(ids == (std::vector<uint64_t>{ 5, 9 }));
+
+    mdp::buffer payload(24);
+    const uint64_t refused[] = { 5, 9 };
+    encode_closing(payload.span(), 0x102, refused);
+    header h;
+    h.flags = flag_service | service_closing;
+    h.id = 7;
+    h.size = 24;
+    std::array<std::byte, header_size> hb{};
+    encode_header(h, hb);
+    seal(hb, payload.cspan(), true);
+    CHECK(same(hb, mdp::buffer(vec.cspan().first(20))));
+    CHECK(same(payload.cspan(), mdp::buffer(vec.cspan().subspan(20))));
+
+    // A notice that names nothing is the incarnation word alone.
+    auto empty = raw::datagram(flag_service | service_closing, 0, raw::words({ 0x102 }).cspan());
+    p = parse(empty.cspan(), false, true, B);
+    CHECK(p.cls == pkt_class::closing);
+    CHECK_EQ(p.answers(), 0u);
+    p.for_each_refused([&](uint64_t) { CHECK(false); });
+
+    auto notice = [&](std::initializer_list<uint64_t> w, int64_t size = -1) {
+        return parse(raw::datagram(flag_service | service_closing, 0, raw::words(w).cspan(), size).cspan(), false, true, B);
+    };
+    const uint64_t refuse5 = make_entry(entry_refused, 5);
+    CHECK(notice({ 0x102, refuse5 }).cls == pkt_class::closing);
+    CHECK(notice({ 0 }).why == malformed_reason::flags);                                    // no incarnation
+    CHECK(notice({ uint64_t{ 1 } << 56 | 1 }).why == malformed_reason::flags);              // more than 56 bits
+    CHECK(notice({ 0x102, make_entry(entry_received, 5) }).why == malformed_reason::flags); // not a refusal
+    CHECK(notice({ 0x102, make_entry(entry_refused, 0) }).why == malformed_reason::id);
+    CHECK(notice({ 0x102, make_entry(entry_refused, id_limit + 1) }).why == malformed_reason::id);
+    CHECK(notice({ 0x102, 0 }).why == malformed_reason::flags); // an entry of type 0
+    CHECK(why(raw::datagram(flag_service | service_closing, 0, {})) == malformed_reason::confirmation_size);
+    CHECK(why(raw::datagram(flag_service | service_closing, 0, raw::filled(12, 1).cspan())) ==
+          malformed_reason::confirmation_size);
+    CHECK(why(raw::datagram(flag_service | service_closing, 0, raw::filled(B + 8, 1).cspan(), B + 8)) ==
+          malformed_reason::size_exceeds_datagram);
+    // as many ids as one block holds
+    std::vector<uint64_t> many(B / 8 - 1, refuse5);
+    mdp::buffer big(B);
+    encode_closing(big.span(), 0x102, std::vector<uint64_t>(many.size(), 5));
+    CHECK(parse(raw::datagram(flag_service | service_closing, 0, big.cspan()).cspan(), false, true, B).cls ==
+          pkt_class::closing);
+
+    // A refused entry belongs to a closing notice only: a confirmation that carries one is malformed.
+    auto bad_confirmation = raw::datagram(flag_service | service_confirmation, 0, raw::words({ 0, 0x102, refuse5 }).cspan());
+    CHECK(why(bad_confirmation) == malformed_reason::flags);
+    auto after_blocks = raw::confirmation(0, { make_entry(entry_blocks, 3), 0, make_entry(entry_refused, 5) }, 0);
+    auto q = parse(after_blocks.cspan(), false, true, B); // the entry after a bitmap is read by the walk, not here
+    CHECK(q.cls == pkt_class::confirmation);
+    CHECK(q.for_each_entry([](uint64_t) { return uint64_t{ 1 }; }, [](const entry_view&) {}) == walk::malformed);
+}
+
 int main()
 {
     crc_and_integers();
     incarnations();
     vectors();
     validation();
+    closing_notice();
     return CHECK_RESULT();
 }
