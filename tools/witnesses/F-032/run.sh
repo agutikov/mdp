@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# F-032 witness (against the current tree): the collectors' host window (`tools/collect/kernelnet.py`, `HostWindow`) reads
-# /proc/softirqs twice and sums the per-CPU counters before it subtracts. The kernel's counters are 32 bits wide, so when one CPU's
-# counter wraps inside the window the sum falls and the window's NET_RX count is negative (the run record then fails its schema:
-# `softirq.net_rx` below its minimum of 0). Canned /proc/softirqs texts (no host state is read for them): CPU0 at 4294967290 then 10
+# F-032 witness (against the current tree; its expected output records the fixed behaviour): the collectors' host window
+# (`tools/collect/kernelnet.py`, `HostWindow`) reads /proc/softirqs twice. The kernel's counters are 32 bits wide; the window is
+# the sum of the per-CPU differences modulo 2^32 (it was the difference of the sums, which is negative when one CPU's counter wraps
+# inside the window and made the run record fail its schema: `softirq.net_rx` below its minimum of 0). Canned /proc/softirqs texts (no host state is read for them): CPU0 at 4294967290 then 10
 # (a wrap: 16 softirqs ran), CPU1 at 100 then 150 (50 ran); the true count of the window is 66.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)

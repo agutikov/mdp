@@ -22,6 +22,9 @@ NAMES = {  # the collected names (snake case) of the kernel's
 }
 
 
+SOFTIRQ_WRAP = 1 << 32  # /proc/softirqs counts are unsigned int per CPU
+
+
 def parse_snmp(text):
     """{"Udp": {name: value}, "Ip": {...}} of the text of /proc/net/snmp."""
     out = {}
@@ -42,14 +45,15 @@ def snmp(pid=None):
 
 
 def softirqs():
-    """{"NET_RX": total, ...} over all CPUs from /proc/softirqs, or (None, reason)."""
+    """{"NET_RX": [count of CPU 0, CPU 1, ...], ...} from /proc/softirqs, or (None, reason). The kernel's counters are 32 bits wide:
+    a window is the sum of the per-CPU differences modulo 2^32, never a difference of sums (HostWindow.stop)."""
     text, why = common.read_text("/proc/softirqs")
     if text is None:
         return None, why
     out = {}
     for line in text.splitlines()[1:]:
         name, _, rest = line.partition(":")
-        out[name.strip()] = sum(int(x) for x in rest.split())
+        out[name.strip()] = [int(x) for x in rest.split()]
     return out, None
 
 
@@ -170,7 +174,7 @@ class HostWindow:
         if a["soft"] is None or b["soft"] is None:
             out["softirq"] = common.unavailable(a["soft_why"] or b["soft_why"])
         else:
-            d = {k: b["soft"][k] - a["soft"].get(k, 0) for k in b["soft"]}
+            d = {k: sum((y - x) % SOFTIRQ_WRAP for x, y in zip(a["soft"].get(k, []), v)) for k, v in b["soft"].items()}
             total = sum(d.values())
             sec = common.ok(net_rx=d.get("NET_RX", 0), net_tx=d.get("NET_TX", 0), total=total)
             if total > 0:

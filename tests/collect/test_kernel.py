@@ -113,6 +113,36 @@ class Parsers(unittest.TestCase):
         self.assertEqual(got["cache-misses"]["why"], "not supported")
 
 
+class SoftirqWindow(unittest.TestCase):
+    """The softirq count of a window is the sum of the per-CPU differences modulo 2^32: a wrapped CPU does not make it negative."""
+
+    def window(self, before, after):
+        texts = iter([before, after])
+        orig = common.read_text
+        common.read_text = lambda p: (next(texts), None) if p == "/proc/softirqs" else orig(p)
+        try:
+            w = kernelnet.HostWindow()
+            w.start()
+            return w.stop()["softirq"]
+        finally:
+            common.read_text = orig
+
+    def test_a_counter_that_wraps_inside_the_window(self):
+        head = "          CPU0       CPU1\n"
+        out = self.window(head + "    NET_RX:  4294967290        100\n    NET_TX:          0          0\n",
+                          head + "    NET_RX:         10        150\n    NET_TX:          0          0\n")
+        self.assertEqual(out["net_rx"], 16 + 50)
+        self.assertEqual(out["net_tx"], 0)
+        self.assertEqual(out["total"], 66)
+        self.assertEqual(out["net_rx_share"], 1.0)
+
+    def test_no_wrap(self):
+        head = "          CPU0       CPU1\n"
+        out = self.window(head + "    NET_RX:        100        200\n    TIMER:          5          5\n",
+                          head + "    NET_RX:        130        200\n    TIMER:         15         25\n")
+        self.assertEqual((out["net_rx"], out["total"]), (30, 60))
+
+
 class MissingSources(unittest.TestCase):
     def setUp(self):
         self.empty = tempfile.mkdtemp(prefix="no_tools_")
