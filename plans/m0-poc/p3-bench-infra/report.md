@@ -332,4 +332,8 @@ Moved up to the milestone ([m0-poc/README.md](../README.md), "From P3") and the 
 
 ## 9. Gate
 
-The closing commit's gate and the heavy suite: result follows in the next commit.
+The closing commit's gate and the heavy suite: `./run_tests.sh` on commit `cab465e` (the last before this line): the first take failed one test, `stop_sequence` under ASan, at
+`tests/test_stop.cc:190`, which is F-023 (the build's `testlog` kept the line); the second take passed every step ("all steps passed").
+Earlier takes of this stage found and fixed three things before that: `large` failed once on the oracle's order (F-025), and the new
+oracle test broke two rules of the gate (a byte vector, a finding id in a comment of a product file). `meson test -C build --suite heavy`
+on the same commit: 5 of 5 passed. A docs-only line after them runs `tools/release_voice.sh` and the generators' `--check`.
