@@ -605,9 +605,9 @@ def decided_counters_consistent(run):
         if not p["s"]["drain_completed"]:
             continue
         # a batch that stop() interrupts between the decision and the kernel call leaves its datagrams unsent: an idle
-        # sender's batch is a heartbeat and a confirmation
+        # sender's batch holds the service datagrams of every peer, a heartbeat, a confirmation and a closing notice each
         kernel = c["tx_decided_packets"] - c["filter_tx_dropped"] + c["filter_duplicated"]
-        if not (0 <= kernel - c["tx_packets"] <= 2):
+        if not (0 <= kernel - c["tx_packets"] <= 3 * max(1, len(p["s"]["stats"]["peers"]))):
             bad.append("%s: %d datagrams sent, %d decided, %d dropped and %d duplicated by the filter" %
                        (p["name"], c["tx_packets"], c["tx_decided_packets"], c["filter_tx_dropped"], c["filter_duplicated"]))
         if not (c["filter_tx_dropped"] or c["filter_duplicated"] or c["filter_delayed"] or c["filter_corrupted"]):

@@ -1,7 +1,7 @@
 # F-018 — `decided_counters_consistent` fails now and then in the ASan build (`three_to_one`)
 
-**Kind:** test sensitivity (not a wrong answer of the library). **Status:** filed in P2-S7 (found by the gate of the
-closing commit), fix in the next commit, then a regression row ([regressions.md](regressions.md)).
+**Kind:** test sensitivity (not a wrong answer of the library). **Status:** fixed in P2-S7 (found by the gate of the
+closing commit), regression ([regressions.md](regressions.md)).
 
 `tests/metrics/metric_checks.py`, check `decided_counters_consistent`: the datagrams a peer handed to the kernel
 (`tx_packets`) may fall short of those it decided to send (`tx_decided_packets`, before the packet filter) by at most 2,
@@ -26,5 +26,5 @@ exists; the earlier gates passed by chance. Nothing is lost: the counters of the
 the stop did not let go out is, by definition, not sent).
 
 **Fix.** The bound follows the number of peers of the instance: `3 * peers` (heartbeat, confirmation, closing notice).
-The self-test `metrics_selftest` keeps a violation that the check must still catch (a datagram count off by more than
-the bound).
+The self-test `metrics_selftest` still breaks the check (a decided datagram not counted, `drop_4k`), and ten runs of
+`meson test -C build/asan metrics_runs` after the change all passed.
