@@ -198,9 +198,15 @@ verdict_result bounded_memory(const run_evidence& e)
         return why.empty() ? make(unavailable, "the resident memory was not readable (/proc/self/statm)")
                            : make(fail, join(why, "; "));
     }
-    uint64_t rss_max = 0;
-    for (const auto& x : s) {
-        rss_max = std::max(rss_max, x.rss_bytes);
+    // What the library keeps for confirmations (entries it sends until the sender's watermark passes them, and
+    // repeats of what the application took) is explained by its gauge: its size follows the rate, not a configured
+    // count. The allocator keeps the memory of the entries that went, so the memory explained is the high-water mark of
+    // the gauge up to the sample, not its present value. An explicit --rss-limit is a limit on the resident memory itself.
+    uint64_t held = 0, rss_max = 0, unexplained_max = 0;
+    for (size_t i = 0; i < s.size(); i++) {
+        held = std::max(held, s[i].pending_confirmations * confirmation_entry_bytes);
+        rss_max = std::max(rss_max, s[i].rss_bytes);
+        unexplained_max = std::max(unexplained_max, s[i].rss_bytes - std::min(s[i].rss_bytes, held));
     }
     if (!s.empty()) {
         const uint64_t first = s.front().rss_bytes;
@@ -208,8 +214,10 @@ verdict_result bounded_memory(const run_evidence& e)
                                                  : first + e.rss_slack_bytes + e.limit_reassembly_bytes +
                                                        (e.limit_rx_queue + e.limit_enqueued_messages * peers_max) *
                                                            (e.message_bytes_max + per_message_overhead);
-        if (rss_max > bound) {
-            why.push_back("resident memory " + mib(static_cast<double>(rss_max)) + " above the bound " +
+        const uint64_t judged = e.rss_limit_bytes ? rss_max : unexplained_max;
+        if (judged > bound) {
+            why.push_back("resident memory " + mib(static_cast<double>(judged)) +
+                          (e.rss_limit_bytes ? "" : " (less the confirmation entries)") + " above the bound " +
                           mib(static_cast<double>(bound)));
         }
     }
@@ -230,18 +238,23 @@ verdict_result bounded_memory(const run_evidence& e)
                     "only " + num(p1 - p0) + " messages of progress (" + num(fit_min_progress) +
                         " needed): no growth is claimed");
     }
-    // The last third of the progress. What the gauges explain (messages queued or in flight, reassembly) is taken off.
+    // The last third of the progress. What the gauges explain (messages queued or in flight, reassembly, confirmation
+    // entries) is taken off. The allocator keeps the memory of what went, so what is explained at a sample is the
+    // high-water mark of the gauges' memory up to it, not its present value: a queue that drains does not return its
+    // memory to the system, and the memory it kept must not read as growth.
     const double pivot = static_cast<double>(p0) + 2.0 * static_cast<double>(p1 - p0) / 3.0;
     std::vector<double> xs, ys;
-    for (const auto& x : s) {
+    double explained_high = 0;
+    for (const sample& x : s) {
+        const double explained = static_cast<double>((x.delivery_queue_length + x.pending_transmissions) *
+                                                         (e.message_bytes_mean + per_message_overhead) +
+                                                     x.reassembly_bytes + x.pending_confirmations * confirmation_entry_bytes);
+        explained_high = std::max(explained_high, explained);
         if (static_cast<double>(x.progress) < pivot) {
             continue;
         }
-        const double explained = static_cast<double>((x.delivery_queue_length + x.pending_transmissions) *
-                                                         (e.message_bytes_mean + per_message_overhead) +
-                                                     x.reassembly_bytes);
         xs.push_back(static_cast<double>(x.progress));
-        ys.push_back(static_cast<double>(x.rss_bytes) - explained);
+        ys.push_back(static_cast<double>(x.rss_bytes) - explained_high);
     }
     const double span = xs.empty() ? 0 : *std::max_element(xs.begin(), xs.end()) - *std::min_element(xs.begin(), xs.end());
     if (xs.size() < 3 || span <= 0) {

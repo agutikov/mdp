@@ -40,7 +40,8 @@ CHECKS = {}  # id -> (function, kind)  kind: "run" or "predicate"
 NEEDS_ALLOCATION_BUILD = {"allocations_per_message_consistent"}  # applies only to a run with the counter preloaded
 
 EXTERNAL = {"percentile_reference": "metrics_histogram", "histogram_concurrent": "timing", "off_mode_no_allocation": "timing_alloc",
-            "verdict_rules": "verdicts", "verdict_fixtures": "verdict_fixtures", "verdict_mutations": "mutation"}
+            "verdict_rules": "verdicts", "verdict_fixtures": "verdict_fixtures", "verdict_mutations": "mutation",
+            "confirmation_cost": "confirmation_cost"}
 
 
 class NotApplicable(Exception):

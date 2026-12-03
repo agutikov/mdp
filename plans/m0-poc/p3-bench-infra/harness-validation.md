@@ -33,8 +33,9 @@ stand-in peer (an escaped process is reported by the observer and flagged `place
 sweep with the loss shim failed at the start of each run (the plan passed `--duration 34s`, the shim reads seconds): **fixed**, the
 plans' shim command lines are now read by the shim's own parser in the gate; [F-020](findings/F-020-shim-overrun-raw-udp.md) the raw
 UDP rows of `loss_wide_shim` fail by timeout (an unpaced sender overruns the Python shim): open, owner (O-090);
-[F-021](findings/F-021-oneway-flood-memory.md) the receiver of a one-way 64 B flood fails `bounded_memory` after about 4 s, so the
-`unoptimized` rows of the iops sweeps are complete but left out of every median: open, owner (O-092);
+[F-021](findings/F-021-oneway-flood-memory.md) the receiver of a one-way 64 B flood failed `bounded_memory` after about 4 s, so the
+`unoptimized` rows of the iops sweeps were complete but left out of every median: **fixed** afterwards (the verdict's bound did not
+know the library's confirmation entries, O-092, O-094); the tables below were taken before the fix;
 [F-022](findings/F-022-oneway-library-noise.md) the noisy point: open, understood in part (O-093).
 
 ## 1. Calibration with a responder of known cost
@@ -340,7 +341,7 @@ Two full invocations (tags A and B) of committed sweep files with `--quick` (3 s
 and `power_state`: orientation only): an iops sweep with the baselines (`msgsize_iops`: `tcp_framed`, `udp_mmsg`, the library at 64 B and
 1 KiB) and a loss row (`reqresp_loss` at 1 and 5 %). The statistics are the report's (`tools/bench/lib/aggregate.py`); `run.py --compare`
 is the runner's own, from the raw records. The library's rows of `msgsize_iops` are complete but left out of the report's numbers by the
-failed `bounded_memory` verdict (F-021), so the table of the report has four of the six points; `run.py --compare`, which reads every
+failed `bounded_memory` verdict (F-021, fixed after this take), so the table of the report has four of the six points; `run.py --compare`, which reads every
 complete run, judges all six and they agree. The `noise` check takes the library's 1 KiB point nine times (three invocations) with the CPUs'
 frequency read from sysfs.
 

@@ -116,6 +116,7 @@ EXTERNAL_DOCS = {
     "verdict_rules": "Every rule of the run verdicts fails alone on constructed evidence, the memory and clock series are judged as specified, the same run at another speed gives the same verdicts, and the receiver's accounting agrees with the oracle on seeded fault patterns.",
     "verdict_fixtures": "The verdicts on recorded runs of mdp_peer, including leaking, stalled, corrupting and duplicating ones, and on those runs seen slower or faster, with a clock step, with a series cut short or a limit broken; verify_run.py on files.",
     "verdict_mutations": "Each mutation of a -Dmutations=true build (skip dedup, corrupt a byte after the checksum, leak a buffer per message, stall the drain) is caught by the verdict meant for it and only by plausible others, and the run is ineligible; the same build unmutated, and every scenario, pass.",
+    "confirmation_cost": "A confirmation entry of the receiver window (a message received, a message taken by the application) is two nodes of 56 bytes, 64 each in the allocator: the number the bounded-memory verdict explains the memory of the entries with.",
     "off_mode_no_allocation": "Recording a sample or a trace record allocates nothing, and the library's timing sites make exactly the allocations they make with the timing off.",
 }
 

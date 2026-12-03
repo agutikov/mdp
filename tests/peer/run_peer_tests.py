@@ -411,6 +411,21 @@ def loss_matrix_heavy():
         check(len(digests) == 1, "loss matrix seed %d: faults changed the delivered set: %s" % (seed, digests))
 
 
+@heavy
+def oneway_flood_memory():
+    """A one-way flood of 64-byte messages, unpaced, long enough for the confirmation entries of the receiver to reach
+    their plateau (they follow the rate of the sender for a few seconds, see the bounded-memory verdict): the receiver's
+    memory verdict passes, the run is eligible. By count of messages, not time; heavy because the flood takes seconds."""
+    r = receiver("flood_r", 1)
+    s = run_peer("flood_s", ["--dest", r.dest(), "--count", "3000000", "--size", "64", "--seed", "1"])
+    r.wait()
+    clean(s, "flood sender")
+    clean(r, "flood receiver")
+    doc = json.load(open(r.verdicts))
+    check(doc["verdicts"]["bounded_memory"]["status"] == "pass", "flood: bounded_memory %s" % doc["verdicts"]["bounded_memory"])
+    check(r.summary["rx_verified"] == 3000000, "flood: every message verified")
+
+
 @scenario
 def seeds():
     digests = []

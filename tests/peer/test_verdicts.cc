@@ -284,6 +284,17 @@ void memory_series()
     // the same growth with the queue holding the messages: explained by the gauge (4096 + 256 bytes each), passes
     auto queued = make([](uint64_t i) { return 20 * MiB + i * 1000 * (4096 + 256); }, [](uint64_t i) { return i * 1000; });
     CHECK_EQ(status(evaluate(queued), "bounded_memory"), "pass");
+    // a queue that fills and then drains while the allocator keeps its memory: the high-water mark explains it, not
+    // the present length (the same run that kept the memory and leaked on top is still found)
+    auto drained = make([](uint64_t i) { return 20 * MiB + std::min<uint64_t>(i, 30) * 1000 * (4096 + 256); },
+                        [](uint64_t i) { return i <= 30 ? i * 1000 : (i < 40 ? 30000 : 0); });
+    CHECK_EQ(status(evaluate(drained), "bounded_memory"), "pass");
+    auto drained_leak = make(
+        [](uint64_t i) {
+            return 20 * MiB + std::min<uint64_t>(i, 30) * 1000 * (4096 + 256) + (i > 40 ? (i - 40) * 1000 * 4096 : 0);
+        },
+        [](uint64_t i) { return i <= 30 ? i * 1000 : (i < 40 ? 30000 : 0); });
+    CHECK_EQ(status(evaluate(drained_leak), "bounded_memory"), "fail");
     // a leak that stops in the first two thirds is not growth of the last third
     auto stopped = make([](uint64_t i) { return 20 * MiB + std::min<uint64_t>(i, 30) * 4 * MiB; }, none);
     CHECK_EQ(status(evaluate(stopped), "bounded_memory"), "pass");
@@ -293,6 +304,33 @@ void memory_series()
         late.series[i].progress = late.series[50].progress + (i - 50); // a message or so more
     }
     CHECK_EQ(status(evaluate(late), "bounded_memory"), "fail");
+
+    // The library's confirmation entries (confirmation_entry_bytes each) follow the rate of the sender, not a configured
+    // count: the gauge rises over the first half, stays, and falls over the last third (the flood ends), while the
+    // allocator keeps the memory. The entries explain the memory (the hard bound included: it is far above the
+    // configured limits); the same shape without the gauge is a failure, and a leak on top of it is still found.
+    auto confirmations = [&](auto leak_bytes_per_message, bool with_gauge) {
+        auto e = make(
+            [&](uint64_t i) {
+                return 6 * MiB + std::min<uint64_t>(i, 30) * 50000 * confirmation_entry_bytes +
+                       leak_bytes_per_message * (i > 40 ? (i - 40) * 1000 : 0);
+            },
+            none);
+        e.message_bytes_mean = e.message_bytes_max = 64; // a flood of small messages: the hard bound is about 87 MiB
+        for (uint64_t i = 0; i < 60 && with_gauge; i++) {
+            e.series[i].pending_confirmations = i <= 30 ? i * 50000 : (i < 40 ? 1'500'000 : 1'500'000 - (i - 40) * 20000);
+        }
+        return e;
+    };
+    CHECK_EQ(status(evaluate(confirmations(0, true)), "bounded_memory"), "pass");
+    CHECK_EQ(status(evaluate(confirmations(0, false)), "bounded_memory"), "fail");
+    auto leaking = evaluate(confirmations(4096, true));
+    CHECK_EQ(status(leaking, "bounded_memory"), "fail");
+    CHECK(verdict_by_name(leaking.verdicts, "bounded_memory").detail.find("grows") != std::string::npos);
+    // an explicit limit on the resident memory is a limit on the memory itself, the entries included
+    auto limited = confirmations(0, true);
+    limited.rss_limit_bytes = 100 * MiB;
+    CHECK_EQ(status(evaluate(limited), "bounded_memory"), "fail");
 
     // The slack is the stated one: growth just under it passes, just over fails.
     auto edge = [&](uint64_t bytes_in_third) {

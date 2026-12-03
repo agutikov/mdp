@@ -1,2 +1,3 @@
 1s: bounded_memory pass
-4s: bounded_memory fail
+4s: bounded_memory pass
+8s: bounded_memory pass

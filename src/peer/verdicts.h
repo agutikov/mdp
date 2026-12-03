@@ -96,11 +96,17 @@
     X(delivery_queue_length, u, "Gauge delivery_queue_length") \
     X(incomplete_messages, u, "Gauge incomplete_messages") \
     X(reassembly_bytes, u, "Gauge reassembly_bytes") \
+    X(pending_confirmations, u, "Gauge pending_confirmations (all peers): the entries the library keeps to confirm what it received and to repeat what the application took") \
     X(peers, u, "Peers of the instance")
 
 // clang-format on
 
 namespace peer {
+
+// What one confirmation entry of the library costs in memory, bytes (see the page of the verdicts): the library keeps a
+// node in an ordered map by id and one in an ordered set by due time, each 56 bytes asked of the allocator, which
+// hands out 64. `confirmation_cost` (tests) holds this number to the library's own structure.
+constexpr uint64_t confirmation_entry_bytes = 128;
 
 struct sample
 {

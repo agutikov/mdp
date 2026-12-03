@@ -85,4 +85,5 @@ A status is one of `pass`, `fail`, `unavailable` (could not be judged: nothing i
 | `delivery_queue_length` | integer | Gauge delivery_queue_length |
 | `incomplete_messages` | integer | Gauge incomplete_messages |
 | `reassembly_bytes` | integer | Gauge reassembly_bytes |
+| `pending_confirmations` | integer | Gauge pending_confirmations (all peers): the entries the library keeps to confirm what it received and to repeat what the application took |
 | `peers` | integer | Peers of the instance |

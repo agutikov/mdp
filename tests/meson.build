@@ -58,6 +58,14 @@ test('timing', executable('test_timing', 'test_timing.cc',
         dependencies : external_deps + [mdp_dep]),
     timeout : 300)
 
+# What a confirmation entry costs in memory, the number the bounded-memory verdict of mdp_peer explains the receiver's
+# memory with (this executable replaces operator new with a counting one).
+test('confirmation_cost', executable('test_confirmation_cost', 'test_confirmation_cost.cc',
+        include_directories : [inc, tests_inc, internal_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep, peer_common_dep]),
+    timeout : 60)
+
 # The timing code allocates nothing per sample, and the library makes the same allocations with the timing on
 # or off (this executable replaces operator new with a counting one).
 test('timing_alloc', executable('test_timing_alloc', 'test_timing_alloc.cc',
@@ -152,6 +160,12 @@ test('bench_runner', find_program('python3'), timeout : 600,
 test('peer_loss_heavy', find_program('python3'), timeout : 3600, suite : ['heavy'],
     args : [files('peer/run_peer_tests.py'), mdp_peer_exe,
             files('../docs/peer-summary-schema.json'), files('../docs/stats-schema.json'), '--only', 'loss_matrix_heavy'],
+    depends : [mdp_peer_exe])
+
+# A one-way flood of 64-byte messages: the receiver's memory verdict passes: meson test -C build --suite heavy
+test('peer_flood_heavy', find_program('python3'), timeout : 3600, suite : ['heavy'],
+    args : [files('peer/run_peer_tests.py'), mdp_peer_exe,
+            files('../docs/peer-summary-schema.json'), files('../docs/stats-schema.json'), '--only', 'oneway_flood_memory'],
     depends : [mdp_peer_exe])
 
 # Metric catalogue (docs/metrics/): the invariant checks. metrics_selftest breaks counters of

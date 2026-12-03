@@ -512,6 +512,7 @@
               "delivery_queue_length",
               "incomplete_messages",
               "reassembly_bytes",
+              "pending_confirmations",
               "peers"
             ],
             "properties": {
@@ -553,6 +554,11 @@
               "reassembly_bytes": {
                 "type": "integer",
                 "description": "Gauge reassembly_bytes",
+                "minimum": 0
+              },
+              "pending_confirmations": {
+                "type": "integer",
+                "description": "Gauge pending_confirmations (all peers): the entries the library keeps to confirm what it received and to repeat what the application took",
                 "minimum": 0
               },
               "peers": {

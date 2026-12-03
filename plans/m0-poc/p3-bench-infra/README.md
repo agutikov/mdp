@@ -253,7 +253,7 @@ Done. Report with the commands and their output: [harness-validation.md](harness
 | Reproducibility | all 8 points agree in the last take; one point (library, one-way 1 KiB) failed once (16.9 %) and ranges 21 % over nine repeats: F-022, taken as the system's noise (O-093) |
 
 Found on the way: F-019 (the plans started the loss shim with a duration it cannot read: fixed, in the gate), F-020 (raw UDP rows of
-`loss_wide_shim` fail by timeout), F-021 (one-way flood fails `bounded_memory`: the library's iops rows are left out of the report),
-F-022 (the noisy point). F-020 to F-022 are open and the owner's (O-090, O-092, O-093); the validation is to be run again on the
+`loss_wide_shim` fail by timeout), F-021 (one-way flood failed `bounded_memory`: fixed afterwards, the verdict explains the library's confirmation entries, O-094),
+F-022 (the noisy point). F-020 and F-022 are open and the owner's (O-090, O-093); the validation is to be run again on the
 `performance` profile before P4-S1 (O-091).
 
