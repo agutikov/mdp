@@ -15,6 +15,7 @@ present in a run or unavailable with a reason.
 Read-only: reads run.json and the catalogue pages; writes nothing.
 """
 import argparse
+import csv
 import glob
 import json
 import os
@@ -22,7 +23,7 @@ import re
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-STRUCTURAL = {"latency", "queue_wait", "confirm", "network", "receive_wait", "count", "trace", "capacity", "records", "overwritten",
+STRUCTURAL = {"latency", "queue_wait", "confirm", "network", "receive_wait", "count", "trace",
               "threads", "series", "peers", "latency_histograms", "recovery_histograms", "message_trace_capacity", "mode", "verify",
               "progress", "peers", "limit_rx_queue", "recovery"}
 
@@ -71,10 +72,31 @@ def flat_of(peer):
     for n, v in st.get("recovery", {}).items():
         out.setdefault(n, v)
     for n, v in st.get("trace", {}).items():
-        out.setdefault("trace_" + n, v)
+        out.setdefault(n, v)
+    for n, v in st.get("latency", {}).get("confirm", {}).items():
+        out.setdefault(n, v)  # count, sum_ns, p50_ns ... of the first histogram, for the pages that name the columns
     for n, v in c.items():
         if isinstance(v, dict) and v.get("available") is False:
             out.setdefault(n, v)
+    return out
+
+
+def series_rates(run_dir, name):
+    """Rates and peaks the summary does not hold, from the peer's instance rows of series.csv (docs/run-record.md): the change of a
+    counter from the first to the last sample over the time between them, and the highest sampled value of each gauge."""
+    path = os.path.join(run_dir, "series.csv")
+    if not os.path.exists(path):
+        return None
+    rows = [r for r in csv.DictReader(open(path)) if r["run_peer"] == name and r["scope"] == "instance"]
+    if len(rows) < 2:
+        return None
+    dt = (float(rows[-1]["t_ms"]) - float(rows[0]["t_ms"])) / 1000.0
+    out = {"samples": len(rows), "seconds": dt}
+    if dt > 0:
+        for c in ("tx_bytes", "rx_bytes", "sendmmsg_calls", "recvmmsg_calls"):
+            out[c + "_per_s"] = (float(rows[-1][c]) - float(rows[0][c])) / dt
+    for g in ("pending_transmissions", "pending_confirmations", "incomplete_messages", "reassembly_bytes", "delivery_queue_length"):
+        out[g + "_sampled_max"] = max(float(r[g]) for r in rows)
     return out
 
 
@@ -99,11 +121,13 @@ def pages():
         for line in open(path):
             m = re.match(r"### `(\w+)`", line)
             if m:
-                cur = {"page": nn, "metric": m.group(1), "names": [], "status": "", "headline": False}
+                cur = {"page": nn, "metric": m.group(1), "names": [], "status": "", "headline": False, "checks": []}
                 metrics.append(cur)
             elif cur is not None:
                 if line.startswith("- **Names:**"):
                     cur["names"] = re.findall(r"`(\w+)`", line)
+                elif line.startswith("- **Check:**"):
+                    cur["checks"] = re.findall(r"`(\w+)`", line)
                 elif line.startswith("- **Status:**"):
                     cur["status"] = line.split("**Status:**")[1].strip()
                 elif line.startswith("- **Headline:**"):
@@ -132,11 +156,17 @@ def main():
         names = [n for n in m["names"] if n not in STRUCTURAL or isinstance(flat.get(n), dict)]
         found = [(n, flat[n]) for n in names if n in flat]
         head = "%s %s%s [%s]" % (m["page"], m["metric"], " (headline)" if m["headline"] else "", m["status"])
+        if not m["names"]:
+            print("%s: no field of its own (a property of the other metrics' percentiles; held by %s)" % (head, ", ".join(m["checks"])))
+            continue
         if not found:
             absent.append(m["metric"])
             print("%s: not in this run (%s)" % (head, "no field of the page is in the record of this peer"))
             continue
         print("%s: %s" % (head, ", ".join("%s=%s" % (n, fmt(v)) for n, v in found)))
+    sr = series_rates(a.run_dir, peer["name"])
+    if sr and (not a.page or {"01", "10", "08"} & set(a.page)):
+        print("from series.csv (instance rows of this peer): " + ", ".join("%s=%s" % (k, fmt(v)) for k, v in sr.items()))
     if absent:
         print("not in this peer's record: %s" % ", ".join(absent))
     return 0

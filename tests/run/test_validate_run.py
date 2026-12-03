@@ -297,5 +297,32 @@ class Documentation(unittest.TestCase):
             docs.of("pid", "collectors.process")
 
 
+class MetricsTable(unittest.TestCase):
+    """tools/metrics_table.py reads every metric of the catalogue from a peer of a run record: the committed example gives a
+    line for each, and a figure the collectors could not take is printed as unavailable with its reason, not as a number."""
+
+    def run_table(self, peer, run_dir=EXAMPLE):
+        import subprocess
+        p = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "metrics_table.py"), run_dir, "--peer", peer],
+                           capture_output=True, text=True, check=True)
+        return p.stdout.splitlines()
+
+    def test_every_metric_has_a_line(self):
+        index = read(os.path.join(ROOT, "docs", "metrics", "README.md"))
+        metrics = re.findall(r"^\| \[`(\w+)`\]", index, re.M)
+        self.assertGreater(len(metrics), 60)
+        for peer in ("sender", "receiver"):
+            lines = self.run_table(peer)
+            for m in metrics:
+                self.assertTrue(any(re.match(r"\d\d %s( |:)" % m, line) for line in lines), "%s at %s" % (m, peer))
+            self.assertFalse([line for line in lines if "not in this run" in line], peer)
+
+    def test_unavailable_is_not_a_number(self):
+        lines = self.run_table("sender")
+        alloc = [line for line in lines if line.startswith("08 allocations")][0]
+        self.assertIn("unavailable (", alloc)
+        self.assertNotIn("allocations=0", alloc)
+
+
 if __name__ == "__main__":
     unittest.main()
