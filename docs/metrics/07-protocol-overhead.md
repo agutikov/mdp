@@ -14,7 +14,7 @@ The packet classes are the ones the library counts (data, confirmation, heartbea
 
 ### `header_overhead`
 
-Share of the bytes sent that are data datagram headers: $H \cdot \text{tx\_data\_packets} / \text{tx\_bytes}$. The headers of confirmations and heartbeats are in their own parts.
+Share of the bytes sent that are data datagram headers: $H \cdot \text{tx\_data\_packets} / \text{tx\_bytes}$. The headers of confirmations and heartbeats are in their own parts; the closing notices of a context that is stopping (`tx_closing_bytes`) are the last part of `tx_bytes`.
 
 - **Unit:** share (0 to 1)
 - **Measured:** library

@@ -516,7 +516,7 @@ def overhead_decomposition(run):
             bad.append("%s: data bytes %d below %d header bytes" % (w, c["tx_data_bytes"], HEADER * c["tx_data_packets"]))
             continue
         parts = {"payload": payload, "header": HEADER * c["tx_data_packets"], "confirmation": c["tx_confirmation_bytes"],
-                 "heartbeat": c["tx_heartbeat_bytes"]}
+                 "heartbeat": c["tx_heartbeat_bytes"], "closing": c.get("tx_closing_bytes", 0)}
         if sum(parts.values()) != c["tx_bytes"]:
             bad.append("%s: parts %s do not sum to tx_bytes %d" % (w, parts, c["tx_bytes"]))
         shares = [v / c["tx_bytes"] for v in parts.values()]
