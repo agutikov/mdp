@@ -1,0 +1,45 @@
+# Class `iops`
+
+Sweeps of this class only: a class has its own primary metric (`messages_per_s`) and its own axes; the classes `reqresp`, `iops` and `bulk` never share a table cell or an axis.
+
+> **ORIENTATION ONLY: at least one run in the numbers below was taken off mains power or outside the performance profile, or with the --quick override. These are not results.**
+
+## Environment fingerprint
+
+What the runs in the numbers ran on.
+
+| field | value |
+| --- | --- |
+| kernel | 7.3.4-3-MANJARO |
+| cpu | Intel(R) Core(TM) i9-14900HX, 32 logical |
+| governor | powersave x32 |
+| power | profile performance, mains on |
+| build | release O3 |
+| interfaces | lo mtu 65536 |
+| label | measurement host: AC power, profile=performance, governor=powersave |
+| commit | 382614a50500, a1763310baf1 |
+| runs | 149 |
+
+## cores_iops
+
+Parameter `cores`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [cores_iops.md](cores_iops.md).
+
+| cores | iperf_tcp | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- | --- |
+| 1 | - | 336356 (2.4%)* | 406789 (1.7%)* | 189276 (4.8%)* |
+| 2 | - | 479078 (4.5%)* | 710682 (0.6%)* | 334595 (9.5%)* |
+| 4 | - | 488517 (2.5%)* | 724395 (0.7%)* | 343602 (5.5%)* |
+| 8 | - | 490199 (3.4%)* | 721676 (0.9%)* | 349296 (0.5%)* |
+| unrestricted | - | 488042 (4.5%)* | 722779 (2.4%)* | 340962 (5.5%)* |
+
+## msgsize_iops
+
+Parameter `size`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [msgsize_iops.md](msgsize_iops.md).
+
+| size | iperf_tcp | iperf_udp | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- | --- | --- |
+| 64B | - | - | 616642 (2.1%)* | 986950 (3.8%)* | 425041 (1.3%)* |
+| 128B | - | - | 598240 (5.9%)* | 960246 (4.8%)* | 424594 (0.5%)* |
+| 256B | - | - | 580269 (3.7%)* | 918280 (3.8%)* | 421134 (0.9%)* |
+| 512B | - | - | 527472 (2.7%)* | 857205 (2.0%)* | 407640 (1.1%)* |
+| 1KiB | - | - | 467921 (2.3%)* | 696561 (1.1%)* | 341858 (4.6%)* |

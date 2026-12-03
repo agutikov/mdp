@@ -304,7 +304,7 @@ def test_files():
 
 
 def test_power_label(tmp):
-    """The label and the runner's reading of one state agree (F-028): the governor counts, as it does for the runner."""
+    """The label and the runner's reading of one state agree: the governor counts, as it does for the runner."""
     from lib import hostenv
     sysr = os.path.join(tmp, "sys-power")
 

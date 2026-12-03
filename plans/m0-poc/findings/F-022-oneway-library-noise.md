@@ -27,3 +27,9 @@ cores kept free of other work (O-091).
 not 10 %; P4-S1's measured floor replaces the sweep's limit (O-085) and should be taken per point from repeats of more than three and
 from the CPU time per message where the rate is the noisy figure. The sweep limit of `msgsize_iops` (10 %) is not met at this point on
 this host.
+
+**P4-S1 (profile `performance`, governor `powersave`, EPP `performance`; orientation only, O-100).** Not reproduced: three takes of
+`validate.py noise` (nine repeats each) gave a range / median of 5.7, 8.7 and 6.0 % (a fourth stopped at F-029) with the mean frequency
+of the CPUs at 4.16 to 4.39 GHz, and the five repeats of the full `msgsize_iops` sweep 4.6 %. The point is listed in `results/noise.json`
+with its own bound (9 %); the finding stays open, because one host state and three takes do not show that the cause is gone.
+Commands and tables: [results/env.md](../../../results/env.md), section 7.
