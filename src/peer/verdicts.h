@@ -84,7 +84,7 @@
     X(rss_available, b, "The resident memory was readable (/proc/self/statm); false: rss_bytes of the samples are 0 and mean nothing")
 
 // X(name, type, description): one sample of the series; taken every 256 messages of progress (or at the latest
-// every 50 ms), at most 4096 kept (the oldest half is thinned when full).
+// every 50 ms), fewer than 4096 kept (every second sample is dropped when full, and the stride doubles).
 #define MDP_SAMPLE_FIELDS(X) \
     X(mono_ns, u, "Monotonic clock, nanoseconds") \
     X(real_ns, u, "Real-time clock, nanoseconds since the epoch, read between two reads of the monotonic clock") \

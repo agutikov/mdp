@@ -5,6 +5,7 @@
 #include "oracle/oracle.h"
 
 #include "payload.h"
+#include "series.h"
 #include "verdicts.h"
 #include "verifier.h"
 
@@ -362,6 +363,39 @@ void json_round_trip()
     CHECK(!error.empty());
 }
 
+// The recorder keeps a fixed number of samples, thins the oldest half when full, and reads real clocks and memory.
+void series_recording()
+{
+    uint64_t rss = 0;
+    CHECK(read_resident_bytes(rss));
+    CHECK(rss > 0);
+    uint64_t m1 = 0, r1 = 0, m2 = 0, r2 = 0;
+    read_clocks(m1, r1);
+    read_clocks(m2, r2);
+    CHECK(m2 >= m1);
+    CHECK(r1 > 1'600'000'000'000'000'000ull); // after 2020, in nanoseconds
+    CHECK(r2 + 5'000'000'000ull > r1 && r1 + 5'000'000'000ull > r2);
+
+    series_recorder rec;
+    mdp::stats st;
+    const uint64_t base_stride = rec.stride();
+    for (uint64_t i = 0; i < 3 * series_recorder::capacity; i++) {
+        st.gauges.delivery_queue_length = i;
+        rec.take(i * 1024, st);
+        CHECK(rec.samples().size() < series_recorder::capacity);
+    }
+    CHECK(rec.stride() > base_stride);
+    CHECK(rec.rss_available());
+    const auto& s = rec.samples();
+    CHECK_EQ(s.front().progress, uint64_t{ 0 }); // the first sample is kept
+    for (size_t i = 1; i < s.size(); i++) {
+        CHECK(s[i].progress > s[i - 1].progress);
+        CHECK(s[i].mono_ns >= s[i - 1].mono_ns);
+        CHECK(s[i].rss_bytes > 0);
+    }
+    CHECK(s.back().progress >= 2 * series_recorder::capacity * 1024); // and the recent ones
+}
+
 // ---- the receiver's accounting against the oracle -------------------------------------------------------------------
 
 mdp::buffer message(payload::kind k, uint32_t src, uint64_t seq, size_t size)
@@ -467,6 +501,7 @@ int main()
     memory_series();
     scale_invariance();
     json_round_trip();
+    series_recording();
     verifier_against_oracle();
     return CHECK_RESULT();
 }
