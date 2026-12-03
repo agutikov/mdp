@@ -291,13 +291,21 @@ static void stop_drains()
     }
     std::atomic<bool> drained{ false };
     std::thread t([&] { drained = a.stop(20s); });
-    std::this_thread::sleep_for(1ms);
-    // while it drains new messages are refused (or the drain is already over)
-    auto r = a.send(pb, p.cspan());
-    CHECK(r.status == mdp::send_status::stopped);
+    // From the moment stop() runs on its thread new messages are refused. The thread starts when the system lets it:
+    // send until one is refused; those sent before are accepted, so they are drained and delivered like the first 200.
+    uint64_t accepted = 200;
+    mdp::send_status last = mdp::send_status::ok;
+    for (int i = 0; i < 100000 && last == mdp::send_status::ok; i++) {
+        last = a.send(pb, p.cspan()).status;
+        if (last == mdp::send_status::ok) {
+            accepted++;
+            std::this_thread::yield();
+        }
+    }
+    CHECK(last == mdp::send_status::stopped);
     t.join();
     CHECK(drained);
-    CHECK_EQ(b.stats_snapshot().counters.messages_delivered + b.stats_snapshot().gauges.delivery_queue_length, 200u);
+    CHECK_EQ(b.stats_snapshot().counters.messages_delivered + b.stats_snapshot().gauges.delivery_queue_length, accepted);
     // without a drain, stop() is immediate
     mdp::context c(fast_config());
     c.start();
