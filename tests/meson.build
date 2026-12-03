@@ -120,6 +120,12 @@ test('peer', find_program('python3'), timeout : 900,
             files('../docs/peer-summary-schema.json'), files('../docs/stats-schema.json')],
     depends : [mdp_peer_exe])
 
+# The loss matrix at the peer with 3000 messages and 12 seeds: meson test -C build --suite heavy
+test('peer_loss_heavy', find_program('python3'), timeout : 3600, suite : ['heavy'],
+    args : [files('peer/run_peer_tests.py'), mdp_peer_exe,
+            files('../docs/peer-summary-schema.json'), files('../docs/stats-schema.json'), '--only', 'loss_matrix_heavy'],
+    depends : [mdp_peer_exe])
+
 # Metric catalogue (docs/metrics/): the invariant checks. metrics_selftest breaks counters of
 # recorded runs and demands that every check notices; metrics_runs applies the checks to fresh
 # loopback runs of mdp_peer; metrics_histogram holds the percentile estimate against an exact

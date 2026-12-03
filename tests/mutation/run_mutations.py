@@ -31,7 +31,7 @@ import verify_run  # noqa: E402
 
 PEER = sys.argv[1]
 LOCAL = "127.0.0.1"
-COMMON = ["--log-level", "warn", "--stats-interval", "50ms", "--linger", "150ms", "--drain-timeout", "3s"]
+COMMON = ["--log-level", "warn", "--stats-interval", "50ms", "--linger", "150ms", "--drain-timeout", "30s"]
 FAST = "packet_retransmission_timeout=20ms,peer_heartbeat_delay=10ms,retransmission_retry_limit=60"
 WORK = tempfile.mkdtemp(prefix="mdp_mutation_")
 failures = []
@@ -90,7 +90,7 @@ MUTATIONS = {
                           {"integrity"}, {"integrity", "unique_delivery"}, None),
     "leak_buffer": ("receiver", "receiver", ["--count", "40000", "--size", "4KiB", "--outstanding", "64"],
                     {"bounded_memory"}, {"bounded_memory"}, "bounded_memory"),
-    "stall_drain": ("sender", "sender", ["--count", "1000", "--size", "512", "--outstanding", "64"],
+    "stall_drain": ("sender", "sender", ["--count", "1000", "--size", "512", "--outstanding", "64", "--drain-timeout", "2s"],
                     {"eventual_completion", "loss_accounting"}, {"eventual_completion", "loss_accounting"}, None),
 }
 

@@ -31,6 +31,9 @@ PEER_SCHEMA = json.load(open(PEER_SCHEMA_PATH))
 STATS_SCHEMA = json.load(open(STATS_SCHEMA_PATH))
 WORK = tempfile.mkdtemp(prefix="mdp_peer_test_")
 LOCAL = "127.0.0.1"
+# A sanitizer build holds freed memory back (ASan's quarantine) and keeps shadow memory: its resident memory grows with the
+# messages handled, which is not a leak. The memory verdict of a long run there gets a slack that says so.
+SANITIZED = any(("/%s/" % d) in os.path.abspath(PEER) for d in ("asan", "tsan"))
 COMMON = ["--log-level", "warn", "--stats-interval", "20ms", "--linger", "150ms", "--drain-timeout", "20s"]
 FAST = "packet_retransmission_timeout=20ms,peer_heartbeat_delay=10ms,retransmission_retry_limit=60"
 failures = []
@@ -152,6 +155,13 @@ def receiver(name, expect, extra=None):
 
 def scenario(fn):
     fn.is_scenario = True
+    return fn
+
+
+def heavy(fn):
+    """A scenario that runs only by name (--only NAME): the heavy suite."""
+    fn.is_scenario = True
+    fn.is_heavy = True
     return fn
 
 
@@ -306,6 +316,44 @@ def scripted_faults():
     check(s.summary["request_recovery_known"] and s.summary["request_recovery_ms"] >= 0, "script: request recovery is measured")
 
 
+# The loss matrix at the peer: seeds x fault patterns. Every unmutated run must pass every verdict, both ends together
+# (verify_run), and deliver the same set whatever the faults did.
+MATRIX_PATTERNS = {
+    "drop": ["--drop-rate", "0.1"],
+    "dup": ["--dup-rate", "0.2"],
+    "reorder": ["--reorder-rate", "0.2"],
+    "all": ["--drop-rate", "0.05", "--dup-rate", "0.1", "--reorder-rate", "0.1"],
+    "corrupt": ["--corrupt-rate", "0.1", "--corrupt-min-size", "1044"],
+}
+
+
+def loss_matrix_cell(seed, pattern, count, size):
+    cfg = "checksum=crc32c," + FAST if pattern == "corrupt" else FAST
+    r = receiver("lm_r", 1, ["--config", cfg])
+    s = run_peer("lm_s", ["--config", cfg, "--dest", r.dest(), "--count", str(count), "--size", size, "--seed", str(seed), "--id", "5"] + MATRIX_PATTERNS[pattern])
+    r.wait()
+    label = "loss matrix seed %d %s" % (seed, pattern)
+    clean(s, label + " sender")
+    clean(r, label + " receiver")
+    report, ok = verify_run.check_run([s.verdicts, r.verdicts], PEER, [s.json, r.json])
+    check(ok and report["eligible"], "%s: the run is not eligible: %s %s" % (label, report["verdicts"], report["errors"]))
+    return r.summary["delivered_digest"]
+
+
+@scenario
+def loss_matrix():
+    for seed in (1, 2, 3):
+        digests = {loss_matrix_cell(seed, pattern, 300, "64-3000") for pattern in MATRIX_PATTERNS}
+        check(len(digests) == 1, "loss matrix seed %d: faults changed the delivered set: %s" % (seed, digests))
+
+
+@heavy
+def loss_matrix_heavy():
+    for seed in range(1, 13):
+        digests = {loss_matrix_cell(seed, pattern, 3000, "64-8000") for pattern in MATRIX_PATTERNS}
+        check(len(digests) == 1, "loss matrix seed %d: faults changed the delivered set: %s" % (seed, digests))
+
+
 @scenario
 def seeds():
     digests = []
@@ -436,8 +484,9 @@ def verdicts_pair():
     out = run_verify(s.verdicts, edited)
     check(out.returncode == 2 and "rules say otherwise" in out.stdout, "verify_run: an edited verdict is refused: %s %s" % (out.returncode, out.stdout[-300:]))
     # a series long enough for the memory verdict: one sample per 1024 messages
-    r = receiver("v_lr", 1)
-    s = run_peer("v_ls", ["--dest", r.dest(), "--count", "20000", "--size", "256", "--outstanding", "256"])
+    slack = ["--rss-slack", "1GiB"] if SANITIZED else []
+    r = receiver("v_lr", 1, slack)
+    s = run_peer("v_ls", ["--dest", r.dest(), "--count", "20000", "--size", "256", "--outstanding", "256"] + slack)
     r.wait()
     clean(s, "long sender")
     clean(r, "long receiver")
@@ -446,7 +495,8 @@ def verdicts_pair():
         check(doc["verdicts"]["bounded_memory"]["status"] == "pass", "long run: bounded_memory %s" % doc["verdicts"]["bounded_memory"])
         check(doc["verdicts"]["clock_sane"]["status"] == "pass", "long run: clock_sane")
         check(len(doc["evidence"]["series"]) >= 20000 // 1024, "long run: one sample per 1024 messages: %d" % len(doc["evidence"]["series"]))
-        check(doc["evidence"]["rss_slack_bytes"] == 16 * 1024 * 1024 + 4 * doc["evidence"]["message_bytes_max"], "long run: default memory slack")
+        want = 1 << 30 if SANITIZED else 16 * 1024 * 1024 + 4 * doc["evidence"]["message_bytes_max"]
+        check(doc["evidence"]["rss_slack_bytes"] == want, "long run: memory slack %d" % doc["evidence"]["rss_slack_bytes"])
         check(doc["evidence"]["clock_step_limit_ns"] == 50_000_000, "long run: default clock step limit")
 
 
@@ -643,7 +693,7 @@ def command_line():
 def main():
     names = [n for n, f in globals().items() if getattr(f, "is_scenario", False)]
     for n in names:
-        if ONLY and n != ONLY:
+        if (ONLY and n != ONLY) or (not ONLY and getattr(globals()[n], "is_heavy", False)):
             continue
         before = len(failures)
         t = time.time()
