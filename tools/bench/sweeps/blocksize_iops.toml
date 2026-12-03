@@ -1,6 +1,6 @@
 # One-way 1 KiB messages by block size 1, 4 and 8 KiB (the network forms of MTU 1500 and 9000, and the largest block).
 # On the loopback (MTU 65536) the form is carried by the block size alone: labelled loopback-only.
-# max_message_size is pinned (4 MiB, allowed by every block size) so that only the block size varies.
+# max_message_size is pinned (7 MiB, allowed by every block size: the largest message of a 1 KiB block is 7.8 MiB) so that only the block size varies.
 name = "blocksize_iops"
 description = "One-way 1 KiB messages by block size 1, 4 and 8 KiB (the network forms of MTU 1500 and 9000, and the largest block)."
 class = "iops"
@@ -16,7 +16,7 @@ values = ["1KiB", "4KiB", "8KiB"]
 pattern = "uni"
 size = "1KiB"
 cores = 4
-max_message_size = "4MiB"
+max_message_size = "7MiB"
 checksum = "off"
 buildtype = "release"
 
