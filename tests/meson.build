@@ -123,7 +123,7 @@ test('lossy_heavy', executable('test_lossy_heavy', 'test_lossy.cc',
         dependencies : external_deps + [mdp_dep]),
     args : ['--heavy'], timeout : 3600, suite : ['heavy'])
 
-# The oracle itself: a receive recorded before its send is the same verdict as the other order (F-025).
+# The oracle itself: a receive recorded before its send is the same verdict as the other order.
 test('oracle', executable('test_oracle', 'test_oracle.cc',
         include_directories : [inc, tests_inc],
         cpp_args : werror_args),
