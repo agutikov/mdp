@@ -95,9 +95,10 @@ struct options
     std::vector<destination> dests;
 
     std::string profile = "iops";
-    std::string size_text;      // empty: the profile's
-    std::string rate_text;      // empty: max
-    std::string reference_text; // what "N%" refers to
+    std::string size_text;        // empty: the profile's
+    std::string answer_size_text; // empty: an answer is as large as its request (pattern reqresp, the responder)
+    std::string rate_text;        // empty: max
+    std::string reference_text;   // what "N%" refers to
     std::optional<int64_t> duration_ns;
     int64_t warmup_ns = 0;
     std::optional<int64_t> count;

@@ -497,6 +497,13 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
     app->add_option("--size", o.size_text, "N | a,b,c | min-max | a:w1,b:w2 (B, KiB, MiB, GiB)")
         ->group(load)
         ->check(syntax("SPEC", [](const std::string& s) { size_spec::parse(s); }));
+    app->add_option(
+           "--answer-size",
+           o.answer_size_text,
+           "Size of the answers this peer gives to requests (pattern reqresp), same syntax as --size; default: the size of "
+           "the request")
+        ->group(load)
+        ->check(syntax("SPEC", [](const std::string& s) { size_spec::parse(s); }));
     app->add_option("--rate", o.rate_text, "Nmsg/s | Nbps | max | N% (of --reference); k, M, G allowed (decimal)")
         ->group(load)
         ->check(syntax("RATE", [](const std::string& s) { rate_spec::parse(s); }));

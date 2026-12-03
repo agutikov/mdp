@@ -42,7 +42,7 @@ deterministically). `--pattern`:
 | --- | --- |
 | `uni` | the peers with a destination send, the others receive |
 | `bi` | every peer has a destination and both send and receive (needs `--dest`) |
-| `reqresp` | messages are requests; every peer that receives one answers it with a message of the same size; the requester measures the round trip time and keeps `--outstanding` requests open |
+| `reqresp` | messages are requests; every peer that receives one answers it with a message of the same size (`--answer-size` changes that); the requester measures the round trip time and keeps `--outstanding` requests open |
 
 ## Load
 
@@ -56,6 +56,13 @@ deterministically). `--pattern`:
   Both peers need the same `--block-size` (1KiB, 4KiB or 8KiB; the MTU must be
   1500 for 1 KiB and 9000 for the others; a datagram larger than the MTU of the
   route to a `--dest` is an error at start, nothing is sent).
+- `--answer-size`: the size of the answers a peer gives to requests (`reqresp`), same
+  syntax as `--size`, drawn from the answering peer's own `--seed`; default: the size of
+  the request. It is a flag of the responder: with the requester's `--size 64` and the
+  responder's `--answer-size 4KiB` the requests are small and the answers 4 KiB (a read);
+  with `--size 4KiB` and `--answer-size 64` the reverse (a write). An answer carries the
+  test header like every message, so the smallest is 56 bytes, and the same checks apply
+  to both directions. It is held to the same largest message as `--size`.
 - `--rate`: `Nmsg/s`, `Nbps` (payload bits per second; `k`, `M`, `G` allowed),
   `N%` of `--reference` (a rate), or `max` (the default).
   A finite rate is **open loop**: message *n* has the intended send time

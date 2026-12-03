@@ -226,6 +226,31 @@ def reqresp_1_1():
 
 
 @scenario
+def answer_size():
+    # The read form (small request, 4 KiB answer) and the write form (4 KiB request, small answer): the answer size is a flag of
+    # the responder, the answers carry the test header and are verified like every message, in both directions.
+    for form, req, ans in (("read", 64, 4096), ("write", 4096, 64)):
+        r = receiver("as_r_" + form, 1, ["--pattern", "reqresp", "--answer-size", str(ans)])
+        s = run_peer("as_s_" + form, ["--pattern", "reqresp", "--dest", r.dest(), "--count", "200", "--size", str(req), "--outstanding", "16"])
+        r.wait()
+        clean(s, form + " requester")
+        clean(r, form + " responder")
+        S, R = s.summary, r.summary
+        check(S["requests_sent"] == 200 and S["responses_received"] == 200, form + ": request counts")
+        check(R["responses_sent"] == 200, form + ": responder counts")
+        check(R["rx_verified_bytes"] == 200 * req, form + ": responder verified the requests")
+        check(S["rx_verified_bytes"] == 200 * ans and S["rx_verified"] == 200, form + ": requester verified the answers")
+        check(S["rx_mismatches"] == 0 and R["rx_mismatches"] == 0 and S["verification_clean"] and R["verification_clean"], form + ": both directions clean")
+    # a mix of answer sizes follows the responder's seed
+    r = receiver("as_r_mix", 1, ["--pattern", "reqresp", "--answer-size", "64:50,1KiB:50", "--seed", "3"])
+    s = run_peer("as_s_mix", ["--pattern", "reqresp", "--dest", r.dest(), "--count", "200", "--size", "100", "--outstanding", "8"])
+    r.wait()
+    clean(s, "mixed answers requester")
+    clean(r, "mixed answers responder")
+    check(64 * 200 < s.summary["rx_verified_bytes"] < 1024 * 200, "mixed answers: both sizes were used")
+
+
+@scenario
 def many_to_one():
     r = receiver("n1_r", 4)
     senders = [Peer("n1_s%d" % i, ["--dest", r.dest(), "--count", "100", "--id", str(11 + i)]) for i in range(4)]
@@ -691,6 +716,9 @@ def command_line():
 
     refused(["--size", "10"], "size below the test header")
     refused(["--size", "64:x"], "bad weight")
+    refused(["--answer-size", "10"], "answer size below the test header")
+    refused(["--answer-size", "64:x"], "bad answer size weight")
+    refused(["--answer-size", "8MiB"], "answer size above what 1 KiB blocks carry (7.875 MiB)")
     refused(["--rate", "50%", "--dest", "127.0.0.1:9"], "percentage without reference")
     refused(["--pattern", "bi"], "bi without a destination")
     refused(["--profile", "fast"], "unknown profile")

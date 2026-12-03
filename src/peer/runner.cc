@@ -140,7 +140,9 @@ private:
 
     // derived settings
     size_spec sizes_ = size_spec::parse("64");
-    double rate_msgs_ = 0; // 0: not paced
+    std::optional<size_spec> answer_sizes_; // --answer-size; none: an answer is as large as its request
+    std::mt19937_64 answer_rng_;            // the receive thread only
+    double rate_msgs_ = 0;                  // 0: not paced
     int64_t outstanding_ = 0;
     int64_t stats_interval_ns_ = 0;
     int64_t duration_ns_ = 0;
@@ -316,6 +318,20 @@ void runner::setup()
                                     " bytes, above max_message_size " + std::to_string(message_limit) + " (block size " +
                                     std::to_string(cfg_.block_size) + " carries at most " +
                                     std::to_string(mdp::max_message_size_for(cfg_.block_size)) + ")");
+    }
+    if (!opt_.answer_size_text.empty()) {
+        answer_sizes_ = size_spec::parse(opt_.answer_size_text);
+        answer_rng_.seed(opt_.seed ^ 0x9e3779b97f4a7c15ULL);
+        if (answer_sizes_->min() < payload::header_size) {
+            throw std::invalid_argument("--answer-size: a message carries a " + std::to_string(payload::header_size) +
+                                        "-byte test header, so the smallest size is " + std::to_string(payload::header_size));
+        }
+        if (answer_sizes_->max() > message_limit) {
+            throw std::invalid_argument("--answer-size has messages of " + std::to_string(answer_sizes_->max()) +
+                                        " bytes, above max_message_size " + std::to_string(message_limit) + " (block size " +
+                                        std::to_string(cfg_.block_size) + " carries at most " +
+                                        std::to_string(mdp::max_message_size_for(cfg_.block_size)) + ")");
+        }
     }
     if (opt_.drop_rate > 0 || opt_.dup_rate > 0 || opt_.reorder_rate > 0 || opt_.corrupt_rate > 0 || !opt_.script.empty() ||
         opt_.outage_ns > 0) {
@@ -803,7 +819,8 @@ void runner::on_message(const mdp::received_message& m)
     oneway_hist_.record(static_cast<uint64_t>(std::max<int64_t>(0, now - static_cast<int64_t>(h.send_ts))));
     if (h.k == payload::kind::request) {
         std::lock_guard<std::mutex> lock(jobs_m_);
-        jobs_.push_back({ m.peer, h.seq, h.send_ts, m.payload.size() });
+        const size_t answer = answer_sizes_ ? static_cast<size_t>(answer_sizes_->sample(answer_rng_)) : m.payload.size();
+        jobs_.push_back({ m.peer, h.seq, h.send_ts, answer });
     }
 }
 
