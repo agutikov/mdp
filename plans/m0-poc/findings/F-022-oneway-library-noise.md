@@ -5,8 +5,8 @@ confirmed (`tools/witnesses/F-022`), open: understood in part; found by P3-S6 (t
 
 The library's one-way 1 KiB point of `msgsize_iops` (`--quick`, 4 CPUs shared by both processes, this laptop on the `balanced`
 profile, AC on, governor `powersave`) varies by 21 % (range / median) over nine repeats of three invocations, against the sweep's
-10 %. In the first reproducibility check the two invocations' medians differed by 1.8 % (one invocation's own repeats spread 15 %),
-in the second by 16.9 %. The other points of the same sweep (the two baselines at 64 B and 1 KiB, the library at 64 B) agree between
+10 %. In three takes of the reproducibility check the two invocations' medians differed by 1.8 % (one invocation's own repeats spread
+15 %), by 16.9 % and by 3.0 %. The other points of the same sweep (the two baselines at 64 B and 1 KiB, the library at 64 B) agree between
 two invocations within 2 % and have a spread of repeats of 0.4 % to 4.6 %.
 
 ```
@@ -15,7 +15,8 @@ range / median over the 9 repeats: rate N %; rate per MHz N %
 FAIL: the repeats of this point agree within the sweep's 10 % range / median (N %)
 the frequency does not explain the spread of the rate (N % -> N % when divided by it)
 ```
-What was found: the rate runs from 250 thousand to 307 thousand messages per second; the mean frequency of the CPUs the threads ran on
+What was found: the rate is not spread evenly but in two clusters, about 257 to 262 thousand and about 306 to 312 thousand messages per
+second (in the last take, five repeats in the low and four in the high cluster; the first take, 250 to 307 thousand, was less clear); the mean frequency of the CPUs the threads ran on
 (sysfs `scaling_cur_freq`, read every 20 ms) from 3163 to 3422 MHz, which explains about a third of the spread (the rate per MHz still
 varies 14 %). The CPU time per message of the same repeats is steady (8463 to 8613 ns, 1.8 %): what varies is how much work gets done
 in the 3 s, not what a message costs. The library runs five or six threads in each of two processes on four CPUs; how they were placed

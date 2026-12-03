@@ -22,3 +22,10 @@
 ## Sweeps after the last edit
 
 The validation suite on the designated host (not in the per-commit gate: timing).
+
+## Done
+
+Report [harness-validation.md](harness-validation.md); checks 1 to 5 by name (`tools/bench/validate/validate.py`), the deterministic part
+in the gate (`tests/bench/test_validate.py`). The netem read-back needs root and is owner-run (O-067, O-089). One reproducibility point is
+noisy (F-022, O-093); no check failed that has no finding, witness and disposition.
+

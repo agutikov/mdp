@@ -236,3 +236,24 @@ of `reqresp_outstanding_mtu9000.md`, every row `orientation only`):
 | 256 | udp_mmsg | orientation only | 3 / 3 | 131629 | 131616 .. 131754 | 131622 .. 131692 | 0.1% | 1049 | 1966 | 1966 | 14277 | d21586de09ae |
 | 16 | unoptimized | orientation only | 3 / 3 | 11436 | 11220 .. 11598 | 11328 .. 11517 | 3.3% | 1311 | 2598 | 2607 | 85195 | d21586de09ae |
 | 256 | unoptimized | orientation only | 3 / 3 | 85648 | 85333 .. 85695 | 85491 .. 85672 | 0.4% | 2884 | 4194 | 4719 | 26714 | d21586de09ae |
+
+### S6 Harness validation
+
+Done. Report with the commands and their output: [harness-validation.md](harness-validation.md); scripts `tools/bench/validate/`
+([tools/bench/README.md](../../../tools/bench/README.md), "Validation of the harness"); gate step `tests/bench/test_validate.py`
+(structure and deterministic counts, no clock). Defaults O-087..O-093. All numbers **orientation only, profile=balanced** (AC on):
+
+| Check | Result |
+| --- | --- |
+| Calibration (a responder of known cost, `--work-ns`) | the configured cost per request is recovered within 5.8 % (CPU) and 2.9 % (rate) of S; CPU equals `/proc` read independently |
+| Loss read-back, no root | library filter 18 of 18 peer counts and shim 10 of 10 directions within 5 sd of 1, 5, 20 %; the shim's counts equal its seed's replay; the report's throughput kept equals the hand computation |
+| Loss read-back, netem (root) | `tools/bench/validate/netem_readback.py` written, dry run held by the gate, **owner-run pending** (O-067, O-089) |
+| Core placement | `Cpus_allowed_list` and threads' CPUs from `/proc` are the budget; short CPU lists and offline CPUs are refused |
+| Warm-up | steady stub: with and without warm-up agree (8832 / 8827 req/s); ramp stub: -27 % without, equal to the known 6422 within 0.3 % |
+| Reproducibility | all 8 points agree in the last take; one point (library, one-way 1 KiB) failed once (16.9 %) and ranges 21 % over nine repeats: F-022, taken as the system's noise (O-093) |
+
+Found on the way: F-019 (the plans started the loss shim with a duration it cannot read: fixed, in the gate), F-020 (raw UDP rows of
+`loss_wide_shim` fail by timeout), F-021 (one-way flood fails `bounded_memory`: the library's iops rows are left out of the report),
+F-022 (the noisy point). F-020 to F-022 are open and the owner's (O-090, O-092, O-093); the validation is to be run again on the
+`performance` profile before P4-S1 (O-091).
+

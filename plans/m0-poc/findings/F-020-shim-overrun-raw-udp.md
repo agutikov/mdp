@@ -18,8 +18,8 @@ FAILED: timeout after 70 s
 library's windows pace its sender; a validation run of one-way 1 KiB MDP messages through the shim completes).
 
 The MDP variant is not immune to the same end: the shim lives `duration + 30 s` and the peers' drain is 30 s, so a run whose drain
-uses all of it loses the end of the run to the shim's exit. In the validation's one-way 1 KiB runs through the shim at 20 % loss, one run
-of the eight failed so (`FAILED: timeout after 64 s ... still running: resp`; the sender's log: `1 messages still outstanding after the
+uses all of it loses the end of the run to the shim's exit. In the validation's one-way 1 KiB runs through the shim at 20 % loss, one of the two runs
+failed so in each of two takes (`FAILED: timeout after 64 s ... still running: resp`; the sender's log: `1 messages still outstanding after the
 drain`; shim: 100192 datagrams received going forward, 19924 dropped); the others completed.
 
 **Not fixed.** The way out is a design choice for the sweep: pace the raw senders (`offered_load` as a percentage of a calibrated
