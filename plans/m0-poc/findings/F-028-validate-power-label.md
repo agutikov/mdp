@@ -1,6 +1,6 @@
 # F-028 — the harness validation calls a host "results" that the runner calls "orientation only", and counts the runs of earlier takes
 
-**Kind:** bug (benchmark process). **Status:** confirmed (`tools/witnesses/F-028`), found by P4-S1 (`validate.py all` on the host
+**Kind:** bug (benchmark process). **Status:** found by P4-S1 (`tools/witnesses/F-028`), fixed, regression ([regressions.md](regressions.md)); found (`validate.py all` on the host
 after the owner switched the platform profile to `performance`, the governor still `powersave`).
 
 Two readings of one state. `tools/bench/validate/vlib.py` `power()` reads the mains adapter and the platform profile; the runner
@@ -17,5 +17,6 @@ Second defect, found at the same take: a check takes its runs from `runs/validat
 earlier take's runs (the tree has moved since, so the run ids differ) counts them too: `FAIL: W=0 ns: 6 runs (2 points x 3 repeats)
 counted, 12 did` and `the observer saw every process (36 not seen)`; the checks passed in a fresh folder.
 
-**Fix** (the commit that moves this row to the regressions): `vlib.power()` is the runner's `hostenv.power_state`; each check starts
-from an empty folder of its own; `tests/bench/test_validate.py` holds that the two agree on a fake `/sys`.
+**Fix.** `vlib.power()` is the runner's `hostenv.power_state`; each check starts from an empty folder of its own
+(`validate.fresh_take`); `tests/bench/test_validate.py` (`test_power_label`) holds that the two agree on a fake `/sys` and that a take
+starts clean. The by-name checks were taken after the fix.

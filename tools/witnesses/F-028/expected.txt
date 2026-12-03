@@ -1,1 +1,1 @@
-validate.py says orientation only: no; the runner says: yes; they agree: no
+validate.py says orientation only: yes; the runner says: yes; they agree: yes

@@ -17,7 +17,7 @@
 
 These runs read the clock (a rate, a CPU time per request): they are run by name, never in the gate (the gate holds the
 structure and the deterministic parts: tests/bench/test_validate.py). Every number is labelled ORIENTATION ONLY unless the host
-is on mains power in the `performance` platform profile (read, never changed). Raw runs go to --runs-dir (default runs/validate,
+is on mains power in the `performance` platform profile with the `performance` governor, as the runner reads it (read, never changed). Raw runs go to --runs-dir (default runs/validate,
 git-ignored); the text of each check goes to standard output and, with --out DIR, to DIR/CHECK.txt. Exit status 0 when every
 check passed, 1 when one failed, 2 on usage.
 """
@@ -26,6 +26,7 @@ import json
 import os
 import random
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -538,6 +539,11 @@ def netem(a):
     return r
 
 
+def fresh_take(runs_dir, name):
+    """A take is a take: the runs of an earlier one (another tree, other run ids) in the check's folder are not this check's."""
+    shutil.rmtree(os.path.join(runs_dir, name), ignore_errors=True)
+
+
 CHECKS = {"calibrate": calibrate, "loss": loss, "placement": placement, "warmup": warmup, "repro": repro, "noise": noise, "netem": netem}
 
 
@@ -555,6 +561,7 @@ def main(argv=None):
     names = list(CHECKS) if "all" in a.checks else a.checks
     bad = 0
     for n in names:
+        fresh_take(a.runs_dir, n)
         r = CHECKS[n](a)
         print(r.text())
         sys.stdout.flush()

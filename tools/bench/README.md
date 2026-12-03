@@ -319,4 +319,4 @@ thread's CPU clock on every request before it answers, and records how many requ
 (`work_*` in `library_config`). The harness has no sweep parameter for it: the checks put a generated `tcp_framed` that adds the
 flag to the responder where the runner looks for the programs (`run.py --bench-dir`). `Watch` (`tools/bench/validate/vlib.py`) reads
 `/proc` of the processes of a run by itself, apart from the runner and the collectors. Every number of a check is labelled
-`ORIENTATION ONLY` unless the host is on mains power in the `performance` platform profile.
+`ORIENTATION ONLY` unless the host is on mains power in the `performance` platform profile with the `performance` governor, as the runner reads it.

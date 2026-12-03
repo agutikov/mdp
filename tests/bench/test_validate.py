@@ -16,6 +16,7 @@ the speed of the machine. The checks that do read them (a recovered cost, a rate
     to the same tick, and its allowed CPUs are those it was pinned to;
   * core placement from /proc through the real runner and a stand-in peer: the processes are allowed exactly the CPU budget and
     only seen on it; a process that gives itself every CPU is reported by the observer and flagged `placement` by the runner;
+  * the label of the host's state is the runner's reading of it (profile, adapter and governor), and a take starts from an empty folder;
   * every validation sweep file parses, and `validate.py` documents each of its checks.
 """
 import contextlib
@@ -302,6 +303,43 @@ def test_files():
     check(kept == {0.0: 100.0, 5.0: 100 * 51.0 / 105.0, 20.0: 100 * 10.0 / 105.0}, "throughput kept by hand: %s" % kept)
 
 
+def test_power_label(tmp):
+    """The label and the runner's reading of one state agree (F-028): the governor counts, as it does for the runner."""
+    from lib import hostenv
+    sysr = os.path.join(tmp, "sys-power")
+
+    def put(rel, text):
+        path = os.path.join(sysr, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text + "\n")
+    old = os.environ.get("MDP_ENV_SYS")
+    os.environ["MDP_ENV_SYS"] = sysr
+    try:
+        for ac, profile, governor, orientation in (("1", "performance", "performance", False), ("1", "performance", "powersave", True),
+                                                   ("1", "balanced", "performance", True), ("0", "performance", "performance", True)):
+            put("class/power_supply/AC/online", ac)
+            put("class/power_supply/AC/type", "Mains")
+            put("firmware/acpi/platform_profile", profile)
+            put("devices/system/cpu/cpu0/cpufreq/scaling_governor", governor)
+            got, label = c.power([0])
+            runner = hostenv.power_state([0])["orientation_only"]
+            check(got == runner == orientation, "ac=%s profile=%s governor=%s: orientation only %s, as the runner says (%s)" % (ac, profile, governor, orientation, runner))
+            check(label.startswith("ORIENTATION ONLY") == orientation and (orientation is False or ("governor=" + governor) in label),
+                  "the label says so and names the governor: %s" % label)
+    finally:
+        if old is None:
+            os.environ.pop("MDP_ENV_SYS", None)
+        else:
+            os.environ["MDP_ENV_SYS"] = old
+    # a take starts from an empty folder of its own; the folders of the other checks stay
+    runs = os.path.join(tmp, "take")
+    os.makedirs(os.path.join(runs, "calibrate", "w0", "old-run"))
+    os.makedirs(os.path.join(runs, "loss"))
+    validate.fresh_take(runs, "calibrate")
+    check(not os.path.exists(os.path.join(runs, "calibrate")) and os.path.isdir(os.path.join(runs, "loss")), "a check starts without the runs of an earlier take")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="validate_test_") as tmp:
         test_binomial()
@@ -312,6 +350,7 @@ def main():
         test_observer(tmp)
         test_placement_with_runner(tmp)
         test_files()
+        test_power_label(tmp)
     if failures:
         print("%d of %d checks failed" % (len(failures), checks[0]))
         return 1

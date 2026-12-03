@@ -23,7 +23,7 @@ ROOT = os.path.abspath(os.path.join(BENCH, "..", ".."))
 for _p in (BENCH, os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "collect")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
-from lib import aggregate, spread  # noqa: E402
+from lib import aggregate, hostenv, spread  # noqa: E402
 
 SWEEPS = os.path.join(HERE, "sweeps")
 RUN_PY = os.path.join(BENCH, "run.py")
@@ -41,16 +41,15 @@ def read(path):
         return None
 
 
-def power():
-    """(orientation_only, label): the benchmark rule of CLAUDE.md. Read, never changed."""
-    ac = read("/sys/class/power_supply/ACAD/online")
-    if ac is None:
-        ac = next((read("/sys/class/power_supply/%s/online" % d) for d in sorted(os.listdir("/sys/class/power_supply"))
-                   if (read("/sys/class/power_supply/%s/type" % d) or "") == "Mains"), None) if os.path.isdir("/sys/class/power_supply") else None
-    profile = read("/sys/firmware/acpi/platform_profile")
-    ok = ac == "1" and profile == "performance"
-    label = "profile=%s, ac=%s" % (profile or "unreadable", {"1": "on", "0": "off"}.get(ac, "unreadable"))
-    return (not ok), ("results (AC online, platform profile performance)" if ok else "ORIENTATION ONLY, %s: numbers are not results" % label)
+def power(cpus=None):
+    """(orientation_only, label): the benchmark rule of CLAUDE.md, as the runner reads it (hostenv.power_state: the mains adapter,
+    the platform profile and the governor of the CPUs). Read, never changed."""
+    st = hostenv.power_state(sorted(cpus if cpus is not None else os.sched_getaffinity(0)))
+    if not st["orientation_only"]:
+        return False, "results (AC online, platform profile performance, governor performance)"
+    ac = {True: "on", False: "off", None: "unreadable"}[st["ac_online"]]
+    govs = ",".join(sorted(st["governor"])) or "unreadable"
+    return True, "ORIENTATION ONLY, profile=%s, governor=%s, ac=%s: numbers are not results" % (st["platform_profile"] or "unreadable", govs, ac)
 
 
 # ------------------------------------------------------------------------------------------------------------ statistics
