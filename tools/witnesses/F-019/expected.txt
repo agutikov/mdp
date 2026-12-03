@@ -1,0 +1,2 @@
+the plan passes the shim --duration 40
+the shim accepts it: yes

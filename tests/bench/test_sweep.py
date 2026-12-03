@@ -19,9 +19,12 @@ benchmark. Nothing here reads a clock or the speed of the machine.
   * the matrix: every entry of every row is covered by a file or is out with its reason, an entry that is out is covered by
     nothing, and the committed coverage table is what the generator writes.
 """
+import contextlib
 import copy
+import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -31,6 +34,7 @@ import tomllib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
 import coverage  # noqa: E402
 import plan  # noqa: E402
 import sweep as sw  # noqa: E402
@@ -413,6 +417,23 @@ def plans(binaries):
         check(not bad, "flags the plans pass that the programs do not have: %s" % sorted(bad))
     else:
         print("SKIPPED: no built mdp_peer, tcp_framed, udp_mmsg: the flags of the plans were NOT checked against the programs")
+
+    # the loss shim is read by its own parser (what it reads is plain numbers: `--duration 34s` once stopped every run of a
+    # shim sweep at the start)
+    import udp_shim  # noqa: E402
+    shims = 0
+    for runs in all_runs.values():
+        for r in runs:
+            for pr in r["processes"]:
+                if pr["argv"][0] == "tools/udp_shim.py":
+                    shims += 1
+                    argv = [re.sub(r"\{(listen|addr):[a-z]+\}", "127.0.0.1:1", a) for a in pr["argv"][1:]]
+                    try:
+                        with contextlib.redirect_stderr(io.StringIO()):
+                            udp_shim.parser().parse_args(argv)
+                    except SystemExit:
+                        check(False, "%s: the shim cannot read %s" % (r["id"], argv))
+    check(shims > 0, "the plans start the shim (%d runs)" % shims)
 
     # every environment command of a network plan is accepted by its script in --dry-run mode (nothing is changed)
     seen = set()

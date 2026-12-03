@@ -223,7 +223,7 @@ def processes(sweep, p, variant_name, repeat):
         procs.append(dict(name="shim", role="UDP forwarder with seeded loss (tools/udp_shim.py)",
                           argv=["tools/udp_shim.py", "--listen", "{listen:shim}", "--target", "{addr:resp}", "--drop-fwd",
                                 fmt_num(p["loss"] / 100), "--drop-rev", fmt_num(p["loss"] / 100), "--seed", str(repeat),
-                                "--duration", fmt_s(sweep.duration_s + 30)]))
+                                "--duration", fmt_num(sweep.duration_s + 30)]))  # plain seconds: the shim reads a float
     targets = ["{addr:shim}"] if shim else ["{addr:%s}" % n for n in rnames]
     for name in snames:
         a = common("requester", name) + ["--pattern", pat, "--size", size, "--duration", D, "--warmup", W] + seed

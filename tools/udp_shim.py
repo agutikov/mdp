@@ -223,7 +223,7 @@ def selftest():
           "%d round trips)" % n)
 
 
-def main():
+def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--listen")
@@ -236,6 +236,11 @@ def main():
     ap.add_argument("--strip-confirm-ids", default="")
     ap.add_argument("--summary")
     ap.add_argument("--ready-file", help="written once the socket is bound")
+    return ap
+
+
+def main():
+    ap = parser()
     a = ap.parse_args()
     if a.selftest:
         selftest()
