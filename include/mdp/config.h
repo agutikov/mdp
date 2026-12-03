@@ -86,8 +86,9 @@ struct log_config
 // and the kernel, which never fragments, refuses one that does not fit). The default (an empty
 // config::mtu_source) asks the system: the interface by its address, the route through a
 // connected UDP socket. A replacement is for tests and simulations; it is called from the
-// constructor of the context, from connect() and from the receiver thread (the first datagram
-// of an unknown peer), and must not call into the context.
+// constructor of the context, from connect(), from the receiver thread (the first datagram
+// of an unknown peer) and from the sender thread (a datagram the kernel refused), and must not
+// call into the context.
 using mtu_lookup = std::function<std::optional<size_t>(const endpoint& local, const std::optional<endpoint>& remote)>;
 
 // Whether datagrams carry a checksum: `crc32c` computes a CRC-32C of the header
