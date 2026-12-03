@@ -40,3 +40,62 @@ and kill/restart.
 - CI verdicts never read a clock: bench assertions live in ignored tests run
   only on the designated host; the gate runs parsers, dry-runs and `--check`.
 - A result without its environment fingerprint is not a result.
+
+## Evidence
+
+### S1 Baseline peers
+
+Done. Baselines in [tools/bench/](../../../tools/bench/README.md): `udp_mmsg`, `tcp_framed` (C++23, built with the tree,
+sharing `peer_common` with `mdp_peer`; `tools/check_baselines.sh` holds that they use nothing of the library), `iperf.py`
+(iperf 2.2.1 here), pair driver `baseline.py` (run record with the collectors; verdicts by `mdp_peer --evaluate`).
+Defaults O-062..O-065. Self-tests: `meson test -C build bench` (every flag, both profiles, one-way and request/response, a
+corrupted byte caught by the integrity verdict at the receiver and absent from the control run, run records validate,
+iperf2 parser and absence), no timing assertion. Found on the way: collectors put an `ss` field inside an unavailable
+`sockets` figure of a process without UDP sockets (fixed, tested).
+
+One short run per baseline and profile, loopback, **orientation only, profile=balanced** (AC on); not a result:
+
+```
+$ tools/bench/baseline.py udp_mmsg --profile iops --count 20000 --rate 20000
+sender udp_mmsg: messages_per_s = 20001.2 msg/s (wire rate); exit 0
+receiver udp_mmsg: messages_per_s = 20001 msg/s (wire rate); exit 0
+written to OUT (run.json, series.csv): eligible for goodput claims
+$ tools/bench/baseline.py udp_mmsg --profile bulk --count 20 --rate 50
+sender udp_mmsg: payload_gbytes_per_s = 0.0551897 GB/s (wire rate); exit 0
+receiver udp_mmsg: payload_gbytes_per_s = 0.0519181 GB/s (wire rate); exit 0
+written to OUT (run.json, series.csv): eligible for goodput claims
+$ tools/bench/baseline.py tcp_framed --profile iops --count 100000
+sender tcp_framed: messages_per_s = 440621 msg/s (wire rate); exit 0
+receiver tcp_framed: messages_per_s = 440848 msg/s (goodput); exit 0
+written to OUT (run.json, series.csv): eligible for goodput claims
+$ tools/bench/baseline.py tcp_framed --profile bulk --count 50
+sender tcp_framed: payload_gbytes_per_s = 1.27224 GB/s (wire rate); exit 0
+receiver tcp_framed: payload_gbytes_per_s = 1.29466 GB/s (goodput); exit 0
+written to OUT (run.json, series.csv): eligible for goodput claims
+$ tools/bench/baseline.py tcp_framed --profile iops --pattern reqresp --size 4KiB --outstanding 64 --count 20000
+sender tcp_framed: messages_per_s = 95196.4 msg/s (goodput); exit 0
+receiver tcp_framed: messages_per_s = 95453.3 msg/s (goodput); exit 0
+written to OUT (run.json, series.csv): eligible for goodput claims
+$ tools/bench/baseline.py iperf_tcp --profile iops --size 1024 --count 200000
+sender iperf2: messages_per_s = 454824 msg/s (wire rate); exit 0
+receiver iperf2: messages_per_s = 466816 msg/s (wire rate); exit 0
+written to OUT (run.json, series.csv): NOT eligible for goodput claims
+$ tools/bench/baseline.py iperf_tcp --profile bulk --count 200
+sender iperf2: payload_gbytes_per_s = 6.36735 GB/s (wire rate); exit 0
+receiver iperf2: payload_gbytes_per_s = 6.81048 GB/s (wire rate); exit 0
+written to OUT (run.json, series.csv): NOT eligible for goodput claims
+$ tools/bench/baseline.py iperf_udp --profile iops --size 1024 --duration 1s --rate-bps 500e6
+sender iperf2: messages_per_s = 61040.3 msg/s (wire rate); exit 0
+receiver iperf2: messages_per_s = 61045 msg/s (wire rate); exit 0
+written to OUT (run.json, series.csv): NOT eligible for goodput claims
+$ tools/bench/baseline.py iperf_udp --profile bulk --duration 1s --rate-bps 1e9
+sender iperf2: payload_gbytes_per_s = 0.125044 GB/s (wire rate); exit 0
+receiver iperf2: payload_gbytes_per_s = 0.125058 GB/s (wire rate); exit 0
+written to OUT (run.json, series.csv): NOT eligible for goodput claims
+
+$ tcp_framed with --inject-corruption 50 (negative test)
+sender exit 1 receiver exit 1
+  sent 0 (confirmed 0, lost 0)  received 301 verified 294  mismatches 6 duplicates 0 missing 6
+  verdicts: integrity fail, unique_delivery fail, loss_accounting pass, bounded_memory unavailable, eventual_completion pass, no_library_failure pass, clock_sane pass; INELIGIBLE for goodput claims
+  FAILED: 6 messages failed verification; 6 messages missing
+```

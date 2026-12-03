@@ -7,7 +7,7 @@ Single place for state. Rules files carry none of it.
 | M0 PoC | P1 refactor + instrumentation | **closed** (report: [p1-refactor/report.md](m0-poc/p1-refactor/report.md)) |
 | M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | **closed** (report: [p1a-refinements/report.md](m0-poc/p1a-refinements/report.md)) |
 | M0 PoC | P2 metrics and correctness | **closed** (report: [p2-metrics/report.md](m0-poc/p2-metrics/report.md)) |
-| M0 PoC | P3 benchmark infrastructure | planned, not started |
+| M0 PoC | P3 benchmark infrastructure | in progress: S1 done; S2.. not started (owner's word) |
 | M0 PoC | P4 unoptimized baseline | planned, not started |
 | M0 PoC | P5 minimal optimizations | planned, not started |
 | M0 PoC | P6 results | planned, not started |
@@ -68,6 +68,10 @@ P2-S6 done (run output schema: a run is a folder with `run.json` (fingerprint; p
 
 P2-S7 done (report [m0-poc/p2-metrics/report.md](m0-poc/p2-metrics/report.md): one real run per category of the ideas' table and the seven headline metrics of Q-013 on a 4 KiB request/response run, taken by `tools/report_p2_runs.sh`, values read by the new `tools/metrics_table.py` (the fields each catalogue metric names, from a run record; the test `run_schema` holds that every one of the 77 has a line and a missing figure is never a number); the stop sequence, the MTU guard on this host's own interface and the four mutation catches shown with real output; every number labelled orientation only, profile=balanced (O-060); blind spots listed; `tools/collect/run_collected.py` gained `--config`, `--sender-args`, `--receiver-args`; F-017 filed (the responder's `cpu_ns_per_msg` omits its responses, witness `tools/witnesses/F-017`, open); F-018 filed and fixed (the gate's ASan `metrics_runs` failed one run in seven: the check `decided_counters_consistent` bounded the datagrams a stop leaves unsent per pair, not per peer); owner question O-059 (both ends stopping at once: a final notice, a wire change; default leave as is), O-060, O-061 (the namespace script is the owner's, not run); `lossy_heavy` observed once in S5c did not reproduce (the heavy suite three times and `lossy_heavy` alone three times passed; row `lossy-heavy-delivered-events` of `m0-poc/open_questions/README.md`); open items in the milestone README, the roadmap and the ledger; evidence per stage in the phase README; `./run_tests.sh` and `meson test -C build --suite heavy` green on `493a06a`).
 
-P2 closed (report: [m0-poc/p2-metrics/report.md](m0-poc/p2-metrics/report.md); evidence per stage in the [phase README](m0-poc/p2-metrics/README.md); open at milestone level: F-017, F-015, O-059, O-060, O-061, O-022 review, O-035).
+P2 closed (report: [m0-poc/p2-metrics/report.md](m0-poc/p2-metrics/report.md); evidence per stage in the [phase README](m0-poc/p2-metrics/README.md); open at milestone level: F-015, O-059, O-060, O-061, O-022 review, O-035).
 
-Next: P3 (planned; benchmark infrastructure, [m0-poc/p3-bench-infra/README.md](m0-poc/p3-bench-infra/README.md); starts with the owner's word; the runner passes `latency_histograms=true` and `recovery_histograms=true`, and F-017 is fixed first).
+F-017 fixed (a responder's `cpu_ns_per_msg` counts the responses it sends; run check `cpu_per_message_handled`, peer scenario `responder_cpu_per_message`, witness in `tests/`).
+
+P3-S1 done (baselines in [tools/bench/](../tools/bench/README.md): `udp_mmsg` and `tcp_framed` in C++23, built and self-tested by the gate (`meson test bench`), plus the iperf2 wrapper, all writing the run record of `mdp_peer`; they verify the same payloads, drain, and a corrupted byte fails the receiver's integrity verdict; iperf2 is labelled wire rate, not verified, not eligible; `tools/check_baselines.sh` holds their independence from the library; defaults O-062..O-066; one short run per baseline and profile in the [P3 README](m0-poc/p3-bench-infra/README.md), orientation only, profile=balanced).
+
+Next: P3-S2 onward (planned; [m0-poc/p3-bench-infra/README.md](m0-poc/p3-bench-infra/README.md); starts with the owner's word; the runner passes `latency_histograms=true` and `recovery_histograms=true`).
