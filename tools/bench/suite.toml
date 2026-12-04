@@ -159,7 +159,7 @@ group = "env"
 kind = "build"
 stages = ["S1"]
 sections = ["state"]
-commands = ["tools/bench_build.sh", "BENCH_CPP_ARGS=-g tools/bench_build.sh", "ninja -C build/alloc"]
+commands = ["tools/bench_build.sh", "BENCH_CPP_ARGS=-g tools/bench_build.sh", "tools/alloc_build.sh"]
 smoke = {}
 
 [[item]]

@@ -13,6 +13,7 @@ reads a clock or the speed of the machine.
     tree, the manifest hash, the commit, the profile and the variants of a directory that is resumed, `--redo`, the variants filter, a group
   * the profile selection over synthetic runs (the point with the least headroom, a point a fixed job already profiles, a sweep without runs) and the
     auto job's execution; the profile items' takes
+  * the real commands of the `build` item: each is a script that sets its own directory up, the counting build is made in a scratch directory twice
   * `check` over a directory with data missing, an item the suite did not reach, and a directory that is none
 
 Counts, names and exit statuses only.
@@ -505,6 +506,32 @@ def test_check_texts(tmp):
     check(fx.check_cmd(d)[0] == 2, "an unreadable state file is not a data directory")
 
 
+def test_build_item(tmp):
+    """The real commands of the `build` item (every other test passes --no-build): each starts a script of tools/ that sets its own build directory up, so none
+    fails on a host that has not made the directory (a bare `ninja -C build/alloc` did). The counting build is made for real in a scratch directory."""
+    m = sm.load()
+    item = next(i for i in m.items if i["id"] == "build")
+    for c in item["commands"]:
+        words = [w for w in c.split() if "=" not in w.split("/")[0]]
+        script = os.path.join(ROOT, words[0])
+        check(words[0].startswith("tools/") and words[0].endswith(".sh") and os.access(script, os.X_OK),
+              "the build item's command `%s` is an executable script of tools/ (it sets its directory up), not a bare build command" % c)
+    if not (shutil.which("meson") and shutil.which("ninja")):
+        print("SKIPPED (the real build of the counting library): meson or ninja is not installed")
+        return
+    alloc = next((c for c in item["commands"] if c.endswith("tools/alloc_build.sh")), None)
+    check(alloc is not None, "the build item builds the counting library with tools/alloc_build.sh")
+    if alloc is None:
+        return
+    bd = os.path.join(tmp, "alloc")
+    env = dict(os.environ, ALLOC_BUILD_DIR=bd)
+    for n in (1, 2):  # the second call finds the directory and builds nothing
+        r = subprocess.run(["bash", "-c", alloc], cwd=ROOT, env=env, capture_output=True, text=True)
+        lib = r.stdout.strip()
+        check(r.returncode == 0 and lib == os.path.join(bd, "tests", "libmdp_count_allocs.so") and os.path.isfile(lib),
+              "`%s` in a tree without build/alloc, call %d: exit %d, library %s: %s" % (alloc, n, r.returncode, lib, r.stderr[-300:]))
+
+
 def main():
     if not shutil.which("setpriv"):
         print("SKIPPED: setpriv (util-linux) is not installed")
@@ -512,7 +539,7 @@ def main():
     base = os.environ.get("TMPDIR")
     with tempfile.TemporaryDirectory(prefix="bench_suite_test_", dir=base) as tmp:
         for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
-                  test_check_texts):
+                  test_check_texts, test_build_item):
             t(tmp)
     if failures:
         print("%d of %d checks failed" % (len(failures), checks[0]))

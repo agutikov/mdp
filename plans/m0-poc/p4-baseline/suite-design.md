@@ -112,7 +112,7 @@ The host of the examples is canned state (mains power, profile `balanced`, gover
 
 <!-- generated:begin plan-example -->
 ```
-suite p4-baseline  manifest e81e0201b2a8  profile full
+suite p4-baseline  manifest 1dd08d6bd141  profile full
 label: orientation only, profile=balanced, governor=powersave
 
 no  item                           group     count     would                                            leaves (under <DATA>)
@@ -138,7 +138,7 @@ root commands that would turn the skipped items on (the suite never runs them):
 
 <!-- generated:begin plan-smoke-example -->
 ```
-suite p4-baseline  manifest e81e0201b2a8  profile smoke
+suite p4-baseline  manifest 1dd08d6bd141  profile smoke
 label: orientation only, profile=balanced, governor=powersave
 
 no   item                group     count        would                 leaves (under <DATA>)
@@ -172,7 +172,7 @@ no   item                group     count        would                 leaves (un
 
 <!-- generated:begin check-example -->
 ```
-check runs/suite-unoptimized-5ad1091fd181-1  manifest e81e0201b2a8 (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
+check runs/suite-unoptimized-5ad1091fd181-1  manifest 1dd08d6bd141 (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
 
 item                           outcome                                          runs
 reqresp_loss                   ran                                              20
