@@ -1,0 +1,1 @@
+outage of 2 s: first response after the outage between 2.9 s and 3.2 s: yes; no response in the second after the path was back: yes
