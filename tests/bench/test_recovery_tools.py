@@ -102,6 +102,13 @@ def test_shape():
     check(k["stall"] == 1200 and k["stall_end"] == 1300 and k["baseline"] == 1000.0, "a stall from the start: %r" % k)
 
 
+def test_oneway_and_rates():
+    check(recovery.is_oneway({"requests_sent": 0, "tx_messages": 10}) and not recovery.is_oneway({"requests_sent": 5, "tx_messages": 5}), "a run without requests is one-way")
+    s = series([100] * 10 + [50] * 10)
+    check(recovery.rate_between(s, 0, 1000) == 1000.0 and recovery.rate_between(s, 1000, 2000) == 500.0, "the rate between two times of the series, per second")
+    check(recovery.rate_between(s, 1500, 5000) is None, "None past the end of the series")
+
+
 def test_timeout_and_states():
     rec = {"peers": [{"name": "req", "summary": {"library_config": "a=b;packet_retransmission_timeout=250ms;c=d"}}]}
     check(recovery.timeout_ms(rec) == 250.0, "the timeout is read from the library configuration of the run")
@@ -116,6 +123,7 @@ def main():
     test_expected_hold()
     test_shape()
     test_resumed()
+    test_oneway_and_rates()
     test_timeout_and_states()
     if failures:
         print("test_recovery_tools: %d FAILED" % len(failures))

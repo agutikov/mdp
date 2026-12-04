@@ -116,14 +116,28 @@ def expected_hold(timeout, hold_ms, rate, span):
     return done, max(0.0, done - full)
 
 
-def load_series(run_dir, peer="req"):
-    """[(t_ms, responses received so far)] of the instance rows of process `peer`."""
+def is_oneway(summary):
+    """A one-way run has no requests: its loop moves with the confirmations the sender receives."""
+    return not summary.get("requests_sent") and summary.get("tx_messages", 0) > 0
+
+
+def load_series(run_dir, peer="req", column="messages_received"):
+    """[(t_ms, count so far)] of the instance rows of process `peer`: the responses received (request/response) or the confirmations received (one-way)."""
     out = []
     with open(os.path.join(run_dir, "series.csv"), newline="") as f:
         for r in csv.DictReader(f):
             if r["run_peer"] == peer and r["scope"] == "instance":
-                out.append((int(r["t_ms"]), int(r["messages_received"])))
+                out.append((int(r["t_ms"]), int(r[column])))
     return out
+
+
+def rate_between(series, from_ms, to_ms):
+    """Responses per second between two times of the series (the samples at or after each time), or None."""
+    a = next((x for x in series if x[0] >= from_ms), None)
+    b = next((x for x in series if x[0] >= to_ms), None)
+    if a is None or b is None or b[0] <= a[0]:
+        return None
+    return 1000.0 * (b[1] - a[1]) / (b[0] - a[0])
 
 
 def shape(series, warm_ms, end_ms):
@@ -157,16 +171,30 @@ def shape(series, warm_ms, end_ms):
 
 def figures(run_dir, record, bench):
     req = next(p["summary"] for p in record["peers"] if p["name"] == "req")
-    out = shape(load_series(run_dir), int(bench["warmup_s"] * 1000), int(bench["duration_s"] * 1000))
+    oneway = is_oneway(req)
+    column = "messages_confirmed_received" if oneway else "messages_received"
+    ser = load_series(run_dir, "req", column)
+    out = shape(ser, int(bench["warmup_s"] * 1000), int(bench["duration_s"] * 1000))
+    out["series"] = ser
+    out["oneway"] = oneway
     out["rate"] = req["msgs_per_s"]
     out["recovery"] = req.get("request_recovery_ms") if req.get("request_recovery_known") else None
     out["retx_share"] = req.get("retransmitted_bytes_share")
     out["rtt_max"] = req.get("rtt_us_max")
-    out["sent"] = req.get("requests_sent")
-    out["received"] = req.get("responses_received")
+    out["sent"] = req.get("tx_messages") if oneway else req.get("requests_sent")
+    out["received"] = req.get("tx_confirmed") if oneway else req.get("responses_received")
     out["timed_out"] = req.get("requests_timed_out", 0)
     out["peer_restarted"] = req.get("tx_peer_restarted", 0)
-    out["unknown"] = (req.get("requests_sent") or 0) - (req.get("responses_received") or 0) - (req.get("requests_timed_out") or 0)
+    out["unknown"] = (out["sent"] or 0) - (out["received"] or 0) - (req.get("requests_timed_out") or 0)
+    # the others while one request is held: the rate from half a second into the hold to the earlier of its end and 6 s, over the rate before it (the hold
+    # begins a second after the warm-up)
+    hold_ms = seconds_of(bench.get("parameter"), bench.get("value"))
+    out["during"] = None
+    if bench.get("parameter") == "hold" and hold_ms:
+        start = int((bench["warmup_s"] + 1.0) * 1000)
+        before = rate_between(ser, int(bench["warmup_s"] * 1000), start)
+        during = rate_between(ser, start + 500, start + int(min(hold_ms, 6000.0)))
+        out["during"] = 100.0 * during / before if before and during is not None else None
     out["timeout"] = timeout_ms(record)
     out["span"] = int(config_of(record, "max_enqueued_packets") or 65536)
     counters = [(p["summary"].get("stats") or {}).get("counters") or {} for p in record["peers"]]
@@ -236,7 +264,7 @@ def points(runs_dir, sweep, variants):
         f = figures(d, rec, b)
         killed, up = restart_times(b)
         if killed is not None:
-            ser = load_series(d)
+            ser = f["series"]
             f["killed_s"], f["up_s"] = killed, up
             f["resume_ms"], f["observed_ms"] = resumed(ser, up * 1000, int(b["duration_s"] * 1000), f["baseline"])
             f["last_before_ms"] = max((t for (t, n), (t0, n0) in zip(ser[1:], ser) if t <= killed * 1000 and n > n0), default=None)
@@ -277,7 +305,8 @@ def table(runs_dir, sweep, variants):
         return out + impairment_table(pts, param)
     if param == "peer_restart":
         return out + restart_table(pts, param)
-    head = [param, "variant", "state", "runs", "baseline /s", "lowest %", "below half ms", "stall ms", "stall ends (ms)", "recovery ms", "round trip max ms", "expected", "requests sent / received / timed out / unknown", "failed verdicts"]
+    hold = param == "hold"
+    head = [param, "variant", "state", "runs", "baseline /s", "lowest %", "below half ms", "stall ms", "stall ends (ms)", "recovery ms", "round trip max ms"] + (["others during the hold, % of before"] if hold else []) + ["expected", "requests sent / received / timed out / unknown", "failed verdicts"]
     out += ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
     for key in sorted(pts, key=lambda k: (k[1], k[2], k[0])):
         p = pts[key]
@@ -301,7 +330,7 @@ def table(runs_dir, sweep, variants):
         cells = [ag.value_text(param, value), p["variant"], p["state"], str(len(f)),
                  spanned([x["baseline"] for x in f], 4), spanned([x["lowest"] for x in f], 3), spanned([x["below_half"] for x in f], 4),
                  spanned([x["stall"] for x in f], 4), spanned([x["stall_end"] for x in f], 4), spanned([x["recovery"] for x in f], 4),
-                 spanned([None if x["rtt"][3] is None else x["rtt"][3] / 1000.0 for x in f], 5), exp,
+                 spanned([None if x["rtt"][3] is None else x["rtt"][3] / 1000.0 for x in f], 5)] + ([spanned([x["during"] for x in f], 3)] if hold else []) + [exp,
                  "%s / %s / %s / %s" % tuple(fmt(med([x[k] for x in f]), 6) for k in ("sent", "received", "timed_out", "unknown")),
                  ", ".join(sorted(p["failed"])) or "none"]
         out.append("| " + " | ".join(cells) + " |")
