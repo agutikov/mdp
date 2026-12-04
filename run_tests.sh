@@ -118,9 +118,11 @@ python3 tests/bench/test_recovery_tools.py
 step "harness validation (tools/bench/validate): the deterministic part, structure only: the binomial bound a read-back loss is judged by, the shim's seeded drop counts, the netem read-back's dry run and verdicts, the stub of known cost, the recovered-cost arithmetic, the /proc observer against the collectors, core placement through the runner; the validation runs that read the clock are by name (validate.py), never here"
 python3 tests/bench/test_validate.py
 
-step "process-file checks (tools/check_links.py, check_findings.py, baseline_builds.py): a missing link target, an unresolved finding without a witness, a limitation row without a finding id and library trees that differ between the commits of the baseline runs are each found in a tree built by the test; then every relative link of the plan, docs and results pages resolves"
+step "process-file checks (tools/check_links.py, check_findings.py, baseline_builds.py): a missing link target, an unresolved finding without a witness, a limitation row without a finding id and library trees that differ between the commits of the baseline runs are each found in a tree built by the test; then every relative link of the plan, docs and results pages resolves, every unresolved finding has a witness, and the P4 report's limitation table is the register's unresolved findings"
 python3 tools/selftest_plan_checks.py
 tools/check_links.py
+tools/check_findings.py
+[ ! -f plans/m0-poc/p4-baseline/report.md ] || tools/check_findings.py --report plans/m0-poc/p4-baseline/report.md
 
 step "release voice"
 tools/release_voice.sh
