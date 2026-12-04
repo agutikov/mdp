@@ -34,6 +34,7 @@ from lib.execute import RunError, Refused  # noqa: E402
 
 BANNER = "*" * 100
 QUICK = {"duration_s": 3.0, "warmup_s": 1.0, "repeats": 3}
+SMOKE = {"duration_s": 1.0, "warmup_s": 0.5, "repeats": 1}  # the tests and the suite's smoke profile: never a result
 SECTIONS = {"process": lambda d: d.get("process"), "kernel": lambda d: d.get("kernel", {}).get("udp"), "derived": lambda d: d.get("derived"),
             "ss": lambda d: d.get("sockets", {}).get("ss"), "perf": lambda d: d.get("perf"), "stability": lambda d: d.get("stability"),
             "allocations": lambda d: d.get("allocations")}
@@ -122,10 +123,11 @@ class Runner:
 
     # ------------------------------------------------------------------------------------------------------- plan
     def apply_quick(self):
-        if not self.a.quick:
+        if not (self.a.quick or self.a.smoke):
             return
         s = self.sweep
-        self.quick = dict(QUICK, repeats=min(QUICK["repeats"], s.repeats))
+        base = SMOKE if self.a.smoke else QUICK
+        self.quick = dict(base, repeats=min(base["repeats"], s.repeats))
         s.duration_s, s.warmup_s, s.repeats = self.quick["duration_s"], self.quick["warmup_s"], self.quick["repeats"]
 
     def runs(self):
@@ -181,7 +183,9 @@ class Runner:
                 raise Refused("heterogeneous recipe %r needs one network path per peer, and tools/env builds one pair of namespaces: "
                               "needs owner environment (O-067)" % d["recipe"])
 
-    def preflight(self, run):
+    def readback(self, run):
+        """Everything the runner reads before it starts a run (refusals, CPU set, the environment's `check` commands, root for namespaces,
+        the power state under --require-performance); Refused with the reason, else what it read. Starts nothing and builds nothing."""
         self.static_refusal(run)
         n = run["cpu_budget"]
         if self.a.cpus:
@@ -203,8 +207,12 @@ class Runner:
         power = hostenv.power_state(cpus)
         if not self.relax and power["orientation_only"]:
             raise Refused("power state is not the measurement state (--require-performance): " + "; ".join(power["reasons"]))
-        self.build(run)
         return {"cpus": cpus, "notes": notes, "runner_cpu": runner_cpu, "checks": checks, "power": power}
+
+    def preflight(self, run):
+        pre = self.readback(run)
+        self.build(run)
+        return pre
 
     # --------------------------------------------------------------------------------------------------- one run
     def process_run(self, run, index, total):
@@ -460,7 +468,9 @@ class Runner:
         bad = {n: v for n, v in placement.items() if v is not None and hostenv.parse_cpulist(v) != pre["cpus"]}
         if bad:
             add("placement", "environment", "Cpus_allowed_list differs from %s: %s" % (self.cpu_text, bad))
-        if self.quick:
+        if self.quick and self.a.smoke:
+            add("smoke_override", "smoke", "shortened by --smoke: never a result")
+        elif self.quick:
             add("quick_override", "environment", "shortened by --quick: never a result")
         return flags
 
@@ -474,7 +484,7 @@ class Runner:
             "duration_s": run["duration_s"], "warmup_s": run["warmup_s"], "quick": self.quick,
             "cpu_budget": run["cpu_budget"], "cpus": self.cpu_text, "placement": {k: v or "unreadable" for k, v in placement.items()},
             "orientation_only": pre["power"]["orientation_only"], "orientation_reasons": pre["power"]["reasons"],
-            "flags": flags, "eligible": not any(f["category"] in required for f in flags),
+            "flags": flags, "eligible": not any(f["category"] in required or f["category"] == "smoke" for f in flags),
             "environment_checks": [{"command": c["command"], "status": c["status"], "exit_code": c["exit_code"]} for c in pre["checks"]],
             "load_average": load,
             "drivers": ex.restarts,

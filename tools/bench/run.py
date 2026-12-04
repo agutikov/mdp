@@ -3,8 +3,12 @@
 
   SWEEP                a sweep name (tools/bench/sweeps/NAME.toml) or a path
   --dry-run            print what would run (environment checks, CPU set, command lines) and start nothing
+  --read-back          with --dry-run: also run the read-only `check` commands of the environment and say `would be REFUSED: <why>` for a
+                       run the runner would refuse (what the suite's preflight reads; no `up` or `down` is ever run)
   --only variant=A,B | value=V,W | repeat=N,M     run a part of the sweep (repeatable)
   --quick              shorten the sweep (3 s, 1 s warm-up, 3 repeats): recorded in every run, never a result
+  --smoke              shorten it further (1 s, 0.5 s warm-up, 1 repeat) for the tests and the suite's smoke profile: recorded in every
+                       run as the flag `smoke_override`, never eligible and never in a median, not even in orientation mode
   --runs-dir DIR       where the runs go (default runs/); --tag T names an invocation (a second invocation of the same tree
                        has the same run ids and is skipped as complete; a tag makes it another one); --force runs again
   --compare A B        compare two runs/<sweep> folders (two invocations) within the sweep's `[spread]`; exit 1 when it is exceeded
@@ -42,6 +46,8 @@ def parser():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--only", action="append")
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--read-back", action="store_true")
     ap.add_argument("--runs-dir", default=os.path.join(ROOT, "runs"))
     ap.add_argument("--tag", default="")
     ap.add_argument("--force", action="store_true")
@@ -102,6 +108,13 @@ def dry_run(r, runs, selected_total):
         if not cpus:
             print("  would be REFUSED: no CPU set for a budget of %d" % run["cpu_budget"])
             continue
+        if r.a.read_back:
+            try:
+                r.readback(run)
+            except execute.Refused as e:
+                print("  would be REFUSED: %s" % e)
+                continue
+            print("  read-back: every check holds")
         r.cpu_text = hostenv.format_cpulist(cpus)
         for cmd in run["environment"]["check"]:
             print("  check    " + " ".join(hostenv.check_argv(cmd, cpus, r.relax)))
@@ -136,6 +149,12 @@ def main(argv=None):
         parser().print_usage(sys.stderr)
         return 2
     status = 0
+    if a.smoke and a.quick:
+        print("run.py: --smoke and --quick are exclusive", file=sys.stderr)
+        return 2
+    if a.read_back and not a.dry_run:
+        print("run.py: --read-back goes with --dry-run", file=sys.stderr)
+        return 2
     for name in a.sweeps:
         s = load_sweep(name)
         r = runner.Runner(a, s)
@@ -158,7 +177,8 @@ def sweep_main(r, runs):
     head = ["%s: %d runs (%s, class %s, repeats %d, duration %gs, warm-up %gs)" % (s.name, len(runs), ", ".join(s.variants), s.klass, s.repeats, s.duration_s, s.warmup_s),
             "tree %s%s; runs in %s" % (r.git["commit"][:12], " DIRTY (flagged in every run)" if r.git["dirty"] else "", r.sweep_dir)]
     if r.quick:
-        head.append("QUICK override (%gs, warm-up %gs, %d repeats): recorded in every run; never a result" % (r.quick["duration_s"], r.quick["warmup_s"], r.quick["repeats"]))
+        head.append("%s override (%gs, warm-up %gs, %d repeats): recorded in every run; never a result" % (
+            "SMOKE" if r.a.smoke else "QUICK", r.quick["duration_s"], r.quick["warmup_s"], r.quick["repeats"]))
     if power["orientation_only"]:
         head.append("ORIENTATION ONLY: " + "; ".join(power["reasons"]))
         head.append("the numbers of these runs are not results (the runner never changes the profile; --require-performance refuses instead)")

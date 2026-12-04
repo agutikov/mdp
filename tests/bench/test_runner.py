@@ -20,6 +20,9 @@ Orchestration, with a stand-in peer of known behaviour (tests/bench/fake_peer.py
   * the dirty flag: a temporary git repository, clean and modified: the flag and the run id;
   * cleanup: a requester that crashes, a process that hangs past the limit, SIGTERM and SIGKILL of the runner each leave no
     process behind, and an interrupted run is marked incomplete;
+  * the smoke override (`--smoke`, for the tests and the suite's smoke profile): one repeat, a short window, the flag `smoke_override`, never eligible and a
+    run id of its own; exclusive with `--quick`; the read-back (`--dry-run --read-back`) runs the environment's `check` commands and says `would be REFUSED`
+    for a run the runner would refuse, and starts nothing
   * the spread comparison of two invocations: the statistics on known numbers and the comparison of two folders.
 
 Structure only, with the real programs (when given): a tiny loopback run of mdp_peer, tcp_framed and udp_mmsg writes
@@ -309,6 +312,35 @@ def test_refusals(tmp):
     check("REFUSED" in r.stdout and "needs owner environment" in r.stdout, "a heterogeneous row is refused: " + r.stdout[-300:])
 
 
+def test_smoke_readback(tmp):
+    lab = fresh(tmp, "smoke")
+    r = lab.run("--smoke")
+    dirs = lab.run_dirs()
+    check(r.returncode == 0 and len(dirs) == 2 and "SMOKE override" in r.stdout, "--smoke takes one repeat of each point and says so (exit %d): %s" % (r.returncode, r.stdout[-300:]))
+    b = lab.doc(dirs[0], "bench.json")
+    flags = [f["flag"] for f in b["flags"]]
+    check(b["quick"] == {"duration_s": 1.0, "warmup_s": 0.5, "repeats": 1} and b["duration_s"] == 1.0 and b["warmup_s"] == 0.5, "the override is recorded: %s" % b["quick"])
+    check("smoke_override" in flags and "quick_override" not in flags and b["eligible"] is False, "a smoke run is flagged and never eligible: %s" % flags)
+    smoke_ids = set(dirs)
+    lab.run("--quick", "--only", "repeat=1")
+    check(not (set(lab.run_dirs()) - smoke_ids) & smoke_ids and len(lab.run_dirs()) == 4, "a smoke run and a quick run of a point are two runs")
+    r = lab.run("--smoke", "--quick")
+    check(r.returncode == 2 and "exclusive" in r.stderr, "--smoke and --quick are exclusive")
+    r = lab.run("--read-back")
+    check(r.returncode == 2 and "--dry-run" in r.stderr, "--read-back goes with --dry-run")
+    started = len(lab.starts())
+    open(lab.envlog, "w").close()
+    r = lab.run("--dry-run", "--read-back", "--only", "repeat=1", "--only", "value=1", "--tag", "readback")
+    calls = open(lab.envlog).read().splitlines()
+    check(r.returncode == 0 and "read-back: every check holds" in r.stdout and "REFUSED" not in r.stdout and calls and all(c.endswith(" check") for c in calls),
+          "the read-back runs `check` of the environment scripts only: %s" % calls)
+    lab.set_exit("loopback.sh", 1)
+    r = lab.run("--dry-run", "--read-back", "--only", "repeat=1", "--only", "value=1", "--tag", "readback")
+    check(r.returncode == 0 and "would be REFUSED: environment check failed: tools/env/loopback.sh" in r.stdout and "differs" in r.stdout, "a check that differs is `would be REFUSED` with the script named: " + r.stdout[-300:])
+    r = lab.run("--dry-run", "--only", "repeat=1", "--only", "value=1", "--tag", "readback")
+    check("REFUSED" not in r.stdout and len(lab.starts()) == started, "without --read-back a dry run reads nothing and starts nothing")
+
+
 def test_unrestricted(tmp):
     """A budget that is the word `unrestricted` is every CPU the runner may use, as a count in the record (it was a TypeError)."""
     lab = fresh(tmp, "unrestricted")
@@ -532,7 +564,7 @@ def main():
         print("SKIPPED: setpriv (util-linux) is not installed")
         return 0
     with tempfile.TemporaryDirectory(prefix="bench_runner_test_") as tmp:
-        for t in (test_order_layout_resume, test_refusals, test_unrestricted, test_power, test_dirty, test_cleanup, test_spread):
+        for t in (test_order_layout_resume, test_refusals, test_smoke_readback, test_unrestricted, test_power, test_dirty, test_cleanup, test_spread):
             t(tmp)
         if real:
             test_real(tmp, *real)

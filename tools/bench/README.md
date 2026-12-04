@@ -191,7 +191,10 @@ python3 tests/bench/test_runner.py [MDP_PEER TCP_FRAMED UDP_MMSG]     # held by 
 
 `--only variant=A,B value=V,W repeat=N` (repeatable) runs a part; values are written as in the file (`4KiB`, `500ms`) or as numbers.
 `--quick` shortens the sweep to 3 s of load, 1 s of warm-up and 3 repeats; the override is in every run (`bench.quick`), a flag
-`quick_override` makes the run ineligible, and the run ids differ from the full run's. Nothing is started by `--dry-run`.
+`quick_override` makes the run ineligible, and the run ids differ from the full run's. `--smoke` shortens further (1 s, 0.5 s of
+warm-up, 1 repeat) for the tests: every run carries the flag `smoke_override`, is never eligible, and no report counts it, not
+even in orientation mode. Nothing is started by `--dry-run`; with `--read-back` it also runs the read-only `check` commands of
+`tools/env` and prints `would be REFUSED: <why>` for each run the runner would refuse (never an `up` or a `down`).
 
 ## What happens to a run
 
@@ -240,7 +243,7 @@ Flags (always recorded in `bench.flags`; a run is `eligible` when no flag of a c
 is set): `verdict_failed` (verdicts), `collector_missing` (collectors), `power_state` (governor), `dirty_tree`,
 `git_state_unknown` (clean_tree), `build_not_release`, `build_sanitizer`, `build_unknown`, `placement`, `environment_changed`,
 `noisy_neighbour` (the other work on the run's CPUs in the half second before the start is above `--noise-limit`, 20 %; the load
-average is recorded for information), `quick_override` (environment). A dirty tree is flagged in the fingerprint
+average is recorded for information), `quick_override` (environment), `smoke_override` (smoke). A dirty tree is flagged in the fingerprint
 (`fingerprint.git.dirty`) and in the flags.
 
 The original (`result.json`, packets per second, no record) and iperf2 (the pair driver `iperf.py` writes the record) are run too;

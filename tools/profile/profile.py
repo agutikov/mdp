@@ -982,8 +982,16 @@ def main(argv):
     r.add_argument("--min-thread-samples", type=int, default=20)
     r.add_argument("--ignore-power", action="store_true", help="do not set the job aside on battery or in the low-power profile (tests)")
     r.add_argument("--smoke", action="store_true", help="short windows for tests and the gate: never results")
+    r.add_argument("--configs", help="a file of more configurations, in the format of configs.toml (the suite's `auto-` jobs: the points its data selects)")
     a = ap.parse_args(argv)
     configs = load_configs()
+    if getattr(a, "configs", None):
+        extra = load_configs(a.configs)
+        problems = check_configs(extra)
+        if problems or set(extra) & set(configs):
+            print("profile: %s: %s" % (a.configs, "; ".join(problems) or "a name that configs.toml has: " + ", ".join(sorted(set(extra) & set(configs)))), file=sys.stderr)
+            return STATUS_FAILED
+        configs.update(extra)
     if a.cmd == "rates":
         for d in a.folders:
             p = json.load(open(os.path.join(d, "profile.json"))) if os.path.isdir(d) else json.load(open(d))
