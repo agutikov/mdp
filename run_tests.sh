@@ -127,6 +127,10 @@ tools/check_findings.py
 step "benchmark suite design (tools/bench/suite.toml, lib/suite_manifest.py, suite_inventory.py): the manifest's rules, the coverage of the sweep files, the label and status of an item on a host, plan, check and preflight texts, the inventory's checks of results/, the profile folders and the baseline report's numbers, each shown by an input built here; the committed inventory and the design page's examples are held by the generators"
 python3 tools/selftest_suite_design.py
 
+step "benchmark suite collection (tools/bench/suite.py, run_benchmarks.sh): the smoke profile whole on the fixtures (the real runner's smoke override with a stand-in peer, every run flagged and never eligible, the directory accepted by check, a second run that does nothing, --redo); with a stand-in runner: a suite killed halfway and resumed, a failed item run twice and recorded, a flagged run set aside and retaken once, an item not run for its environment and then taken, a finding's skip and --include-skipped, the refusals (dirty tree, manifest, commit, profile, variants), the variants and group filters; the profile selection over synthetic runs and the profile items' takes; check's problems; nothing reads a clock"
+bash -n run_benchmarks.sh
+python3 tests/bench/test_suite.py
+
 step "release voice"
 tools/release_voice.sh
 

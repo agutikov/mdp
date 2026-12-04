@@ -60,6 +60,7 @@ tools/bench_build.sh         # benchmark build of the tree (BUILDTYPE, default r
 meson setup build/mutation -Dmutations=true && meson test -C build/mutation mutation   # each mutation caught by its verdict
 tools/verify_run.py A.verdicts.json B.verdicts.json   # verdicts of a run written by mdp_peer --verdicts; exit 0 eligible, 1 not, 2 invalid
 tools/compare_original/run.py --repeats 3   # original vs current, pinned, release; profile.py for perf per thread
+./run_benchmarks.sh plan|preflight|run|check   # the benchmark suite (R-27; plans/m0-poc/p4-baseline/suite-design.md); `run --profile smoke` is the gate's test, the full run is never a gate step
 ```
 
 ## Claims are enforceable

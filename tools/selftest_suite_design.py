@@ -68,6 +68,25 @@ def test_manifest(tmp):
     m = sm.load()
     check(len(m.items) > 90, "the committed manifest has its items")
     check(sm.coverage_problems(m) == [], "the committed manifest covers the sweep files: %s" % sm.coverage_problems(m))
+    # the table of tools/bench/sweeps/COVERAGE.md against the manifest: every file in it is run by an item, a `ready` one by an item that needs nothing of the
+    # owner, and every sweep an item names is a row of it
+    rows = {}
+    with open(os.path.join(ROOT, "tools", "bench", "sweeps", "COVERAGE.md"), encoding="utf8") as fh:
+        for line in fh:
+            cells = [c.strip() for c in line.split("|")]
+            if len(cells) > 4 and cells[1].startswith("`") and cells[1].endswith("`"):
+                status = cells[2] if cells[2] in ("ready", "needs owner hardware", "out") else cells[3]  # the second table has the class before the status
+                if status in ("ready", "needs owner hardware", "out"):
+                    rows[cells[1].strip("`")] = status
+    runs = m.sweeps_run()
+    check(len(rows) > 40, "COVERAGE.md has its table of sweep files: %d rows" % len(rows))
+    for name, status in sorted(rows.items()):
+        if status == "ready":
+            check(name in runs and any(not m.item(i).get("needs") and not m.item(i).get("skip") for i in runs[name]),
+                  "COVERAGE.md lists %s as ready and no item of the manifest runs it without the owner's environment or a finding's skip" % name)
+        elif status == "needs owner hardware":
+            check(name in runs and all(m.item(i).get("needs") for i in runs[name]), "COVERAGE.md lists %s as needing the owner's hardware: items run it only with `needs`" % name)
+    check(set(runs) <= set(rows), "every sweep an item names is a row of COVERAGE.md: %s" % sorted(set(runs) - set(rows)))
     ids = m.item_ids()
     check(len(ids) == len(set(ids)), "item ids are unique")
     check(ids[0] == "build" and ids[-1] == "drift-end", "the build is first and the drift guard's end last")
