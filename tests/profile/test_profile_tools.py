@@ -210,7 +210,7 @@ def test_job(peer):
 
 
 def main():
-    peer = sys.argv[1] if len(sys.argv) > 1 else None
+    peer = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
     test_flamegraph()
     test_script()
     test_pieces()
