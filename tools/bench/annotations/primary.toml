@@ -1,0 +1,253 @@
+# The curated reading of the baseline stages (the words of the stage pages S1 to S9 and the baseline report), moved here so that
+# `suite.py check` holds them to the numbers (format: tools/bench/lib/suite_report_notes.py; design: plans/m0-poc/p4-baseline/suite-design.md, section 6).
+
+reference = "5ad1091fd181949ea313d01b187d5c60195a03c4"
+
+[[note]]
+id = "s3-01"
+section = "primary"
+source = "s3-results.md"
+text = '''
+State: **orientation only, profile=performance, governor=powersave** (AC on; O-100; read at the start and at the end of the stage, nothing changed).
+Every number on this page is that. The tables of each sweep are `results/<sweep>.md` and `.csv` (per row: build commit, sweep file, repeats, range, IQR, spread,
+fingerprint, eligibility, and the runs left out with the reason), produced by `python3 tools/bench/report.py runs --out results --orientation` (`--check` re-derives them
+byte for byte from the git-ignored `runs/`). The tables below are read from those csv files; the columns the report does not carry (datagrams and confirmation bytes per
+request, retransmissions, socket drops) are `python3 tools/bench/extras.py runs <sweep> --variants unoptimized` (the program is `tools/bench/extras.py`; it reads the same
+runs, a run counts as in `ceilings.py`). Sweeps at their own spec (no `--quick`): 5 repeats of 10 s (bulk 20 s and 30 s), warm-up 2 s (4 s, 5 s), 4 CPUs (2, 4, 6, 8), loopback
+(MTU 65536; the 1500 and 9000 forms are the block size alone, labelled loopback-only), release build `tools/bench_build.sh`. The noise bound of the classes is
+`results/noise.json` (`reqresp` 6 %, `iops` 6 %, `bulk` 5 %): a ratio inside it is not told from noise. Every run of the stage carries the flag `power_state` and nothing
+else that matters (no `dirty_tree`; `noisy_neighbour` and `collector_missing` runs are left out and listed). Every verdict of every counted run holds, so the library's
+and the framed TCP's receiver rates are goodput in the sense of Q-003 (verified, once, drained), and `udp_mmsg` and iperf2 are wire rate; the label "orientation only" is the
+governor's, not a verdict's.
+'''
+
+[[note]]
+id = "s3-02"
+section = "primary"
+source = "s3-results.md"
+sweeps = ["reqresp_outstanding_mtu1500"]
+text = '''
+The runs of commit `c473e7a49c9a` and `213877bb54f7` are one source: the commits between them change `plans/STATUS.md` only; the library, `mdp_peer` and the baselines are the
+same sources as at `a1763310baf1` (`git diff --stat a1763310baf1 975e2ed -- src include tools/bench/*.cc` is empty, so S1's library rows are the same program).
+They were taken from a clone of the repository at that commit (a git-ignored scratch copy, its `runs/` copied into the repository's), because the shared tree carried another
+agent's uncommitted tracked edits, which the runner flags `dirty_tree` and the report leaves out; the 142 clean runs of `reqresp_outstanding_mtu1500` already taken in the shared tree were copied in and the flagged and unfinished ones taken again. Three sweep files were added (`tools/bench/sweeps/`, coverage regenerated, `python3 tools/bench/coverage.py --check`)
+because no ready sweep varied the block size or took 256 MiB (it needs 8 KiB blocks: 4 KiB blocks allow 127.2 MiB). Commands (the runner skips complete runs):
+'''
+
+[[note]]
+id = "s3-03"
+section = "primary"
+source = "s3-results.md"
+findings = ["F-031"]
+text = '''
+Library (`unoptimized`) against `tcp_framed` and `udp_mmsg`, requests per second as the median of 5 repeats with the range over the median in brackets; round trip percentiles are the
+histogram's buckets (steps of about 12 %), so two values that differ by one bucket are one bucket apart. A baseline point without a number failed its verdicts or did not end
+(F-031). Table `p50 / p99 / p99.9` is the library's. Commands: `python3 tools/bench/report.py runs --out results --orientation` (tables) and the run commands above.
+'''
+
+[[note]]
+id = "s3-04"
+section = "primary"
+source = "s3-results.md"
+findings = ["F-008"]
+text = '''
+Read as: the round trip is a closed loop, so requests per second is open requests over the round trip, and the library's round trip has a floor of 1.2 ms at one open request
+(p50 1.18 ms against 0.015 ms for both baselines: the sender thread's 1 ms sleep when idle, F-008; the `confirm` and round trip floors are the same). The rate of the library
+therefore grows about linearly with the number of open requests up to 128 (700, 1350, 2570, 4770, 8920, 16 800, 31 700, 65 100 in the 1500 form), while `tcp_framed` is at 59 000 with one open and 144 000
+with 64. The ratio library over `tcp_framed` is 0.01 at one open, 0.20 to 0.22 at 64 and 0.92 (9000 form) or 0.62 (1500 form) at 1024.
+'''
+
+[[note]]
+id = "s3-05"
+section = "primary"
+source = "s3-results.md"
+text = '''
+Whole-run counters of both processes divided by the requests sent; `retx` is the data datagrams sent again, `dup blocks` those received again (the first copy had arrived), `drops` the
+datagrams the kernel dropped on the two sockets (collector `sockets.drops`).
+'''
+
+[[note]]
+id = "s3-06"
+section = "primary"
+source = "s3-results.md"
+text = '''
+(`results` carry no such columns; values are the medians of the 5 repeats of `extras.py`, which prints every sweep at every point.)
+'''
+
+[[note]]
+id = "s3-07"
+section = "primary"
+source = "s3-results.md"
+text = '''
+The write and read forms (one 4 KiB message and one 64 B message per request) are alike: 778 and 786 requests/s at one open (same floor), 182 000 and 181 000 at 4096, 1.27 and 1.28
+and 1.27 times the same-size form's 143 000, at 14.8 and 15.3 microseconds of CPU per request against 20.0: the second 4 KiB message costs about 5 microseconds of CPU per request and about
+40 000 requests per second. No retransmission to speak of (at most 1546 data datagrams in a run at 4096 open, 0.07 % of the bytes; read form 33).
+'''
+
+[[note]]
+id = "s3-14"
+section = "primary"
+source = "s3-results.md"
+text = '''
+The size boundary (W-12; the 4096 + 64 form is a request of two 4 KiB blocks): 2.10 datagrams per request at 4096 and 4.12 at 4160 (the second datagram of each message, both directions),
+confirmation bytes per request 101.4 and 101.9, CPU per request 27.9 and 31.7 microseconds (+13.6 %), the rate 28 759 and 30 165 requests/s (+4.9 %, inside the 6 % bound, and not lower: the loop is latency-bound at 64 open
+and the framed TCP does not differ either, 138.6 and 138.3 thousand). The second datagram costs CPU and wire, not rate, at this load.
+'''
+
+[[note]]
+id = "report-04"
+section = "primary"
+source = "report.md"
+findings = ["F-008"]
+text = '''
+* **Primary workload (4 KiB request/response, Q-013).** The library reaches 143 thousand requests/s from 1024 open requests (0.92 of framed TCP) with a p99.9 of 10 ms (BL-1, BL-2) and is **latency-bound below**: 28.7 thousand at 64 open (0.20 of framed TCP, BL-3), 735 at one open with a round trip of 1.18 ms against 0.014 (BL-4). The cause is the send thread's 1 ms idle sleep (B-1, F-008): with 20 microseconds in a scratch build, 6.5 thousand at one open and 81.8 thousand at 64 (BL-12).
+'''
+
+[[note]]
+id = "report-05"
+section = "primary"
+source = "report.md"
+text = '''
+* **Against framed TCP at 0 % loss** the library is below in three of four classes (one-way small 0.69 to 0.77, request/response at 64 open 0.20, bulk with 1 KiB blocks 0.41; its CPU per message 2.0 to 2.3 times) and at the bound with 4 and 8 KiB blocks (0.94 to 0.99); it is ahead only for 64 KiB request/response (1.19) and from 32 requesters on one responder (1.14, 1.21; the crossover is near 16).
+'''
+
+[[note]]
+id = "BL-1"
+row = "reqresp_outstanding_mtu9000/unoptimized/1024"
+source = "report.md"
+metric = "primary_median"
+written_against = 143666.169
+text = '''
+BL-1: library, 4 KiB request/response, 9000 form, 1024 open: requests/s (spread), p50 / p99 / p99.9 ms, CPU per request: 143 666 (0.7 %), 6.82 / 9.44 / 10.5, 19.6 us (state perf; source S3 section 0).
+'''
+
+[[note]]
+id = "BL-2"
+row = "reqresp_outstanding_mtu9000/tcp_framed/1024"
+source = "report.md"
+metric = "primary_median"
+written_against = 156169.573
+text = '''
+BL-2: the same sweep: `tcp_framed` at 1024 open; `udp_mmsg` at 512 open (its last number): 156 170 (library 0.92); 191 927 (state perf; source S3 section 0).
+'''
+
+[[note]]
+id = "BL-2.2"
+row = "reqresp_outstanding_mtu9000/udp_mmsg/512"
+source = "report.md"
+metric = "primary_median"
+written_against = 191927.378
+text = '''
+BL-2 (another figure of the same row): `udp_mmsg` at 512 of `reqresp_outstanding_mtu9000`; the row is the first note of BL-2.
+'''
+
+[[note]]
+id = "BL-3"
+row = "reqresp_outstanding_mtu9000/unoptimized/64"
+source = "report.md"
+metric = "primary_median"
+written_against = 28656.4949
+text = '''
+BL-3: 64 open: library, `tcp_framed`, `udp_mmsg`: 28 656; 146 353 (ratio 0.20); 189 600 (state perf; source S3 section 0).
+'''
+
+[[note]]
+id = "BL-3.2"
+row = "reqresp_outstanding_mtu9000/tcp_framed/64"
+source = "report.md"
+metric = "primary_median"
+written_against = 146353.334
+text = '''
+BL-3 (another figure of the same row): `tcp_framed` at 64 of `reqresp_outstanding_mtu9000`; the row is the first note of BL-3.
+'''
+
+[[note]]
+id = "BL-3.3"
+row = "reqresp_outstanding_mtu9000/udp_mmsg/64"
+source = "report.md"
+metric = "primary_median"
+written_against = 189600.143
+text = '''
+BL-3 (another figure of the same row): `udp_mmsg` at 64 of `reqresp_outstanding_mtu9000`; the row is the first note of BL-3.
+'''
+
+[[note]]
+id = "BL-4"
+row = "reqresp_outstanding_mtu9000/unoptimized/1"
+source = "report.md"
+findings = ["F-008"]
+metric = "primary_median"
+written_against = 734.716189
+text = '''
+BL-4: one open request: library requests/s, p50 ms; `tcp_framed`: 735, 1.18; 62 473, 0.0143 (state perf; source S3 section 0 (F-008)).
+'''
+
+[[note]]
+id = "BL-4.2"
+row = "reqresp_outstanding_mtu9000/tcp_framed/1"
+source = "report.md"
+metric = "primary_median"
+written_against = 62472.94
+text = '''
+BL-4 (another figure of the same row): `tcp_framed` at 1 of `reqresp_outstanding_mtu9000`; the row is the first note of BL-4.
+'''
+
+[[note]]
+id = "BL-5"
+row = "reqresp_outstanding_mtu1500/unoptimized/1024"
+source = "report.md"
+metric = "primary_median"
+written_against = 93032.4765
+text = '''
+BL-5: MTU 1500 form (1 KiB blocks): best, at 1024 open; at 4096 open with p99: 93 032 (0.62 of framed TCP); 66 665, 738 ms (state perf; source S3 section 0).
+'''
+
+[[note]]
+id = "BL-5.2"
+row = "reqresp_outstanding_mtu1500/unoptimized/4096"
+source = "report.md"
+metric = "primary_median"
+written_against = 66665.4907
+text = '''
+BL-5 (another figure of the same row): `unoptimized` at 4096 of `reqresp_outstanding_mtu1500`; the row is the first note of BL-5.
+'''
+
+[[note]]
+id = "BL-6"
+row = "reqresp_size/unoptimized/64B"
+source = "report.md"
+metric = "primary_median"
+written_against = 31950.9457
+text = '''
+BL-6: request/response by size, 64 open, 64 B / 4 KiB / 64 KiB: library; `tcp_framed` at 64 KiB: 31 951 / 28 788 / 12 851; 10 846 (library 1.185) (state perf; source S3 section 3).
+'''
+
+[[note]]
+id = "BL-6.2"
+row = "reqresp_size/unoptimized/4KiB"
+source = "report.md"
+metric = "primary_median"
+written_against = 28787.5114
+text = '''
+BL-6 (another figure of the same row): `unoptimized` at 4KiB of `reqresp_size`; the row is the first note of BL-6.
+'''
+
+[[note]]
+id = "BL-6.3"
+row = "reqresp_size/unoptimized/64KiB"
+source = "report.md"
+metric = "primary_median"
+written_against = 12850.7788
+text = '''
+BL-6 (another figure of the same row): `unoptimized` at 64KiB of `reqresp_size`; the row is the first note of BL-6.
+'''
+
+[[note]]
+id = "BL-6.4"
+row = "reqresp_size/tcp_framed/64KiB"
+source = "report.md"
+metric = "primary_median"
+written_against = 10846.303
+text = '''
+BL-6 (another figure of the same row): `tcp_framed` at 64KiB of `reqresp_size`; the row is the first note of BL-6.
+'''

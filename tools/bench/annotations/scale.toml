@@ -1,0 +1,451 @@
+# The curated reading of the baseline stages (the words of the stage pages S1 to S9 and the baseline report), moved here so that
+# `suite.py check` holds them to the numbers (format: tools/bench/lib/suite_report_notes.py; design: plans/m0-poc/p4-baseline/suite-design.md, section 6).
+
+reference = "5ad1091fd181949ea313d01b187d5c60195a03c4"
+
+[[note]]
+id = "s6-01"
+section = "scale"
+source = "s6-results.md"
+sweeps = ["reqresp_incast"]
+text = '''
+State: **orientation only, profile=balanced, governor=powersave** (AC on) for every number of the peers and topology sweeps (`reqresp_incast`, `reqresp_topology`, `topology_iops`, `peers_iops`); the **cores** rows (section 4) are S1's runs, taken
+under **orientation only, profile=performance, governor=powersave** (S1 page), and are not set beside the others: no table row pools two profiles, `tools/bench/scaling.py` keeps the profile and the governor of each run's fingerprint as part of the point.
+The profile was read at the start (`balanced`, AC on) and sampled every 10 to 20 s to the end (`balanced`, `ac=1` throughout the taken runs; each run also records it in its fingerprint). **The host left AC and `balanced` once**: from 02:47 to 03:41 it was on battery in the
+`low-power` profile; the runs taken in that interval (14 complete runs of `reqresp_topology`, 2 of `topology_iops`, 1 interrupted, and the failed ones among them) are set aside in a git-ignored scratch folder, not in any table, and the points were taken again on AC
+once it was back (`balanced`, governor `powersave`, as before). From the resumption a watcher would have stopped the runner the moment the state left AC + `balanced` (it did not have to). Nothing was changed on the host. The points of `reqresp_topology` and `topology_iops` therefore come from two sittings in one state.
+Every number is orientation only; ratios against other pages are not carried (their calibrations differ).
+'''
+
+[[note]]
+id = "s6-02"
+section = "scale"
+source = "s6-results.md"
+text = '''
+Tables per sweep: `results/<sweep>.md` and `.csv` (build commit, sweep file, repeats, range, IQR, spread, fingerprint, eligibility, runs left out and why), from `python3 tools/bench/report.py runs --out results --orientation` (`--check` re-derives them byte for byte from the git-ignored `runs/`).
+The columns the report does not carry (jain index, the utilization of every thread, the first saturated resource, the peer table and confirmation state) are **`python3 tools/bench/scaling.py runs <sweep> [--state]`** (new in this stage, held by `tests/bench/test_scaling_tools.py`). It reads a run
+the way `overload.py` does (the power state and a collector that could not take its stability figure are tolerated), so its run counts can be larger than the report's "used" (the report leaves out `collector_missing`; the tables say which). Sweeps at their own spec (no `--quick`): 5 repeats of 10 s, warm-up 2 s, 8 CPUs pinned (0, 2, ..., 14: one hardware
+thread per physical core, shared by every process of the run), loopback (MTU 65536; the request/response rows use 4 KiB blocks, labelled loopback-only), release build `tools/bench_build.sh`, commit `484319daabbc` for every run (the library, `mdp_peer` and the baselines are the tree of F-036's fix). Noise bound of the classes: `results/noise.json` (`reqresp` 6 %, `iops` 6 %); the sweeps' own spread limit is 15 %.
+**No row is "eligible"** (the label is the governor's, as in S3); every verdict of every counted run holds except where a table says otherwise.
+'''
+
+[[note]]
+id = "s6-03"
+section = "scale"
+source = "s6-results.md"
+text = '''
+How to read the utilization columns: the utilization of a thread is its CPU seconds over the seconds the collector watched it (1 = one hardware thread busy all the time; the run's warm-up, drain and linger are in the denominator), of the budget the CPU of all processes over (CPUs x the longest observation). The library's threads
+are `mdp-recv` and `mdp-send`; the peer's own are `peer-rx` (the application's receive loop of `mdp_peer`: it verifies every payload), `peer-evt`, `peer-gen` (the generator) and the main thread; a baseline has one thread. **First saturated** is the highest of them if it is at or above 0.85, else "none" and the highest is named: then the rate is held
+down by something that is not CPU (a sleep, a window, a queue, a lock).
+'''
+
+[[note]]
+id = "s6-04"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-029", "F-040"]
+text = '''
+`peers_iops`: `tcp_framed` 35 runs (2 at 64 senders `collector_missing`); the library 35 runs plus one retake of 32 and 64 senders (64 senders: 5 of 5 failed their record in the first take, 2 of 5 in the retake, 3 failed again: F-029; one of the 2 failed `bounded_memory`, so **64 senders rest on one run**);
+`udp_mmsg` 10 runs at 1 and 2 senders (1 failed at 2) and **one repeat** at 4, 8, 16, 32 and 64 senders, each failed (F-040): a failed run held the runner for 2 to 12 minutes, so the raw UDP points were taken once (a deviation from the sweep's 5 repeats, O-113).
+A stray retake started with the tree changed (`dirty_tree`) was set aside as well; the points taken are clean.
+'''
+
+[[note]]
+id = "s6-05"
+section = "scale"
+source = "s6-results.md"
+text = '''
+Commands (the runner skips complete runs; a failed run is taken again when the sweep is invoked again):
+'''
+
+[[note]]
+id = "s6-06"
+section = "scale"
+source = "s6-results.md"
+sweeps = ["reqresp_incast"]
+text = '''
+N requesters (`mdp_peer`, one context each) keep 16 requests open each against one responder; the same with framed TCP (one connection per requester). Achieved is the sum of the requesters' rates, median of the repeats, the spread (range over median) in brackets;
+per requester is the mean; the jain index $J = (\sum x_i)^2 / (n \sum x_i^2)$ is over the requesters' own rates (1 is equal; the lowest of the runs in brackets); the round trips are the histogram's buckets (steps of about 12 %), the worst requester's. Command: `python3 tools/bench/scaling.py runs reqresp_incast` (round trips and the report's counts from `results/reqresp_incast.md`).
+'''
+
+[[note]]
+id = "s6-07"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-008"]
+text = '''
+Read as: **the library's aggregate rate grows with the requesters** (10.3 thousand requests/s at 1, 117.8 at 16: 11.5 times; 133.5 at 32; 182.4 at 64 with a spread of 21 %, above the 15 % limit: not told from noise) while **the rate of one requester falls** from 10.3 to 7.4 thousand at 16 and 2.9 at 64 (a requester at 1 reads the 1 ms sender loop and the confirmation timing: 16 open
+at 10 thousand/s is a mean round trip of 1.6 ms, p50 1.3 ms, F-008). Framed TCP's aggregate is **flat at 114 thousand/s from 2 to 32 requesters, its one responder thread at 0.85 to 0.87 busy** (saturated), and then **rises to 150 thousand at 64 with an unequal sharing** ($J$ = 0.76; the smallest connection gets 0.75 and the largest 3.9 times the mean): the aggregate there is bought with fairness; not examined.
+The library is the lower below 16 requesters (library over framed TCP: 0.12 at 1, 0.18 at 2, 0.35 at 4, 0.66 at 8), within noise at 16 (1.03) and above it at 32 and 64 (1.14 and 1.21, the last with the library's wide spread): **the crossover is near 16 requesters, with the library paying 36 to 46 thousand CPU ns per request against framed TCP's 16 to 19 thousand.**
+Sharing among the requesters is equal for the library ($J \geq$ 0.998 to 32 requesters; 0.85 at 64, smallest 0.72 and largest 2.3 times the mean, with the wide spread) and for framed TCP to 16 ($J \geq$ 0.999). The round trip grows by queueing (Little's law: 1 024 requests open at 64 requesters over 182 thousand/s is 5.6 ms; p50 7.3 ms).
+**Receiver socket drops (W-7): none** in any run of this table (kernel drops per request 0 and the library's receive-queue refusals 0, state table below): 64 requesters with 16 open each is 4 MiB of requests in flight, the granted socket buffer; the closed loop with a cap does not show the drops that the one-way rows do (section 2).
+'''
+
+[[note]]
+id = "s6-08"
+section = "scale"
+source = "s6-results.md"
+text = '''
+**First saturated resource.** Library: none at or above 0.85 at any count. Up to 8 requesters the highest is the responder's application thread (0.17 to 0.50) and the rate is held down by latency; from 16 requesters the highest is **the responder's `peer-rx`, the test peer's own verifying thread, at 0.77 (16), 0.82 (32), 0.77 (64)**, the library's two threads at 0.56 at most (receive 0.33 to 0.38, send 0.48 to 0.56),
+and the budget (8 CPUs) at 0.49 to 0.58: the curve is flattening towards a limit of the peer's verification before the library's threads are busy; that the library's own threads are not the limit is read from these columns, and what limits the 64-requester point is not established. Framed TCP: the responder's single thread (0.85 to 0.87 from 2 requesters).
+'''
+
+[[note]]
+id = "s6-09"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-039"]
+text = '''
+Request/response, 16 open per requester (`python3 tools/bench/scaling.py runs reqresp_topology`; round trips from `results/reqresp_topology.md`). 1:N is one requester calling four responders (16 open spread over them), N:N every requester calling every responder (a 4 x 4 mesh of contexts, **not** four independent pairs). The baselines have no 1:N and no N:N (F-039).
+'''
+
+[[note]]
+id = "s6-10"
+section = "scale"
+source = "s6-results.md"
+text = '''
+One-way 1 KiB messages (`python3 tools/bench/scaling.py runs topology_iops`):
+'''
+
+[[note]]
+id = "s6-11"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-041", "F-040"]
+text = '''
+Read as: **the same program gives the same answer in two sweeps** (invariance: 1:1 is the incast's 1 requester, 10.4 against 10.3 thousand requests/s; N:1 with 4 is the incast's 4, 40.4 against 40.3 thousand). Request/response: the library's 1:N is 1.2 times 1:1 (one requester over four contexts), N:1 is 3.9 times, **N:N 4.6 times** (48.2 thousand), always with equal shares ($J \geq$ 0.9999) and the highest thread nowhere above 0.38 (CPU budget at most 0.30):
+latency-bound, not CPU-bound. One-way: **1:N is 1.8 times 1:1** (443 against 246 thousand messages/s) with the requester's generator thread at 0.65 and its send thread at 0.59; **N:1 does not scale** (255 thousand, spread 52 %, lowest run's $J$ 0.79: F-041); **N:N is 3.6 times 1:1** (894 thousand messages/s) and the closest to a CPU limit of any library row: **the budget of 8 CPUs at 0.84** (no single thread above 0.34). Framed TCP N:1 one-way is 1.28 million
+messages/s, its responder thread at 0.96 (saturated), 3.8 times its 1:1. Raw UDP N:1 one-way did not end (F-040).
+'''
+
+[[note]]
+id = "s6-12"
+section = "scale"
+source = "s6-results.md"
+text = '''
+`python3 tools/bench/scaling.py runs peers_iops`; the library's point at 64 senders is one run (above).
+'''
+
+[[note]]
+id = "s6-13"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-041"]
+text = '''
+Read as: **the library's one-way aggregate does not scale with the senders** (247 thousand messages/s at 1, 300 at 4, 321 at 8, 253 at 32, 300 at 64 from one run; the spreads are 12 to 34 % from 4 senders up, above the 15 % limit) while **framed TCP reaches 1.28 million at 4 senders and holds it** (1.31 million at 32; 1.63 million at 64 with $J$ = 0.87, spread 15 %), its responder
+thread at 0.95 to 0.96 (saturated); raw UDP at 2 senders 0.97 million, its receiver at 0.95. The library's sources share **unequally and worse with the count**: $J$ = 0.96 (4), 0.88 (8), 0.72 (16), 0.58 (32); at 32 the smallest source gets 0.40 and the largest 4.4 times the mean. No thread of the library is saturated (the responder's send thread, which carries the confirmations, is the highest at 0.5 to 0.7; receive 0.3 to 0.4;
+CPU budget 0.29 to 0.36 of 8): **F-041** records this with a witness. CPU per message rises from 10.2 thousand ns at 1 sender to 14.8 at 32 and 19.5 at 64 against framed TCP's 4.5 falling to 2.0.
+'''
+
+[[note]]
+id = "s6-14"
+section = "scale"
+source = "s6-results.md"
+text = '''
+The responder's state, library only (`python3 tools/bench/scaling.py runs <sweep> --state`). "Pending confirmations" is the gauge of confirmations the instance holds, read from the verdict series (every 50 ms): its largest value and the last. "Kernel drops" are datagrams the kernel dropped on the processes' sockets (collector `sockets.drops`) per request or message sent.
+'''
+
+[[note]]
+id = "s6-15"
+section = "scale"
+source = "s6-results.md"
+sweeps = ["reqresp_incast"]
+text = '''
+`reqresp_incast`:
+'''
+
+[[note]]
+id = "s6-16"
+section = "scale"
+source = "s6-results.md"
+text = '''
+`peers_iops`:
+'''
+
+[[note]]
+id = "s6-17"
+section = "scale"
+source = "s6-results.md"
+text = '''
+`topology_iops` (1:1, 1:N, N:1, N:N):
+'''
+
+[[note]]
+id = "s6-18"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-007"]
+text = '''
+* **Peer-table growth.** The table lists exactly the peers that spoke (N requesters: N peers at the end and at most, every count to 64; 16 at N:N); nothing is created beyond them in these runs (F-007: any datagram creates a peer, no admission, is not exercised here).
+'''
+
+[[note]]
+id = "s6-19"
+section = "scale"
+source = "s6-results.md"
+text = '''
+* **Pending-confirmation state** grows with the message count, **not with the peers**: its largest value over the rate is 6.1 to 6.3 s of traffic at 1 to 32 requesters (64 078 at 10 251/s, 131 820 at 20 907/s, 253 720 at 40 340/s, 463 960 at 74 696/s, 743 100 at 117 796/s, 809 440 at 133 539/s), so the retention of a delivered message is of the order of 6 seconds whatever the count of peers; the last value is 0.8 to 0.9 of it for 1 to 32 requesters and 0.6 at 64.
+  The responder's resident size grows with it, from 19.8 MiB (1 requester) to 111 MiB (16), 122 (32) and 121 (64). One-way the gauge reaches 1.7 to 4.9 million entries and 275 to 886 MiB resident at the receiver (the key `max_pending_confirmations` bounds the unacknowledged confirmations of one peer, a different count: the two are not equated here). The bounded-memory verdict failed in one library run at 1 sender and one at 64 (listed above).
+'''
+
+[[note]]
+id = "s6-20"
+section = "scale"
+source = "s6-results.md"
+text = '''
+* **Confirmation overhead per message** (datagrams and bytes sent by the responder): request/response 0.12 to 0.40 datagrams and 106 to 125 bytes per message from 1 to 64 requesters (each datagram carries more confirmations when more traffic arrives; the bytes per message rise slowly); one-way 0.06 to 0.09 datagrams and 51 to 105 bytes.
+'''
+
+[[note]]
+id = "s6-21"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-041"]
+text = '''
+* **Receive-queue refusals and kernel drops.** Request/response: none (0 and 0 at every count). One-way: the kernel drops 0.06 to 0.14 datagrams per message from 2 senders up, and the library refuses at its receive queue (`rx_queue_full`) 25 thousand at 1 sender, 0.12 million at 8 and 3.6 million at 64 (F-041). W-7 (a closed loop without flow control into one receiver) is visible one-way and not in the capped request/response loop.
+'''
+
+[[note]]
+id = "s6-22"
+section = "scale"
+source = "s6-results.md"
+text = '''
+* **Eviction** is not exercised by a 10 s run (a silent peer is evicted after `peer_heartbeat_timeout`, 10 s, and only when it holds nothing it still owes: `peers_evicted` is 0 in every run of this stage). The probe `tools/bench/eviction_probe.py` shortens the key to 1 s, runs N requesters for 2 s against one responder and lets the responder linger 12 s after the last source ended; a probe, not a measurement:
+  `python3 tools/bench/eviction_probe.py --peers 1,8,64` (about a minute; with `--linger 6s` no peer had been evicted, with `--linger 10s` all had: the peer keeps what it still owes first, then the silence timer applies):
+'''
+
+[[note]]
+id = "s6-23"
+section = "scale"
+source = "s6-results.md"
+text = '''
+  **Every silent peer is evicted, at 1, 8 and 64 peers, and the responder's table is empty at the end**; what a returning peer meets (a new id, `stale_incarnation`) is not tested here.
+'''
+
+[[note]]
+id = "s6-24"
+section = "scale"
+source = "s6-results.md"
+sweeps = ["reqresp_cores", "cores_iops"]
+text = '''
+Taken in S1 under profile `performance`, governor `powersave` (orientation only), commit `382614a50500` (`git diff 382614a 7641146 -- src include` has no change to the library; the baselines changed only for the multi-requester responder, F-036, which one requester does not touch). **Not retaken** under `balanced`
+(a different state; the cores rows are read inside their own state, all variants of one sweep together, O-113). One requester, 64 open (`reqresp_cores`) and one-way 1 KiB (`cores_iops`); the CPUs are those of the run, shared by both processes and the app thread; "unrestricted" is the 32 logical CPUs of the host. Commands: `python3 tools/bench/scaling.py runs reqresp_cores`, `... runs cores_iops`.
+'''
+
+[[note]]
+id = "s6-25"
+section = "scale"
+source = "s6-results.md"
+text = '''
+4 KiB request/response, 64 open:
+'''
+
+[[note]]
+id = "s6-26"
+section = "scale"
+source = "s6-results.md"
+text = '''
+One-way 1 KiB (iperf2 TCP is S1's ceiling, wire rate, never eligible):
+'''
+
+[[note]]
+id = "s6-27"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-041"]
+text = '''
+Read as: **framed TCP and raw UDP stop growing at 2 CPUs** (framed TCP request/response 95.6 thousand at 1 CPU, 143 at 2, 150 at 8 and unrestricted; raw UDP 102, 190, 190), framed TCP's one thread then 0.76 to 0.79 busy, the raw UDP requester's 0.89 (saturated: it is the CPU limit of the baseline at 190 thousand). **The library's request/response rate falls with more CPUs**: 37.9 thousand at 1 CPU, 31.5 at 2, 28.4 at 4, 30.1 at 8, 30.2 unrestricted
+(round trip p50 1.18 ms at 1 CPU, 2.6 ms from 4): with the budget at 0.70 at 1 CPU and 0.11 at 8, no thread above 0.2 busy at any count, the rate is a latency (the 1 ms sender loop and the confirmation timing on threads that wake across cores), not CPU; with one CPU the wake-ups are on the same core. One-way: the library saturates **1 CPU** (budget 0.91: 189 thousand), is at 0.81 of 2 CPUs (335 thousand) and
+**flat at 341 to 349 thousand from 2 to unrestricted CPUs with its threads at most 0.51 busy** (the responder's send thread; receive 0.37): a ceiling that is not the CPU of either thread, the same kind of reading as F-041. CPU per message rises with the CPUs given to the library (4.9 thousand ns at 1 CPU, 7.4 at 8); the baselines' hardly change (raw UDP 2.2 to 2.0, framed TCP 2.6 to 3.1).
+**The two-thread model does not show a saturated sender or receiver thread on any row of this stage**: the saturated resources are the CPU budget at 1 CPU (library one-way 0.91; framed TCP 0.86 to 0.93; raw UDP request/response 0.90) and the baselines' single threads.
+'''
+
+[[note]]
+id = "s6-28"
+section = "scale"
+source = "s6-results.md"
+text = '''
+* **Scaling curves.** 4 KiB request/response against one responder: the library scales from 10.3 thousand/s (1 requester) to 117.8 thousand (16), 133.5 (32) and 182 (64, spread 21 %); framed TCP is flat at 114 thousand/s from 2 requesters (its responder's thread at 0.87) and reaches 150 thousand at 64 with $J$ = 0.76. The crossover is at about 16 requesters.
+  One-way 1 KiB: the library is flat from 4 senders (233 to 321 thousand/s) with sharing falling to $J$ = 0.58 at 32; framed TCP 1.26 to 1.31 million/s; the library over framed TCP is 0.76 at 1 sender and 0.18 to 0.29 from 2 senders up.
+'''
+
+[[note]]
+id = "s6-29"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-039"]
+text = '''
+* **Topologies.** 1:1, N:1, 1:N and N:N differ by the number of contexts the work is spread over: the library's request/response rate is 1.2, 3.9 and 4.6 times 1:1 at 1:N, N:1 and N:N (equal shares throughout); one-way 1.8 (1:N) and 3.6 (N:N) times, N:1 not at all. The baselines have only 1:1 and N:1 (F-039).
+'''
+
+[[note]]
+id = "s6-30"
+section = "scale"
+source = "s6-results.md"
+text = '''
+* **Fairness.** Equal for the library request/response up to 32 requesters ($J \geq$ 0.998), and for the one-way up to 2 senders only; below 0.9 from 8 senders one-way. Framed TCP is equal to 32 and not at 64 senders in both patterns ($J$ 0.76 and 0.87).
+'''
+
+[[note]]
+id = "s6-31"
+section = "scale"
+source = "s6-results.md"
+text = '''
+* **Peer table and confirmation state:** one peer per speaker; the pending-confirmation gauge follows about 6 s of traffic whatever the peers; evictions work on silence (probe). **Eviction behaviour under load, and a peer that returns, are not tested.**
+'''
+
+[[note]]
+id = "s6-32"
+section = "scale"
+source = "s6-results.md"
+text = '''
+* **CPU per message versus peers:** the library's request/response cost falls from 79 thousand ns at 1 requester to 36 thousand at 16 (the fixed costs shared over more traffic) and rises to 45 thousand at 64; framed TCP's rises slowly from 16.3 to 19.4 thousand.
+'''
+
+[[note]]
+id = "s6-33"
+section = "scale"
+source = "s6-results.md"
+text = '''
+* **The two-thread model:** no row saturates the library's send thread or its receive thread (the highest of either is 0.7); the flat ceilings are reached with those threads below 0.7 busy (one-way) or with the verifying application thread near 0.8 (request/response at 16 and more): the limit of the model is found in something other than the two threads' CPU, which S8 is to name.
+'''
+
+[[note]]
+id = "s6-34"
+section = "scale"
+source = "s6-results.md"
+findings = ["F-039", "F-040", "F-029"]
+text = '''
+* **Not tested:** the 1:N and N:N rows of the baselines (F-039); raw UDP one-way at more than 2 senders (F-040); the library at 64 senders but one run (F-029); **N independent pairs, each pinned to its own cores (lanes, W-11)**: no sweep and the runner pins every process of a run to one shared set, so the N:N rows here are a mesh sharing 8 CPUs and not lanes (needs a planner topology: O-113);
+  netem or netns rows (environment not confirmed, O-067); the results on the `performance` profile.
+'''
+
+[[note]]
+id = "report-08"
+section = "scale"
+source = "report.md"
+findings = ["F-041"]
+text = '''
+* **Scaling.** The library's aggregate grows with requesters (10.3 thousand at 1, 117.8 at 16, 182 at 64) and is flat one-way from 4 senders with unequal shares (jain 0.58 at 32, F-041); no library thread is saturated on any row: the limits are the sleep (B-1), the responder's confirmation schedule (B-4: 96.5 % of its send thread in `receiver_window::poll`, `delivered_repeats` 1 gives 1.6 times) and the kernel's per-datagram path (B-3).
+'''
+
+[[note]]
+id = "BL-10"
+row = "reqresp_incast/unoptimized/1"
+source = "report.md"
+metric = "primary_median"
+written_against = 10251.3575
+text = '''
+BL-10: incast, requests/s: library at 1 / 16 / 64 requesters; `tcp_framed` at 2 / 64: 10 250 / 117 800 / 182 400 (21 %); 114 200 / 150 500 (state bal; source S6 section 0).
+'''
+
+[[note]]
+id = "BL-10.2"
+row = "reqresp_incast/unoptimized/16"
+source = "report.md"
+metric = "primary_median"
+written_against = 117795.579
+text = '''
+BL-10 (another figure of the same row): `unoptimized` at 16 of `reqresp_incast`; the row is the first note of BL-10.
+'''
+
+[[note]]
+id = "BL-10.3"
+row = "reqresp_incast/unoptimized/64"
+source = "report.md"
+metric = "primary_median"
+written_against = 182402.402
+text = '''
+BL-10 (another figure of the same row): `unoptimized` at 64 of `reqresp_incast`; the row is the first note of BL-10.
+'''
+
+[[note]]
+id = "BL-10.4"
+row = "reqresp_incast/tcp_framed/2"
+source = "report.md"
+metric = "primary_median"
+written_against = 114168.373
+text = '''
+BL-10 (another figure of the same row): `tcp_framed` at 2 of `reqresp_incast`; the row is the first note of BL-10.
+'''
+
+[[note]]
+id = "BL-10.5"
+row = "reqresp_incast/tcp_framed/64"
+source = "report.md"
+metric = "primary_median"
+written_against = 150543.284
+text = '''
+BL-10 (another figure of the same row): `tcp_framed` at 64 of `reqresp_incast`; the row is the first note of BL-10.
+'''
+
+[[note]]
+id = "BL-19"
+row = "peers_iops/unoptimized/1"
+source = "report.md"
+findings = ["F-041"]
+metric = "primary_median"
+written_against = 247420.55
+text = '''
+BL-19: one-way N:1, library, 1 / 4 / 32 senders: messages/s, jain index; `tcp_framed` at 4 senders: 247 400 / 299 600 (34 %) / 252 900; 1.00 / 0.96 / 0.58; 1.28 million (state bal; source S6 section 2 (F-041)).
+'''
+
+[[note]]
+id = "BL-19.2"
+row = "peers_iops/unoptimized/4"
+source = "report.md"
+metric = "primary_median"
+written_against = 299581.52
+text = '''
+BL-19 (another figure of the same row): `unoptimized` at 4 of `peers_iops`; the row is the first note of BL-19.
+'''
+
+[[note]]
+id = "BL-19.3"
+row = "peers_iops/unoptimized/32"
+source = "report.md"
+metric = "primary_median"
+written_against = 252868.427
+text = '''
+BL-19 (another figure of the same row): `unoptimized` at 32 of `peers_iops`; the row is the first note of BL-19.
+'''
+
+[[note]]
+id = "BL-19.4"
+row = "peers_iops/tcp_framed/4"
+source = "report.md"
+metric = "primary_median"
+written_against = 1278651.68
+text = '''
+BL-19 (another figure of the same row): `tcp_framed` at 4 of `peers_iops`; the row is the first note of BL-19.
+'''
+
+[[note]]
+id = "BL-20"
+row = "cores_iops/unoptimized/1"
+source = "report.md"
+metric = "primary_median"
+written_against = 189276.478
+text = '''
+BL-20: cores: library one-way at 1 CPU; at 2 or more; request/response at 1 CPU / 4 CPUs: 189 300; 335 000 to 349 000 flat; 37 930 / 28 430 (state perf; source S6 section 4).
+'''
+
+[[note]]
+id = "BL-20.2"
+row = "reqresp_cores/unoptimized/1"
+source = "report.md"
+metric = "primary_median"
+written_against = 37932.8988
+text = '''
+BL-20 (another figure of the same row): `unoptimized` at 1 of `reqresp_cores`; the row is the first note of BL-20.
+'''
+
+[[note]]
+id = "BL-20.3"
+row = "reqresp_cores/unoptimized/4"
+source = "report.md"
+metric = "primary_median"
+written_against = 28427.2502
+text = '''
+BL-20 (another figure of the same row): `unoptimized` at 4 of `reqresp_cores`; the row is the first note of BL-20.
+'''

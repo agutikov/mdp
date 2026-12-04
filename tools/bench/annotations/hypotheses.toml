@@ -1,0 +1,96 @@
+# The curated reading of the baseline stages (the words of the stage pages S1 to S9 and the baseline report), moved here so that
+# `suite.py check` holds them to the numbers (format: tools/bench/lib/suite_report_notes.py; design: plans/m0-poc/p4-baseline/suite-design.md, section 6).
+
+reference = "5ad1091fd181949ea313d01b187d5c60195a03c4"
+
+[[note]]
+id = "report-10"
+section = "hypotheses"
+source = "report.md"
+text = '''
+* **Hypotheses** (section 5): H4 supported on the library's side (not against TCP) with two exceptions found; H5 supported for datagram batching, not tested for the library's engine; H1 not supported at 0 % loss on the classes tested, the loss and round trip rows not tested; H3 and H8 partly; the rest not tested.
+'''
+
+[[note]]
+id = "H-H1"
+section = "hypotheses"
+source = "report.md"
+text = '''
+H1: a message-oriented transport beats a byte stream for some workload classes.
+Verdict (the baseline report): **not supported at 0 % loss on the classes tested; not tested where it would show (loss, round trip)**
+Evidence and command: library over framed TCP: one-way 0.69 to 0.77 (BL-13, BL-14), 64 open 0.20 and 0.92 at 1024 open (BL-1 to BL-3), bulk 0.41 to 0.99 (BL-21); ahead only for 64 KiB request/response (1.19, BL-6) and from 32 requesters (1.14, 1.21 with a 21 % spread at 64; BL-10, `tcp_framed` there is limited by its one responder thread). Framed TCP under loss and round trip needs `tc netem`: not run (section 7). Orientation only; would flip if the netns rows show framed TCP's stall under loss (`python3 tools/bench/run.py reqresp_loss_netns` after the cycle)
+'''
+
+[[note]]
+id = "H-H3"
+section = "hypotheses"
+source = "report.md"
+findings = ["F-046"]
+text = '''
+H3: separating reception from delivery controls retransmission and resources better.
+Verdict (the baseline report): **partly: cost measured, benefit not tested**
+Evidence and command: the received confirmation stops retransmission (every loss row delivers the same set); the separate delivered confirmation is the second confirmation: about 100 confirmation bytes per 4 KiB request (S3), the responder's send thread 96.5 % in the schedule and `delivered_repeats` 1 gives 1.6 times one-way (B-4, F-046: `python3 tools/profile/profile.py run oneway_cores4_delivered1`); removing it is W-4 (Q-014, R-24); no row compares resource control with and without the split
+'''
+
+[[note]]
+id = "H-H4"
+section = "hypotheses"
+source = "report.md"
+sweeps = ["reqresp_mixed_transfer_64mib", "reqresp_hold_message"]
+findings = ["F-043"]
+text = '''
+H4: no inter-message head-of-line blocking improves the tail.
+Verdict (the baseline report): **supported for the library, in part; not tested against TCP**
+Evidence and command: with a 64 MiB transfer on the responder the median round trip is unchanged at 0.1, 1 and 5 % loss and the rate equal to the requests alone (BL-23, S4 section 2): a lost message delays only itself (p99 is one 200 ms timeout). Two exceptions found: a started large message goes before later ones (p99 33.6 ms against 2.88 at 0 % loss, W-3: `reqresp_mixed_transfer_64mib`), and one held request stops the whole loop once 65 536 ids are past it (BL-11, F-043, W-1: `reqresp_hold_message`). The stream's side needs netem
+'''
+
+[[note]]
+id = "H-H5"
+section = "hypotheses"
+source = "report.md"
+text = '''
+H5: a batch-oriented engine lowers CPU per message.
+Verdict (the baseline report): **supported for datagram batching; not tested for the library's engine**
+Evidence and command: `udp_mmsg` (32 per call) against `udp_raw` (1): 11 to 16 % more messages/s and 9 to 17 % less CPU per message (BL-15). The library has no unbatched variant to compare; its CPU per message is 2.0 to 2.3 times framed TCP's (BL-13), its cost in the confirmation container work (B-4) and allocations (B-8: 8 to 21 per message); batching of frames in framed TCP (`--batch`, `--cork`) is not varied by any sweep
+'''
+
+[[note]]
+id = "H-H8"
+section = "hypotheses"
+source = "report.md"
+text = '''
+H8: tuned kernel networking approaches kernel bypass for some workloads.
+Verdict (the baseline report): **not tested; only the kernel side's ceilings are measured**
+Evidence and command: loopback ceilings: raw UDP 0.99 million messages/s at 64 B, iperf2 TCP 15 GB/s (BL-14, BL-21); the bypass side is out of M0 (R-7)
+'''
+
+[[note]]
+id = "H-H2"
+section = "hypotheses"
+source = "report.md"
+sweeps = ["reqresp_incast"]
+text = '''
+H2: cumulative ACK-of-ACK frees state at low overhead.
+Verdict (the baseline report): not tested (the mechanism's cost is measured, no counterfactual)
+Evidence and command: confirmation bytes per request about 100 (S3), 0.12 to 0.40 confirmation datagrams per message, the pending-confirmation state about 6 s of traffic (S6 section 3; `python3 tools/bench/scaling.py runs reqresp_incast --state`; O-095)
+'''
+
+[[note]]
+id = "H-H6-H9-H10"
+section = "hypotheses"
+source = "report.md"
+text = '''
+H6, H9, H10: zero-copy; message-aware scheduling; fewer duplicated reliability mechanisms.
+Verdict (the baseline report): not tested
+Evidence and command: not built; the observation H9 would be judged against is W-3's (BL-23)
+'''
+
+[[note]]
+id = "H-H7"
+section = "hypotheses"
+source = "report.md"
+text = '''
+H7: shared-nothing scaling near linear.
+Verdict (the baseline report): not tested
+Evidence and command: not built (R-7). Within one context: N:N is 3.6 to 4.6 times 1:1 on a shared CPU set, no thread saturates (S6 section 1); lanes (W-11) not run (section 7)
+'''

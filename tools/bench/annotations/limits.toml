@@ -1,0 +1,506 @@
+# The curated reading of the baseline stages (the words of the stage pages S1 to S9 and the baseline report), moved here so that
+# `suite.py check` holds them to the numbers (format: tools/bench/lib/suite_report_notes.py; design: plans/m0-poc/p4-baseline/suite-design.md, section 6).
+
+reference = "5ad1091fd181949ea313d01b187d5c60195a03c4"
+
+[[note]]
+id = "s1-07"
+section = "limits"
+source = "s1-results.md"
+findings = ["F-027", "F-029"]
+text = '''
+* Found: F-026, F-028 (fixed), F-027, F-029 (open).
+'''
+
+[[note]]
+id = "s2-13"
+section = "limits"
+source = "s2-results.md"
+findings = ["F-030", "F-027", "F-029", "F-022"]
+text = '''
+F-030 (the 512 B read buffer of the framed TCP in two clusters, open). Open, met again: F-027 (`udp_mmsg` at 4 MiB fails `bounded_memory`, so the UDP bulk curve stops at 1 MiB), F-029 (did not appear in this stage's 80 runs), F-022 (library, not taken here). Defaults: O-107.
+'''
+
+[[note]]
+id = "s3-27"
+section = "limits"
+source = "s3-results.md"
+findings = ["F-031", "F-033", "F-029", "F-027", "F-008", "F-022", "F-030"]
+text = '''
+Filed (register, witness): F-031 (baselines' closed loop at the top of the range), F-032 (softirq counter wrap in the collectors, **fixed** in this stage: `tools/collect/kernelnet.py`, regression `tests/collect/test_kernel.py`),
+F-033 (reassembly bound a few messages deep collapses the 4 KiB-block rate). Seen again: F-029 (once), F-027 (4 MiB with 1 KiB blocks, as S1), F-008 (the floor of the round trip at one open request). Not met: F-022 (the library's 1 KiB
+one-way point reads 5.7 % spread over 10 runs here, inside the bound), F-030 (not a sweep of this stage). The block-size sweeps pin `max_message_size` (7 MiB); the sweep files added are in `tools/bench/sweeps/`.
+'''
+
+[[note]]
+id = "s3-28"
+section = "limits"
+source = "s3-results.md"
+sweeps = ["reqresp_outstanding_mtu9000", "msgsize_bulk_8k"]
+text = '''
+* The ceilings to compare against are S2's and this page's baseline rows; the library rows of `reqresp_outstanding_mtu9000` and `msgsize_bulk_8k` are the ones to read against them. S4 (loss) needs the library's behaviour at 0 %
+  loss above 1024 open (1500 form) as its reference: retransmissions and drops already happen there.
+'''
+
+[[note]]
+id = "s3-29"
+section = "limits"
+source = "s3-results.md"
+findings = ["F-008"]
+text = '''
+* The library's rate in the primary workload is latency-bound below about 256 open requests (F-008): any figure of S5 that reads a rate at 64 open reads the 1 ms loop, not the data path.
+'''
+
+[[note]]
+id = "s3-30"
+section = "limits"
+source = "s3-results.md"
+findings = ["F-031", "F-027"]
+text = '''
+* Do not use `udp_mmsg` above 512 open requests or `tcp_framed` at 4096 as a reference (F-031); do not compare library rows at 4 MiB with 1 KiB blocks (F-027).
+'''
+
+[[note]]
+id = "s4-28"
+section = "limits"
+source = "s4-results.md"
+text = '''
+* The library's rate under loss at 64 open is set by the 200 ms: a load curve (S5) taken with loss would read the timeout, not the data path. The open-loop rows of S5 are at 0 % loss.
+'''
+
+[[note]]
+id = "s4-29"
+section = "limits"
+source = "s4-results.md"
+findings = ["F-034"]
+text = '''
+* The sender is held at about 65 536 messages in flight at 25 % loss and above (F-034, W-1): S7's burst and outage rows meet the same limit.
+'''
+
+[[note]]
+id = "s5-31"
+section = "limits"
+source = "s5-results.md"
+sweeps = ["reqresp_offered_load", "reqresp_incast"]
+text = '''
+* **F-036** (fixed here): the baselines' responders numbered their responses in one sequence for all requesters and took the last requester's report: with two or more requesters every requester's `unique_delivery` and the responder's `loss_accounting` failed. Found by the first 20 `tcp_framed` rows of the fairness sweep. The fix (one stream per requester, reports added) is in `tools/bench/` with a regression test (`two_requesters`, `meson test -C build bench`: 12 checks failed before, none after).
+  The single-requester rows of S2 to S5 are the same computation; the closed-loop calibration after the fix, one take: `tcp_framed` 91.8 thousand against 87.1 to 95.3 thousand (7 calibrations before), `udp_mmsg` 130.3 against 124.4 to 130.6 thousand (`python3 tools/bench/run.py reqresp_offered_load --runs-dir /tmp/inv --only variant=udp_mmsg,tcp_framed --only value=100`, then `python3 tools/bench/ceilings.py /tmp/inv reqresp_offered_load --calibration`).
+  S6's N:1 rows with the baselines (`reqresp_incast`, `reqresp_topology`) must be taken from this commit on.
+'''
+
+[[note]]
+id = "s5-32"
+section = "limits"
+source = "s5-results.md"
+findings = ["F-037"]
+text = '''
+* **F-037** (open): one-way overload goodput 0.60 of the closed-loop rate (`tools/witnesses/F-037`).
+'''
+
+[[note]]
+id = "s5-33"
+section = "limits"
+source = "s5-results.md"
+findings = ["F-038"]
+text = '''
+* **F-038** (open): the baselines record no corrected latency or schedule lag in open loop (`tools/witnesses/F-038`).
+'''
+
+[[note]]
+id = "s5-34"
+section = "limits"
+source = "s5-results.md"
+findings = ["F-008"]
+text = '''
+* Seen again: F-008 (the 1 ms sender loop, the low-load floor), W-1 (the 64-open cap and the 65 536 bound hold the sender; the backlog is the schedule's).
+'''
+
+[[note]]
+id = "s5-35"
+section = "limits"
+source = "s5-results.md"
+sweeps = ["reqresp_incast"]
+text = '''
+* S6: the framed TCP and raw UDP responders with several requesters are right only from commit `7641146` (F-036); `reqresp_incast` and `reqresp_topology` are not yet taken. The library's one requester caps at 34 thousand requests/s on 4 CPUs and scales with requesters (119 thousand at 16 on 8 CPUs).
+'''
+
+[[note]]
+id = "s5-36"
+section = "limits"
+source = "s5-results.md"
+sweeps = ["offered_load_iops"]
+findings = ["F-037"]
+text = '''
+* S8: F-037's point (`offered_load_iops`, `unoptimized`, overload) is a profile candidate: the generator's spin, the retransmissions of late confirmations, and the 34 000-message queue.
+'''
+
+[[note]]
+id = "s5-37"
+section = "limits"
+source = "s5-results.md"
+text = '''
+* Sweeps taken on the `balanced` profile are a baseline of orientation only; the rows of this page are to be retaken after the owner's switch to `performance`.
+'''
+
+[[note]]
+id = "s6-35"
+section = "limits"
+source = "s6-results.md"
+findings = ["F-039"]
+text = '''
+* **F-039**: the baselines take one destination, so no baseline at 1:N and N:N (`tools/witnesses/F-039`).
+'''
+
+[[note]]
+id = "s6-36"
+section = "limits"
+source = "s6-results.md"
+findings = ["F-040"]
+text = '''
+* **F-040**: raw UDP one-way with several senders never ends; a failed run holds the runner for minutes (`tools/witnesses/F-040`).
+'''
+
+[[note]]
+id = "s6-37"
+section = "limits"
+source = "s6-results.md"
+findings = ["F-041"]
+text = '''
+* **F-041**: one-way from many senders: flat aggregate, unequal shares, kernel drops, threads below 0.7 busy (`tools/witnesses/F-041`).
+'''
+
+[[note]]
+id = "s6-38"
+section = "limits"
+source = "s6-results.md"
+findings = ["F-029"]
+text = '''
+* **F-029** seen again at 64 senders (the more processes, the likelier one reads above its peak).
+'''
+
+[[note]]
+id = "s6-39"
+section = "limits"
+source = "s6-results.md"
+findings = ["F-008", "F-007"]
+text = '''
+* Seen again: F-008 (the 1 ms loop in the low-count request/response rows), F-007 (not exercised), W-1, W-7.
+'''
+
+[[note]]
+id = "s6-40"
+section = "limits"
+source = "s6-results.md"
+text = '''
+* S7: eviction under load and a returning peer are the open parts of "peer lifecycle"; the probe is a start.
+'''
+
+[[note]]
+id = "s6-41"
+section = "limits"
+source = "s6-results.md"
+findings = ["F-041"]
+text = '''
+* S8: profile candidates: the library's one-way N:1 (F-041: receiver threads below 0.7 busy and a flat aggregate; the kernel drops), the one-way ceiling at 2 or more CPUs (0.51 busy), the 6 s retention of the pending confirmations (the resident size), the request/response rate falling with more CPUs (latency across cores).
+'''
+
+[[note]]
+id = "s6-42"
+section = "limits"
+source = "s6-results.md"
+text = '''
+* The library's request/response curve and the crossover (about 16 requesters) are to be retaken on `performance`.
+'''
+
+[[note]]
+id = "s7-21"
+section = "limits"
+source = "s7-results.md"
+findings = ["F-042"]
+text = '''
+* **F-042**: the request/response requester never sends another request after the responder is killed and started again (`tools/witnesses/F-042`).
+'''
+
+[[note]]
+id = "s7-22"
+section = "limits"
+source = "s7-results.md"
+findings = ["F-043"]
+text = '''
+* **F-043**: one request held back for longer than the sender's room stops the whole loop: W-1 measured (`tools/witnesses/F-043`).
+'''
+
+[[note]]
+id = "s7-23"
+section = "limits"
+source = "s7-results.md"
+findings = ["F-044"]
+text = '''
+* **F-044**: recovery waits for the doubling timer: idle after the path is back, 3 s for a burst of 256: W-2 measured (`tools/witnesses/F-044`).
+'''
+
+[[note]]
+id = "s7-24"
+section = "limits"
+source = "s7-results.md"
+findings = ["F-045"]
+text = '''
+* **F-045**: `tools/udp_shim.py` reads the original wire format in its trace and strip option (`tools/witnesses/F-045`).
+'''
+
+[[note]]
+id = "s7-25"
+section = "limits"
+source = "s7-results.md"
+findings = ["F-043", "F-044"]
+text = '''
+* Seen again: W-1, W-2 (as measurements, with F-043 and F-044), O-079 (the restart rows).
+'''
+
+[[note]]
+id = "s7-26"
+section = "limits"
+source = "s7-results.md"
+findings = ["F-042"]
+text = '''
+* S8: profile candidates from this stage: none new. The held request's stop at 65 536 ids and the doubling timer are protocol limits (W-1, W-2), not CPU; the restart of the request/response peer is a harness limit (F-042).
+'''
+
+[[note]]
+id = "s7-27"
+section = "limits"
+source = "s7-results.md"
+findings = ["F-042", "F-045"]
+text = '''
+* S9: F-042 to F-045 are the limitation list of this stage; the restart rows are reported as ineligible with the expected-vs-observed of section 0.
+'''
+
+[[note]]
+id = "s7-28"
+section = "limits"
+source = "s7-results.md"
+text = '''
+* The recovery numbers are to be retaken on `performance` with the same commands.
+'''
+
+[[note]]
+id = "report-14"
+section = "limits"
+source = "report.md"
+text = '''
+Every row is a finding of the register ([../findings/README.md](../findings/README.md)) with a witness (`tools/witnesses/F-NNN/run.sh`; its `expected.txt` is the output); none is re-filed here.
+"To" says where the item is parked or which stage the report's list of candidates lists it under (proposals for the owner, never requirements: findings are not requirements).
+`tools/check_findings.py --report plans/m0-poc/p4-baseline/report.md` (in the gate) holds that every unresolved finding of the register is a row here and every row has a finding id and, for the unresolved, a witness.
+F-013 (the original's packets per second against the current build) is explained, not open ([../findings/README.md](../findings/README.md); [../findings/reference-original-numbers.md](../findings/reference-original-numbers.md)).
+'''
+
+[[note]]
+id = "report-15"
+section = "limits"
+source = "report.md"
+findings = ["F-007", "F-009", "F-023", "F-035"]
+text = '''
+Fixed during P4, with a regression test: F-026, F-028, F-032, F-036, F-047, F-048 ([../findings/regressions.md](../findings/regressions.md)); F-047 (the report read the profile tool's folder as a sweep) was found and fixed in this stage; F-048 (a counter of the baselines' responder went down in its series) was found by the gate of S10 and fixed with it.
+The register rows F-006, F-007 and F-009 (findings of the audit against the original) carried a stale status ("confirmed"); they now carry the dispositions of the P1 report.
+Not a finding but a standing condition: the gate's sanitizer steps can fail on F-023 or F-035; a failure at `stop_sequence` is rerun once and named.
+'''
+
+[[note]]
+id = "report-25"
+section = "limits"
+source = "report.md"
+text = '''
+Ledger rows that still need the owner, and what each blocks (the defaults stand until revised; none blocks the report):
+'''
+
+[[note]]
+id = "finding-F-007"
+finding = "F-007"
+source = "report.md"
+text = '''
+F-007 (protocol): any datagram creates a peer; no admission; idle eviction exists, a returning evicted peer is not tested. Evidence: S6 section 3. To: roadmap W-13 (M2).
+'''
+
+[[note]]
+id = "finding-F-008"
+finding = "F-008"
+source = "report.md"
+text = '''
+F-008 (library): the send thread sleeps 1 ms when idle: round trip floor 1.18 ms, rate = open requests over it. Evidence: S3, S6, B-1. To: P5 candidate B-1.
+'''
+
+[[note]]
+id = "finding-F-009"
+finding = "F-009"
+source = "report.md"
+text = '''
+F-009 (protocol): no version or magic field in the header. Evidence: wire-changes of P1. To: M1 wire revision.
+'''
+
+[[note]]
+id = "finding-F-015"
+finding = "F-015"
+source = "report.md"
+text = '''
+F-015 (peer counter): `tx_delivered_confirmed` counts the end marker too. Evidence: witness. To: goes away with W-4 (P5-S3).
+'''
+
+[[note]]
+id = "finding-F-020"
+finding = "F-020"
+source = "report.md"
+text = '''
+F-020 (benchmark tool): raw UDP rows through the loss shim fail: the unpaced sender overruns the shim. Evidence: S4 section 1. To: owner, O-090.
+'''
+
+[[note]]
+id = "finding-F-022"
+finding = "F-022"
+source = "report.md"
+text = '''
+F-022 (measurement): the library's one-way 1 KiB point varies up to 21 % over nine repeats on this host. Evidence: S1, noise.json. To: the noise bound lists it.
+'''
+
+[[note]]
+id = "finding-F-023"
+finding = "F-023"
+source = "report.md"
+text = '''
+F-023 (library): `stop()` can return false after a clean stop (flaky under TSan, about 1 in 30). Evidence: gate. To: owner, O-098.
+'''
+
+[[note]]
+id = "finding-F-027"
+finding = "F-027"
+source = "report.md"
+text = '''
+F-027 (harness and library): 4 MiB messages with 1 KiB blocks: sender memory 14.5 GiB, `bounded_memory` fails; window 4 gives 32 MiB at the same rate. Evidence: S1, S3, B-6. To: P5 candidate B-6; W-14.
+'''
+
+[[note]]
+id = "finding-F-029"
+finding = "F-029"
+source = "report.md"
+text = '''
+F-029 (benchmark tool): a run's record fails when the memory series is above the collectors' peak (intermittent). Evidence: S1, S6. To: owner, O-102 (default: the runner takes the run again).
+'''
+
+[[note]]
+id = "finding-F-030"
+finding = "F-030"
+source = "report.md"
+text = '''
+F-030 (baseline measurement): framed TCP at a 512 B read buffer runs in two clusters (cause not established). Evidence: S2. To: open, no consumer.
+'''
+
+[[note]]
+id = "finding-F-031"
+finding = "F-031"
+source = "report.md"
+text = '''
+F-031 (baseline measurement): raw UDP loses requests above 512 open; framed TCP fails `bounded_memory` at 4096 open. Evidence: S3. To: harness; do not use as reference there.
+'''
+
+[[note]]
+id = "finding-F-033"
+finding = "F-033"
+source = "report.md"
+text = '''
+F-033 (library and protocol): a reassembly bound a few messages deep collapses the 4 KiB-block rate to a tenth (bistable, no flow control). Evidence: S3, B-5. To: P5 candidate B-5; W-7 (M1, M2).
+'''
+
+[[note]]
+id = "finding-F-034"
+finding = "F-034"
+source = "report.md"
+text = '''
+F-034 (protocol): the one-way run does not end from 50 % loss (one in five at 25 %). Evidence: S4 section 1. To: roadmap W-1, W-2.
+'''
+
+[[note]]
+id = "finding-F-035"
+finding = "F-035"
+source = "report.md"
+text = '''
+F-035 (test): `stop_sequence` fails about once in 50 runs under ASan/UBSan (a failure of the gate; rerun). Evidence: S4. To: with F-023 (O-098).
+'''
+
+[[note]]
+id = "finding-F-037"
+finding = "F-037"
+source = "report.md"
+text = '''
+F-037 (library and harness): one-way overload: goodput 0.60 of the closed-loop rate, 17 % of data datagrams sent again (cause not separated). Evidence: S5, B-7. To: P5 candidate B-7; W-7.
+'''
+
+[[note]]
+id = "finding-F-038"
+finding = "F-038"
+source = "report.md"
+text = '''
+F-038 (baseline measurement): the baselines record no corrected latency or schedule lag in open loop. Evidence: S5. To: harness (suite, S10 to S14).
+'''
+
+[[note]]
+id = "finding-F-039"
+finding = "F-039"
+source = "report.md"
+text = '''
+F-039 (baseline measurement): the baselines take one destination: no 1:N and N:N rows. Evidence: S6. To: harness.
+'''
+
+[[note]]
+id = "finding-F-040"
+finding = "F-040"
+source = "report.md"
+text = '''
+F-040 (baseline measurement): raw UDP one-way with several senders never ends, and holds the runner for minutes. Evidence: S6. To: harness.
+'''
+
+[[note]]
+id = "finding-F-041"
+finding = "F-041"
+source = "report.md"
+text = '''
+F-041 (library): one-way from many senders: flat aggregate, unequal shares (jain 0.58 at 32), kernel drops, threads below 0.7 busy. Evidence: S6, B-4. To: P5 candidate B-4; W-7, W-14.
+'''
+
+[[note]]
+id = "finding-F-042"
+finding = "F-042"
+source = "report.md"
+text = '''
+F-042 (test peer): the request/response requester never sends again after the responder restarts (15 of 15); one-way resumes. Evidence: S7 section 4. To: harness (parked: not a library result).
+'''
+
+[[note]]
+id = "finding-F-043"
+finding = "F-043"
+source = "report.md"
+text = '''
+F-043 (protocol): one request held back longer than the sender's room (65 536 ids) stops the whole loop: W-1 measured. Evidence: S7 section 2. To: roadmap W-1 (M1, M2).
+'''
+
+[[note]]
+id = "finding-F-044"
+finding = "F-044"
+source = "report.md"
+text = '''
+F-044 (protocol): recovery waits for the doubling timer: 1.2 s idle after a 5 s outage, 3 s after a burst of 256: W-2 measured. Evidence: S4, S7, B-2. To: roadmap W-2; B-2's key is a P5 lever.
+'''
+
+[[note]]
+id = "finding-F-045"
+finding = "F-045"
+source = "report.md"
+text = '''
+F-045 (benchmark tool): `tools/udp_shim.py` reads the original wire format in its trace and strip option. Evidence: S7. To: tool, open.
+'''
+
+[[note]]
+id = "finding-F-046"
+finding = "F-046"
+source = "report.md"
+text = '''
+F-046 (library): the responder's confirmation schedule is ordered-container work (96.5 % of its send thread); `delivered_repeats` 1 gives 1.6 times. Evidence: S8, B-4. To: P5 candidate B-4; W-4.
+'''

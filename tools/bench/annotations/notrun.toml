@@ -1,0 +1,144 @@
+# The curated reading of the baseline stages (the words of the stage pages S1 to S9 and the baseline report), moved here so that
+# `suite.py check` holds them to the numbers (format: tools/bench/lib/suite_report_notes.py; design: plans/m0-poc/p4-baseline/suite-design.md, section 6).
+
+reference = "5ad1091fd181949ea313d01b187d5c60195a03c4"
+
+[[note]]
+id = "s1-06"
+section = "notrun"
+source = "s1-results.md"
+text = '''
+* Not run (environment not confirmed, O-067): veth ceilings and everything over netns, netem, socket buffers above 4 MiB.
+'''
+
+[[note]]
+id = "s4-27"
+section = "notrun"
+source = "s4-results.md"
+findings = ["F-034", "F-035", "F-031", "F-020"]
+text = '''
+Filed: **F-034** (the one-way run does not end at 50 % loss and above, one in five at 25 %; `tools/witnesses/F-034`). **F-035** (found by the stage's gate, not by a measurement: the library's test `stop_sequence` fails about once in 50 runs under ASan/UBSan; the first gate run failed on it, the second passed; `tools/witnesses/F-035`). Seen again: the retransmissions at 0 % loss of the one-way point (S3, F-031's neighbourhood: the kernel's socket buffer),
+F-020 (raw UDP through the shim). The two tools added (`stalls.py`, `unfinished.py`) and the sweep file are held by `tests/bench/test_loss_tools.py`.
+'''
+
+[[note]]
+id = "s8-13"
+section = "notrun"
+source = "s8-results.md"
+text = '''
+Needs root (the host rule: given, not run). The host allows `perf` for a user process only (`kernel.perf_event_paranoid` 2): the samples and counters are **user space**; the kernel's share (the system time that is 0.4 to 0.55 of the busiest threads in bulk, the loopback path, the wake-ups) is visible only as `/proc` system time.
+'''
+
+[[note]]
+id = "s8-14"
+section = "notrun"
+source = "s8-results.md"
+text = '''
+Not taken: lock contention and wait times (root or eBPF), kernel-side flame graphs, cache-miss rates beyond the per-thread counters in `summary.txt` (they are user space: LLC and L1d misses per 1000 instructions), the `strace` counts of an untraced run (the traced run slows the processes), and the allocation counts' own cost (a separate run).
+Drive I/O: none was run.
+'''
+
+[[note]]
+id = "report-12"
+section = "notrun"
+source = "report.md"
+text = '''
+Each table is a committed file `results/<sweep>.md` (+ `.csv`, `.runs.csv` with one row per run, `.compare.csv`, plots in `results/plots/`); the report that writes them is
+`python3 tools/bench/report.py runs --out results --orientation` (`--check` re-derives all 346 files byte for byte from the git-ignored `runs/`; section 8). Columns the report does not carry are read by the tool named in the "reader" column.
+'''
+
+[[note]]
+id = "report-13"
+section = "notrun"
+source = "report.md"
+text = '''
+Medians of 5 repeats, spreads (range over median) in brackets where the page gives them; "perf" = orientation only, profile=performance, governor=powersave, "bal" = profile=balanced, governor=powersave.
+Every value is a row of the page named; the command is the one that takes it (then `python3 tools/bench/report.py runs --out results --orientation`, and the reader where named).
+Raw runs of the sweeps are read with the sweep's own spec; none was taken with `--quick`.
+'''
+
+[[note]]
+id = "report-16"
+section = "notrun"
+source = "report.md"
+text = '''
+Not run (environment not confirmed, O-067): the runner refuses these sweeps with the failing check. After the owner's cycle (`tools/env/README.md`, "The owner's cycle"; review first with `--dry-run`; the commands are also in
+[../p3-bench-infra/report.md](../p3-bench-infra/report.md) section 6) each is `python3 tools/bench/run.py <name>` then the report command:
+'''
+
+[[note]]
+id = "report-17"
+section = "notrun"
+source = "report.md"
+findings = ["F-020", "F-040", "F-029"]
+text = '''
+Not run for another reason: raw UDP through the loss shim, `python3 tools/bench/run.py loss_wide_shim --only variant=udp_mmsg,udp_raw` (F-020, O-090); the shim's repeats 3 to 5 (battery): `python3 tools/bench/run.py loss_wide_shim --only variant=unoptimized`;
+`udp_mmsg` one-way at 4 or more senders beyond one repeat (F-040): `python3 tools/bench/run.py peers_iops --only variant=udp_mmsg`; the library at 64 senders, 4 more repeats (F-029): `python3 tools/bench/run.py peers_iops --only variant=unoptimized --only value=64`.
+Restart rows are ineligible by construction (O-079) and reported as expected-against-observed ([S7](s7-results.md) section 0).
+'''
+
+[[note]]
+id = "report-18"
+section = "notrun"
+source = "report.md"
+findings = ["F-039"]
+text = '''
+Not tested (no sweep, no tool, or no driver): framed TCP batching, cork and nodelay; `udp_mmsg` at 16 and 64 MiB; a TCP socket buffer above 128 KiB; one-way sizes between 1 KiB and 1 MiB; the message completion time as a distribution; a step-down of the offered load (no driver, O-111);
+fairness between unequal sources; N independent pairs each on its own cores (lanes, W-11: the planner shares one CPU set, O-113); 1:N and N:N of the baselines (F-039); eviction under load and a returning evicted peer; a reorder window beyond the 200 ms timer; Gilbert-Elliott burst loss;
+lock contention and kernel-side profiles (root: `sudo sysctl -w kernel.perf_event_paranoid=1`, `sudo perf lock record`, `sudo bpftrace`: the commands are in [s8-results.md](s8-results.md), not run). No drive I/O was run.
+'''
+
+[[note]]
+id = "report-19"
+section = "notrun"
+source = "report.md"
+sweeps = ["pattern_oneway"]
+text = '''
+**Retake on the `performance` profile and governor.** All of the numbers above are orientation only; they become results when, as the owner, on AC: `powerprofilesctl set performance` and `sudo cpupower frequency-set -g performance`
+(`tools/env/cpu.sh --dry-run up` prints it; O-060, O-100). The runner never sets either. S5, S6 (but its cores rows), S7, S8 and `pattern_oneway` were taken on `balanced`, S1 to S4 on `performance` with the `powersave` governor: **everything is retaken**, S5 to S9 first
+(their ratios to S3 are not carried). The runner skips complete runs, so a retake goes to a new folder and the baseline's `runs/` stays as it is (the report without `--orientation` writes results only for runs with no `power_state` flag):
+'''
+
+[[note]]
+id = "report-20"
+section = "notrun"
+source = "report.md"
+text = '''
+After the cycle (O-067) the first table of this section is run on top. The suite (S11 to S14) does all of this from one command (`./run_benchmarks.sh`); this report's list is what it must cover.
+'''
+
+[[note]]
+id = "report-21"
+section = "notrun"
+source = "report.md"
+text = '''
+* **Committed**: `results/` (the tables of every sweep, `.runs.csv` with one row per run and its commit, state, kind and metrics, plots with their sources, `env.md`, `noise.json`, `profiles/<job>/` summaries, flame graphs and folded stacks, `baseline-builds.md`): 1062 files, 20 MiB. `python3 tools/bench/report.py runs --out results --orientation --check` re-derives the 346 tables and plots byte for byte
+  from the raw runs, and `python3 tools/profile/flamegraph.py --check results/profiles` checks every picture against its source.
+'''
+
+[[note]]
+id = "report-22"
+section = "notrun"
+source = "report.md"
+text = '''
+* **Not committed**: the raw runs, `runs/<sweep>/<run>/` (`run.json`, `series.csv`, the peers' JSON, CSV and verdict files, logs, the commands, `bench.json`, `plan.json`, `status.json`): 2042 folders, 5.3 GiB, and the profile jobs' raw (`runs/profiles/<job>/raw/`: perf data, `perf stat`, strace): 82 folders, 6.6 GiB, on this host in the repository's git-ignored `runs/`. They are described, not archived by the repository.
+  Without them the tables cannot be re-derived, only read; with them, `--check` is the proof that the committed tables are the runs'. The runs set aside (battery, dirty tree, noisy neighbour) were moved to scratch folders and are not kept. To keep the bundle (the owner's step: it writes outside the repository):
+  `tar -C runs -cf - . | zstd -T0 -o /path/to/mdp-p4-baseline-runs.tar.zst`, and `sha256sum` it next to the build ids of section 2.
+'''
+
+[[note]]
+id = "report-23"
+section = "notrun"
+source = "report.md"
+text = '''
+* **Anything a table cannot show** (a column the report does not carry) has a reader that takes it from the raw runs (`extras.py`, `stalls.py`, `overload.py`, `scaling.py`, `recovery.py`, `unfinished.py`, `ceilings.py`, `profile.py rates`), each held by a test in `tests/bench/` or `tests/profile/`.
+'''
+
+[[note]]
+id = "report-26"
+section = "notrun"
+source = "report.md"
+text = '''
+`./run_tests.sh` once on the last tool commit (`aa3beb7`, all steps passed on the first take; result also in [STATUS.md](../../STATUS.md), "P4-S9 done"); the generators `--check` (including `tools/baseline_builds.py`); `tools/check_links.py` (every relative link of the plan, docs and results pages: written in this stage, in the gate;
+it checks files, not the anchors inside them) and `tools/check_findings.py --report` (section 6), both held by `tools/selftest_plan_checks.py`.
+'''
