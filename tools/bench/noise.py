@@ -2,7 +2,7 @@
 """noise.py TAKE_DIR [TAKE_DIR ...] [--confirm DIR ...] [--out FILE --state TEXT --source TEXT] [--check]: the noise bound of repeated runs.
 
 A TAKE_DIR is a runs folder (as tools/bench/run.py writes: one folder per sweep) of ONE invocation of the sweeps; more than one are
-the same sweeps taken again, the first is the reference take. The runs that count are those the report counts (aggregate.py, the
+the same sweeps taken again, the first is the reference take (--sweeps restricts it to the sweeps the later takes repeat). The runs that count are those the report counts (aggregate.py, the
 orientation labels let in; the variants with no median in the reports, the original and iperf2, are not in it). Method, per class
 (reqresp, iops, bulk), for the primary metric of the class:
 
@@ -41,10 +41,11 @@ def key_of(sweep, p, param):
     return (sweep, p["variant"], ag.value_text(param, p["value"]))
 
 
-def read_take(runs_dir):
-    """{(sweep, variant, value text): {"class", "primary", "values": [rate of each counted run], "median", "spread", "cv"}}"""
+def read_take(runs_dir, only=None):
+    """{(sweep, variant, value text): {"class", "primary", "values": [rate of each counted run], "median", "spread", "cv"}};
+    `only`: the sweeps to read (a take directory that holds more than the sweeps the bound is for)."""
     out = {}
-    for sweep in sorted(n for n in os.listdir(runs_dir) if not n.startswith("_") and os.path.isdir(os.path.join(runs_dir, n))):
+    for sweep in sorted(n for n in os.listdir(runs_dir) if not n.startswith("_") and os.path.isdir(os.path.join(runs_dir, n)) and (only is None or n in only)):
         runs = ag.read_sweep(runs_dir, sweep, True)
         klasses = {r["bench"]["class"] for r in runs if r["bench"]}
         params = {r["bench"]["parameter"] for r in runs if r["bench"]}
@@ -163,6 +164,8 @@ def text_of(doc):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("takes", nargs="+", help="runs folders: the takes the bound is derived from, the first is the reference take")
+    ap.add_argument("--sweeps", metavar="A,B", help="the first (reference) take is restricted to these sweeps: the suite's own runs of the four reference "
+                    "sweeps sit in a directory with every other sweep, whose spreads (the loss rows') must not enter the bound")
     ap.add_argument("--confirm", action="append", default=[], metavar="DIR", help="a take that is not in the bound: its medians are held to it (repeatable)")
     ap.add_argument("--point", action="append", default=[], metavar="SWEEP:VARIANT:VALUE:PERCENT:NOTE",
                     help="a noisier point that a by-name check gave (its bound is not derived here; NOTE names the check); repeatable")
@@ -186,7 +189,8 @@ def main(argv=None):
         except (IndexError, ValueError):
             print("noise.py: --point wants SWEEP:VARIANT:VALUE:PERCENT:NOTE, not %r" % text, file=sys.stderr)
             return 2
-    doc = derive([read_take(d) for d in a.takes], [read_take(d) for d in a.confirm], a.state or "(not given)", a.source or "(not given)", given)
+    only = set(x for x in a.sweeps.split(",") if x) if a.sweeps else None
+    doc = derive([read_take(d, only if k == 0 else None) for k, d in enumerate(a.takes)], [read_take(d) for d in a.confirm], a.state or "(not given)", a.source or "(not given)", given)
     text = text_of(doc)
     if a.check:
         try:

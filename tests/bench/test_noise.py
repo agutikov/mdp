@@ -153,6 +153,20 @@ def test_cli(tmp, doc):
         f.write(" ")
     r = run(a, "--out", out, "--state", "s", "--source", "c", "--check")
     check(r.returncode == 1 and "differs" in r.stdout, "--check: a changed file differs")
+    # --sweeps restricts the first take: a take directory that holds more sweeps than the bound is for (the suite's data directory)
+    wide = os.path.join(tmp, "cli-wide")
+    write_take(wide)
+    extra_rates = [100.0, 100.0, 100.0, 100.0, 180.0]          # a sweep of the bound's class with a spread of 80 %
+    klass, param = SWEEPS["swp_iops"]
+    for i, rate in enumerate(extra_rates, 1):
+        rid, b, rec = fx.run_record("loss_like", klass, "unoptimized", param, 1, i, rate, 4096, (100.0, 200.0, 300.0), 1000.0)
+        fx.write_run(wide, "loss_like", rid, b, rec)
+    both = noise_tool.derive([noise_tool.read_take(wide)], [], "s", "c")["classes"]["iops"]
+    only = noise_tool.derive([noise_tool.read_take(wide, {"swp_reqresp", "swp_iops", "swp_bulk"})], [], "s", "c")["classes"]["iops"]
+    check(both["spread_max_percent"] == 80.0 and only["spread_max_percent"] == 20.0 and only["bound_percent"] == 19.0,
+          "the sweep outside --sweeps leaves the bound alone: %r, %r" % (both, only))
+    r = run(wide, "--sweeps", "swp_reqresp,swp_iops,swp_bulk", "--out", out, "--state", "s", "--source", "c")
+    check(r.returncode == 0 and nz.load(out).classes["iops"] == 19.0, "--sweeps on the command line: the bound is 19 without the other sweep")
     r = run(a, "--point", "swp:unoptimized:1:x:note")
     check(r.returncode == 2 and "--point" in r.stderr, "a point that is not SWEEP:VARIANT:VALUE:PERCENT:NOTE is a usage error")
     r = run(os.path.join(tmp, "absent"))
