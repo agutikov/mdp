@@ -28,7 +28,7 @@ describe, they do not fix (R-9).
 | [S11 Suite collection](s11-suite-collection.md) | `tools/bench/suite.py run`: every item sequentially, data in files, profile jobs scripted, coverage against the sweep table in the gate. | Collection phase |
 | [S12 Suite processing](s12-suite-processing.md) | `report`: eligibility, noise, tables, plots, crossovers, hypotheses evidence, bottleneck ranking, anomaly flags, annotations; deterministic. | The generated P4 report |
 | [S13 Suite proof](s13-suite-proof.md) | The suite proved without its long run (smoke end to end, resume, coverage) and the owner's procedure for the full run; the full run and its agreement with the manual results are the owner's (O-120). | [Proof page](suite-proof.md) |
-| [S14 Suite close](s14-suite-close.md) | Guide, gate, hand-off to P5 and P6. | `tools/bench/README.md` |
+| [S14 Suite close](s14-suite-close.md) | Guide, gate, hand-off to P5 and P6, the phase closed. | `tools/bench/README.md` ("The benchmark suite"), `tests/bench/test_suite_guide.py` |
 
 S10-S14 (R-27, the owner's word: "after p4 we have a complete benchmark suite with single start point ... the
 suite first runs all benchmarks (sequentially) collecting all data stored in files, then runs scripts processing
@@ -61,3 +61,17 @@ Every sweep of the P3 coverage table marked ready has run; the report answers
 for each of H1 (message-oriented vs stream, only where tested), H4 (HOL
 blocking under loss), H5 (batching/CPU) what the data says, or says "not
 tested"; ranked bottlenecks feed P5; and `./run_benchmarks.sh` takes all of it unattended, with the report generated from the collected data and agreeing with the manual results inside the noise bound (S10-S14).
+
+## Close (S14)
+
+P4 is closed with the suite as its last product. What is evidenced, and what is left to the owner (open items are in the milestone [README](../README.md), "From P4"):
+
+| Exit criterion | Evidence (command or page) | State |
+| --- | --- | --- |
+| Every sweep of the P3 coverage table marked ready has run | the tables of [`results/`](../../../results/README.md) and the stage pages S1 to S9; [report.md](report.md) section 3 (a table per sweep) and section 7 (the sweeps not run, with the reason and the command); `python3 tools/bench/coverage.py --check` (every ready file is run by an item of the suite: the last column of [COVERAGE.md](../../../tools/bench/sweeps/COVERAGE.md)) and `python3 tools/bench/suite_inventory.py --check` (the manifest takes every ready sweep and every point) | met by hand (S1 to S9); the suite's own run of them is the owner's |
+| The report answers H1, H4, H5 or says "not tested" | [report.md](report.md) section 5 | written; **the owner accepts or revises it** |
+| Ranked bottlenecks feed P5 | [bottlenecks.md](bottlenecks.md) (B-1 to B-9), [report.md](report.md) section 9; P5-S2 derives its candidates from that list only | met |
+| `./run_benchmarks.sh` takes it all unattended, the report is generated from the collected data and agrees with the manual results inside the noise bound | proved without the long run: the smoke profile end to end, resume, `check`, `report --check`, `compare`, the coverage and the BL checklist ([suite-proof.md](suite-proof.md) sections 2 and 4); the guide's commands run by a gate test (`python3 tests/bench/test_suite_guide.py`); the guide: [tools/bench/README.md](../../../tools/bench/README.md), "The benchmark suite" | **not met until the owner's full run**: no agent took it (O-120); its procedure is [suite-proof.md](suite-proof.md) section 6; whether every point agrees inside the bound is that run's finding |
+| Every table row says build commit, sweep file, repeats, spread, fingerprint, eligible or not | `python3 tools/bench/report.py runs --out results --orientation --check` (with the git-ignored `runs/`) | met; every number is orientation only (the state of [report.md](report.md) section 0) |
+
+The owner's steps that remain (nothing else of P4 is open): the full suite run and keeping it in `results/suite/<directory>/` (`./run_benchmarks.sh all --reference ...`, [suite-proof.md](suite-proof.md) section 6; the guide's section 8 is the short form), and the acceptance of [report.md](report.md). The phase folder stays until M0 ends (declared in [../../README.md](../../README.md)).

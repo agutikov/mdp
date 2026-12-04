@@ -20,8 +20,9 @@ waits for its own ruling (as O-036 did).
    the delivered set/bytes are identical against the unoptimized build on the
    same seeded scenarios (oracle from P1).
 5. Re-run the affected P4 sweeps (all, if the change is global) on the same
-   environment fingerprint; compare against the unoptimized baseline with the
-   P4 noise bound.
+   environment fingerprint with the benchmark suite (`./run_benchmarks.sh run --variants unoptimized --label opt-<area>-<n> --peer <path>`, then
+   `./run_benchmarks.sh compare <new directory> <baseline directory>`; guide: [tools/bench/README.md](../../../tools/bench/README.md), "The benchmark suite");
+   compare against the unoptimized baseline with the P4 noise bound.
 6. Keep if supported (effect > noise on the target metric, no regression beyond
    noise on others, complexity noted); otherwise revert and record the negative
    result in `evaluation/` (negative results are results).
@@ -31,7 +32,7 @@ waits for its own ruling (as O-036 did).
 
 | Stage | Brief | Output |
 | --- | --- | --- |
-| [S1 Setup](s1-setup.md) | Baseline freeze, harness-side costs removed and the baseline re-taken (`unoptimized-peer`), microbenchmark harness, invariance command, interleaved A/B comparison, the keep rule. | Tools; baseline rows |
+| [S1 Setup](s1-setup.md) | Baseline freeze, harness-side costs removed and the baseline re-taken with the benchmark suite (`unoptimized-peer`; `compare` is the delta tool of every later stage), microbenchmark harness, invariance command, interleaved A/B comparison, the keep rule. | Tools; baseline rows |
 | [S2 Candidates](s2-candidates.md) | Candidate briefs from the P4-S8 ranked list only (the decomposition of S5-S6 is judged on the same list); assignment to slots; wire/API/dependency candidates become ledger rows. Plans only. | `candidates/`, ordered slot list |
 | [S3 One confirmation](s3-one-confirmation.md) | W-4: the second confirmation removed, `delivered` named (Q-014, R-24). First: it changes every later profile. | `opt-confirm-1` |
 | [S4 Sender scheduling](s4-sender-scheduling.md) | W-3: small messages between the blocks of large ones (R-23), judged on the mixed row. | `opt-sched-1` |

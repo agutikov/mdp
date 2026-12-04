@@ -12,7 +12,7 @@ alone and cumulative, and what is left written from the profiles.
    must-not-move row, with spread, so interactions are visible; rejected candidates listed with their
    `evaluation/` files.
 3. **Full re-take**: every P4 sweep that is marked ready, for `unoptimized-peer` and `optimized`, interleaved,
-   on one fingerprint; an ineligible run is listed, not dropped. The environment state is recorded; if it is
+   on one fingerprint (the suite: `./run_benchmarks.sh run --label optimized --peer <path>` and `compare` with the `unoptimized-peer` directory, as in S1); an ineligible run is listed, not dropped. The environment state is recorded; if it is
    still not the confirmed one (O-060, O-067, O-091), the table says "orientation only" and P6-S1 re-takes.
 4. **Headroom**: re-profile the optimized build with the P4-S8 commands; per remaining bottleneck the share still
    recoverable with the evidence and the class (implementation / protocol-inherent / configuration / out of scope

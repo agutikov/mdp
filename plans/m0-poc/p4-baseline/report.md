@@ -1,7 +1,7 @@
 # P4 report: the unoptimized baseline (S1 to S9, taken by hand)
 
 What MDP as P1 left it (`unoptimized`) does against framed TCP, raw UDP and iperf2 on this host, where it is limited, and how every number is re-taken.
-This is the **manual baseline**: the automated suite of R-27 (S10 to S14) re-creates it, and S13 compares the suite's output with the rows named here (section 4).
+This is the **manual baseline**: the automated suite of R-27 (S10 to S14) re-creates it, and the owner's comparison of the suite's output with the rows named here (section 4) is the check of the suite (O-120). **The command that regenerates all of it is `./run_benchmarks.sh all --reference 5ad1091fd181949ea313d01b187d5c60195a03c4`** (a new data directory under `runs/`, git-ignored, whose `report/report.md` is the suite's generated report; `./run_benchmarks.sh report <directory>` writes it again; the guide: [../../../tools/bench/README.md](../../../tools/bench/README.md), "The benchmark suite"); this page itself is written by hand and stays as the baseline's account.
 The report maps and decides nothing: the tables are in [../../../results/](../../../results/README.md), the analysis of each stage is on its page, and every row below
 carries the command that re-takes it. **Status: written; the owner accepts or revises it** (exit criterion of S9; nothing here is claimed accepted).
 
@@ -68,7 +68,7 @@ Each table is a committed file `results/<sweep>.md` (+ `.csv`, `.runs.csv` with 
 | environment, noise bound, calibrated 100 % rates | [env.md](../../../results/env.md), [noise.json](../../../results/noise.json) | `noise.py`, `ceilings.py --calibration` | [S1](s1-results.md) |
 | profiles: flame graphs, counters, allocation and system call counts, probes; the ranked list | `results/profiles/<job>/` (`summary.txt`, `*.svg`) | `profile.py rates` | [S8](s8-results.md), [bottlenecks.md](bottlenecks.md) |
 
-## 4. The numbers to compare (BL-n: what S13 compares the suite's report with)
+## 4. The numbers to compare (BL-n: what the suite's report is compared with)
 
 Medians of 5 repeats, spreads (range over median) in brackets where the page gives them; "perf" = orientation only, profile=performance, governor=powersave, "bal" = profile=balanced, governor=powersave.
 Every value is a row of the page named; the command is the one that takes it (then `python3 tools/bench/report.py runs --out results --orientation`, and the reader where named).
@@ -192,7 +192,7 @@ python3 tools/bench/report.py $R --out results-performance                      
 python3 tools/profile/profile.py run <job> --out $R/profiles/<job> --publish results-performance/profiles   # S8: every job of tools/profile/configs.toml (profile.py list)
 ```
 
-After the cycle (O-067) the first table of this section is run on top. The suite (S11 to S14) does all of this from one command (`./run_benchmarks.sh`); this report's list is what it must cover.
+After the cycle (O-067) the first table of this section is run on top. The suite does all of this from one command (`./run_benchmarks.sh all`; `./run_benchmarks.sh preflight` prints the commands that turn the skipped items on, and `./run_benchmarks.sh run --resume <directory>` takes them afterwards); this report's list is what it covers (`python3 tools/bench/suite_inventory.py --check`).
 
 ## 8. Raw-bundle policy
 

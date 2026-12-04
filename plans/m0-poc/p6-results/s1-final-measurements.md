@@ -10,7 +10,7 @@ happened to take them.
    `results/env.md`'s successor section with the fingerprint; if it is not the confirmed one, every table
    carries "orientation only, <state>" and the report's first page says so. The owner's commands that would
    confirm it are listed (CLAUDE.md: given, never run).
-2. **Pass** (by the benchmark suite of P4-S10 to S14: `./run_benchmarks.sh` on the final builds, then `compare` with the P4 data directory; the list below is what it covers): every sweep marked ready in the coverage table, for the variants `unoptimized-peer`, `optimized`,
+2. **Pass** (this stage is the suite run on the final builds, guide [tools/bench/README.md](../../../tools/bench/README.md), "The benchmark suite": `./run_benchmarks.sh all --label <build>` for each final build, one data directory each, kept in `results/suite/<directory>/`; then `./run_benchmarks.sh compare <final> <P4 directory>` against the owner's full run of the P4 build (O-120) and the P5 report's directories; the list below is what it covers): every sweep marked ready in the coverage table, for the variants `unoptimized-peer`, `optimized`,
    `tcp_framed`, `udp_mmsg`, iperf2 and, where its peer allows (`cores`, 1 KiB, one-way, packets per second,
    labelled unreliable, Q-003), `original`; with the sweeps' own repeats, warm-up and duration, no `--quick`,
    A/B interleaved between the two MDP variants. Rows that need the owner's hardware or the netns/netem cycle
@@ -28,7 +28,7 @@ happened to take them.
 ## Exit criteria
 
 - One command (listed in the page) regenerates every table of the report from the committed run summaries; the
-  fingerprint and state are on every table; the list of not-run rows with commands is complete.
+  fingerprint and state are on every table; the list of not-run rows with commands is complete (it is the suite's `check` table and its report's not-run section); the suite directories of the final builds are kept in `results/suite/` and `report --check` accepts each.
 
 ## Sweeps after the last edit
 

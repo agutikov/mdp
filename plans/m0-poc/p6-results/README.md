@@ -5,7 +5,7 @@
 ## Deliverables
 
 - Refactored, instrumented library and configurable `mdp_peer` (P1).
-- Automated benchmark suite and environment scripts (P3).
+- Automated benchmark suite (P4-S10 to S14: `./run_benchmarks.sh`, guide in `tools/bench/README.md`), benchmark infrastructure and environment scripts (P3).
 - Three performance baselines: original (packets/s only), unoptimized, minimally
   optimized — each with environment fingerprint and the command that retakes it.
 - TCP vs MDP report: throughput, latency, loss resilience, scalability curves;
@@ -24,7 +24,7 @@
 
 | Stage | Brief | Output |
 | --- | --- | --- |
-| [S1 Final measurement pass](s1-final-measurements.md) | Every published sweep re-taken once, for `unoptimized-peer` and `optimized` (and the original where it applies), on the confirmed environment; or labelled orientation. | `results/` final, fingerprint |
+| [S1 Final measurement pass](s1-final-measurements.md) | The benchmark suite (`./run_benchmarks.sh`) run on the final builds: every published sweep re-taken once, for `unoptimized-peer` and `optimized` (and the original where it applies), on the confirmed environment; or labelled orientation; `compare` with the P4 and P5 directories. | `results/suite/` directories, `results/` final, fingerprint |
 | [S2 Report skeleton](s2-skeleton.md) | `report/` layout, table and figure generators with `--check`, the re-take index, the link check. | `report/`, generators |
 | [S3 Primary workload and gaps](s3-primary-workload.md) | The lead page: 4 KiB request/response, the row per gap of the protocol goals, the three variants. | pages `01`-`03` |
 | [S4 TCP vs MDP](s4-tcp-vs-mdp.md) | Curves and crossovers versus message size, MTU, loss, RTT, peers, cores; where MDP loses and why. | pages `04`-`06` |

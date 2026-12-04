@@ -110,6 +110,16 @@ From P3 (closed, report [p3-bench-infra/report.md](p3-bench-infra/report.md); se
   hold-back option (O-069, O-074), the sweeps that are `needs owner hardware` (report, section 2).
 - Defaults taken in P3: O-062 .. O-098.
 
+From P4 (closed except for two owner steps, [p4-baseline/README.md](p4-baseline/README.md) "Close (S14)"; the manual report is [p4-baseline/report.md](p4-baseline/report.md), its section 9 lists the ledger rows):
+
+- Owner-run, pending: the **full suite run** (`./run_benchmarks.sh all --reference 5ad1091fd181949ea313d01b187d5c60195a03c4`, procedure [p4-baseline/suite-proof.md](p4-baseline/suite-proof.md) section 6, short form in the guide [tools/bench/README.md](../../tools/bench/README.md), "The benchmark suite"; O-120), its comparison with `results/` and keeping it in `results/suite/<directory>/`; the owner's **acceptance or revision of report.md**.
+- Owner-run, pending (unchanged from P3): the environment cycle (O-067, O-061, O-089), the `performance` profile and governor (O-060, O-100): until then every number is orientation only and 11 suite items are `not run (environment not confirmed)` (the list and each command: `./run_benchmarks.sh plan`, [report.md](p4-baseline/report.md) section 7).
+- Ranked bottlenecks B-1 to B-9 ([p4-baseline/bottlenecks.md](p4-baseline/bottlenecks.md)) are P5's input (P5-S2); the protocol limitations of the report's section 6 (W-1, W-2, W-7, W-13, W-14), lanes (W-11) and the wire version field (F-009) are the roadmap's, not P5's.
+- Findings of P4 that are not fixed (design limits, limitations of the harness, performance findings): the register [findings/README.md](findings/README.md) and the report's section 6 (its limitation table is held equal to the register's unresolved rows by `python3 tools/check_findings.py`); a retake of the suite on the final builds is P6-S1.
+- The baseline build is the commit of the report's section 2 (tag `mdp-unoptimized` is the owner's, O-071); P4a's last commit is the starting build of P5-S1 (O-105).
+- Harness items listed, not decided: the baselines' fan-out and corrected latency (F-038, F-039), the step-down driver, a pairs topology in the planner, a delay flag for `mdp_peer`.
+- Defaults taken in P4: O-099 .. O-121.
+
 ## Findings and open questions
 
 - [findings/](findings/) — audit results of the original code (F-NNN).

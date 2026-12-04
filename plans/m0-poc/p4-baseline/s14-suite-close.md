@@ -26,3 +26,11 @@
 ## Sweeps after the last edit
 
 Full gate and the heavy suite on the last commit.
+
+## As built
+
+- **Guide**: [tools/bench/README.md](../../../tools/bench/README.md), "The benchmark suite" (ten sections, written for the owner who runs it by hand; the file's other sections stay). Its fenced commands are marked `guide-test` (run), `guide-owner` (parsed by the suite's own argument parser: the full run, a root step, the owner's files) or `guide-root` (the manifest's `[[root_step]]` commands, verbatim).
+- **Gate step** `python3 tests/bench/test_suite_guide.py` ([tests/bench/test_suite_guide.py](../../../tests/bench/test_suite_guide.py)): runs the `guide-test` blocks on the fixtures of `tests/bench/test_suite.py` (`preflight`, `plan`, `all --profile smoke`, `check`, `run --resume`, `compare`, `--reference`, a second build under `--label`); an unmarked block with a `./run_benchmarks.sh` line fails; every subcommand must be shown; no clock. Deviation from the brief: the stand-in peer of the fixtures writes no run record, so `report DATA --check` of the guide is run on the made-up directory of `tests/bench/make_suite_fixture.py` (the same line on a real smoke run is in [suite-proof.md](suite-proof.md) section 2).
+- **Coverage table**: `python3 tools/bench/coverage.py` writes a last column in [COVERAGE.md](../../../tools/bench/sweeps/COVERAGE.md) (the suite items of each sweep file, with what an item that is not run needs) and `--check` fails for a ready file that no item runs.
+- **Close and hand-off**: [README](README.md) "Close (S14)"; [report.md](report.md) names `./run_benchmarks.sh all --reference ...` as its regeneration; STATUS; ledger O-121; the milestone's "From P4"; P5-S1, P5-S12, P6-S1 and the two READMEs name the suite and `compare`.
+- **Owner's steps left**: the full suite run (O-120) and the acceptance of report.md. Not claimed done.
