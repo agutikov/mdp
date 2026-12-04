@@ -1,0 +1,3 @@
+suite exit status after the command was interrupted: 130
+validate-placement: interrupted, attempts recorded none
+validate-netem taken afterwards: False
