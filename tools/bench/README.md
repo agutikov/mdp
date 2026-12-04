@@ -133,7 +133,7 @@ Parameters (`sweep.py` `PARAMS`: unit, range and default of each): `pattern`, `s
 `outstanding`, `offered_load` (percent of the closed-loop maximum the runner calibrates for the same point, `max`, or
 `overload` = 150 % of it), `offload`, `tcp_buffer`, `transfer` (a large transfer to the same responder, one message at a
 time), `duplication`, `reorder`, `burst_loss` (`"PCT:LEN"`), `outage`, `burst_drop` (datagrams dropped once in a burst),
-`peer_restart` (seconds a killed responder stays down), `heterogeneous` (named per-peer recipes).
+`peer_restart` (seconds a killed responder stays down), `hold` (seconds one chosen request is held back: every transmission of it is dropped by `tools/udp_shim.py`, which is then on the path; `0s` holds nothing and is the reference), `heterogeneous` (named per-peer recipes).
 
 ## Classes
 
@@ -333,6 +333,22 @@ python3 tools/bench/scaling.py runs reqresp_incast                      # the sc
 python3 tools/bench/scaling.py runs reqresp_incast --state              # peer table and confirmation state
 python3 tools/bench/eviction_probe.py --peers 1,8,64                    # evictions after the sources end (about a minute)
 python3 tests/bench/test_scaling_tools.py                               # the gate step: synthetic records worked out by hand
+```
+
+# Recovery readings
+
+`tools/bench/recovery.py` reads the recovery sweeps' runs (`reqresp_recovery_burst`, `reqresp_outage`, `reqresp_duplication`, `reqresp_reordering`, `reqresp_peer_restart`, `peer_restart_oneway`, `reqresp_hold_message`) from the requester's own series (one sample about every 100 ms):
+the baseline rate, the lowest sample over it, the time below half of it, the longest quiet stretch and where it ends, the library's `request_recovery_ms`, and the time a retransmission timer that waits `packet_retransmission_timeout` and doubles says it should take
+(a burst of B datagrams with W requests open, an outage of T, a held request of T). Duplication and reordering: the rate against the clean point, what the filter did and what the receiver made of it. A restart run reads the loop after the responder was started
+again (back at a tenth of its baseline rate or "not within the run") and the requests the restart ended; such a run fails some verdicts by construction and is read with them listed. A point is a variant at a value **in one power state**, as in `scaling.py`.
+The burst of `burst_drop` starts at the 100000th data datagram of the requester (`BURST_AT` in `plan.py`: a few seconds in at 30 thousand requests per second, after the warm-up). The held request of `hold` is the first request that begins
+one second after the warm-up (`tools/udp_shim.py --hold-after S --hold-for T`; the hold reads the library's wire format, the shim's trace and strip options the original's).
+
+```
+python3 tools/bench/recovery.py runs reqresp_recovery_burst reqresp_outage       # stall, recovery and the timer's expectation per point
+python3 tools/bench/recovery.py runs reqresp_duplication reqresp_reordering      # rate against the clean point, duplicates absorbed
+python3 tools/bench/recovery.py runs reqresp_peer_restart peer_restart_oneway    # the loop after the responder is started again
+python3 tests/bench/test_recovery_tools.py                                       # the gate step: series and records worked out by hand
 ```
 
 # Validation of the harness

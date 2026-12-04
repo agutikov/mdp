@@ -1,0 +1,35 @@
+# One request held back: tools/udp_shim.py drops every transmission of one chosen request (the first that begins a second after the warm-up) for 0, 1, 5 or 10 s while 4 KiB request/response runs on 64 open requests (protocol-goals W-1). The 0 s point has the shim on the path and holds nothing: the reference of the other three.
+name = "reqresp_hold_message"
+description = "One 4 KiB request held back for 0 to 10 s (every transmission dropped by tools/udp_shim.py) while 16 requests are open: does the rest keep flowing."
+class = "reqresp"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "hold"
+values = ["0s", "1s", "5s", "10s"]
+
+[pinned]
+pattern = "reqresp"
+size = "4KiB"
+outstanding = 16
+cores = 4
+mtu = 9000
+block_size = "4KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "30s"
+
+[environment]
+kind = "loopback"
+loss_via = "shim"
+
+[spread]
+statistic = "range_over_median"
+limit = "25%"

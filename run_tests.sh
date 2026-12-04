@@ -112,6 +112,9 @@ python3 tests/bench/test_overload_tools.py
 step "scaling tools (tools/bench/scaling.py): the utilization of a thread and of the budget, the first saturated resource, the jain index and the smallest and largest source, the peer table and confirmation state of the responders, runs under two profiles kept apart, of synthetic records by hand"
 python3 tests/bench/test_scaling_tools.py
 
+step "recovery tools (tools/bench/recovery.py): the retransmission timer's schedule, the rounds a burst hits, the end of an outage, the shape of a series (baseline, lowest sample, time below half, longest quiet stretch and where it ends) by hand; the shim's hold of one request (udp_shim.py --selftest, above)"
+python3 tests/bench/test_recovery_tools.py
+
 step "harness validation (tools/bench/validate): the deterministic part, structure only: the binomial bound a read-back loss is judged by, the shim's seeded drop counts, the netem read-back's dry run and verdicts, the stub of known cost, the recovered-cost arithmetic, the /proc observer against the collectors, core placement through the runner; the validation runs that read the clock are by name (validate.py), never here"
 python3 tests/bench/test_validate.py
 

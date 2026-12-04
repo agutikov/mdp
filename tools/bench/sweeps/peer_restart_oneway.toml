@@ -1,0 +1,34 @@
+# Peer failure and reconnection of the one-way pattern (1 KiB messages, 64 open): a driver kills the receiver and starts it again after 0.5, 2 or 10 s. The request/response form is reqresp_peer_restart.
+name = "peer_restart_oneway"
+description = "Peer failure and reconnection, one-way 1 KiB messages with 64 open: a driver kills the receiver and starts it again after 0.5, 2 or 10 s."
+class = "iops"
+status = "ready"
+labels = ["loopback-only"]
+variants = ["unoptimized"]
+
+[vary]
+parameter = "peer_restart"
+values = ["500ms", "2s", "10s"]
+
+[pinned]
+pattern = "uni"
+size = "1KiB"
+outstanding = 64
+cores = 4
+mtu = 1500
+block_size = "1KiB"
+max_message_size = "max"
+checksum = "off"
+buildtype = "release"
+
+[run]
+repeats = 5
+warmup = "2s"
+duration = "30s"
+
+[environment]
+kind = "loopback"
+
+[spread]
+statistic = "range_over_median"
+limit = "25%"

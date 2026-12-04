@@ -291,6 +291,9 @@ def rejections():
     r(lambda d: d["pinned"].update(reorder=5), "reorder in netem needs a delay", "reorder: netem reorders only", name="reqresp_loss_netns")
     r(lambda d: d["pinned"].update(burst_loss="1%:4"), "two loss models", "two loss models", name="reqresp_loss_netns")
     r(lambda d: d["pinned"].update(burst_drop=4), "one burst dropped by the library only", "a loopback condition", name="reqresp_loss_netns")
+    r(lambda d: d["pinned"].update(hold="2s"), "a held request needs the shim on the loopback", "a loopback condition", name="reqresp_loss_netns")
+    r(lambda d: d["pinned"].update(hold="2s"), "a held request needs loss_via = shim", "a loopback condition", name="reqresp_burst_loss")
+    r(lambda d: d["pinned"].update(pattern="uni", size="1KiB", block_size="1KiB"), "a held request is a request/response row", "pattern reqresp", name="reqresp_hold_message")
     r(lambda d: d["pinned"].update(loss=1) or d["environment"].update(loss_via="shim"), "the shim forwards one pair", "the shim forwards one pair",
       name="reqresp_incast")
     # a variant whose script is missing cannot be built
@@ -366,6 +369,16 @@ def plans(binaries):
     req = [pr for pr in read["processes"] if pr["name"] == "req"][0]["argv"]
     check(resp[resp.index("--answer-size") + 1] == "4096" and "--answer-size" not in req, "read form: the responder answers 4 KiB, the requester asks 64 B")
     check(req[req.index("--size") + 1] == "64", "read form: small request")
+    # one request held back: the shim is on the path at every value (0 s holds nothing: the reference), the other points hold for their time
+    for r in all_runs["reqresp_hold_message"]:
+        shim = [pr for pr in r["processes"] if pr["name"] == "shim"]
+        check(len(shim) == 1, "%s: the shim is on the path" % r["id"])
+        argv = shim[0]["argv"]
+        check(argv[argv.index("--hold-after") + 1] == "3" and argv[argv.index("--hold-for") + 1] == "%g" % r["vary"]["hold"],
+              "%s: the shim holds one request for the point's time, from 1 s after the warm-up: %s" % (r["id"], argv))
+        check(argv[argv.index("--drop-fwd") + 1] == "0" and argv[argv.index("--drop-rev") + 1] == "0", "%s: the shim drops nothing else" % r["id"])
+    # a burst falls after the warm-up
+    check(plan.BURST_AT > 30000 * 2, "the burst of burst_drop starts after the 2 s warm-up at 30 thousand requests per second")
     write = all_runs["reqresp_write_outstanding"][0]
     resp = [pr for pr in write["processes"] if pr["name"] == "resp"][0]["argv"]
     req = [pr for pr in write["processes"] if pr["name"] == "req"][0]["argv"]

@@ -22,6 +22,11 @@ size field is rewritten; the watermark word is kept).
   tools/udp_shim.py --listen 127.0.0.1:9000 --target 127.0.0.1:9001 \
       --drop-fwd 0.1 --seed 1 --duration 5 --summary summary.json
   tools/udp_shim.py --selftest      # invariance check; used by the gate
+
+--hold-after S --hold-for T holds one message back: the first data message the client sends S seconds or more after the shim saw its first
+datagram is dropped on every transmission, the resends included, for T seconds from the moment the shim first sees it; a transmission after
+that passes. The other datagrams are not touched (confirmations and heartbeats are not data; a message of several blocks is one message). The hold
+reads the library's current wire format (network byte order, src/mdp/wire.h); `--trace` and `--strip-confirm-ids` read the original one (little-endian).
 """
 import argparse
 import json
@@ -70,6 +75,17 @@ def parse_mdp(pkt):
     return d
 
 
+CURRENT_HDR = struct.Struct(">QIII")  # the library's wire format: network byte order (src/mdp/wire.h)
+
+
+def parse_current(pkt):
+    """What the hold needs of a datagram in the library's wire format: None when shorter than the header, else {"kind": data | service, "id"}."""
+    if len(pkt) < CURRENT_HDR.size:
+        return None
+    fid = CURRENT_HDR.unpack_from(pkt)[0]
+    return {"kind": "service" if (fid >> 56) & 0x80 else "data", "id": fid & ID_MASK}
+
+
 def strip_entries(pkt, info, ids):
     entries = info.get("entries")
     if not entries:
@@ -84,10 +100,39 @@ def strip_entries(pkt, info, ids):
     return out, removed
 
 
+class Hold:
+    """Drops every transmission of one chosen data message for a time: the first message that begins `after` seconds after the first datagram, for `seconds`."""
+
+    def __init__(self, after, seconds, clock=time.monotonic):
+        self.after = after
+        self.seconds = seconds
+        self.clock = clock
+        self.first = None
+        self.chosen = None
+        self.since = None
+        self.dropped = 0
+
+    def drops(self, info):
+        now = self.clock()
+        if self.first is None:
+            self.first = now
+        if info is None or info["kind"] != "data":
+            return False
+        if self.chosen is None:
+            if now - self.first < self.after:
+                return False
+            self.chosen, self.since = info["id"], now
+        if info["id"] != self.chosen or now - self.since >= self.seconds:
+            return False
+        self.dropped += 1
+        return True
+
+
 class Shim:
     def __init__(self, listen, target, drop_fwd=0.0, drop_rev=0.0, seed=0,
-                 trace=None, strip_ids=()):
+                 trace=None, strip_ids=(), hold=None):
         self.target = target
+        self.hold = hold
         self.client = None
         self.drop = {"fwd": drop_fwd, "rev": drop_rev}
         self.rng = {"fwd": random.Random(seed), "rev": random.Random(seed + 1)}
@@ -101,7 +146,7 @@ class Shim:
         self.address = self.sock.getsockname()
         self.count = {k: 0 for k in
                       ("rx_fwd", "rx_rev", "dropped_fwd", "dropped_rev",
-                       "sent_fwd", "sent_rev", "stripped_entries", "stray")}
+                       "sent_fwd", "sent_rev", "stripped_entries", "stray", "held_transmissions")}
 
     def _log(self, direction, info, pkt, action, extra=""):
         if self.trace is None:
@@ -139,6 +184,11 @@ class Shim:
                 direction, dest = "fwd", self.target
             self.count["rx_" + direction] += 1
             info = parse_mdp(pkt) if self.trace or (direction == "rev" and self.strip_ids) else None
+            if direction == "fwd" and self.hold and self.hold.drops(parse_current(pkt)):
+                self.count["dropped_fwd"] += 1
+                self.count["held_transmissions"] += 1
+                self._log(direction, info, pkt, "HELD")
+                continue
             p = self.drop[direction]
             # one draw per packet, drop or not, so the sequence is index-stable
             if self.rng[direction].random() < p:
@@ -160,9 +210,35 @@ class Shim:
         return dict(self.count)
 
 
+def selftest_hold():
+    """The hold decides by message id and a clock that the test moves by hand: nothing here reads the time."""
+    now = [100.0]
+    h = Hold(5.0, 2.0, clock=lambda: now[0])
+    data = lambda i: {"kind": "data", "id": i}
+    assert [h.drops(data(i)) for i in (1, 2, 1, 2)] == [False] * 4, "nothing is held before the time"
+    now[0] += 5.0
+    assert h.drops({"kind": "confirm", "id": 3}) is False and h.drops(None) is False and h.chosen is None, "only data is chosen"
+    assert h.drops(data(7)) is True and h.chosen == 7, "the first data message after the time is the chosen one, dropped at its first sight"
+    now[0] += 1.9
+    assert [h.drops(data(i)) for i in (8, 9, 2)] == [False] * 3, "the others pass while it is held"
+    assert h.drops(data(7)) is True, "a resend inside the time is dropped too"
+    now[0] += 0.1
+    assert h.drops(data(7)) is False and h.drops(data(7)) is False, "after the time a transmission passes"
+    assert h.dropped == 2
+    # the library's wire format: network byte order, the service flag in the top bit of the first byte
+    dgram = struct.pack(">QIII", 7, 4096, 0, 0) + b"x"
+    conf = struct.pack(">QIII", (0x81 << 56) | 9, 16, 0, 0)
+    check = parse_current
+    assert check(dgram) == {"kind": "data", "id": 7} and check(conf) == {"kind": "service", "id": 9} and check(b"short") is None, "parse_current"
+    assert check(struct.pack(">QIII", (0x20 << 56) | 7, 8192, 1, 0)) == {"kind": "data", "id": 7}, "a block of a larger message has its message's id"
+    z = Hold(0.0, 0.0, clock=lambda: now[0])
+    assert z.drops(data(9)) is False, "a hold of 0 s holds nothing"
+
+
 def selftest():
     """Invariance: with drop probability 0 the shim changes nothing; the drop
     decision is a pure function of the seed. Stop-and-wait, so deterministic."""
+    selftest_hold()
     assert decide_drops(7, 0.0, 10000) == []
     assert decide_drops(7, 1.0, 100) == list(range(100))
     a, b = decide_drops(42, 0.3, 5000), decide_drops(42, 0.3, 5000)
@@ -234,6 +310,8 @@ def parser():
     ap.add_argument("--duration", type=float, default=10.0)
     ap.add_argument("--trace")
     ap.add_argument("--strip-confirm-ids", default="")
+    ap.add_argument("--hold-after", type=float, help="hold back the first data message sent this many seconds after the first datagram (with --hold-for)")
+    ap.add_argument("--hold-for", type=float, default=0.0, help="seconds the chosen message is held back")
     ap.add_argument("--summary")
     ap.add_argument("--ready-file", help="written once the socket is bound")
     return ap
@@ -248,14 +326,17 @@ def main():
     if not (a.listen and a.target):
         ap.error("--listen and --target are required")
     ids = [int(x) for x in a.strip_confirm_ids.split(",") if x]
+    hold = Hold(a.hold_after, a.hold_for) if a.hold_after is not None else None
     shim = Shim(parse_addr(a.listen), parse_addr(a.target), a.drop_fwd, a.drop_rev,
-                a.seed, a.trace, ids)
+                a.seed, a.trace, ids, hold)
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     if a.ready_file:
         open(a.ready_file, "w").write("ready\n")
     result = shim.serve(stop, a.duration)
+    if hold is not None:
+        result["held_id"] = hold.chosen
     text = json.dumps(result, sort_keys=True)
     if a.summary:
         open(a.summary, "w").write(text + "\n")

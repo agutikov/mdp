@@ -206,6 +206,10 @@ def parse_peer_restart(v):
     return None if v == "none" else parse_seconds(v)
 
 
+def parse_hold(v):
+    return None if v == "none" else parse_seconds(v)
+
+
 REQUIRED = object()  # a parameter without a default: the file pins it or varies it
 
 
@@ -244,6 +248,7 @@ PARAMS = {
     "outage": (parse_seconds, 0.0, "seconds the path is down once"),
     "burst_drop": (_int(0, 1 << 20), 0, "datagrams dropped in one burst, once"),
     "peer_restart": (parse_peer_restart, None, "seconds a killed peer stays down before it is restarted, or none"),
+    "hold": (parse_hold, None, "seconds one chosen request is held back (every transmission of it dropped, tools/udp_shim.py), or none; 0 puts the shim on the path and holds nothing"),
     "heterogeneous": (_enum(*HETEROGENEOUS), "none", "per-peer conditions"),
 }
 # Parameters that describe how the variants are built, not what they do: every variant takes them.
@@ -280,7 +285,7 @@ class Variant:
 
 COMMON_SUPPORT = {"pattern", "size", "cores", "outstanding", "peers", "topology", "offered_load"}
 NETWORK = {"mtu", "loss", "rtt", "offload", "duplication", "reorder", "burst_loss", "outage", "heterogeneous"}
-MDP_ONLY = {"answer_size", "transfer", "burst_drop", "peer_restart", "block_size", "max_message_size", "checksum"}
+MDP_ONLY = {"answer_size", "transfer", "burst_drop", "peer_restart", "hold", "block_size", "max_message_size", "checksum"}
 
 
 def _need(*paths):
@@ -747,7 +752,7 @@ def _cross(s, variants, errors, where):
                     "the file must carry the label loopback-only")
             if s.vary_param == "mtu":
                 err("[vary] parameter: the loopback's MTU cannot be varied; use environment netns, or pin a network form with block_size")
-            impaired = p["loss"] or p["duplication"] or p["reorder"] or p["burst_loss"] or p["outage"] or p["burst_drop"]
+            impaired = p["loss"] or p["duplication"] or p["reorder"] or p["burst_loss"] or p["outage"] or p["burst_drop"] or p["hold"] is not None
             if impaired:
                 needs_filter_via = True
         else:
@@ -761,6 +766,11 @@ def _cross(s, variants, errors, where):
             err("labels: loopback-only on an environment that is not the loopback")
         if p["burst_drop"] and kind != "loopback":
             err("burst_drop: one burst is dropped by the library's filter (mdp_peer --script), a loopback condition")
+        if p["hold"] is not None:
+            if kind != "loopback" or s.env["loss_via"] != "shim":
+                err("hold: one request is held back by tools/udp_shim.py, a loopback condition: environment loopback with loss_via = shim")
+            if pat != "reqresp" or p["topology"] != "1:1":
+                err("hold: the shim holds one request of one pair: pattern reqresp, topology 1:1")
         # variants
         for v in variants:
             if pat not in v.patterns:

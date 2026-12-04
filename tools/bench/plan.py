@@ -28,6 +28,7 @@ import sweep as sw  # noqa: E402
 
 OVERLOAD_PERCENT = 150  # "overload" is this share of the calibrated maximum
 BURST_AT = 100000  # burst_drop: the data datagram of a requester at which the burst starts (a few seconds in at 30 thousand requests/s: after the 2 s warm-up, inside the measured window)
+HOLD_AFTER_WARMUP = 1.0  # hold: the request is chosen this many seconds after the warm-up (the shim counts from its first datagram)
 LOCALHOST = "127.0.0.1"
 
 
@@ -156,7 +157,7 @@ def processes(sweep, p, variant_name, repeat):
     pct = OVERLOAD_PERCENT if p["offered_load"] == "overload" else p["offered_load"]
     netns = sweep.env["kind"] == "netns"
     procs = []
-    shim = sweep.env["kind"] == "loopback" and sweep.env["loss_via"] == "shim" and p["loss"]
+    shim = sweep.env["kind"] == "loopback" and sweep.env["loss_via"] == "shim" and (p["loss"] or p["hold"] is not None)
 
     def ns(role):
         return {"namespace": ("mdp-a" if role == "send" else "mdp-b")} if netns else {}
@@ -223,7 +224,8 @@ def processes(sweep, p, variant_name, repeat):
         procs.append(dict(name="shim", role="UDP forwarder with seeded loss (tools/udp_shim.py)",
                           argv=["tools/udp_shim.py", "--listen", "{listen:shim}", "--target", "{addr:resp}", "--drop-fwd",
                                 fmt_num(p["loss"] / 100), "--drop-rev", fmt_num(p["loss"] / 100), "--seed", str(repeat),
-                                "--duration", fmt_num(sweep.duration_s + 30)]))  # plain seconds: the shim reads a float
+                                "--duration", fmt_num(sweep.duration_s + 30)]
+                          + (["--hold-after", fmt_num(sweep.warmup_s + HOLD_AFTER_WARMUP), "--hold-for", fmt_num(p["hold"])] if p["hold"] is not None else [])))  # plain seconds: the shim reads a float
     targets = ["{addr:shim}"] if shim else ["{addr:%s}" % n for n in rnames]
     for name in snames:
         a = common("requester", name) + ["--pattern", pat, "--size", size, "--duration", D, "--warmup", W] + seed
