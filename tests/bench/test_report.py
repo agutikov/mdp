@@ -208,6 +208,23 @@ def test_orientation(tmp):
 
 
 # -------------------------------------------------------------------------------------------------------------- damage
+def test_profile_folder(tmp):
+    """The profile tool's folder beside the sweeps is not a sweep: no page, no damaged run, the sweeps' files unchanged, status 0."""
+    base = make(tmp)
+    point(base, "swp", "unoptimized", 16, [100, 200, 300])
+    rc0, out0, err0 = cli(base, "--out", os.path.join(tmp, "out0"), "--orientation")
+    job = os.path.join(base, "profiles", "reqresp_open64")
+    os.makedirs(os.path.join(job, "raw"))
+    with open(os.path.join(job, "summary.txt"), "w") as f:
+        f.write("profile reqresp_open64\n")
+    rc, out, err = cli(base, "--out", os.path.join(tmp, "out1"), "--orientation")
+    check(rc0 == 0 and rc == 0, "the report over the sweeps ends with status 0, with or without a profile folder beside them: %d %d %s" % (rc0, rc, err))
+    check(tree(os.path.join(tmp, "out0")) == tree(os.path.join(tmp, "out1")), "a profile folder changes no file of the report")
+    check(not os.path.exists(os.path.join(tmp, "out1", "profiles.md")), "no page is written for the profile folder")
+    rc2, out2, err2 = cli(base, "--out", os.path.join(tmp, "out2"), "--orientation", "--sweep", "profiles")
+    check(rc2 != 0, "the profile folder cannot be named as a sweep")
+
+
 def test_damage(tmp):
     base = make(tmp)
     point(base, "swp", "unoptimized", 16, [100, 200, 300])
@@ -543,6 +560,7 @@ def main():
         test_exclusions(sub("t2"))
         test_orientation(sub("t3"))
         test_damage(sub("t4"))
+        test_profile_folder(sub("t4b"))
         test_comparison(sub("t5"))
         test_noise_bound(sub("t5b"))
         test_determinism(sub("t6"))

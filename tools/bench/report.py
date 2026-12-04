@@ -37,12 +37,15 @@ from lib import noisebound as nz  # noqa: E402
 from lib import plots, render  # noqa: E402
 
 MANIFEST = "report-files.txt"
+# folders of the runs directory that hold something else than a sweep's runs: the profile tool's jobs (tools/profile/profile.py writes
+# runs/profiles/<job>/ by default; a job is not a run record and has no sweep)
+NOT_SWEEPS = ("profiles",)
 
 
 def sweep_names(runs_dir, wanted):
     if not os.path.isdir(runs_dir):
         raise SystemExit("report.py: %s is not a directory" % runs_dir)
-    names = sorted(n for n in os.listdir(runs_dir) if not n.startswith("_") and os.path.isdir(os.path.join(runs_dir, n)))
+    names = sorted(n for n in os.listdir(runs_dir) if not n.startswith("_") and n not in NOT_SWEEPS and os.path.isdir(os.path.join(runs_dir, n)))
     if wanted:
         missing = [w for w in wanted if w not in names]
         if missing:
