@@ -147,6 +147,7 @@ F-013 (the original's packets per second against the current build) is explained
 | F-044 | protocol | recovery waits for the doubling timer: 1.2 s idle after a 5 s outage, 3 s after a burst of 256: W-2 measured | S4, S7, B-2 | roadmap W-2; B-2's key is a P5 lever |
 | F-045 | benchmark tool | `tools/udp_shim.py` reads the original wire format in its trace and strip option | S7 | tool, open |
 | F-046 | library | the responder's confirmation schedule is ordered-container work (96.5 % of its send thread); `delivered_repeats` 1 gives 1.6 times | S8, B-4 | P5 candidate B-4; W-4 |
+| F-048 | baseline measurement | the baselines' responder with several requesters counts one requester's report before the others': `messages_timed_out` jumps and goes down in its statistics series (final value right; the ThreadSanitizer `bench` test fails) | S10 | harness (fix in S11) |
 
 Fixed during P4, with a regression test: F-026, F-028, F-032, F-036, F-047 ([../findings/regressions.md](../findings/regressions.md)); F-047 (the report read the profile tool's folder as a sweep) was found and fixed in this stage.
 The register rows F-006, F-007 and F-009 (findings of the audit against the original) carried a stale status ("confirmed"); they now carry the dispositions of the P1 report.
