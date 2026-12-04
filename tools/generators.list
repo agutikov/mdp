@@ -11,3 +11,4 @@ tools/bench/coverage.py
 tests/bench/make_report_fixtures.py
 tools/bench/report.py tests/bench/fixtures/runs --out tests/bench/fixtures/results --orientation
 tools/profile/flamegraph.py results/profiles
+tools/baseline_builds.py
