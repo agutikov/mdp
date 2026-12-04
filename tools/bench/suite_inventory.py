@@ -34,7 +34,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
-from lib import suite_manifest as sm  # noqa: E402
+from lib import suite_manifest as sm, suite_schedule  # noqa: E402
 
 PAGES = os.path.join(ROOT, "plans", "m0-poc", "p4-baseline")
 INVENTORY = os.path.join(PAGES, "suite-inventory.md")
@@ -412,6 +412,12 @@ def inventory_text(m):
 
 # ------------------------------------------------------------------------------------------- the generated blocks of the design page
 
+# The items of the design page's parallel example: one of each kind of waiting (a validation check, the drift guard, sweeps that overlap, a sweep that needs every core, a noise take after
+# its reference take, a sweep that needs more cores than a lane, a skipped row, a row of the namespaces, the probe, profile jobs of two sizes).
+JOBS_EXAMPLE_ITEMS = ["build", "validate-loss", "drift-start", "msgsize_iops", "msgsize_bulk", "cores_iops", "noise-take-b", "reqresp_fairness_overload", "loss_wide", "loss_wide_shim",
+                      "loss_wide_shim-raw-udp", "reqresp_rtt", "eviction-probe", "profile-reqresp_open1", "profile-reqresp_cores1", "profile-reqresp_cores4", "drift-end"]
+
+
 def blocks(m):
     st = sm.EXAMPLE_STATE
     plan = sm.format_plan(m, st, groups=["mdp-loss"])
@@ -420,8 +426,10 @@ def blocks(m):
     check, _ = sm.format_check(m, suite, sm.label_of(st), sm.EXAMPLE_NAME, files, groups=["mdp-loss"])
     smoke = sm.format_plan(m, st, groups=["env", "baseline"], profile="smoke")
     quick = sm.format_plan(m, st, groups=["env"], scale="quick")
+    pool, reserved = suite_schedule.example_cores()
+    jobs = sm.format_plan(m, st, ids=JOBS_EXAMPLE_ITEMS, scale="quick", jobs=4, pool=pool, reserved=reserved)
     pre = sm.format_preflight(m, st)
-    return {"plan-example": plan, "plan-smoke-example": smoke, "plan-quick-example": quick, "check-example": check, "preflight-example": pre}
+    return {"plan-example": plan, "plan-smoke-example": smoke, "plan-quick-example": quick, "plan-jobs-example": jobs, "check-example": check, "preflight-example": pre}
 
 
 def apply_blocks(text, blks):

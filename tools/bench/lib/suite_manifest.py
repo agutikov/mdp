@@ -452,6 +452,22 @@ def label_of(state):
 
 
 LABEL_QUICK = "QUICK SCALE: not results"
+LABEL_SMOKE = "SMOKE: not results"
+
+
+def label_parallel(jobs):
+    return "PARALLEL x%d: not results" % jobs
+
+
+def with_parallel(label, jobs):
+    """The label of a run with `jobs` items at once (never results): `PARALLEL xN: not results` goes next to the `QUICK SCALE` or `SMOKE` words that every parallel run
+    carries, before the host's own label."""
+    if jobs <= 1:
+        return label
+    for lead in (LABEL_QUICK, LABEL_SMOKE):
+        if label == lead or label.startswith(lead + "; "):
+            return lead + "; " + label_parallel(jobs) + label[len(lead):]
+    return label_parallel(jobs) + ("" if label == LABEL_RESULTS else "; " + label)
 
 
 def label_for_scale(base, scale):
@@ -509,13 +525,18 @@ def root_commands_for(m, items, state):
     return out
 
 
-def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, scale="full"):
+def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, scale="full", jobs=1, pool=None, reserved=None, own_original_build=False):
     """The text of `plan`: the ordered items with their run counts and what each would leave; no times. At the quick scale `would` says how each item is
     shortened (or that it has no short form and runs as the full profile runs it)."""
     items = select(m, groups, ids)
     rows = []
     totals = {RAN: 0, NOT_RUN_ENV: 0, NOT_RUN_FINDING: 0, NOT_SELECTED: 0}
     runs_total = 0
+    sched = None
+    if jobs > 1:  # the lanes and what waits for what, for the items that would run (the table gains two columns)
+        from lib import suite_schedule
+        running = [i for i in items if item_status(m, i, state, profile, variants)[0] == RAN]
+        sched = suite_schedule.make(running, jobs, pool or [], reserved, own_original_build)
     for i in items:
         cls, text = item_status(m, i, state, profile, variants)
         totals[cls] += 1
@@ -525,10 +546,20 @@ def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, 
         if cls == RAN and scale == "quick":
             form = quick_form(i)
             text = "run, " + (form[0] if form[0] in ("quick", "windows") else "not shortened" if form[0] == "none" else "nothing to shorten")
-        rows.append((m.items.index(i) + 1, i["id"], i["group"], count_text(m, i, variants, smoke=smoke, scale=scale), text, leaves(i)))
-    head = ["suite %s  manifest %s  profile %s%s%s" % (m.name, m.hash[:12], profile, "  scale quick" if scale == "quick" else "", "  variants %s" % ",".join(variants) if variants else ""),
-            "label: %s" % label_for_scale(label_of(state), scale), ""]
-    body = _table([tuple(str(c) for c in r) for r in rows], ("no", "item", "group", "count", "would", "leaves (under <DATA>)"))
+        row = (m.items.index(i) + 1, i["id"], i["group"], count_text(m, i, variants, smoke=smoke, scale=scale), text)
+        if sched and not sched["refused"]:
+            if cls == RAN:
+                info = sched["info"][i["id"]]
+                row += ("alone: " + info["alone"] if info["alone"] else "lane (%s cores)" % ("every" if info["need"] >= suite_schedule.EVERYTHING else info["need"]),
+                        suite_schedule.waits_text(i, {k: v["after"] for k, v in sched["info"].items()}, {k: v["alone"] for k, v in sched["info"].items()}))
+            else:
+                row += ("-", "-")
+        rows.append(row + (leaves(i),))
+    head = ["suite %s  manifest %s  profile %s%s%s%s" % (m.name, m.hash[:12], profile, "  scale quick" if scale == "quick" else "", "  jobs %d" % jobs if jobs > 1 else "",
+                                                          "  variants %s" % ",".join(variants) if variants else ""),
+            "label: %s" % with_parallel(label_for_scale(label_of(state), scale), jobs), ""]
+    cols = ("no", "item", "group", "count", "would") + (("lane", "after") if sched and not sched["refused"] else ()) + ("leaves (under <DATA>)",)
+    body = _table([tuple(str(c) for c in r) for r in rows], cols)
     foot = ["", "%d items: %d to run (%d sweep runs), %d not run (environment not confirmed), %d not run (finding), %d not selected" % (
         len(items), totals[RAN], runs_total, totals[NOT_RUN_ENV], totals[NOT_RUN_FINDING], totals[NOT_SELECTED])]
     if scale == "quick":
@@ -536,6 +567,10 @@ def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, 
                  "(%g s, %g s warm-up, at most %d repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; "
                  "nothing to shorten = no window (build, captures)." % (runner.QUICK["duration_s"], runner.QUICK["warmup_s"], runner.QUICK["repeats"]),
                  "the noise bound is not derived from quick takes (the report says so)"]
+    if sched:
+        foot += suite_schedule.foot_lines(sched)
+        foot.append("parallel numbers are never results: items that run at the same time share the caches, the loopback, the memory bandwidth and the power budget "
+                    "(every run of a lane is flagged parallel_override; a neighbour flag does not set a run aside in a lane)")
     rc = root_commands_for(m, [i for i in items if item_status(m, i, state, profile, variants)[0] == NOT_RUN_ENV], state)
     if rc:
         foot.append("root commands that would turn the skipped items on (the suite never runs them):")
@@ -601,7 +636,7 @@ def format_check(m, suite, label, data_name, files=None, annotation_problems=(),
     problems = list(problems) + list(annotation_problems)
     head = ["check %s  manifest %s%s  profile %s%s  label: %s" % (
         data_name, m.hash[:12], " (matches)" if suite.get("manifest_hash") == m.hash else " (DIFFERS)", suite.get("profile", "full"),
-        "  scale quick" if suite.get("scale") == "quick" else "", label), ""]
+        ("  scale quick" if suite.get("scale") == "quick" else "") + ("  jobs %d" % suite["jobs"] if suite.get("jobs", 1) > 1 else ""), label), ""]
     body = _table([(r[0], r[1], r[2]) for r in rows], ("item", "outcome", "runs"))
     counts = {}
     for r in rows:
