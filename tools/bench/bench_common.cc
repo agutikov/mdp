@@ -333,7 +333,9 @@ void account::apply_report(const report& r, uint64_t from)
     const uint64_t confirmed = std::min<uint64_t>(app_sent_, good + eos);
     app_confirmed_ = confirmed;
     confirmed_load_ = std::min<uint64_t>(tx_msgs_, good);
-    app_timed_out_ = app_sent_ - confirmed;
+    // Until every expected requester has reported, the others' responses are pending, not timed out: the counter never
+    // goes down.
+    app_timed_out_ = report_applied() ? app_sent_ - confirmed : 0;
 }
 
 bool account::report_applied() const

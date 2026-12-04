@@ -1,2 +1,2 @@
-responder counter messages_timed_out never goes down: no
+responder counter messages_timed_out never goes down: yes
 responder counter messages_timed_out ends at 0: yes
