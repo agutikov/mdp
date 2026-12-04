@@ -9,6 +9,8 @@
   --quick              shorten the sweep (3 s, 1 s warm-up, 3 repeats): recorded in every run, never a result
   --smoke              shorten it further (1 s, 0.5 s warm-up, 1 repeat) for the tests and the suite's smoke profile: recorded in every
                        run as the flag `smoke_override`, never eligible and never in a median, not even in orientation mode
+  --parallel N         recorded: this invocation runs beside N-1 other items of the suite, each on CPUs of its own (the suite's `--jobs N`, only with its quick
+                       scale or smoke profile): every run carries the flag `parallel_override` (environment), is never eligible and never a result
   --runs-dir DIR       where the runs go (default runs/); --tag T names an invocation (a second invocation of the same tree
                        has the same run ids and is skipped as complete; a tag makes it another one); --force runs again
   --compare A B        compare two runs/<sweep> folders (two invocations) within the sweep's `[spread]`; exit 1 when it is exceeded
@@ -48,6 +50,7 @@ def parser():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--read-back", action="store_true")
+    ap.add_argument("--parallel", type=int, default=1, metavar="N")
     ap.add_argument("--runs-dir", default=os.path.join(ROOT, "runs"))
     ap.add_argument("--tag", default="")
     ap.add_argument("--force", action="store_true")
@@ -154,6 +157,9 @@ def main(argv=None):
         return 2
     if a.read_back and not a.dry_run:
         print("run.py: --read-back goes with --dry-run", file=sys.stderr)
+        return 2
+    if a.parallel < 1 or (a.parallel > 1 and not (a.quick or a.smoke)):
+        print("run.py: --parallel N (N at least 1) goes with --quick or --smoke: runs taken beside other work are never results", file=sys.stderr)
         return 2
     for name in a.sweeps:
         s = load_sweep(name)

@@ -23,6 +23,8 @@ Orchestration, with a stand-in peer of known behaviour (tests/bench/fake_peer.py
   * the smoke override (`--smoke`, for the tests and the suite's smoke profile): one repeat, a short window, the flag `smoke_override`, never eligible and a
     run id of its own; exclusive with `--quick`; the read-back (`--dry-run --read-back`) runs the environment's `check` commands and says `would be REFUSED`
     for a run the runner would refuse, and starts nothing
+  * `--parallel N` (the suite's parallel quick pass): refused without `--quick` or `--smoke`; every run of a quick invocation carries the flag `parallel_override`, is never eligible, and an
+    invocation started under `taskset -c LANE` chooses every CPU of its runs, and its own, inside the lane
   * the spread comparison of two invocations: the statistics on known numbers and the comparison of two folders.
 
 Structure only, with the real programs (when given): a tiny loopback run of mdp_peer, tcp_framed and udp_mmsg writes
@@ -361,6 +363,31 @@ def test_unrestricted(tmp):
         check(len(hostenv_parse(got)) == n, "every process is pinned to all %d CPUs: %s" % (n, got))
 
 
+def test_parallel_lane(tmp):
+    """`--parallel N` is recorded as a flag; an invocation under `taskset -c LANE` keeps every process of its runs (and the runner) inside the lane."""
+    cpus = sorted(os.sched_getaffinity(0))
+    if len(cpus) < 4:
+        print("SKIPPED (the lane test): a lane of 4 CPUs (a budget of 2 and one for the runner) needs 4 CPUs, this host has %d" % len(cpus))
+        return
+    lab = fresh(tmp, "lane")
+    only = ["--only", "repeat=1", "--only", "value=1"]
+    r = lab.run("--parallel", "2", *only)
+    check(r.returncode == 2 and "--quick or --smoke" in r.stderr and not lab.run_dirs(), "--parallel above 1 without --quick or --smoke is refused (exit %d)" % r.returncode)
+    lane = cpus[-4:]
+    text = ",".join(str(c) for c in lane)
+    p = subprocess.run(["taskset", "-c", text] + lab.args("--quick", "--parallel", "2", *only), env=lab.env_vars(), capture_output=True, text=True, timeout=180)
+    check(p.returncode == 0, "a parallel quick invocation runs (exit %d): %s" % (p.returncode, (p.stdout + p.stderr)[-300:]))
+    dirs = lab.run_dirs()
+    check(len(dirs) == 1, "one run: %d" % len(dirs))
+    if dirs:
+        b = lab.doc(dirs[0], "bench.json")
+        flags = [f["flag"] for f in b["flags"]]
+        check("parallel_override" in flags and "quick_override" in flags and not b["eligible"], "the run is flagged parallel_override and quick_override and is not eligible: %s" % flags)
+        got = {c for s_ in lab.starts() for c in hostenv_parse(s_["cpus"])}
+        check(got and got <= set(lane), "every process was pinned inside the lane %s: %s" % (text, sorted(got)))
+        check(set(hostenv_parse(b["cpus"])) <= set(lane), "bench.json's CPUs are inside the lane: %s" % b["cpus"])
+
+
 def hostenv_parse(text):
     from lib import hostenv
     return hostenv.parse_cpulist(text)
@@ -564,7 +591,7 @@ def main():
         print("SKIPPED: setpriv (util-linux) is not installed")
         return 0
     with tempfile.TemporaryDirectory(prefix="bench_runner_test_") as tmp:
-        for t in (test_order_layout_resume, test_refusals, test_smoke_readback, test_unrestricted, test_power, test_dirty, test_cleanup, test_spread):
+        for t in (test_order_layout_resume, test_refusals, test_smoke_readback, test_unrestricted, test_parallel_lane, test_power, test_dirty, test_cleanup, test_spread):
             t(tmp)
         if real:
             test_real(tmp, *real)

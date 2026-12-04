@@ -16,6 +16,11 @@ reads a clock or the speed of the machine.
   * the real commands of the `build` item: each is a script that sets its own directory up, the counting build is made in a scratch directory twice
   * `--scale quick` (the sweeps with the runner's quick override, the profile jobs with their short windows, the validation checks as they are; the label, the name and the
     state file; the resume refusals; exclusive with the smoke profile; the plan's text)
+  * `--jobs N` (items taken at the same time, each pinned to CPUs of its own): refused at the full scale and for fewer than one job; the lanes and the order by hand on a canned host and made-up
+    items (disjoint cores, the core of CPU 0 left out, what runs alone, what waits for what); the state file whole while many threads record; with the stand-in runner, whose events are ordered
+    by their writing (no clock): two items that must overlap wait for each other, the CPUs each saw are its lane's, the guard, a noise take after its reference take, a profile job after every sweep
+    and an item that needs every core are ordered, a failed item does not stop the others, a neighbour flag is kept in a lane and sets a run aside for an item that runs alone, the smoke profile
+    in parallel, the label, the name and the state file, the resume refusals, an interrupted parallel run resumed in the same lanes
   * `check` over a directory with data missing, an item the suite did not reach, and a directory that is none
 
 Counts, names and exit statuses only.
@@ -24,6 +29,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -87,9 +93,9 @@ class Fix:
         e.update(extra)
         return e
 
-    def common(self, fake_runner=True, validate=True):
-        a = ["--env-dir", self.lab.env, "--repo", self.lab.repo, "--out-root", self.out, "--noise-seconds", "0.01", "--no-build", "--peer", tr.FAKE,
-             "--bench-dir", self.bin, "--tool", "profile.py=" + FAKE_PROFILE]
+    def common(self, fake_runner=True, validate=True, no_build=True):
+        a = ["--env-dir", self.lab.env, "--repo", self.lab.repo, "--out-root", self.out, "--noise-seconds", "0.01"] + (["--no-build"] if no_build else []) + [
+             "--peer", tr.FAKE, "--bench-dir", self.bin, "--tool", "profile.py=" + FAKE_PROFILE]
         if validate:
             a += ["--tool", "validate.py=" + FAKE_VALIDATE]
         if fake_runner:
@@ -604,6 +610,344 @@ def test_quick_scale(tmp):
     check(rc == 2, "a resume under the smoke profile of a quick directory is refused (exit %d)" % rc)
 
 
+# ----------------------------------------------------------------------------------------------------------------------------------- --jobs
+
+def events_of(path):
+    """[[kind, sweep, dir, ...]] of the stand-in runner's events, in the order they happened."""
+    try:
+        with open(path) as f:
+            return [l.split() for l in f.read().splitlines()]
+    except OSError:
+        return []
+
+
+def at(evs, kind, sweep, part="", last=False):
+    """The index of the first (last) event of that kind for that sweep whose directory contains `part`; None when there is none."""
+    got = [i for i, e in enumerate(evs) if e[0] == kind and e[1] == sweep and part in e[2 if kind == "end" else 2]]
+    return (got[-1] if last else got[0]) if got else None
+
+
+def test_schedule_pure(tmp):
+    """The lanes and the order, by hand, on made-up hosts and made-up items: no process, no clock."""
+    from lib import hostenv, suite_schedule as sc
+    pool, left = sc.example_cores()
+    # the canned host: 8 performance cores of two threads (CPUs 0-15) and 16 efficiency cores (16-31); the core of CPU 0 is left out: 7 + 16 = 23 cores
+    check(len(pool) == 23 and left == (0, 1) and pool[0] == (2, 3) and pool[6] == (14, 15) and pool[7] == (16,), "the pool of the canned host: %s .. %s, left out %s" % (pool[:2], pool[-1], left))
+    n, width, lanes = sc.make_lanes(pool, 4, 2)
+    check((n, width) == (4, 5), "4 lanes asked for, the smallest item needs 2 cores: 4 lanes of 23 // 4 = 5 cores: %s" % ((n, width),))
+    check(lanes[0] == [2, 3, 10, 11, 17, 21, 25] and lanes[1] == [4, 5, 12, 13, 18, 22, 26] and lanes[3] == [8, 9, 16, 20, 24, 28],
+          "lane A is the cores of index 0, 4, 8, 12 and 16 of the pool, B those of 1, 5, ...: %s" % lanes)
+    flat = [c for lane in lanes for c in lane]
+    check(len(flat) == len(set(flat)) and 0 not in flat and 1 not in flat, "no CPU is in two lanes, the core of CPU 0 is in none")
+    check(sc.make_lanes(pool, 30, 5)[:2] == (4, 5), "30 lanes asked for, items that need 5 cores: capped to 23 // 5 = 4 lanes")
+    check(sc.make_lanes(pool, 4, 12)[0] == 1 and sc.make_lanes(pool[:6], 4, 9)[0] == 0, "a pool that holds one lane or none")
+    # a made-up sysfs: cores (0,1) (2,3) of one type and 4 5 6 7 of another; CPU 0's core is the one left out
+    sysd = os.path.join(tmp, "sys_topology")
+    for c, sib in ((0, "0-1"), (1, "0-1"), (2, "2-3"), (3, "2-3"), (4, "4"), (5, "5"), (6, "6"), (7, "7")):
+        d = os.path.join(sysd, "devices", "system", "cpu", "cpu%d" % c, "topology")
+        os.makedirs(d)
+        with open(os.path.join(d, "thread_siblings_list"), "w") as f:
+            f.write(sib + "\n")
+    for kind, cpus in (("cpu_core", "0-3"), ("cpu_atom", "4-7")):
+        os.makedirs(os.path.join(sysd, "devices", kind))
+        with open(os.path.join(sysd, "devices", kind, "cpus"), "w") as f:
+            f.write(cpus + "\n")
+    old = os.environ.get("MDP_ENV_SYS")
+    os.environ["MDP_ENV_SYS"] = sysd
+    try:
+        pool2, left2 = sc.host_cores(set(range(8)))
+        check(pool2 == [(2, 3), (4,), (5,), (6,), (7,)] and left2 == (0, 1), "the cores of a hybrid host, performance cores first, CPU 0's core left out: %s %s" % (pool2, left2))
+        pool3, left3 = sc.host_cores({2, 3, 4, 5, 6})  # a mask that has taken some CPUs away: only what the process may use
+        check(pool3 == [(2, 3), (4,), (5,), (6,)] and left3 is None, "a mask without CPU 0 leaves nothing out: %s" % pool3)
+    finally:
+        if old is None:
+            os.environ.pop("MDP_ENV_SYS")
+        else:
+            os.environ["MDP_ENV_SYS"] = old
+    # what an item needs, from the sweep files
+    m = sm.load()
+    need = {i["id"]: sc.need_of(i) for i in m.items if i["kind"] in ("sweep", "profile")}
+    check(need["msgsize_iops"] == 5 and need["profile-reqresp_cores1"] == 2 and need["reqresp_fairness_overload"] == 9 and need["cores_iops"] == sc.EVERYTHING,
+          "a budget of 4 needs 5 cores (the runner's CPU too), 1 needs 2, 8 needs 9, `unrestricted` needs them all")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("profile_tool", os.path.join(ROOT, "tools", "profile", "profile.py"))
+    sys.path.insert(0, os.path.join(ROOT, "tools", "profile"))
+    sys.path.insert(0, os.path.join(ROOT, "tools", "collect"))
+    pt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pt)
+    bad = []
+    for name, cfg in sm.profile_configs().items():
+        want = pt.pick_run(cfg)[1]["cpu_budget"] + 1
+        item = next((i for i in m.items if i["kind"] == "profile" and i["job"] == name), None)
+        if item is not None and sc.need_of(item) != want:
+            bad.append((name, sc.need_of(item), want))
+    check(not bad, "the need of every profile job is the budget of the plan the profile tool picks, plus one: %s" % bad)
+    alone = {i["id"]: sc.kind_reason(i) for i in m.items}
+    check(all(alone[i["id"]] for i in m.items if i["kind"] in ("build", "env", "validate", "probe", "drift")), "the kinds that look at the whole host run alone")
+    check(alone["reqresp_rtt"] and "netns-1500" in alone["reqresp_rtt"] and alone["profile-reqresp_open1"] is None and alone["msgsize_iops"] is None,
+          "an item that needs a root step runs alone, a sweep and a job that needs only `perf` run in a lane")
+    check(sc.kind_reason(m.item("cores_iops-original"), True) == "builds the original" and sc.kind_reason(m.item("cores_iops-original"), False) is None,
+          "an item that runs the original and would build it runs alone, one given the program does not")
+    # the order, by hand: b (alone), s1 x, s2 y, s3 x, p (a profile job), d (alone)
+    items = [{"id": "b", "kind": "build"}, {"id": "s1", "kind": "sweep", "runs": [{"sweep": "x"}]}, {"id": "s2", "kind": "sweep", "runs": [{"sweep": "y"}]},
+             {"id": "s3", "kind": "sweep", "runs": [{"sweep": "x", "dir": "noise"}]}, {"id": "p", "kind": "profile"}, {"id": "d", "kind": "drift", "runs": [{"sweep": "x"}]}]
+    al = {"b": "build", "s1": None, "s2": None, "s3": None, "p": None, "d": "drift"}
+    deps = sc.dependencies(items, al)
+    check(deps == {"b": None, "s1": ["b"], "s2": ["b"], "s3": ["b", "s1"], "p": ["b", "s1", "s2", "s3"], "d": None},
+          "an alone item waits for every item before it; the others for the last alone item, an earlier item of the same sweep (also in another folder), and a profile job for every sweep: %s" % deps)
+    seg = sc.segments(items, al, deps, 2)
+    check(seg == [("s1", "p", 4, 3, 3)], "one stretch of 4 items, the chain s1 -> s3 -> p is 3 long, so at least 3 rounds of 2: %s" % seg)
+    check(sc.segments(items, al, deps, 1)[0][4] == 4, "with one lane the rounds are the items: 4")
+    # the plan's table for the same schedule: the refusal when the pool is too small
+    sched = sc.make([m.item("msgsize_iops")], 4, pool[:6], left)
+    check(sched["refused"] and "room for 1 lane" in sched["refused"], "a pool of 6 cores holds one lane of 5, not two: %s" % sched["refused"])
+    sched = sc.make([m.item("msgsize_iops"), m.item("cores_iops"), m.item("drift-start")], 4, pool, left)
+    check(sched["n"] == 4 and sched["info"]["cores_iops"]["alone"] == "needs every core, a lane has 5" and sched["info"]["msgsize_iops"]["alone"] is None
+          and sched["info"]["drift-start"]["after"] is None, "make: lanes, who is alone and why, who waits for whom")
+    check(hostenv.format_cpulist(lanes[0]) == "2,3,10,11,17,21,25", "a lane is written as a CPU list for taskset")
+
+
+def test_data_lock(tmp):
+    """Items taken at the same time record into one state file: after many records from many threads the file is whole, valid at every reading, and holds every item."""
+    import threading
+    from lib import suite_data
+    d = suite_data.Data(os.path.join(tmp, "locked"))
+    d.new("h", "full", [], "label", "unoptimized", {"commit": "c"}, {}, [], {}, [])
+    bad, stop = [], threading.Event()
+
+    def reader():
+        while not stop.is_set():
+            try:
+                with open(d.p("suite.json")) as f:
+                    json.load(f)
+            except ValueError as e:
+                bad.append(str(e))
+
+    def writer(k):
+        for i in range(40):
+            d.record("item%d" % k, outcome="running", step=i, text="x" * 200)
+        d.record("item%d" % k, outcome="ran")
+    rd = threading.Thread(target=reader)
+    rd.start()
+    ws = [threading.Thread(target=writer, args=(k,)) for k in range(12)]
+    for w in ws:
+        w.start()
+    for w in ws:
+        w.join()
+    stop.set()
+    rd.join()
+    st = json.load(open(d.p("suite.json")))
+    check(bad == [], "the state file was valid at every reading while 12 threads recorded: %s" % bad[:2])
+    check(sorted(st["items"]) == sorted("item%d" % k for k in range(12)) and all(v["outcome"] == "ran" and v["step"] == 39 for v in st["items"].values()), "every item is whole in the file")
+    check(not os.path.exists(d.p("suite.json.tmp")), "no temporary file is left")
+
+
+def test_jobs_refusals_and_plan(tmp):
+    fx = Fix(tmp, "jobs-refuse")
+    for cmd in ("plan", "run", "preflight", "all"):
+        rc, _o, err = fx.go(cmd, "--jobs", "2")
+        check(rc == 2 and "refused at the full scale" in err and "--scale quick or --profile smoke" in err, "`%s --jobs 2` at the full scale is refused with the reason (exit %d): %s" % (cmd, rc, err[:200]))
+    rc, _o, err = fx.go("run", "--jobs", "0", "--scale", "quick")
+    check(rc == 2 and "at least 1" in err, "--jobs 0 is refused (exit %d)" % rc)
+    rc, _o, err = fx.go("run", "--jobs", "-3", "--profile", "smoke")
+    check(rc == 2, "a negative number of jobs is refused (exit %d)" % rc)
+    check(fx.data() is None, "a refused run makes no directory")
+    rc, out, err = fx.go("plan", "--scale", "quick")
+    check(rc == 0 and "jobs" not in out.splitlines()[0] and "lane" not in out, "a plan with no --jobs is as before")
+    rc, out1, err = fx.go("plan", "--scale", "quick", "--jobs", "1")
+    check(rc == 0 and out1 == out, "--jobs 1 is the default: the same plan")
+    if len(os.sched_getaffinity(0)) < 12:
+        print("SKIPPED (the rest of the jobs refusals and plan): two lanes of 5 cores and the core of CPU 0 need 12 CPUs, this host has %d" % len(os.sched_getaffinity(0)))
+        return
+    rc, out, err = fx.go("plan", "--scale", "quick", "--jobs", "2", *items_arg("build", "drift-start", "msgsize_iops", "msgsize_bulk", "cores_iops", "profile-reqresp_open1"))
+    lines = out.splitlines()
+    check(rc == 0 and "scale quick  jobs 2" in lines[0] and lines[1].startswith("label: QUICK SCALE: not results; PARALLEL x2: not results"), "plan names the jobs and carries the label: %s" % lines[:2])
+    header = next(l for l in lines if l.startswith("no "))
+    check(" lane " in header and " after " in header, "the table has the lane and after columns: %s" % header)
+    row = {l.split()[1]: l for l in lines if l.split() and l.split()[0].isdigit()}
+    check("alone: builds with every core" in row["build"] and "lane (5 cores)" in row["msgsize_iops"] and "drift-start" in row["msgsize_iops"]
+          and "alone: needs every core" in row["cores_iops"] and "every sweep before it" in row["profile-reqresp_open1"], "plan says per item: alone and why, the lane, what it waits for")
+    check("jobs 2: 2 lanes of " in out and "  lane A  CPUs " in out and "  lane B  CPUs " in out and "parallel numbers are never results" in out, "plan lists the lanes and says the numbers are not results")
+    rc, out, err = fx.go("preflight", "--scale", "quick", "--jobs", "2")
+    check(rc == 0 and "PARALLEL x2: not results" in out, "preflight carries the label of a parallel pass (exit %d)" % rc)
+    rc, out, err = fx.go("plan", "--scale", "quick", "--jobs", "200")
+    check(rc == 0 and "capped to" in out and "lanes of" in out, "more jobs than the pool holds are capped, and plan says so")
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("msgsize_iops", "msgsize_bulk"), no_build=False)
+    check(rc == 2 and "the programs must be built before" in err and fx.data() is None, "the lanes' runners build nothing: without the item `build` or --no-build the run is refused (exit %d): %s" % (rc, err[:200]))
+
+
+def test_parallel_run(tmp):
+    """Two lanes, the stand-in runner: items run at the same time on CPUs of their own, and in the order that matters; nothing reads a clock: the stand-in runner's events are
+    ordered by their writing, and two items that must overlap wait for each other (a deadlock, ended after a bound, when the suite runs them one at a time)."""
+    from lib import suite_schedule as sc
+    if len(os.sched_getaffinity(0)) < 12:
+        print("SKIPPED (the parallel runs): two lanes of 5 cores and the core of CPU 0 need 12 CPUs, this host has %d" % len(os.sched_getaffinity(0)))
+        return
+    allcpus = ",".join(str(c) for c in sorted(os.sched_getaffinity(0)))
+    # one run: the guard's start, three sweeps (two must overlap), a sweep that needs every core, the guard's end
+    fx = Fix(tmp, "par")
+    ev = os.path.join(fx.root, "events")
+    pick = ("drift-start", "msgsize_iops", "msgsize_bulk", "reqresp_loss", "cores_iops", "drift-end")
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg(*pick), env=fx.env(FAKE_EVENTS=ev, FAKE_RENDEZVOUS="msgsize_iops,msgsize_bulk", FAKE_SLOW="msgsize_iops,cores_iops"))
+    check(rc == 0, "a parallel quick pass runs to the end (exit %d): %s" % (rc, (out + err)[-600:]))
+    d = fx.data()
+    check(d is not None and d.endswith("-quick-par2-1"), "the directory name carries the scale and the jobs: %s" % d)
+    st = fx.state(d)
+    check(st["jobs"] == 2 and st["jobs_requested"] == 2 and st["scale"] == "quick" and len(st["lanes"]) == 2, "suite.json records the jobs and the lanes: %s %s" % (st["jobs"], st["lanes"]))
+    check(st["label"].startswith("QUICK SCALE: not results; PARALLEL x2: not results"), "the label names the scale and the jobs: %s" % st["label"])
+    lanes = st["lanes"]
+    flat = [c for lane in lanes for c in lane]
+    check(len(flat) == len(set(flat)) and 0 not in flat and set(flat) <= set(os.sched_getaffinity(0)) and len(lanes[0]) == len(lanes[1]), "the lanes are disjoint, equal, inside the CPUs the suite may use, and without CPU 0: %s" % lanes)
+    it = st["items"]
+    check({k: it[k]["lane"] for k in pick} == {"drift-start": "alone", "msgsize_iops": it["msgsize_iops"]["lane"], "msgsize_bulk": it["msgsize_bulk"]["lane"], "reqresp_loss": it["reqresp_loss"]["lane"],
+                                              "cores_iops": "alone", "drift-end": "alone"} and {it["msgsize_iops"]["lane"], it["msgsize_bulk"]["lane"]} == {"A", "B"},
+          "the kinds that run alone are alone, the sweeps are in lanes (the two that overlapped in different ones): %s" % {k: it[k]["lane"] for k in pick})
+    for k in ("msgsize_iops", "msgsize_bulk", "reqresp_loss"):
+        check(it[k]["cpus"] == lanes["AB".index(it[k]["lane"])], "%s records the CPUs of its lane" % k)
+    check(all(it[k]["outcome"] == sm.RAN for k in pick), "every item ran")
+    evs = events_of(ev)
+    # CPUs: what the runner saw is the lane (or all CPUs when alone), and the runner was told it runs beside others only in a lane
+    for k, sweep, part in (("msgsize_iops", "msgsize_iops", "/runs"), ("msgsize_bulk", "msgsize_bulk", "/runs"), ("reqresp_loss", "reqresp_loss", "/runs")):
+        e = evs[at(evs, "start", sweep, part)]
+        check(e[3] == ",".join(str(c) for c in it[k]["cpus"]) and e[4] == "2", "%s's runner had the lane's CPUs and --parallel 2: %s" % (k, e[3:]))
+    for sweep, part in (("msgsize_iops", "/drift/start"), ("cores_iops", "/runs"), ("msgsize_iops", "/drift/end")):
+        e = evs[at(evs, "start", sweep, part)]
+        check(e[3] == allcpus and e[4] == "1", "an item that runs alone has every CPU and no --parallel: %s %s" % (sweep, e[3:]))
+    # order: the start of the guard first, every sweep after it, the item that needs every core after all of them, the end of the guard last
+    check(at(evs, "end", "msgsize_iops", "/drift/start") < min(at(evs, "start", s, "/runs") for s in ("msgsize_iops", "msgsize_bulk", "reqresp_loss")), "the guard's start ends before any sweep starts")
+    last_lane_end = max(at(evs, "end", s, "/runs", last=True) for s in ("msgsize_iops", "msgsize_bulk"))
+    check(last_lane_end < at(evs, "start", "cores_iops", "/runs"), "the item that needs every core starts after every sweep before it (in the manifest) has ended")
+    check(at(evs, "end", "cores_iops", "/runs") < at(evs, "start", "reqresp_loss", "/runs"), "and holds back every item after it (a sweep that comes later in the manifest)")
+    check(at(evs, "end", "reqresp_loss", "/runs") < at(evs, "start", "msgsize_iops", "/drift/end"), "the guard's end starts after everything has ended")
+    # the runs of a lane are flagged parallel_override, the runs of an item that runs alone are not
+    for k, sweep in (("msgsize_iops", "msgsize_iops"), ("cores_iops", "cores_iops")):
+        flagged = []
+        base = os.path.join(d, "runs", sweep)
+        for run in os.listdir(base):
+            with open(os.path.join(base, run, "bench.json")) as f:
+                flagged.append(any(x["flag"] == "parallel_override" for x in json.load(f)["flags"]))
+        check(flagged and all(flagged) == (k == "msgsize_iops") and any(flagged) == (k == "msgsize_iops"), "%s: parallel_override on every run of a lane, on none of an item run alone: %s" % (k, flagged))
+    cmd = open(os.path.join(d, "items", "msgsize_iops", "command.txt")).read().split()
+    check(cmd[:3] == ["taskset", "-c", ",".join(str(c) for c in it["msgsize_iops"]["cpus"])] and "--parallel" in cmd and cmd[cmd.index("--parallel") + 1] == "2" and "--no-build" in cmd,
+          "the command of a lane is under taskset with --parallel and --no-build: %s" % cmd[:6])
+    check(not open(os.path.join(d, "items", "cores_iops", "command.txt")).read().startswith("taskset"), "an item that runs alone is not pinned")
+    # the lines of the run: the format of a sequential run, the lane on the start line
+    check(re.search(r"\[\d+/102\] msgsize_iops +start \(runs \d+, quick; lane [AB], CPUs [\d,]+\)", out) and re.search(r"\[\d+/102\] cores_iops +start \(runs \d+, quick; alone\)", out),
+          "the start lines say the lane or `alone`")
+    for line in out.splitlines():
+        if line.startswith("["):
+            check(re.match(r"\[\d+/102\] \S+ +(start \(|ran|failed|not selected|ran before|not run)", line) is not None, "every line of the run is whole: %s" % line)
+    rc2, text = fx.check_cmd(d)
+    check(rc2 == 0 and text.rstrip().endswith("check: ok, exit 0") and "jobs 2" in text.splitlines()[0], "check accepts the directory and names the jobs: %s" % text.splitlines()[0][:160])
+    with open(os.path.join(d, "preflight.txt")) as f:
+        check(f.readline().startswith("label: QUICK SCALE: not results; PARALLEL x2: not results"), "preflight.txt carries the label")
+    with open(os.path.join(d, "env", "power-state.txt")) if os.path.exists(os.path.join(d, "env", "power-state.txt")) else open(os.devnull) as f:
+        first = f.readline()
+        check(first == "" or first.startswith("# label: QUICK SCALE: not results; PARALLEL x2"), "a capture carries the label")
+    # a second run over it does nothing; it keeps the jobs; another number of jobs is refused
+    n_inv = len(fx.invocations())
+    rc, out, err = fx.go("run", "--resume", d, *items_arg(*pick))
+    check(rc == 0 and " start (" not in out and len(fx.invocations()) == n_inv, "a resume with no --jobs takes the directory's and starts nothing (exit %d)" % rc)
+    rc, out, err = fx.go("run", "--resume", d, "--jobs", "2", *items_arg(*pick))
+    check(rc == 0 and " start (" not in out, "a resume with the same --jobs is accepted (exit %d)" % rc)
+    rc, out, err = fx.go("run", "--resume", d, "--jobs", "3")
+    check(rc == 2 and "jobs 2, now 3" in err, "a resume with another number of jobs is refused (exit %d): %s" % (rc, err[:200]))
+    rc, out, err = fx.go("run", "--resume", d, "--jobs", "1")
+    check(rc == 2 and "jobs 2, now 1" in err, "a resume of a parallel directory as a sequential one is refused (exit %d)" % rc)
+    rc, out, err = fx.go("run", *items_arg("msgsize_iops"), "--scale", "quick")
+    seq = fx.data(0)
+    check(rc == 0 and not os.path.basename(seq).count("-par"), "a run with no --jobs is a sequential directory: %s" % seq)
+    rc, out, err = fx.go("run", "--resume", seq, "--jobs", "2")
+    check(rc == 2 and "jobs 1, now 2" in err, "a resume of a sequential directory with --jobs is refused (exit %d): %s" % (rc, err[:200]))
+
+    # a sweep that is taken again as a noise take waits for its reference take; a profile job waits for every sweep, and the selection is made before it
+    fx = Fix(tmp, "par-order")
+    ev = os.path.join(fx.root, "events")
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("msgsize_iops", "noise-take-b", "loss_wide", "profile-reqresp_open1"),
+                         env=fx.env(FAKE_EVENTS=ev, FAKE_SLOW="msgsize_iops,loss_wide", FAKE_SLOW_PROFILE="1"))
+    check(rc == 0, "the order run ends (exit %d): %s" % (rc, (out + err)[-400:]))
+    evs = events_of(ev)
+    take_b = [i for i, e in enumerate(evs) if e[0] == "start" and "/noise/take-b" in e[2]]
+    check(take_b and at(evs, "end", "msgsize_iops", "/runs") < take_b[0], "a noise take starts after the end of its reference take")
+    ends_noise = [i for i, e in enumerate(evs) if e[0] == "end" and "/noise/take-b" in e[2]]
+    prof = [i for i, e in enumerate(evs) if e[0] == "start" and e[1].startswith("profile:")]
+    check(prof and prof[0] > max(ends_noise) and prof[0] > at(evs, "end", "loss_wide", "/runs"), "a profile job starts after every sweep before it has ended")
+    stt = fx.state()
+    check(stt["auto_items"] is not None and stt["items"]["profile-reqresp_open1"]["outcome"] == sm.RAN, "the profile selection was made, once, before the jobs")
+    check(stt["items"]["profile-reqresp_open1"]["lane"] in ("A", "B") and stt["items"]["profile-reqresp_open1"]["cpus"] in stt["lanes"], "a profile job runs in a lane")
+    prof_ev = evs[prof[0]]
+    check(prof_ev[3] == ",".join(str(c) for c in stt["items"]["profile-reqresp_open1"]["cpus"]), "its tool had the lane's CPUs: %s" % prof_ev[3])
+
+    # a failed item is recorded and the others go on, the one that waits for it too
+    fx = Fix(tmp, "par-fail")
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("msgsize_iops", "msgsize_bulk", "noise-take-b"), env=fx.env(FAKE_FAIL="msgsize_iops"))
+    st = fx.state()["items"]
+    check(rc == 1 and st["msgsize_iops"]["outcome"] == sm.FAILED and st["msgsize_iops"]["attempts"] == 2, "a failed item is recorded after its two attempts (exit %d)" % rc)
+    check(st["msgsize_bulk"]["outcome"] == sm.RAN and st["noise-take-b"]["outcome"] in (sm.RAN, sm.FAILED), "the other items went on")
+    check("FAILED msgsize_iops" in out and "check: FAIL" in out, "the end of the run lists the failed item")
+    rc, out, err = fx.go("run", "--resume", fx.data())
+    check(rc in (0, 1) and fx.state()["items"]["msgsize_bulk"]["outcome"] == sm.RAN, "a resume retries what failed (exit %d)" % rc)
+
+    # a neighbour flag: kept (no set-aside) in a lane, the whole rule for an item that runs alone
+    fx = Fix(tmp, "par-flag")
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("msgsize_iops", "cores_iops"), env=fx.env(FAKE_FLAG_ONCE="msgsize_iops"))
+    st = fx.state()["items"]
+    check(rc == 0 and st["msgsize_iops"]["aside"] == [] and len(st["msgsize_iops"]["flagged"]) == 1 and st["msgsize_iops"]["flagged"][0]["flags"] == ["noisy_neighbour"]
+          and [x[0] for x in fx.invocations()].count("msgsize_iops") == 1, "in a lane a neighbour flag sets nothing aside: the run stays flagged, left out of the report, taken once: %s" % {k: st["msgsize_iops"].get(k) for k in ("aside", "flagged")})
+    fx = Fix(tmp, "par-flag-alone")
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("msgsize_iops", "cores_iops"), env=fx.env(FAKE_FLAG_ONCE="cores_iops"))
+    st = fx.state()["items"]
+    check(rc == 0 and len(st["cores_iops"]["aside"]) == 1 and "flagged" not in st["cores_iops"] and [x[0] for x in fx.invocations()].count("cores_iops") == 2,
+          "an item that runs alone keeps the whole rule: the flagged run is set aside and taken again once: %s" % st["cores_iops"].get("aside"))
+    other = os.path.join(fx.data(), "runs")
+    check(os.path.isdir(other), "the data of the retake is in the directory")
+
+    # the smoke profile takes --jobs too
+    fx = Fix(tmp, "par-smoke")
+    rc, out, err = fx.go("run", "--profile", "smoke", "--jobs", "2")
+    d = fx.data()
+    check(rc == 0 and d is not None and d.endswith("-smoke-par2-1") and fx.state(d)["label"].startswith("SMOKE: not results; PARALLEL x2: not results"),
+          "the smoke profile in parallel: the name and the label (exit %d): %s" % (rc, (d, (out + err)[-300:])))
+    check(fx.check_cmd(d)[0] == 0, "check accepts it")
+
+
+def test_parallel_interrupt(tmp):
+    """A parallel run stopped by SIGTERM (exit 130, the state saved, the item that was running is `running`) goes on with --resume and the directory's lanes."""
+    if len(os.sched_getaffinity(0)) < 12:
+        print("SKIPPED (the parallel interrupt): two lanes of 5 cores and the core of CPU 0 need 12 CPUs, this host has %d" % len(os.sched_getaffinity(0)))
+        return
+    fx = Fix(tmp, "par-int")
+    pick = ("msgsize_iops", "msgsize_bulk", "reqresp_loss")
+    p = subprocess.Popen([sys.executable, SUITE_PY, "run", "--scale", "quick", "--jobs", "2"] + items_arg(*pick) + fx.common(), env=fx.env(FAKE_HANG_SWEEP="msgsize_bulk"),
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for _ in range(1200):  # a bound on the wait, not a verdict: the stand-in runner says when it is hanging
+        if os.path.exists(fx.rlog + ".hung") or p.poll() is not None:
+            break
+        time.sleep(0.05)
+    check(os.path.exists(fx.rlog + ".hung"), "the stand-in runner hangs in one lane")
+    for _ in range(600):  # the item in the other lane ends by itself
+        try:
+            if fx.state().get("items", {}).get("msgsize_iops", {}).get("outcome") == sm.RAN:
+                break
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.05)
+    p.send_signal(signal.SIGTERM)
+    out, _ = p.communicate(timeout=120)
+    check(p.returncode == 130 and "run --resume" in out, "SIGTERM saves the state and exits 130 with the way on (exit %s): %s" % (p.returncode, out[-300:]))
+    d = fx.data()
+    st = fx.state(d)
+    its = {k: v["outcome"] for k, v in st["items"].items()}
+    check(its["msgsize_bulk"] == "running" and its["msgsize_iops"] == sm.RAN, "the interrupted item is `running`, the finished one `ran`: %s" % its)
+    check(fx.check_cmd(d)[0] == 1, "check does not accept an interrupted directory")
+    lanes = st["lanes"]
+    p = subprocess.run([sys.executable, SUITE_PY, "run", "--resume", d] + items_arg(*pick) + fx.common(), env=fx.env(), capture_output=True, text=True, timeout=300)
+    st2 = fx.state(d)
+    check(p.returncode == 0 and fx.check_cmd(d)[0] == 0 and st2["lanes"] == lanes and st2["jobs"] == 2, "the resume finishes it in the same lanes (exit %d): %s" % (p.returncode, (p.stdout + p.stderr)[-300:]))
+    check(p.stdout.count("ran before") >= 1 and all(v["outcome"] == sm.RAN for k, v in st2["items"].items() if k in pick), "the resume skipped what ran and took the rest")
+
+
+
 def main():
     if not shutil.which("setpriv"):
         print("SKIPPED: setpriv (util-linux) is not installed")
@@ -611,7 +955,8 @@ def main():
     base = os.environ.get("TMPDIR")
     with tempfile.TemporaryDirectory(prefix="bench_suite_test_", dir=base) as tmp:
         for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
-                  test_check_texts, test_build_item, test_quick_scale):
+                  test_check_texts, test_build_item, test_quick_scale, test_schedule_pure, test_data_lock, test_jobs_refusals_and_plan, test_parallel_run,
+                  test_parallel_interrupt):
             t(tmp)
     if failures:
         print("%d of %d checks failed" % (len(failures), checks[0]))

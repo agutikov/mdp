@@ -472,6 +472,8 @@ class Runner:
             add("smoke_override", "smoke", "shortened by --smoke: never a result")
         elif self.quick:
             add("quick_override", "environment", "shortened by --quick: never a result")
+        if getattr(self.a, "parallel", 1) > 1:
+            add("parallel_override", "environment", "taken beside %d other items of the suite, each on CPUs of its own (--parallel %d): never a result" % (self.a.parallel - 1, self.a.parallel))
         return flags
 
     def bench_section(self, run, rid, pre, load, busy, ref, ex, record, changed, placement):

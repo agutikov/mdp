@@ -5,23 +5,28 @@
                         each item that needs a root step the runner's own read-back; print it, the label every number will carry and the root
                         commands that would turn skipped items on (given, never run). With DATA: also <DATA>/preflight.json and .txt
   plan                  the ordered items with their run counts and what each would do on this host
-  run                   the collection phase: every item of tools/bench/suite.toml, one at a time, in manifest order, into a new data directory
-                        runs/suite-<label>-<commit12>[-dirty|-smoke|-quick]-<n>/ (the state is <DATA>/suite.json, written after every item)
+  run                   the collection phase: every item of tools/bench/suite.toml, one at a time, in manifest order (with --jobs N: independent items at the same time, each
+                        on CPUs of its own), into a new data directory runs/suite-<label>-<commit12>[-dirty|-smoke|-quick][-par<N>]-<n>/ (the state is <DATA>/suite.json,
+                        written after every item)
   run --resume DATA     go on in a directory: finished items are skipped, failed ones retried, `not run (environment not confirmed)` ones
-                        read again; refused (exit 2) when the commit, the manifest, the profile, the scale or the variants differ from the directory's
+                        read again; refused (exit 2) when the commit, the manifest, the profile, the scale, the jobs or the variants differ from the directory's
   check DATA            every item has data or an explicit outcome: no silent gap (exit 0 ok, 1 a problem, 2 not a data directory)
   report DATA [--out DIR] [--check]
                         the processing phase: `check` first (its verdict heads the report), the noise bound, the tables and plots, the readers, the annotations;
                         writes <DATA>/report/ from the directory only; --check makes it again and compares byte for byte (exit 1 when different)
   compare A B [--out FILE] [--across-states] [--across-scales]
                         two result sets (a data directory with a report, or a committed results/ folder) point by point against the noise bound; a quick-scale set
-                        is compared with a full-scale one only under --across-scales
+                        or one taken in parallel is compared with a set taken another way only under --across-scales
   all                   preflight, run and report, in that order, in one new data directory (the options of run)
 
 run options: --profile full|smoke (smoke: the items that have a `smoke` entry, the runner's --smoke override, never results), --scale full|quick
 (quick: every item the full profile runs, in the same order, each shortened: the sweeps and drift guards by the runner's --quick override (3 s, 1 s warm-up, at most 3
 repeats), the profile jobs by the profile tool's short windows; the validation checks and the probe have no short form and run as at the full scale; the label of
-every number is `QUICK SCALE: not results; ...`, the noise bound is not derived from quick takes; exclusive with --profile smoke; plan shows it), --variants A,B,
+every number is `QUICK SCALE: not results; ...`, the noise bound is not derived from quick takes; exclusive with --profile smoke; plan shows it), --jobs N (default 1; N > 1 takes
+independent items at the same time, each pinned to CPUs of its own: only with --scale quick or --profile smoke, refused (exit 2) at the full scale: parallel numbers are never
+results, the label of every number adds `PARALLEL xN: not results`, the directory name `-par<N>`, every run of a lane is flagged `parallel_override`; the build, the captures, the
+validation checks, the probe, the drift guard, an item that needs a root step or more cores than a lane has run alone; N is capped to the lanes the host's cores allow; plan shows the
+lanes and, per item, the lane and what it waits for; the lanes' runners build nothing, so the item `build` or --no-build is needed), --variants A,B,
 --group G,.., --item ID,.., --label NAME (the build under test; default unoptimized), --peer/--bench-dir/--build-dir/--original-peer (the
 programs, as the runner takes them), --no-build, --allow-dirty (development: every run is flagged `dirty_tree`), --redo ITEM,.. (the item's data
 goes to aside/ and it is taken again), --include-skipped ITEM,.. (attempt an item a finding makes fail), --reference COMMIT (recorded).
@@ -29,19 +34,22 @@ goes to aside/ and it is taken again), --include-skipped ITEM,.. (attempt an ite
 Exit status of run: 0 no item failed (items `not run` are outcomes, listed at the end); 1 an item failed after its retries; 2 refused to start;
 130 interrupted (the state is saved: --resume). The suite never runs a root command and never changes the host: it reads it and prints
 what the owner would run. A failed item is run once more; a run flagged `noisy_neighbour`, `dirty_tree`, `environment_changed` or a change of the
-power state while the item ran is moved to aside/ and taken again once. Nothing here reads a clock to decide anything.
+power state while the item ran is moved to aside/ and taken again once (in a lane of --jobs a neighbour is not a reason: the other lanes are what runs beside it). Nothing here reads a clock to decide anything.
 """
 import argparse
 import json
 import os
+import queue
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import hostenv, runner, store, suite_data, suite_host, suite_manifest as sm, suite_select  # noqa: E402
+from lib import hostenv, runner, store, suite_data, suite_host, suite_manifest as sm, suite_schedule, suite_select  # noqa: E402
 from lib import suite_report_build as rb, suite_report_compare as rc_  # noqa: E402
 import run as run_tool  # noqa: E402
 
@@ -62,6 +70,7 @@ def add_host_args(p):
     p.add_argument("--label", help="the build under test (names the data directory; default unoptimized)")
     p.add_argument("--profile", choices=("full", "smoke"), help="default full")
     p.add_argument("--scale", choices=sm.SCALES, help="default full; quick: every item the full profile runs, each shortened (never results)")
+    p.add_argument("--jobs", type=int, metavar="N", help="default 1; N > 1 runs independent items at the same time, each on CPUs of its own (only with --scale quick or --profile smoke: never results)")
     p.add_argument("--variants", help="A,B: only these variants of the sweeps")
     p.add_argument("--group", help="G,..: only the items of these groups")
     p.add_argument("--item", help="ID,..: only these items")
@@ -122,6 +131,7 @@ def defaults(a):
     a.profile = a.profile or "full"
     a.label = a.label or "unoptimized"
     a.scale = a.scale or "full"
+    a.jobs = 1 if a.jobs is None else a.jobs
 
 
 def exclusive(a):
@@ -131,6 +141,38 @@ def exclusive(a):
               "items of the full profile at its quick override)", file=sys.stderr)
         return True
     return False
+
+
+def jobs_refused(a):
+    """True (and says why) when `--jobs` is not allowed: below 1, or above 1 at the full scale of the full profile (concurrent items share the CPUs' caches, the loopback, the memory bandwidth
+    and the power budget, so every number would be invalid: parallel numbers are never results)."""
+    if a.jobs < 1:
+        print("suite: --jobs %d: at least 1" % a.jobs, file=sys.stderr)
+        return True
+    if a.jobs > 1 and a.scale != "quick" and a.profile != "smoke":
+        print("suite: --jobs %d is refused at the full scale: items that run at the same time share the caches, the loopback, the memory bandwidth and the power budget of the host, "
+              "so every number taken beside another would be invalid; --jobs goes with --scale quick or --profile smoke (numbers that are never results)" % a.jobs, file=sys.stderr)
+        return True
+    if a.jobs > 1 and shutil.which("taskset") is None:
+        print("suite: --jobs %d pins each item to the CPUs of its lane with taskset (util-linux), which is not installed" % a.jobs, file=sys.stderr)
+        return True
+    return False
+
+
+def own_original_build(a):
+    """True when an item that runs the original would build it itself (no program was given): it then runs alone, as the runner builds into one directory."""
+    return not (a.no_build or a.original_peer)
+
+
+def schedule_for(m, a, items, state, include=()):
+    """The schedule (suite_schedule.make) of the items that would run on this host, for the options of `a`: lanes, what runs alone, what waits for what."""
+    pool, reserved = suite_schedule.host_cores()
+    running = []
+    for i in items:
+        it = {k: v for k, v in i.items() if k != "skip"} if i["id"] in include else i
+        if sm.item_status(m, it, state, a.profile, csv(a.variants))[0] == sm.RAN:
+            running.append(i)
+    return suite_schedule.make(running, a.jobs, pool, reserved, own_original_build(a))
 
 
 def args_from(extra, a):
@@ -179,13 +221,15 @@ def tool_path(tools, rel):
 
 # ------------------------------------------------------------------------------------------------------------------------- the host
 
-def label_for(profile, state, scale="full"):
+def label_for(profile, state, scale="full", jobs=1):
     base = sm.label_of(state)
     if scale == "quick":
-        return sm.label_for_scale(base, scale)
-    if profile != "smoke":
-        return base
-    return "SMOKE: not results" + ("" if base == sm.LABEL_RESULTS else "; " + base)
+        label = sm.label_for_scale(base, scale)
+    elif profile != "smoke":
+        label = base
+    else:
+        label = sm.LABEL_SMOKE + ("" if base == sm.LABEL_RESULTS else "; " + base)
+    return sm.with_parallel(label, jobs)
 
 
 def host_state(m, items, a, runs_dir, extra, tools, git):
@@ -197,13 +241,15 @@ def host_state(m, items, a, runs_dir, extra, tools, git):
     return state, details, info
 
 
-def preflight_text(m, state, details, items, profile, scale="full"):
+def preflight_text(m, state, details, items, profile, scale="full", jobs=1):
     text = sm.format_preflight(m, state, items)
     text += "\n" + suite_host.programs_text(details["programs"]) + "\n"
     for need, why in sorted(details["not_ready"].items()):
         text += "not confirmed: %s: %s\n" % (need, why)
     if profile == "smoke":
         text += "\nSMOKE: not results (the runner's smoke override shortens every run)\n"
+    if jobs > 1:
+        text += "\n%s (up to %d items run at the same time, each on CPUs of its own; every run of a lane is flagged parallel_override)\n" % (sm.label_parallel(jobs), jobs)
     if scale == "quick":
         text += "\nQUICK SCALE: not results (every item of the full profile is run, each shortened: the runner's quick override for the sweeps, short windows for the profile jobs; "\
                 "the validation checks and the probe have no short form and run as they do at the full scale)\n"
@@ -212,7 +258,7 @@ def preflight_text(m, state, details, items, profile, scale="full"):
 
 def cmd_preflight(a):
     defaults(a)
-    if exclusive(a):
+    if exclusive(a) or jobs_refused(a):
         return 2
     m = load_manifest(a.manifest)
     if m is None:
@@ -223,21 +269,28 @@ def cmd_preflight(a):
     git = runner.git_state(a.repo or ROOT)
     tools, extra = tools_of(a), runner_args_of(a)
     state, details, info = host_state(m, m.items, a, os.path.join(a.out_root, "preflight"), extra, tools, git)
-    text = preflight_text(m, state, details, m.items, a.profile, a.scale)
+    jobs = a.jobs
+    if jobs > 1:  # the label names the lanes the host allows
+        sched = schedule_for(m, a, m.items, state)
+        if sched["refused"]:
+            print("suite: " + sched["refused"], file=sys.stderr)
+            return 2
+        jobs = sched["n"]
+    text = preflight_text(m, state, details, m.items, a.profile, a.scale, jobs)
     print(text, end="")
     if a.data:
         os.makedirs(a.data, exist_ok=True)
         with open(os.path.join(a.data, "preflight.txt"), "w") as f:
-            f.write("label: %s\n\n%s" % (label_for(a.profile, state, a.scale), text))
+            f.write("label: %s\n\n%s" % (label_for(a.profile, state, a.scale, jobs), text))
         with open(os.path.join(a.data, "preflight.json"), "w") as f:
-            json.dump({"label": label_for(a.profile, state, a.scale), "state": state, "details": details}, f, indent=1)
+            json.dump({"label": label_for(a.profile, state, a.scale, jobs), "state": state, "details": details}, f, indent=1)
             f.write("\n")
     return 0
 
 
 def cmd_plan(a):
     defaults(a)
-    if exclusive(a):
+    if exclusive(a) or jobs_refused(a):
         return 2
     m = load_manifest(a.manifest)
     if m is None:
@@ -249,7 +302,8 @@ def cmd_plan(a):
     tools, extra = tools_of(a), runner_args_of(a)
     items = sm.select(m, csv(a.group), csv(a.item))
     state, details, info = host_state(m, items, a, os.path.join(a.out_root, "plan"), extra, tools, git)
-    print(sm.format_plan(m, state, csv(a.group), csv(a.item), a.profile, csv(a.variants), a.scale), end="")
+    pool, reserved = suite_schedule.host_cores() if a.jobs > 1 else (None, None)
+    print(sm.format_plan(m, state, csv(a.group), csv(a.item), a.profile, csv(a.variants), a.scale, a.jobs, pool, reserved, own_original_build(a)), end="")
     return 0
 
 
@@ -277,6 +331,13 @@ class Collection:
         self.label = doc["label"]
         self.failed = []
         self.allow_dirty = bool(getattr(a, "allow_dirty", False)) or bool(doc["build"]["dirty"])  # a dirty tree was asked for: its flag is not a reason to retake
+        self.jobs = doc.get("jobs", 1)
+        self.lanes = [{"name": suite_schedule.lane_name(k), "cpus": c} for k, c in enumerate(doc.get("lanes") or [])]
+        self.lane_cores = doc.get("lane_cores", 0)
+        self.own_original_build = not (self.no_build or "--original-peer" in self.runner_args)
+        self.stop = threading.Event() if self.jobs > 1 else None   # set when the suite is interrupted: the items taken at the same time end their commands
+        self.say_lock = threading.Lock()
+        self.alone_cache = {}
 
     # ---------------------------------------------------------------------------------------------------- decisions
     def decide(self, item):
@@ -289,7 +350,12 @@ class Collection:
         return tool_path(self.tools, rel)
 
     # ------------------------------------------------------------------------------------------------------ commands
-    def runner_argv(self, item, entry):
+    def say(self, text):
+        """One line of the suite's own output (items taken at the same time never split a line)."""
+        with self.say_lock:
+            print(text, flush=True)
+
+    def runner_argv(self, item, entry, lane=None):
         only = list(entry.get("only", []))
         if self.profile == "smoke" and item.get("smoke", {}).get("only") is not None:
             only = list(item["smoke"]["only"])
@@ -303,13 +369,20 @@ class Collection:
             argv.append("--smoke")
         if self.scale == "quick":
             argv.append("--quick")
+        if lane:  # beside other items: recorded in every run, and the programs are built once before (the item `build`), never by two runners at the same time
+            argv += ["--parallel", str(self.jobs), "--no-build"]
         if self.variants:
             argv = self.restrict_variants(argv, entry)
         return argv + self.runner_args if argv else None
 
-    def argvs(self, item):
+    def argvs(self, item, lane=None):
         """The runner invocations of a sweep or drift item (an entry none of whose runs are of the variants asked for has none)."""
-        return [av for av in (self.runner_argv(item, e) for e in item["runs"]) if av]
+        return [av for av in (self.runner_argv(item, e, lane) for e in item["runs"]) if av]
+
+    @staticmethod
+    def pinned(argv, lane):
+        """The command of an item taken in a lane: under `taskset -c CPUS`, so that the runner (or the profile tool) chooses its CPUs among the lane's."""
+        return argv if lane is None else ["taskset", "-c", hostenv.format_cpulist(lane["cpus"])] + list(argv)
 
     def restrict_variants(self, argv, entry):
         """`--variants` keeps the entry's own `variant=` selection when it has one: the intersection is the entry's variants that were asked for;
@@ -378,7 +451,14 @@ class Collection:
 
     def wait(self, p):
         try:
-            return p.wait()
+            if self.stop is None:
+                return p.wait()
+            while True:  # items taken at the same time: look for the end of the suite between the waits (only the main thread gets the signal)
+                try:
+                    return p.wait(0.5)
+                except subprocess.TimeoutExpired:
+                    if self.stop.is_set():
+                        raise KeyboardInterrupt
         except BaseException:
             p.terminate()
             try:
@@ -429,12 +509,13 @@ class Collection:
         except (OSError, ValueError):
             return None
 
-    def flagged(self, bench):
+    def flagged(self, bench, lane=None, aside=False):
         """The flags of a run that set it aside once: a neighbour, a dirty tree, an environment that changed, a power state that is not the
-        one the preflight read."""
+        one the preflight read. In a lane (`aside`: when deciding what to take again) a neighbour is no reason: the lane's CPUs are its own, whatever else is busy
+        is the other lanes, and a retake would meet them again; the flag stays in the run, the item lists it among the runs still flagged, the report leaves the run out."""
         if not bench:
             return []
-        out = [f["flag"] for f in bench.get("flags", []) if f["flag"] in SET_ASIDE_FLAGS]
+        out = [f["flag"] for f in bench.get("flags", []) if f["flag"] in SET_ASIDE_FLAGS and not (aside and lane and f["flag"] == "noisy_neighbour")]
         if self.allow_dirty:
             out = [f for f in out if f != "dirty_tree"]
         reasons = bench.get("orientation_reasons") or []
@@ -442,9 +523,9 @@ class Collection:
             out.append("power_state_changed")
         return out
 
-    def take_sweep_item(self, item, log):
+    def take_sweep_item(self, item, log, lane=None):
         """The invocations of a sweep or drift item, the flagged runs set aside once and taken again. (exit code, text, runs, folders, aside, flagged)."""
-        argvs = self.argvs(item)
+        argvs = self.argvs(item, lane)
         expect = [self.expected(av) for av in argvs]
         retaken = False
         aside = []
@@ -452,12 +533,12 @@ class Collection:
         code = 1
         while attempts < 1 + self.m.retries:
             attempts += 1
-            code = self.invoke_all(argvs, log)
+            code = self.invoke_all(argvs, log, lane)
             if code == 0 and not retaken:
                 moved = []
                 for sweep_dir, rids in expect:
                     for rid in rids:
-                        fl = self.flagged(self.flags_of(sweep_dir, rid))
+                        fl = self.flagged(self.flags_of(sweep_dir, rid), lane, aside=True)
                         if fl and self.folder_state(sweep_dir, rid) == "complete":
                             dest = suite_data.move_aside(self.data.path, os.path.join(sweep_dir, rid), os.path.basename(sweep_dir), rid)
                             moved.append({"sweep": os.path.basename(sweep_dir), "run": rid, "flags": fl, "to": os.path.relpath(dest, self.data.path)})
@@ -465,7 +546,7 @@ class Collection:
                     retaken = True
                     aside += moved
                     log.write("set aside %d flagged run(s), taking them again once\n" % len(moved))
-                    code = self.invoke_all(argvs, log)
+                    code = self.invoke_all(argvs, log, lane)
             if code == 0:
                 break
             log.write("attempt %d: exit %d\n" % (attempts, code))
@@ -482,18 +563,18 @@ class Collection:
             code, text = 1, "%d of %d runs are complete" % (len(folders), sum(len(r) for _, r in expect))
         return code, text, attempts, len(folders), folders, aside, still
 
-    def invoke_all(self, argvs, log):
+    def invoke_all(self, argvs, log, lane=None):
         worst = 0
         for argv in argvs:
-            code = self.run_command(argv, log)
+            code = self.run_command(self.pinned(argv, lane), log)
             if code == 130:
                 raise KeyboardInterrupt
             worst = max(worst, code)
         return worst
 
-    def take_command_item(self, item, log):
+    def take_command_item(self, item, log, lane=None):
         """Build, env, validate, probe and profile items: their commands in order; an item that exits with failure is run once more."""
-        steps = self.steps(item)
+        steps = [(self.pinned(argv, lane), out, header) for argv, out, header in self.steps(item)]
         attempts, code, tolerated = 0, 1, []
         while attempts < 1 + self.m.retries:
             attempts += 1
@@ -515,18 +596,23 @@ class Collection:
             text = "captures with a non-zero exit (recorded in their files): " + ", ".join(tolerated)
         return code, text, attempts
 
-    def load_seen(self, item):
+    def load_seen(self, item, lane=None):
         load = hostenv.load_average()
         seen = {"load1": load[0] if load else None, "busy_share": None}
         if item["kind"] in ("sweep", "drift"):
             try:
-                busy = hostenv.busy_share(hostenv.parse_cpulist(self.details["cpus"]), self.a.noise_seconds)
+                busy = hostenv.busy_share(lane["cpus"] if lane else hostenv.parse_cpulist(self.details["cpus"]), self.a.noise_seconds)
                 seen["busy_share"] = None if busy is None else round(busy, 4)
             except (OSError, ValueError, ZeroDivisionError):
                 pass  # not readable: recorded as null, the runner flags a neighbour per run
         return seen
 
     def record_build(self, item):
+        a = self.a
+        with self.data.lock:
+            self._record_build(item)
+
+    def _record_build(self, item):
         a = self.a
         build_dir = os.path.abspath(a.build_dir) if a.build_dir else os.path.join(ROOT, "build", "bench-release")
         info = suite_host.build_info(build_dir)
@@ -537,19 +623,21 @@ class Collection:
                                        "original_peer": os.path.abspath(a.original_peer) if a.original_peer else None})
         self.data.save()
 
-    def take(self, item, k, n):
+    def take(self, item, k, n, lane=None):
         ident = item["id"]
-        self.data.record(ident, outcome="running", text="", attempts=0, exit=None, started=suite_data.now(), ended=None, load_seen=self.load_seen(item))
+        self.data.record(ident, outcome="running", text="", attempts=0, exit=None, started=suite_data.now(), ended=None, load_seen=self.load_seen(item, lane))
+        if self.jobs > 1:  # where the item ran: a lane (its CPUs) or alone (nothing else ran)
+            self.data.record(ident, lane=lane["name"] if lane else "alone", cpus=lane["cpus"] if lane else None)
         if self.scale == "quick":
             self.data.record(ident, shortened=sm.quick_form(item)[0])  # quick, windows, none (no short form: run as at the full scale) or - (nothing to shorten)
         log = self.log_open(item)
         with open(self.data.p("items", ident, "command.txt"), "w") as f:
             if item["kind"] in ("sweep", "drift"):
-                for av in self.argvs(item):
-                    f.write(shlex.join(av) + "\n")
+                for av in self.argvs(item, lane):
+                    f.write(shlex.join(self.pinned(av, lane)) + "\n")
             else:
                 for argv, out, _ in self.steps(item):
-                    f.write(shlex.join(argv) + (" > " + out if out else "") + "\n")
+                    f.write(shlex.join(self.pinned(argv, lane)) + (" > " + out if out else "") + "\n")
         extra = {}
         try:
             if item["kind"] == "build":
@@ -559,7 +647,7 @@ class Collection:
                     code, text, attempts = self.take_command_item(item, log)
                 self.record_build(item)
             elif item["kind"] in ("sweep", "drift"):
-                code, text, attempts, runs, folders, aside, still = self.take_sweep_item(item, log)
+                code, text, attempts, runs, folders, aside, still = self.take_sweep_item(item, log, lane)
                 extra = {"runs": runs, "run_folders": folders, "aside": aside}
                 if still:
                     extra["flagged"] = still
@@ -567,7 +655,7 @@ class Collection:
                 elif aside and code == 0:
                     text = "%d flagged run(s) set aside and taken again" % len(aside)
             else:
-                code, text, attempts = self.take_command_item(item, log)
+                code, text, attempts = self.take_command_item(item, log, lane)
         finally:
             log.close()
         with open(self.data.p("items", ident, "attempts.json"), "w") as f:
@@ -597,8 +685,9 @@ class Collection:
         idir = d.p("items", item["id"])
         if os.path.exists(idir):
             moved.append(suite_data.move_aside(d.path, idir, "items", item["id"]))
-        d.doc["items"].pop(item["id"], None)
-        d.save()
+        with d.lock:
+            d.doc["items"].pop(item["id"], None)
+            d.save()
         return moved
 
     # ----------------------------------------------------------------------------------------------------- auto jobs
@@ -607,22 +696,50 @@ class Collection:
         if doc["auto_items"] is not None:
             return
         items, notes = suite_select.select(self.data.p("runs"), self.m.rule, sm.profile_configs(), "unoptimized")
-        doc["auto_items"] = items
-        if items:
-            os.makedirs(self.data.p("profiles"), exist_ok=True)
-            with open(self.data.p("profiles", "auto.toml"), "w") as f:
-                f.write(suite_select.configs_toml(items))
-        doc["auto_notes"] = notes
-        self.data.save()
-        print("profile selection (the rule of the manifest, over the data of this run):")
-        for line in notes:
-            print("  " + line)
+        with self.data.lock:
+            doc["auto_items"] = items
+            if items:
+                os.makedirs(self.data.p("profiles"), exist_ok=True)
+                with open(self.data.p("profiles", "auto.toml"), "w") as f:
+                    f.write(suite_select.configs_toml(items))
+            doc["auto_notes"] = notes
+            self.data.save()
+        self.say("profile selection (the rule of the manifest, over the data of this run):\n" + "\n".join("  " + line for line in notes))
 
     # --------------------------------------------------------------------------------------------------------- loop
     def sequence(self):
         return suite_data.effective_manifest(self.m, self.data.doc["auto_items"]).items
 
+    def admit(self, item, k, n):
+        """What an item needs before it is taken: a redo moves its data aside; an item that ran before, or that this host or the selection does not run, is settled here
+        (recorded, one line). True when the item has to be taken."""
+        ident = item["id"]
+        prev = self.data.doc["items"].get(ident)
+        if ident in self.redo and prev:
+            self.set_aside_item(item)
+            prev = None
+        cls, text = self.decide(item)
+        if prev and prev.get("outcome") == sm.RAN:
+            self.say("[%d/%d] %-34s ran before" % (k, n, ident))
+            return False
+        if cls != sm.RAN:
+            self.data.record(ident, outcome=cls, text=text)
+            self.say("[%d/%d] %-34s %s" % (k, n, ident, text))
+            return False
+        return True
+
+    def start_line(self, item, k, n, lane=None):
+        what = ("runs %d" % sm.run_count(self.m, item, self.variants, smoke=self.profile == "smoke", scale=self.scale)) if item["kind"] in ("sweep", "drift") else item["kind"]
+        if self.scale == "quick":
+            form = sm.quick_form(item)[0]
+            what += ", " + {"quick": "quick", "windows": "short windows", "none": "not shortened", "-": "nothing to shorten"}[form]
+        if self.jobs > 1:
+            what += "; " + ("lane %s, CPUs %s" % (lane["name"], hostenv.format_cpulist(lane["cpus"])) if lane else "alone")
+        self.say("[%d/%d] %-34s start (%s)" % (k, n, item["id"], what))
+
     def loop(self):
+        if self.jobs > 1:
+            return self.loop_parallel()
         doc = self.data.doc
         seq = self.sequence()
         k = 0
@@ -633,25 +750,83 @@ class Collection:
                 seq = self.sequence()
             k += 1
             ident = item["id"]
-            prev = doc["items"].get(ident)
-            if ident in self.redo and prev:
-                self.set_aside_item(item)
-                prev = None
-            cls, text = self.decide(item)
-            if prev and prev.get("outcome") == sm.RAN:
-                print("[%d/%d] %-34s ran before" % (k, len(seq), ident))
+            if not self.admit(item, k, len(seq)):
                 continue
-            if cls != sm.RAN:
-                self.data.record(ident, outcome=cls, text=text)
-                print("[%d/%d] %-34s %s" % (k, len(seq), ident, text))
-                continue
-            what = ("runs %d" % sm.run_count(self.m, item, self.variants, smoke=self.profile == "smoke", scale=self.scale)) if item["kind"] in ("sweep", "drift") else item["kind"]
-            if self.scale == "quick":
-                form = sm.quick_form(item)[0]
-                what += ", " + {"quick": "quick", "windows": "short windows", "none": "not shortened", "-": "nothing to shorten"}[form]
-            print("[%d/%d] %-34s start (%s)" % (k, len(seq), ident, what), flush=True)
+            self.start_line(item, k, len(seq))
             outcome, text = self.take(item, k, len(seq))
-            print("[%d/%d] %-34s %s%s" % (k, len(seq), ident, outcome, (": " + text) if text else ""), flush=True)
+            self.say("[%d/%d] %-34s %s%s" % (k, len(seq), ident, outcome, (": " + text) if text else ""))
+
+    # ----------------------------------------------------------------------------------------------------- in parallel
+    def alone_reason(self, item):
+        """Why an item runs alone in this directory (suite_schedule), or None when it runs in a lane."""
+        if item["id"] not in self.alone_cache:
+            r = suite_schedule.kind_reason(item, self.own_original_build)
+            if r is None and suite_schedule.need_of(item) > self.lane_cores:
+                r = "needs more cores than a lane has"
+            self.alone_cache[item["id"]] = r
+        return self.alone_cache[item["id"]]
+
+    def work(self, item, k, n, lane, done):
+        """One item in its own thread: the lines of the loop, the item, and its end handed to the loop (an interruption or an error too)."""
+        try:
+            self.start_line(item, k, n, lane)
+            outcome, text = self.take(item, k, n, lane)
+            self.say("[%d/%d] %-34s %s%s" % (k, n, item["id"], outcome, (": " + text) if text else ""))
+            done.put((item["id"], None))
+        except BaseException as e:
+            done.put((item["id"], e))
+
+    def loop_parallel(self):
+        """The items in lanes, as many at once as there are lanes, in manifest order wherever nothing makes one wait: an item that runs alone waits for every item before it
+        and holds back every item after it; an item in a lane waits for the last alone item before it, for an earlier item of the same sweep, and (a profile job) for every
+        earlier sweep. The profile selection is made when every item before the first profile job has ended (it reads their data). A failed item does not stop the others."""
+        doc = self.data.doc
+        done = queue.Queue()
+        status = {}
+        free = list(self.lanes)
+        running = {}
+        try:
+            while True:
+                seq = self.sequence()
+                for k, item in enumerate(seq, 1):
+                    if item["id"] not in status:
+                        status[item["id"]] = "pending" if self.admit(item, k, len(seq)) else "done"
+                if doc["auto_items"] is None:
+                    first = next((x for x, it in enumerate(seq) if it["kind"] == "profile"), None)
+                    if first is not None and all(status[it["id"]] == "done" for it in seq[:first]):
+                        self.decide_auto()
+                        continue
+                todo = [it for it in seq if status[it["id"]] != "done"]
+                if not todo:
+                    break
+                alone = {it["id"]: self.alone_reason(it) for it in todo}
+                deps = suite_schedule.dependencies(todo, alone)
+                for item in todo:
+                    ident = item["id"]
+                    ready = todo[0] is item if deps[ident] is None else not deps[ident]  # nothing it waits for is still to run or running
+                    if status[ident] != "pending" or not ready or (not alone[ident] and not free):
+                        continue
+                    lane = None if alone[ident] else free.pop(0)
+                    status[ident] = "running"
+                    t = threading.Thread(target=self.work, args=(item, seq.index(item) + 1, len(seq), lane, done), name=ident)
+                    running[ident] = (t, lane)
+                    t.start()
+                if not running:
+                    raise RuntimeError("no item can start: %s" % [it["id"] for it in todo][:5])
+                ident, err = done.get()
+                t, lane = running.pop(ident)
+                t.join()
+                if lane:
+                    free.append(lane)
+                    free.sort(key=lambda x: x["name"])
+                status[ident] = "done"
+                if err is not None:
+                    raise err
+        except BaseException:
+            self.stop.set()
+            for t, _ in running.values():
+                t.join()
+            raise
 
 
 def check_mismatch(doc, m, a, git):
@@ -667,6 +842,8 @@ def check_mismatch(doc, m, a, git):
         diffs.append("tree %s, now %s" % (doc["build"]["address"][:21], git["address"][:21]))
     if a.variants is not None and csv(a.variants) != doc["variants"]:
         diffs.append("variants %s, now %s" % (doc["variants"], csv(a.variants)))
+    if a.jobs is not None and a.jobs != doc.get("jobs_requested", 1):
+        diffs.append("jobs %d, now %d (a directory is never taken with two numbers of jobs: its label and the flag of its runs name them)" % (doc.get("jobs_requested", 1), a.jobs))
     return "; ".join(diffs) or None
 
 
@@ -694,32 +871,54 @@ def cmd_run(a):
             return 2
         a.label, a.profile, a.variants = data.doc["build_label"], data.doc["profile"], ",".join(data.doc["variants"])
         a.scale = data.doc.get("scale", "full")
+        a.jobs = data.doc.get("jobs_requested", 1)
         tools, extra = data.doc["tools"], data.doc["runner_args"]
         args_from(extra, a)  # the arguments of the runner the directory was started with stand
+        gone = sorted(set(c for lane in data.doc.get("lanes") or [] for c in lane) - set(os.sched_getaffinity(0)))
+        if gone:
+            print("suite: refused to resume %s: the CPUs of its lanes %s are not CPUs this process may use" % (data.path, hostenv.format_cpulist(gone)), file=sys.stderr)
+            return 2
         data.doc["include_skipped"] = sorted(set(data.doc["include_skipped"]) | set(csv(a.include_skipped)))
     else:
         defaults(a)
-        if exclusive(a):
+        if exclusive(a) or jobs_refused(a):
             return 2
         if git["dirty"] is not False and not a.allow_dirty:
             print("suite: the tree is %s: commit first (every run of a dirty tree is flagged and left out of the report); --allow-dirty is for development"
                   % ("dirty" if git["dirty"] else "not readable as a git tree"), file=sys.stderr)
             return 2
-        data = suite_data.Data(suite_data.next_dir(a.out_root, a.label, git["commit"], bool(git["dirty"]), a.profile == "smoke", a.scale))
+        data = suite_data.Data(suite_data.next_dir(a.out_root, a.label, git["commit"], bool(git["dirty"]), a.profile == "smoke", a.scale, a.jobs))
         tools, extra = tools_of(a), runner_args_of(a)
-    a.data_path = data.path
     selected = [i for i in sm.select(m, csv(a.group), csv(a.item)) if a.profile != "smoke" or "smoke" in i]
     runs_dir = data.p("runs")
     state, details, info = host_state(m, selected, a, runs_dir, extra, tools, git)
-    label = label_for(a.profile, state, a.scale)
-    text = preflight_text(m, state, details, selected, a.profile, a.scale)
+    lanes, lane_cores, jobs = [], 0, 1
+    if a.resume:
+        lanes, lane_cores, jobs = data.doc.get("lanes") or [], data.doc.get("lane_cores", 0), data.doc.get("jobs", 1)
+    elif a.jobs > 1:
+        sched = schedule_for(m, a, selected, state, csv(a.include_skipped))
+        if sched["refused"]:
+            print("suite: " + sched["refused"], file=sys.stderr)
+            return 2
+        lanes, lane_cores, jobs = sched["lanes"], sched["width"], sched["n"]
+        data = suite_data.Data(suite_data.next_dir(a.out_root, a.label, git["commit"], bool(git["dirty"]), a.profile == "smoke", a.scale, jobs))
+    if jobs > 1:  # the runners of the lanes build nothing (two builds into one directory at the same time would collide): the programs are made before, by the item `build`
+        built = any(i["kind"] == "build" and sm.item_status(m, i, state, a.profile, csv(a.variants))[0] == sm.RAN for i in selected)
+        if not (a.no_build or built or (a.resume and data.doc["items"].get("build", {}).get("outcome") == sm.RAN)):
+            print("suite: --jobs %d: the runners of the lanes build nothing (two builds into one directory at the same time would collide), so the programs must be built "
+                  "before: include the item `build` (--item build,..), or give --no-build with the programs" % jobs, file=sys.stderr)
+            return 2
+    a.data_path = data.path
+    label = label_for(a.profile, state, a.scale, jobs)
+    text = preflight_text(m, state, details, selected, a.profile, a.scale, jobs)
     if not a.resume:
         os.makedirs(data.path, exist_ok=True)
         build = {"commit": git["commit"], "dirty": bool(git["dirty"]), "address": git["address"], "label": a.label, "reference": None}
         if a.reference:
             same = subprocess.run(["git", "-C", a.repo or ROOT, "diff", "--quiet", a.reference, "HEAD", "--", "src", "include"]).returncode == 0
             build["reference"] = {"commit": a.reference, "library_tree_same": same}
-        data.new(m.hash, a.profile, csv(a.variants), label, a.label, build, {"state": state, "details": details}, extra, tools, csv(a.include_skipped), a.scale)
+        data.new(m.hash, a.profile, csv(a.variants), label, a.label, build, {"state": state, "details": details}, extra, tools, csv(a.include_skipped), a.scale,
+                 jobs, a.jobs, lanes, lane_cores)
         with open(a.manifest, "rb") as src, open(data.p("manifest.toml"), "wb") as dst:
             dst.write(src.read())
     else:
@@ -732,6 +931,11 @@ def cmd_run(a):
         f.write("\n")
     print(text, end="")
     print("data directory: %s\nlabel of every number: %s\n" % (data.path, data.doc["label"]), flush=True)
+    if jobs > 1:
+        print("%d lanes (items taken at the same time, each pinned to CPUs of its own; the items that run alone wait for the others and hold them back):" % jobs)
+        for k, cpus in enumerate(lanes):
+            print("  lane %s  CPUs %s" % (suite_schedule.lane_name(k), hostenv.format_cpulist(cpus)))
+        print(flush=True)
     col = Collection(a, m, data, state, details, git, data.doc["build"])
     old = signal.signal(signal.SIGTERM, on_term)
     try:
