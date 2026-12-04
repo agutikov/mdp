@@ -15,7 +15,9 @@
 #               common keys: id (unique), group, stages (the stage pages it comes from), needs (root steps, `second-host`, or
 #               capabilities: `perf`), sections (the report sections that read it), smoke (a table: the --only tokens of the
 #               smoke profile; an item without it does not run under `--profile smoke`), skip (a finding id: the item is
-#               never attempted and is recorded `not run (finding ID)`; the command is the one that takes it), note.
+#               never attempted and is recorded `not run (finding ID)`; the command is the one that takes it), switch (the name of a group that is off
+#               unless its flag is given, `validate`: `--with-validate`; the item is then recorded `not run (off by default: --with-validate)`, which `check`
+#               accepts; an item named with `--item` runs whatever its switch), note.
 # [[root_step]] what the owner runs as root (the suite prints them, never runs them) and the items they enable.
 # [[out]]       what is not in the suite, with the reason and the command that takes it by hand.
 # [[derive]]    the report phase: one reader or table maker over collected data; its output file is under <DATA>/report/.
@@ -189,6 +191,7 @@ id = "validate-placement"
 group = "env"
 kind = "validate"
 check = "placement"
+switch = "validate"
 stages = ["S1"]
 sections = ["env"]
 smoke = {}
@@ -198,6 +201,7 @@ id = "validate-netem"
 group = "env"
 kind = "validate"
 check = "netem"
+switch = "validate"
 stages = ["S1"]
 sections = ["env", "notrun"]
 note = "the dry run only: the commands of the read-back; the read-back itself is the root step of `netem-readback`"
@@ -207,6 +211,7 @@ id = "validate-loss"
 group = "env"
 kind = "validate"
 check = "loss"
+switch = "validate"
 stages = ["S1"]
 sections = ["env"]
 
@@ -215,6 +220,7 @@ id = "validate-calibrate"
 group = "env"
 kind = "validate"
 check = "calibrate"
+switch = "validate"
 stages = ["S1"]
 sections = ["env"]
 
@@ -223,6 +229,7 @@ id = "validate-warmup"
 group = "env"
 kind = "validate"
 check = "warmup"
+switch = "validate"
 stages = ["S1"]
 sections = ["env"]
 
@@ -231,16 +238,18 @@ id = "validate-repro"
 group = "env"
 kind = "validate"
 check = "repro"
+switch = "validate"
 stages = ["S1"]
-sections = ["env", "noise"]
+sections = ["env"]
 
 [[item]]
 id = "validate-noise"
 group = "env"
 kind = "validate"
 check = "noise"
+switch = "validate"
 stages = ["S1"]
-sections = ["noise"]
+sections = ["env"]
 note = "nine repeats of the library's one-way 1 KiB point against the frequency of its CPUs (F-022's point)"
 
 [[item]]

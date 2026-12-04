@@ -516,6 +516,48 @@ def test_parallel(tmp, d):
     check(rc == 0 and "0 outside" in out, "two parallel sets are compared as any (exit %d)" % rc)
 
 
+def test_validation_off(tmp, d):
+    """The validation checks off by default: their outcome is explicit, `check` and the report accept it, and the report says the environment was not judged (state row, the section
+    `env`, the item counts); the same directory with the seven taken says `taken` and lists their output; the noise bound does not read them."""
+    m = sm.load()
+    checks_ = [i["id"] for i in m.items if i["kind"] == "validate"]
+    e = os.path.join(tmp, "validation-off")
+    shutil.copytree(d, e, ignore=shutil.ignore_patterns("report"))
+    doc = json.loads(read(os.path.join(e, "suite.json")))
+    for i in checks_:
+        doc["items"][i] = {"outcome": sm.NOT_RUN_OFF, "text": "not run (off by default: --with-validate)"}
+    write(os.path.join(e, "suite.json"), json.dumps(doc, indent=1) + "\n")
+    rc, text = check_text(e)
+    check(rc == 0 and text.count("not run (off by default: --with-validate)") == 7 and "7 not run (off by default)" in text and "run --resume %s --with-validate" % e in text,
+          "check accepts the seven items that are off, lists them, and says how they are taken (exit %d): %s" % (rc, text[-500:]))
+    rc, out, err = main_("report", e, "--annotations", ANN)
+    check(rc == 0 and "check of the data directory: ok" in out, "the report of a directory with the validation off is written and its check is ok (exit %d): %s" % (rc, (out + err)[-300:]))
+    state = read(os.path.join(e, "report", "sections", "state.md"))
+    env = read(os.path.join(e, "report", "sections", "env.md"))
+    check("| validation of the harness | **not taken**: 7 of 7 checks `not run (off by default: --with-validate)`, 0 ran;" in state and "was not validated" in state,
+          "the state section says the validation was not taken and what was not judged")
+    check("7 not run (off by default)" in state, "the state section counts the outcome")
+    check("Not run: `validate-placement`" in env and "No validation output in this directory." not in env and "--with-validate" in env, "the section env says which checks were not run and how to take them")
+    check(read(os.path.join(e, "report", "sections", "noise.md")) == read(os.path.join(d, "report", "sections", "noise.md"))
+          and tree(os.path.join(e, "report", "tables")) == tree(os.path.join(d, "report", "tables")), "the noise section and the tables are the same bytes with the checks off or not: they do not read them")
+    rc, out, err = main_("report", e, "--annotations", ANN, "--check")
+    check(rc == 0, "the report of the directory with the validation off is reproducible (--check, exit %d)" % rc)
+    # the checks taken: the row says so and the listing of their output is back
+    t = os.path.join(tmp, "validation-on")
+    shutil.copytree(d, t, ignore=shutil.ignore_patterns("report"))
+    doc = json.loads(read(os.path.join(t, "suite.json")))
+    os.makedirs(os.path.join(t, "validate"), exist_ok=True)
+    for i in checks_:
+        doc["items"][i] = {"outcome": sm.RAN, "attempts": 1}
+        write(os.path.join(t, "validate", i.split("-", 1)[1] + ".txt"), "PASS: fixture\n")
+    write(os.path.join(t, "suite.json"), json.dumps(doc, indent=1) + "\n")
+    rc, out, err = main_("report", t, "--annotations", ANN)
+    state = read(os.path.join(t, "report", "sections", "state.md"))
+    env = read(os.path.join(t, "report", "sections", "env.md"))
+    check(rc == 0 and "| validation of the harness | taken: all 7 checks ran" in state and "Not run:" not in env and "`validate/placement.txt`: PASS: fixture" in env,
+          "with the seven taken the report says so and lists their output (exit %d)" % rc)
+
+
 def check_text(data):
     rc, out, _e = main_("check", data, "--annotations", ANN)
     return rc, out
@@ -531,6 +573,7 @@ def main():
         test_detectors(d)
         test_annotations(tmp, d)
         test_refusals(tmp, d)
+        test_validation_off(tmp, d)
         test_compare(tmp, d)
         test_quick_scale(tmp, d)
         test_parallel(tmp, d)

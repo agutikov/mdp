@@ -56,16 +56,16 @@ build and the tree, then the label of every number of the run: **`results`** onl
 **`orientation only, profile=<p>, governor=<g>`** in every file the suite writes. Decide the state before you start; it cannot change during a run (a run that
 sees it change is set aside and taken once more). Exit 0 whatever the state is.
 
-`plan` ends with a line of totals. On the host of the stage that closed P4 it read `102 items: 87 to run (2272 sweep runs), 11 not run (environment not confirmed), 4 not run (finding), 0 not selected`;
-re-take it with `./run_benchmarks.sh plan` (the numbers follow the host: the 11 become runs once the namespace steps of section 7 are done). The 2272 runs are `python3 tools/bench/plan.py --all --summary`
-over the sweeps the items take; the items are the manifest `tools/bench/suite.toml`, in run order.
+`plan` ends with a line of totals. On the host of the stage that closed P4 it read `102 items: 80 to run (2272 sweep runs), 11 not run (environment not confirmed), 4 not run (finding), 7 not run (off by default), 0 not selected`;
+re-take it with `./run_benchmarks.sh plan` (the numbers follow the host: the 11 become runs once the namespace steps of section 7 are done; the 7 are the validation checks, which are off unless `--with-validate` is given: section 4a, and
+with it `87 to run` and `0 not run (off by default)`). The 2272 runs are `python3 tools/bench/plan.py --all --summary` over the sweeps the items take; the items are the manifest `tools/bench/suite.toml`, in run order.
 
 ## 2. The subcommands
 
 | Command | Does | Exit status |
 | --- | --- | --- |
 | `preflight [DATA]` | the state, the label, the root commands; with `DATA` also writes `preflight.json` and `.txt` there | 0 read; 2 something that must be readable is not |
-| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--scale full\|quick] [--jobs N] [--variants V,..]` | the ordered items, their run counts, what each does here; with `--jobs` the lanes and per item its lane and what it waits for | 0; 2 the manifest is invalid, or `--jobs` is refused |
+| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--scale full\|quick] [--jobs N] [--with-validate] [--variants V,..]` | the ordered items, their run counts, what each does here; with `--jobs` the lanes and per item its lane and what it waits for | 0; 2 the manifest is invalid, or `--jobs` is refused |
 | `run [options]` | the collection phase into a new `runs/suite-<label>-<commit12>[-smoke|-quick][-par<N>]-<n>/` | 0 no item failed; 1 an item failed after its retries; 2 refused to start; 130 interrupted (state saved) |
 | `run --resume DATA` | go on in that directory: finished items are skipped, failed ones tried again, `not run (environment not confirmed)` ones read again | as `run` |
 | `report DATA [--check]` | the processing phase: `DATA/report/` from the directory alone; `--check` writes nothing and compares byte for byte | 0 written or identical; 1 differs; 2 not a data directory |
@@ -73,13 +73,13 @@ over the sweeps the items take; the items are the manifest `tools/bench/suite.to
 | `compare A B [--out FILE] [--across-states] [--across-scales]` | two result sets point by point against the noise bound; a quick-scale or parallel set only with a set taken another way under `--across-scales` | 0 every common point inside the bound; 1 at least one outside; 2 not a result set, or one set is quick or parallel and the other is not |
 | `all [run options]` | `preflight`, `run`, `report` in one new directory | the exit status of `run` |
 
-`./run_benchmarks.sh COMMAND --help` lists the options. `run` takes: `--profile full|smoke`, `--scale full|quick`, `--jobs N` (quick or smoke only), `--group`, `--item`, `--variants`, `--label NAME`, `--peer`/`--bench-dir`/`--build-dir`/`--original-peer`
+`./run_benchmarks.sh COMMAND --help` lists the options. `run` takes: `--profile full|smoke`, `--scale full|quick`, `--jobs N` (quick or smoke only), `--with-validate` (the validation checks, off by default: section 4a), `--group`, `--item`, `--variants`, `--label NAME`, `--peer`/`--bench-dir`/`--build-dir`/`--original-peer`
 (the programs, as the runner takes them), `--no-build`, `--reference COMMIT`, `--allow-dirty` (development: every run is flagged `dirty_tree`, the report leaves them out),
 `--redo ITEM,..` (the item's data goes to `aside/` and it is taken again), `--include-skipped ITEM,..` (attempt an item that a finding makes fail).
 
 ## 3. See that it works: the smoke profile
 
-`--profile smoke` is the same code path over the nine items that have a `smoke` entry, with the runner's smoke override (one repeat of about a second per run, every run flagged `smoke_override` and never eligible).
+`--profile smoke` is the same code path over the items that have a `smoke` entry (nine; the validation check among them is off unless `--with-validate` is given, so eight), with the runner's smoke override (one repeat of about a second per run, every run flagged `smoke_override` and never eligible).
 Its numbers mean nothing and every file it writes says `SMOKE: not results`; it shows that preflight, collection, check, report, resume and compare work on this host.
 
 ```sh guide-test
@@ -116,7 +116,7 @@ The owner's exact procedure for the first full run (the state, the plan to expec
 
 `--scale quick` runs **every item the full profile runs, in the same order**, each shortened as far as its kind has a short form: the sweeps and the drift guard's two ends by the runner's `--quick` (3 s of load, 1 s of
 warm-up, at most 3 repeats a point; every run is flagged `quick_override` and never eligible), the profile jobs by the profile tool's short windows (`--smoke`: 1 s), and the build and the environment captures
-as they are (nothing to shorten). The validation checks and the eviction probe have **no short form** and run as they do at the full scale; `plan --scale quick` says so in its `would` column (`run, quick`,
+as they are (nothing to shorten). The validation checks (when taken: section 4a) and the eviction probe have **no short form** and run as they do at the full scale; `plan --scale quick` says so in its `would` column (`run, quick`,
 `run, windows`, `run, not shortened`, `run, nothing to shorten`) and prints the quick run counts. It is for finding out whether the whole suite and its report work on a build, in a fraction of the full time; it is not a measurement.
 
 ```sh guide-test
@@ -163,7 +163,7 @@ What it does, in short (the design and a worked `plan` are [suite-design.md](../
 * **Lanes.** The host's physical cores (the hardware threads of a core together; the core of CPU 0, where interrupts land, in none) are dealt round robin into `N` lanes. An item runs under `taskset -c LANE`, and the
   runner (and the profile tool) choose their CPUs among the lane's, so nothing else changes. An item needs its CPU budget and one more core (the runner's own); `N` is capped to what the smallest item that can
   run in a lane needs, and `plan` says so; fewer than two lanes is refused.
-* **Alone.** The build, the captures, the validation checks, the eviction probe and the drift guard's two ends (they look at the whole host), an item that needs a root step (shared host state), an item that
+* **Alone.** The build, the captures, the validation checks (when taken: with them off they are not in the schedule), the eviction probe and the drift guard's two ends (they look at the whole host), an item that needs a root step (shared host state), an item that
   needs more cores than a lane has (the `cores` sweeps), and an item that would build the original run alone: they wait for everything before them and hold back everything after them.
 * **Order only where it matters.** An item of the same sweep (a noise take after its reference take) waits for the earlier one, a profile job for every sweep before it (the selection rule reads their data),
   everything for the last alone item before it. A failed item does not stop the others; the exit status and `check` are as for a sequential run.
@@ -173,6 +173,34 @@ What it does, in short (the design and a worked `plan` are [suite-design.md](../
 * **The neighbour flag.** In a lane `noisy_neighbour` does not set a run aside (a retake would meet the same neighbours); the run keeps the flag, the item lists it as still flagged and the report leaves it out.
   An item that runs alone keeps the whole rule.
 * **Resume and compare.** A directory keeps its jobs: `run --resume DATA` takes them (another `--jobs` is refused, exit 2). `compare` refuses a parallel set against a set taken another way unless `--across-scales`.
+
+### 4a. The validation checks are off by default: `--with-validate`
+
+The seven `validate-*` items (`placement`, `netem`, `loss`, `calibrate`, `warmup`, `repro`, `noise`: known-answer checks that the harness measures what it claims, [harness-validation.md](../../plans/m0-poc/p3-bench-infra/harness-validation.md))
+are **not taken unless asked for** (the owner's word, R-31): `plan`, `run` and `all` leave them out and record each as `not run (off by default: --with-validate)`, an outcome `check` and the report accept. The report
+says so where a reader looks: the state section has the row `validation of the harness: not taken`, and the section `env` says which checks were not run; nothing else in the report reads them (the noise bound is
+derived from the takes B and C of the sweeps, not from `validate-noise`). Take them with the flag, or later in the same directory:
+
+```sh guide-test
+./run_benchmarks.sh plan --group env                # the seven validation checks: `not run (off by default: --with-validate)`
+./run_benchmarks.sh plan --group env --with-validate   # the same with the seven taken
+./run_benchmarks.sh plan --item validate-loss       # a check named with --item runs without the flag
+./run_benchmarks.sh run --scale quick --item msgsize_iops,drift-start   # the default: nothing of the validation is taken (a part of the suite, quick, for the example)
+./run_benchmarks.sh check DATA                      # ends with `check: ok, exit 0`
+./run_benchmarks.sh run --scale quick --with-validate --item validate-placement,validate-netem,msgsize_iops,drift-start   # a new directory with two of the checks taken
+./run_benchmarks.sh run --resume DATA --with-validate --item validate-placement,validate-netem,msgsize_iops,drift-start   # does nothing: every item `ran before`
+./run_benchmarks.sh check DATA                      # ends with `check: ok, exit 0`
+```
+
+```sh guide-owner
+./run_benchmarks.sh all --with-validate 2>&1 | tee logs/suite-validated.txt   # the full run with the harness's own checks (they read the clock and take a long while; they are never in the gate)
+./run_benchmarks.sh run --resume runs/suite-unoptimized-<commit12>-1 --with-validate   # a directory taken without them, validated afterwards
+```
+
+An item named with `--item` (or `--redo`) runs whatever the flag, because you named it; `--group env` does not name its items, so with the flag off the seven stay out; `--with-validate` takes all seven in any
+selection. With `--jobs` the checks run alone and hold the other items back, so with them off those barriers are not in the schedule (`plan --jobs` shows it). A resume keeps the switch of its directory and
+`--with-validate` on a resume adds it. `check --complete` still lists the seven as `INCOMPLETE`. The manifest names the switch per item (`switch = "validate"`), so a data directory taken before this default (another
+manifest hash) is refused by `run --resume` (exit 2): take a new directory. Design: [suite-design.md](../../plans/m0-poc/p4-baseline/suite-design.md) section 12.
 
 ## 5. The data
 
@@ -188,8 +216,8 @@ runs/suite-<label>-<commit12>[-dirty|-smoke|-quick][-par<N>]-<n>/        git-ign
   report/               written by `report`
 ```
 
-An item's outcome is one of `ran`, `failed`, `not run (environment not confirmed: <need>)`, `not run (finding F-nnn)`, `not selected`: **no item is silently missing**. `check DATA` prints the table and the
-command that takes each `not run` item; a problem line says what is wrong (`FAILED` an item that failed twice, `GAP` an item the run never reached, `DATA` a folder is gone, `ANNOTATION` words of the stage pages that no longer match the number).
+An item's outcome is one of `ran`, `failed`, `interrupted` (the suite was stopped by Ctrl-C while it ran: `run --resume` takes it again), `not run (environment not confirmed: <need>)`, `not run (finding F-nnn)`, `not run (off by default: --with-validate)`, `not selected`: **no item is silently missing**. `check DATA` prints the table and the
+command that takes each `not run` item; a problem line says what is wrong (`FAILED` an item that failed twice, `GAP` an item the run never reached or that was interrupted, `DATA` a folder is gone, `ANNOTATION` words of the stage pages that no longer match the number).
 The full layout and the guarantees (sequential, resumable, failed item recorded, flagged run set aside once) are [suite-design.md](../../plans/m0-poc/p4-baseline/suite-design.md) section 4.
 
 ## 6. Reading the report

@@ -21,18 +21,19 @@
 
 run options: --profile full|smoke (smoke: the items that have a `smoke` entry, the runner's --smoke override, never results), --scale full|quick
 (quick: every item the full profile runs, in the same order, each shortened: the sweeps and drift guards by the runner's --quick override (3 s, 1 s warm-up, at most 3
-repeats), the profile jobs by the profile tool's short windows; the validation checks and the probe have no short form and run as at the full scale; the label of
+repeats), the profile jobs by the profile tool's short windows; the validation checks (when taken) and the probe have no short form and run as at the full scale; the label of
 every number is `QUICK SCALE: not results; ...`, the noise bound is not derived from quick takes; exclusive with --profile smoke; plan shows it), --jobs N (default 1; N > 1 takes
 independent items at the same time, each pinned to CPUs of its own: only with --scale quick or --profile smoke, refused (exit 2) at the full scale: parallel numbers are never
 results, the label of every number adds `PARALLEL xN: not results`, the directory name `-par<N>`, every run of a lane is flagged `parallel_override`; the build, the captures, the
 validation checks, the probe, the drift guard, an item that needs a root step or more cores than a lane has run alone; N is capped to the lanes the host's cores allow; plan shows the
 lanes and, per item, the lane and what it waits for; the lanes' runners build nothing, so the item `build` or --no-build is needed), --variants A,B,
---group G,.., --item ID,.., --label NAME (the build under test; default unoptimized), --peer/--bench-dir/--build-dir/--original-peer (the
+--group G,.., --item ID,.. (an item that is off by default runs when it is named), --with-validate (the seven validate-* checks of the harness are off by default: each is recorded `not run (off by
+default: --with-validate)`, an outcome `check` accepts, and the report says the environment was not judged; the flag takes them, in a new directory or in a resume), --label NAME (the build under test; default unoptimized), --peer/--bench-dir/--build-dir/--original-peer (the
 programs, as the runner takes them), --no-build, --allow-dirty (development: every run is flagged `dirty_tree`), --redo ITEM,.. (the item's data
 goes to aside/ and it is taken again), --include-skipped ITEM,.. (attempt an item a finding makes fail), --reference COMMIT (recorded).
 
 Exit status of run: 0 no item failed (items `not run` are outcomes, listed at the end); 1 an item failed after its retries; 2 refused to start;
-130 interrupted (the state is saved: --resume). The suite never runs a root command and never changes the host: it reads it and prints
+130 interrupted (the state is saved, the item that was running is `interrupted`: --resume). The suite never runs a root command and never changes the host: it reads it and prints
 what the owner would run. A failed item is run once more; a run flagged `noisy_neighbour`, `dirty_tree`, `environment_changed` or a change of the
 power state while the item ran is moved to aside/ and taken again once (in a lane of --jobs a neighbour is not a reason: the other lanes are what runs beside it). Nothing here reads a clock to decide anything.
 """
@@ -74,7 +75,8 @@ def add_host_args(p):
     p.add_argument("--jobs", type=int, metavar="N", help="default 1; N > 1 runs independent items at the same time, each on CPUs of its own (only with --scale quick or --profile smoke: never results)")
     p.add_argument("--variants", help="A,B: only these variants of the sweeps")
     p.add_argument("--group", help="G,..: only the items of these groups")
-    p.add_argument("--item", help="ID,..: only these items")
+    p.add_argument("--item", help="ID,..: only these items (an item that is off by default runs when named)")
+    p.add_argument("--with-validate", action="store_true", help="also take the seven validate-* checks of the harness (off by default; an item named with --item runs without it)")
     p.add_argument("--manifest", default=sm.MANIFEST, help=argparse.SUPPRESS)
     p.add_argument("--env-dir", help=argparse.SUPPRESS)
     p.add_argument("--repo", help=argparse.SUPPRESS)
@@ -165,13 +167,18 @@ def own_original_build(a):
     return not (a.no_build or a.original_peer)
 
 
+def switches_of(a):
+    """The groups of items turned on by the flags of `a` (`--with-validate`)."""
+    return {"validate"} if getattr(a, "with_validate", False) else set()
+
+
 def schedule_for(m, a, items, state, include=()):
-    """The schedule (suite_schedule.make) of the items that would run on this host, for the options of `a`: lanes, what runs alone, what waits for what."""
+    """The schedule (suite_schedule.make) of the items that would run on this host, for the options of `a`: lanes, what runs alone, what waits for what (an item that is off is not in it)."""
     pool, reserved = suite_schedule.host_cores()
     running = []
     for i in items:
         it = {k: v for k, v in i.items() if k != "skip"} if i["id"] in include else i
-        if sm.item_status(m, it, state, a.profile, csv(a.variants))[0] == sm.RAN:
+        if sm.item_status(m, it, state, a.profile, csv(a.variants), switches_of(a), csv(a.item))[0] == sm.RAN:
             running.append(i)
     return suite_schedule.make(running, a.jobs, pool, reserved, own_original_build(a))
 
@@ -253,7 +260,7 @@ def preflight_text(m, state, details, items, profile, scale="full", jobs=1):
         text += "\n%s (up to %d items run at the same time, each on CPUs of its own; every run of a lane is flagged parallel_override)\n" % (sm.label_parallel(jobs), jobs)
     if scale == "quick":
         text += "\nQUICK SCALE: not results (every item of the full profile is run, each shortened: the runner's quick override for the sweeps, short windows for the profile jobs; "\
-                "the validation checks and the probe have no short form and run as they do at the full scale)\n"
+                "the validation checks (with --with-validate) and the probe have no short form and run as they do at the full scale)\n"
     return text
 
 
@@ -304,7 +311,7 @@ def cmd_plan(a):
     items = sm.select(m, csv(a.group), csv(a.item))
     state, details, info = host_state(m, items, a, os.path.join(a.out_root, "plan"), extra, tools, git)
     pool, reserved = suite_schedule.host_cores() if a.jobs > 1 else (None, None)
-    print(sm.format_plan(m, state, csv(a.group), csv(a.item), a.profile, csv(a.variants), a.scale, a.jobs, pool, reserved, own_original_build(a)), end="")
+    print(sm.format_plan(m, state, csv(a.group), csv(a.item), a.profile, csv(a.variants), a.scale, a.jobs, pool, reserved, own_original_build(a), switches_of(a)), end="")
     return 0
 
 
@@ -327,6 +334,7 @@ class Collection:
         self.tools = {k: v for k, v in doc["tools"].items()}
         self.no_build = "--no-build" in self.runner_args
         self.include = set(doc["include_skipped"])
+        self.switches = set(doc.get("switches", []))   # the groups of items turned on in this directory (`--with-validate`), kept by a resume
         self.groups, self.ids = csv(a.group), csv(a.item)
         self.redo = set(csv(getattr(a, "redo", None)))
         self.label = doc["label"]
@@ -345,7 +353,7 @@ class Collection:
         if (self.groups and item["group"] not in self.groups) or (self.ids and item["id"] not in self.ids):
             return sm.NOT_SELECTED, "not selected (selection)"
         it = {k: v for k, v in item.items() if k != "skip"} if item["id"] in self.include else item
-        return sm.item_status(self.m, it, self.state, self.profile, self.variants)
+        return sm.item_status(self.m, it, self.state, self.profile, self.variants, self.switches, set(self.ids) | self.redo)   # an item named (--item, --redo) is on whatever its switch
 
     def tool(self, rel):
         return tool_path(self.tools, rel)
@@ -882,6 +890,7 @@ def cmd_run(a):
             print("suite: refused to resume %s: the CPUs of its lanes %s are not CPUs this process may use" % (data.path, hostenv.format_cpulist(gone)), file=sys.stderr)
             return 2
         data.doc["include_skipped"] = sorted(set(data.doc["include_skipped"]) | set(csv(a.include_skipped)))
+        data.doc["switches"] = sorted(set(data.doc.get("switches", [])) | switches_of(a))   # a resume can turn a group on (--with-validate); it never turns one off
     else:
         defaults(a)
         if exclusive(a) or jobs_refused(a):
@@ -921,7 +930,7 @@ def cmd_run(a):
             same = subprocess.run(["git", "-C", a.repo or ROOT, "diff", "--quiet", a.reference, "HEAD", "--", "src", "include"]).returncode == 0
             build["reference"] = {"commit": a.reference, "library_tree_same": same}
         data.new(m.hash, a.profile, csv(a.variants), label, a.label, build, {"state": state, "details": details}, extra, tools, csv(a.include_skipped), a.scale,
-                 jobs, a.jobs, lanes, lane_cores)
+                 jobs, a.jobs, lanes, lane_cores, switches_of(a))
         with open(a.manifest, "rb") as src, open(data.p("manifest.toml"), "wb") as dst:
             dst.write(src.read())
     else:

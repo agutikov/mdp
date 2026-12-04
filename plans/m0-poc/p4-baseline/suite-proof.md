@@ -28,12 +28,12 @@ attempt (section 3) was taken with the profile `balanced`. Smoke numbers are `SM
 
 ## 2. Proved by a smoke run (`--profile smoke`; never results, never compared with the manual baseline)
 
-Smoke takes the nine items that have a `smoke` entry with the runner's `--smoke` override (one repeat of about a second, every run flagged `smoke_override` and never eligible): its numbers
+Smoke takes the nine items that have a `smoke` entry (eight without `--with-validate`: the validation check among them is off by default) with the runner's `--smoke` override (one repeat of about a second, every run flagged `smoke_override` and never eligible): its numbers
 mean nothing and `compare` has no median to compare in them (`3 with no median on a side`). It proves the machinery, not a measurement.
 
 | Claim | Evidence (re-take) |
 | --- | --- |
-| Nothing to start: `plan`, `run`, `check`, `report` end to end in one command | `./run_benchmarks.sh all --profile smoke`: preflight, 9 items `ran`, `check: ok, exit 0`, `report: wrote 65 files`, `check of the data directory: ok`; data directory `runs/suite-unoptimized-c597bd5fe03f-smoke-1/` (git-ignored) |
+| Nothing to start: `plan`, `run`, `check`, `report` end to end in one command | `./run_benchmarks.sh all --profile smoke --with-validate`: preflight, 9 items `ran` (8 and `validate-placement` `not run (off by default: --with-validate)` without the flag), `check: ok, exit 0`, `report: wrote 65 files`, `check of the data directory: ok`; data directory `runs/suite-unoptimized-c597bd5fe03f-smoke-1/` (git-ignored) |
 | `report` twice gives the same bytes; `report --check` accepts | `./run_benchmarks.sh report DATA --check` exit 0; the sha256 of the 65 files of `DATA/report` are identical after a second `report DATA` (scratch comparison) |
 | `report --check` finds a report that a change of the tooling made stale | after the fix of F-050 it exits 1 on the report written before (`report.md: differs`), 0 after `report DATA` |
 | A second `run` on a finished directory does nothing | `./run_benchmarks.sh run --resume DATA --profile smoke`: exit 0, every item `ran before`; no file under `runs/`, `env/`, `validate/`, `drift/`, `items/` changes; only the host-state records are refreshed (`preflight.json`, `preflight.txt`, `suite.json` fields `finished`, `preflight_last`: read again, never decided on) |
@@ -90,13 +90,13 @@ Nothing here needs root. Commit first: a dirty tree is refused (`--allow-dirty` 
    `sudo cpupower frequency-set -g performance`, the namespace, offload and buffer steps: [suite-design.md](suite-design.md) section 5). Decide the state before starting; it cannot change during a run (a run
    that sees a change of power state is set aside and taken again once). The label is `results` only with mains power, profile and governor `performance`; otherwise `orientation only, profile=<p>, governor=<g>`.
    The manual baseline was taken at `performance`/`powersave` for S1 to S4 and `balanced`/`powersave` for S5 to S9 (the host's governor stayed `powersave`).
-2. **Plan.** `./run_benchmarks.sh plan` must end with `102 items: 87 to run (2272 sweep runs), 11 not run (environment not confirmed), 4 not run (finding)` (more items run if the cycle was done: they are listed with the command).
-3. **Run.** `./run_benchmarks.sh all --reference 5ad1091fd181949ea313d01b187d5c60195a03c4 2>&1 | tee logs/suite-all.txt` (preflight, run, report, in one new directory
+2. **Plan.** `./run_benchmarks.sh plan` must end with `102 items: 80 to run (2272 sweep runs), 11 not run (environment not confirmed), 4 not run (finding), 7 not run (off by default)` (the seven are the harness's validation checks, off by default; `plan --with-validate` ends with `87 to run` and `0 not run (off by default)`) (more items run if the cycle was done: they are listed with the command).
+3. **Run.** `./run_benchmarks.sh all --reference 5ad1091fd181949ea313d01b187d5c60195a03c4 2>&1 | tee logs/suite-all.txt` (add `--with-validate` to take the harness's own checks too; without it the report says the environment was not judged; preflight, run, report, in one new directory
    `runs/suite-unoptimized-<commit12>-<n>/`; `--reference` is what makes the annotations of the stage pages apply: it records the baseline build, whose library tree `src/` and `include/` is the same as that of
    `HEAD` (`git diff --quiet 5ad1091fd181 HEAD -- src include`)). Exit 0: no item failed; 1: at least one failed (read the lines `failed` in the table at the end); 130: interrupted. After an interrupt or a stop:
    `./run_benchmarks.sh run --resume DATA` (the directory records its own arguments, `--reference` included) and then `./run_benchmarks.sh report DATA`.
 4. **Check.** `./run_benchmarks.sh check DATA` (exit 0: every item `ran`, `not run (...)` with its command or `not selected`, every annotation current). Read the problem lines: `FAILED` (an item that failed twice:
-   an outcome to report, e.g. `validate-noise` on a state like `balanced`, section 3), `GAP` (an item the run never reached: resume), `DATA` (a folder is missing), `ANNOTATION` (words of the stage pages written against numbers
+   an outcome to report, e.g. `validate-noise` (taken with `--with-validate`) on a state like `balanced`, section 3), `GAP` (an item the run never reached: resume), `DATA` (a folder is missing), `ANNOTATION` (words of the stage pages written against numbers
    that moved by more than their tolerance: they are printed marked `STALE`; compare reads which way). On a state other than the manual baseline's, `ANNOTATION` lines are expected (section 3: about 30 % on `balanced`), not a tool defect.
 5. **Report is stable.** `./run_benchmarks.sh report DATA --check` (exit 0, nothing written).
 6. **Agreement with the manual baseline.** `./run_benchmarks.sh compare DATA results --out DATA/compare-manual.md` compares every point that exists on both sides in the same power state against the noise bound

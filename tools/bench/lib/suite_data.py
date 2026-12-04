@@ -81,9 +81,9 @@ class Data:
                 os.fsync(f.fileno())
             os.replace(tmp, self.p(SUITE))
 
-    def new(self, manifest_hash, profile, variants, label, label_name, build, preflight, runner_args, tools, include_skipped, scale="full", jobs=1, jobs_requested=1, lanes=None, lane_cores=0):
+    def new(self, manifest_hash, profile, variants, label, label_name, build, preflight, runner_args, tools, include_skipped, scale="full", jobs=1, jobs_requested=1, lanes=None, lane_cores=0, switches=()):
         self.doc = {"schema": SCHEMA, "manifest_hash": manifest_hash, "profile": profile, "scale": scale, "jobs": jobs, "jobs_requested": jobs_requested, "lanes": lanes or [], "lane_cores": lane_cores,
-                    "variants": variants, "label": label, "build_label": label_name,
+                    "variants": variants, "label": label, "build_label": label_name, "switches": sorted(switches),
                     "build": build, "preflight": preflight, "runner_args": runner_args, "tools": tools, "include_skipped": include_skipped,
                     "started": now(), "finished": None, "items": {}, "auto_items": None}
         self.save()

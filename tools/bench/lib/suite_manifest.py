@@ -33,9 +33,14 @@ STAGES = tuple("S%d" % i for i in range(1, 10))
 FINDING = re.compile(r"^F-\d+$")
 
 # The outcomes an item can carry in the state file, and which of them `check` accepts without a finding of its own.
-RAN, FAILED, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_SELECTED, PENDING, INTERRUPTED = (
-    "ran", "failed", "not run (environment not confirmed)", "not run (finding)", "not selected", "pending", "interrupted")
-ACCEPTED = (RAN, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_SELECTED)
+RAN, FAILED, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_RUN_OFF, NOT_SELECTED, PENDING, INTERRUPTED = (
+    "ran", "failed", "not run (environment not confirmed)", "not run (finding)", "not run (off by default)", "not selected", "pending", "interrupted")
+ACCEPTED = (RAN, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_RUN_OFF, NOT_SELECTED)
+
+# The items that are off unless asked for: an item's `switch` names the group it belongs to, and the group's flag of `run`, `plan`, `preflight` and `all` turns the whole group on.
+# An item named by `--item` (or `--redo`) is on whatever its switch: an explicit selection wins; a `--group` is not an explicit selection of its items.
+SWITCHES = {"validate": "--with-validate"}
+SWITCH_WHAT = {"validate": "the harness was not validated: placement, loss, cost calibration, warm-up, reproducibility and noise were not checked by the suite"}
 
 LABEL_RESULTS = "results"
 
@@ -163,6 +168,8 @@ def validate(m, root=ROOT):
         for n in i.get("needs", []):
             if n not in step_ids and n not in CAPABILITIES:
                 err("%s: needs %r is neither a root_step nor a capability" % (where, n))
+        if "switch" in i and i["switch"] not in SWITCHES:
+            err("%s: switch %r is not one of %s" % (where, i["switch"], ", ".join(SWITCHES)))
         if "skip" in i and not FINDING.match(i["skip"]):
             err("%s: skip names a finding id (F-nnn), not %r" % (where, i["skip"]))
         kind = i["kind"]
@@ -477,13 +484,21 @@ def label_for_scale(base, scale):
     return LABEL_QUICK + ("" if base == LABEL_RESULTS else "; " + base)
 
 
-def item_status(m, item, state, profile="full", variants=None):
+def is_off(item, switches=(), explicit=()):
+    """True when an item is off in this run: it has a `switch` that is not turned on and it was not named (`--item`, `--redo`)."""
+    return bool(item.get("switch")) and item["switch"] not in switches and item["id"] not in explicit
+
+
+def item_status(m, item, state, profile="full", variants=None, switches=(), explicit=()):
     """What the suite would do with an item on this host: (outcome class, text). `state["ready"]` maps a root step or capability to
-    True, or to False; a missing key counts as not ready (a state that cannot be read is not confirmed)."""
+    True, or to False; a missing key counts as not ready (a state that cannot be read is not confirmed). `switches` are the groups turned on
+    (`--with-validate`), `explicit` the ids the owner named: an item of a group that is off is `not run (off by default: FLAG)` unless it is named."""
     if profile == "smoke" and "smoke" not in item:
         return NOT_SELECTED, "not selected (smoke)"
     if variants and item["kind"] in ("sweep", "drift") and run_count(m, item, variants) == 0:
         return NOT_SELECTED, "not selected (variants)"
+    if is_off(item, switches, explicit):
+        return NOT_RUN_OFF, "not run (off by default: %s)" % SWITCHES[item["switch"]]
     if item.get("skip"):
         return NOT_RUN_FINDING, "not run (finding %s)" % item["skip"]
     missing = [n for n in item.get("needs", []) if not state["ready"].get(n)]
@@ -525,20 +540,21 @@ def root_commands_for(m, items, state):
     return out
 
 
-def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, scale="full", jobs=1, pool=None, reserved=None, own_original_build=False):
+def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, scale="full", jobs=1, pool=None, reserved=None, own_original_build=False, switches=()):
     """The text of `plan`: the ordered items with their run counts and what each would leave; no times. At the quick scale `would` says how each item is
     shortened (or that it has no short form and runs as the full profile runs it)."""
     items = select(m, groups, ids)
     rows = []
-    totals = {RAN: 0, NOT_RUN_ENV: 0, NOT_RUN_FINDING: 0, NOT_SELECTED: 0}
+    totals = {RAN: 0, NOT_RUN_ENV: 0, NOT_RUN_FINDING: 0, NOT_RUN_OFF: 0, NOT_SELECTED: 0}
+    explicit = ids or ()
     runs_total = 0
     sched = None
     if jobs > 1:  # the lanes and what waits for what, for the items that would run (the table gains two columns)
         from lib import suite_schedule
-        running = [i for i in items if item_status(m, i, state, profile, variants)[0] == RAN]
+        running = [i for i in items if item_status(m, i, state, profile, variants, switches, explicit)[0] == RAN]
         sched = suite_schedule.make(running, jobs, pool or [], reserved, own_original_build)
     for i in items:
-        cls, text = item_status(m, i, state, profile, variants)
+        cls, text = item_status(m, i, state, profile, variants, switches, explicit)
         totals[cls] += 1
         smoke = profile == "smoke"
         if cls == RAN and i["kind"] in ("sweep", "drift"):
@@ -560,8 +576,13 @@ def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, 
             "label: %s" % with_parallel(label_for_scale(label_of(state), scale), jobs), ""]
     cols = ("no", "item", "group", "count", "would") + (("lane", "after") if sched and not sched["refused"] else ()) + ("leaves (under <DATA>)",)
     body = _table([tuple(str(c) for c in r) for r in rows], cols)
-    foot = ["", "%d items: %d to run (%d sweep runs), %d not run (environment not confirmed), %d not run (finding), %d not selected" % (
-        len(items), totals[RAN], runs_total, totals[NOT_RUN_ENV], totals[NOT_RUN_FINDING], totals[NOT_SELECTED])]
+    foot = ["", "%d items: %d to run (%d sweep runs), %d not run (environment not confirmed), %d not run (finding), %d not run (off by default), %d not selected" % (
+        len(items), totals[RAN], runs_total, totals[NOT_RUN_ENV], totals[NOT_RUN_FINDING], totals[NOT_RUN_OFF], totals[NOT_SELECTED])]
+    off = sorted({i["switch"] for i in items if item_status(m, i, state, profile, variants, switches, explicit)[0] == NOT_RUN_OFF})
+    for sw in off:
+        n = sum(1 for i in items if i.get("switch") == sw and item_status(m, i, state, profile, variants, switches, explicit)[0] == NOT_RUN_OFF)
+        foot.append("off by default: %d `%s` items are recorded `not run (off by default: %s)`; %s takes them (an item named with --item runs whatever its group)" % (
+            n, sw, SWITCHES[sw], SWITCHES[sw]))
     if scale == "quick":
         foot += ["quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override "
                  "(%g s, %g s warm-up, at most %d repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; "
@@ -571,7 +592,7 @@ def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, 
         foot += suite_schedule.foot_lines(sched)
         foot.append("parallel numbers are never results: items that run at the same time share the caches, the loopback, the memory bandwidth and the power budget "
                     "(every run of a lane is flagged parallel_override; a neighbour flag does not set a run aside in a lane)")
-    rc = root_commands_for(m, [i for i in items if item_status(m, i, state, profile, variants)[0] == NOT_RUN_ENV], state)
+    rc = root_commands_for(m, [i for i in items if item_status(m, i, state, profile, variants, switches, explicit)[0] == NOT_RUN_ENV], state)
     if rc:
         foot.append("root commands that would turn the skipped items on (the suite never runs them):")
         for s, enabled in rc:
@@ -612,6 +633,8 @@ def check_state(m, suite, files=None, items=None):
             rows.append((i["id"], "ran", str(st.get("runs", "")) if st.get("runs") is not None else "", ""))
         elif outcome in (NOT_RUN_ENV, NOT_RUN_FINDING):
             rows.append((i["id"], st.get("text", outcome), "", retake_command(i, suite.get("scale", "full"))))
+        elif outcome == NOT_RUN_OFF:
+            rows.append((i["id"], st.get("text", outcome), "", ""))   # one line under the table says how they are taken, not one per item
         elif outcome == NOT_SELECTED:
             rows.append((i["id"], "not selected", "", ""))
         elif outcome == INTERRUPTED:
@@ -631,6 +654,8 @@ def _category(outcome):
         return "not run (environment)"
     if outcome.startswith("not run (finding"):
         return "not run (finding)"
+    if outcome.startswith("not run (off by default"):
+        return "not run (off by default)"
     return outcome.split(" (")[0]
 
 
@@ -650,6 +675,13 @@ def format_check(m, suite, label, data_name, files=None, annotation_problems=(),
         foot.append("not run, with the command that takes it:")
         for r in notrun:
             foot.append("  %s: %s" % (r[0], r[3]))
+        foot.append("")
+    off = sorted({sw for i in (select(m, groups) if groups else m.items) for sw in [i.get("switch")] if sw and any(
+        r[0] == i["id"] and r[1].startswith("not run (off by default") for r in rows)})
+    for sw in off:
+        names = [r[0] for r in rows if r[1].startswith("not run (off by default") and m.item(r[0]).get("switch") == sw]
+        foot.append("off by default (%s): %s" % (SWITCHES[sw], ", ".join(names)))
+        foot.append("  %s; take them in this directory with `run --resume %s %s`" % (SWITCH_WHAT[sw], data_name, SWITCHES[sw]))
         foot.append("")
     if problems:
         foot.append("problems:")

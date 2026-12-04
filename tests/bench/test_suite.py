@@ -14,6 +14,8 @@ reads a clock or the speed of the machine.
   * the profile selection over synthetic runs (the point with the least headroom, a point a fixed job already profiles, a sweep without runs) and the
     auto job's execution; the profile items' takes
   * the real commands of the `build` item: each is a script that sets its own directory up, the counting build is made in a scratch directory twice
+  * the validation checks off by default: `plan` and `run` leave the seven out with an explicit outcome that `check` and the report accept, `--with-validate` takes them (new directory, resume),
+    an item named with `--item` runs without it, a group does not name its items, with `--jobs` the alone items drop out of the schedule
   * `--scale quick` (the sweeps with the runner's quick override, the profile jobs with their short windows, the validation checks as they are; the label, the name and the
     state file; the resume refusals; exclusive with the smoke profile; the plan's text)
   * `--jobs N` (items taken at the same time, each pinned to CPUs of its own): refused at the full scale and for fewer than one job; the lanes and the order by hand on a canned host and made-up
@@ -173,9 +175,12 @@ def test_smoke(tmp):
     check(d is not None and d.endswith("-smoke-1"), "the directory is named for the label, the commit and the smoke profile: %s" % d)
     st = fx.state(d)
     ran = sorted(k for k, v in st["items"].items() if v["outcome"] == sm.RAN)
-    want = ["build", "drift-end", "drift-start", "env-capture", "msgsize_iops", "profile-reqresp_open1", "reqresp_loss", "reqresp_outstanding_mtu9000", "validate-placement"]
-    check(ran == want, "the items with a smoke entry ran, no other: %s" % ran)
-    check(all(v["outcome"] == sm.NOT_SELECTED for k, v in st["items"].items() if k not in want), "every other item is `not selected`")
+    want = ["build", "drift-end", "drift-start", "env-capture", "msgsize_iops", "profile-reqresp_open1", "reqresp_loss", "reqresp_outstanding_mtu9000"]
+    check(ran == want, "the items with a smoke entry ran, but the validation check that is off by default: %s" % ran)
+    check(st["items"]["validate-placement"]["outcome"] == sm.NOT_RUN_OFF and st["items"]["validate-placement"]["text"] == "not run (off by default: --with-validate)",
+          "the smoke profile's validation check is `not run (off by default)`: %s" % st["items"]["validate-placement"])
+    check(all(v["outcome"] == sm.NOT_SELECTED for k, v in st["items"].items() if k not in want and k != "validate-placement"), "every other item is `not selected`")
+    check(st["switches"] == [], "the directory records no switch")
     check(st["label"] == "SMOKE: not results", "the label of a smoke run says so: %s" % st["label"])
     check(st["profile"] == "smoke" and st["build"]["dirty"] is False, "the state file records the profile and the tree")
     rc2, text = fx.check_cmd(d)
@@ -209,6 +214,14 @@ def test_smoke(tmp):
     open(fx.plog, "w").close()
     rc3, out3, _ = fx.go("run", "--resume", d, fake_runner=False, env=fx.env(fake_proc=False))
     check(rc3 == 0 and " start (" not in out3 and open(fx.plog).read() == "", "a second run over a finished directory starts nothing (exit %d)" % rc3)
+    # a resume with --with-validate takes the validation check that was off, and only it
+    rcv, outv, errv = fx.go("run", "--resume", d, "--with-validate", fake_runner=False, env=fx.env(fake_proc=False))
+    stv = fx.state(d)
+    check(rcv == 0 and outv.count(" start (") == 1 and "validate-placement" in outv.split(" start (")[0].splitlines()[-1] and stv["items"]["validate-placement"]["outcome"] == sm.RAN
+          and stv["switches"] == ["validate"], "a resume with --with-validate takes the validation check that was off and nothing else (exit %d): %s" % (rcv, (outv + errv)[-300:]))
+    rcw, outw, _ = fx.go("run", "--resume", d, fake_runner=False, env=fx.env(fake_proc=False))
+    check(rcw == 0 and " start (" not in outw and fx.state(d)["switches"] == ["validate"], "a resume without the flag keeps the switch and starts nothing (exit %d)" % rcw)
+    check(fx.check_cmd(d)[0] == 0, "check accepts the directory with the validation taken")
     # --redo takes an item again: its runs go to aside/
     before = st["items"]["msgsize_iops"]["run_folders"]
     rc4, out4, _ = fx.go("run", "--resume", d, "--redo", "msgsize_iops", "--runner-arg=--no-record", fake_runner=False, env=fx.env(fake_proc=False))
@@ -349,6 +362,89 @@ def test_interrupt_command(tmp):
     st = fx.state()["items"]
     check(p.returncode == 130 and st["validate-placement"]["outcome"] == sm.INTERRUPTED and "msgsize_iops" not in st,
           "SIGINT to the group of a parallel run: exit 130, the item `interrupted`, nothing after it taken (exit %s): %s" % (p.returncode, {k: v["outcome"] for k, v in st.items()}))
+
+
+def plan_rows(out):
+    return {l.split()[1]: l for l in out.splitlines() if l.split() and l.split()[0].isdigit()}
+
+
+def test_validate_switch(tmp):
+    """The validation checks are off by default: `plan` and `run` leave the seven out with an explicit outcome `check` and the report accept; `--with-validate` takes them (in a new
+    directory and in a resume); an item named with `--item` runs without it, a `--group` does not name its items; with the checks off the items that run alone drop out of the
+    schedule of `--jobs`."""
+    m = sm.load()
+    names = [i["id"] for i in m.items if i["kind"] == "validate"]
+    off = "not run (off by default: --with-validate)"
+    check(len(names) == 7 and all(m.item(n).get("switch") == "validate" for n in names), "the seven validation items carry the switch in the manifest: %s" % names)
+    fx = Fix(tmp, "vsw")
+    rc, out, err = fx.go("plan", "--group", "env")
+    rows = plan_rows(out)
+    check(rc == 0 and all(off in rows[n] for n in names) and "7 not run (off by default)" in out and "6 to run" in out, "plan leaves the seven out with the outcome (exit %d): %s" % (rc, out[-600:]))
+    check("--with-validate takes them" in out, "plan says what takes them")
+    rc, out, _ = fx.go("plan", "--group", "env", "--with-validate")
+    rows = plan_rows(out)
+    check(rc == 0 and all(off not in rows[n] and rows[n].split()[4] == "run" for n in names) and "13 to run" in out and "0 not run (off by default)" in out, "plan --with-validate takes them")
+    rc, out, _ = fx.go("plan", "--item", "validate-loss,msgsize_iops")
+    rows = plan_rows(out)
+    check(rc == 0 and off not in out and rows["validate-loss"].split()[4] == "run", "plan --item names a check: it runs without the switch")
+    rc, out, _ = fx.go("plan", "--profile", "smoke")
+    check(rc == 0 and off in plan_rows(out)["validate-placement"], "the smoke profile's check is off too")
+    rc, out, _ = fx.go("plan", "--profile", "smoke", "--with-validate")
+    check(rc == 0 and plan_rows(out)["validate-placement"].split()[4] == "run" and "validate-netem" in plan_rows(out) and "not selected (smoke)" in plan_rows(out)["validate-netem"],
+          "--with-validate in the smoke profile takes the one check that has a smoke entry")
+    # --jobs: the checks that are off are not in the schedule (they run alone: every one would hold the others back)
+    rc, out, err = fx.go("plan", "--group", "env", "--scale", "quick", "--jobs", "2")
+    if rc == 0:
+        rc2, out2, _ = fx.go("plan", "--group", "env", "--scale", "quick", "--jobs", "2", "--with-validate")
+        n_off = re.search(r"(\d+) items run alone", out), re.search(r"(\d+) items run alone", out2)
+        check(rc2 == 0 and n_off[0] and n_off[1] and int(n_off[1].group(1)) - int(n_off[0].group(1)) == 7, "with the checks off seven alone items drop out of the schedule: %s" % [x and x.group(0) for x in n_off])
+    else:
+        print("SKIPPED (the schedule of the checks): --jobs 2 is refused on this host: %s" % err.strip()[:100])
+    pool, reserved = suite_schedule_example()
+    t_off = sm.format_plan(m, sm.EXAMPLE_STATE, groups=["env"], scale="quick", jobs=4, pool=pool, reserved=reserved)
+    t_on = sm.format_plan(m, sm.EXAMPLE_STATE, groups=["env"], scale="quick", jobs=4, pool=pool, reserved=reserved, switches=("validate",))
+    check("4 items run alone" in t_off and "11 items run alone" in t_on and "2 in a lane" in t_off and "2 in a lane" in t_on, "on the canned host: 4 items alone with the checks off, 11 with them, two in lanes either way")
+    # run: a group does not name its items; the outcome is recorded, check and the report accept it, a resume with the switch takes them
+    rc, out, err = fx.go("run", "--group", "env")
+    d = fx.data()
+    st = fx.state(d)["items"]
+    check(rc == 0 and all(st[n]["outcome"] == sm.NOT_RUN_OFF and st[n]["text"] == off for n in names), "run --group env records the seven as off (exit %d): %s" % (rc, {n: st[n]["outcome"] for n in names}))
+    check(all("%s %s" % (n, off) in re.sub(r" +", " ", out) for n in names), "the run says so, once per item")
+    check(not os.path.exists(os.path.join(d, "validate")), "no check was started")
+    check(fx.state(d)["switches"] == [], "no switch is recorded")
+    rc2, text = fx.check_cmd(d)
+    check(rc2 == 0 and text.count(off) == 7 and "7 not run (off by default)" in text and "run --resume %s --with-validate" % d in text and text.rstrip().endswith("check: ok, exit 0"),
+          "check accepts the directory, lists the seven and says how they are taken (exit %d): %s" % (rc2, text[-500:]))
+    rc3, text3 = fx.check_cmd(d, "--complete")
+    check(rc3 == 1 and "INCOMPLETE validate-loss" in text3, "check --complete wants them (exit %d)" % rc3)
+    rc4, out4, err4 = fx.go_report(d)
+    check(rc4 == 0 and "check of the data directory: ok" in out4 and "not taken" in open(os.path.join(d, "report", "sections", "state.md")).read(), "the report is written, its check ok, and the state section says the validation was not taken (exit %d): %s" % (rc4, (out4 + err4)[-300:]))
+    rc5, out5, err5 = fx.go("run", "--resume", d, "--group", "env", "--with-validate")
+    st = fx.state(d)
+    check(rc5 == 0 and all(st["items"][n]["outcome"] == sm.RAN for n in names) and st["switches"] == ["validate"] and fx.check_cmd(d)[0] == 0 and fx.check_cmd(d, "--complete")[0] == 0,
+          "a resume with --with-validate takes the seven and `check --complete` is satisfied (exit %d): %s" % (rc5, (out5 + err5)[-300:]))
+    # run --with-validate in a new directory; and an item named runs without it
+    fx2 = Fix(tmp, "vsw2")
+    rc, out, _ = fx2.go("run", "--item", "validate-loss,validate-noise,msgsize_iops")
+    st = fx2.state()["items"]
+    check(rc == 0 and st["validate-loss"]["outcome"] == sm.RAN and st["validate-noise"]["outcome"] == sm.RAN and st["msgsize_iops"]["outcome"] == sm.RAN, "--item takes the checks it names without the switch (exit %d)" % rc)
+    check(fx2.state()["switches"] == [], "a named item records no switch")
+    fx3 = Fix(tmp, "vsw3")
+    rc, out, _ = fx3.go("run", "--group", "env", "--with-validate")
+    st = fx3.state()
+    check(rc == 0 and all(st["items"][n]["outcome"] == sm.RAN for n in names) and st["switches"] == ["validate"], "run --with-validate takes the seven and records the switch (exit %d)" % rc)
+    # a directory of the older manifest is refused for a resume
+    doc = fx3.state()
+    doc["manifest_hash"] = "0" * 64
+    with open(os.path.join(fx3.data(), "suite.json"), "w") as f:
+        json.dump(doc, f)
+    rc, out, err = fx3.go("run", "--resume", fx3.data())
+    check(rc == 2 and "manifest" in err, "a directory taken with another manifest is refused for a resume (exit %d)" % rc)
+
+
+def suite_schedule_example():
+    from lib import suite_schedule
+    return suite_schedule.example_cores()
 
 
 def test_failure(tmp):
@@ -617,7 +713,7 @@ def test_quick_scale(tmp):
     m = sm.load()
     pick = ("msgsize_iops", "drift-start", "validate-loss", "profile-reqresp_open1", "build", "env-capture")
     # plan: the scale in the head, the label, how each item is shortened, the quick run counts
-    rc, out, err = fx.go("plan", "--scale", "quick")
+    rc, out, err = fx.go("plan", "--scale", "quick", "--with-validate")
     lines = out.splitlines()
     check(rc == 0 and "scale quick" in lines[0] and lines[1].startswith("label: QUICK SCALE: not results"), "plan names the scale and carries the label: %s" % lines[:2])
     row = {l.split()[1]: l for l in lines if l.split() and l.split()[0].isdigit()}
@@ -1023,7 +1119,7 @@ def main():
         return 0
     base = os.environ.get("TMPDIR")
     with tempfile.TemporaryDirectory(prefix="bench_suite_test_", dir=base) as tmp:
-        for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_interrupt_command, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
+        for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_interrupt_command, test_validate_switch, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
                   test_check_texts, test_build_item, test_quick_scale, test_schedule_pure, test_data_lock, test_jobs_refusals_and_plan, test_parallel_run,
                   test_parallel_interrupt):
             t(tmp)

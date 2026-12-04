@@ -102,6 +102,8 @@ def test_manifest(tmp):
     check(has(e, "selects no run"), "a selection of no run is found: %s" % e)
     e = errors_of(mutated(tmp, "skip", 'skip = "F-020"', 'skip = "raw UDP"'))
     check(has(e, "skip names a finding"), "a skip that is no finding id is found: %s" % e)
+    e = errors_of(mutated(tmp, "switch", 'check = "loss"\nswitch = "validate"', 'check = "loss"\nswitch = "validat"'))
+    check(has(e, "switch 'validat' is not one of"), "an unknown switch is found: %s" % e)
     e = errors_of(mutated(tmp, "need", 'needs = ["offload"]', 'needs = ["offlod"]'))
     check(has(e, "neither a root_step nor a capability"), "an undefined need is found: %s" % e)
     e = errors_of(mutated(tmp, "group", 'group = "mdp-recovery"', 'group = "recovery"'))
@@ -162,6 +164,11 @@ def test_state(tmp):
     check(sm.item_status(m, m.item("env-capture"), st, profile="smoke")[0] == sm.RAN, "an item with a smoke entry runs in smoke")
     check(sm.item_status(m, m.item("msgsize_iops"), st, variants=["unoptimized"])[0] == sm.RAN and
           sm.item_status(m, m.item("tcp_buffer_iops"), st, variants=["unoptimized"])[0] == sm.NOT_SELECTED, "the variants filter selects the items that have one")
+    vl = m.item("validate-loss")
+    check(vl.get("switch") == "validate" and sm.item_status(m, vl, st) == (sm.NOT_RUN_OFF, "not run (off by default: --with-validate)"), "a validation check is off by default, with its outcome and the flag that takes it")
+    check(sm.item_status(m, vl, st, switches={"validate"})[0] == sm.RAN and sm.item_status(m, vl, st, explicit={"validate-loss"})[0] == sm.RAN
+          and sm.item_status(m, vl, st, explicit={"validate-noise"})[0] == sm.NOT_RUN_OFF, "the switch takes it, and so does naming it; naming another does not")
+    check(sm.NOT_RUN_OFF in sm.ACCEPTED and sm.item_status(m, vl, st, profile="smoke")[0] == sm.NOT_SELECTED, "the outcome is accepted by check; an item without a smoke entry is not selected first")
     text = sm.format_plan(m, st, groups=["mdp-loss"])
     check("not run (environment not confirmed: netns-1500)" in text and "sudo tools/env/netns.sh --mtu 1500 up" in text, "plan names the skipped items and the root command")
     check(text == sm.format_plan(m, st, groups=["mdp-loss"]), "plan is deterministic")

@@ -30,8 +30,8 @@ The suite never runs a root command and never changes the host (it prints the co
 | Subcommand | Does | Reads | Writes | Exit status |
 | --- | --- | --- | --- | --- |
 | `preflight` | reads (never changes) the state: mains power, platform profile, governor of the pinned CPUs, turbo, load, free disk under `runs/`, `kernel.perf_event_paranoid`, the programs (`perf`, `strace`, `iperf`, `taskset`, `setpriv`, `ip`, `tc`, `ethtool`), the build, the tree; for each item that `needs` a root step, the same read-back the runner makes (`run.py SWEEP --dry-run --read-back` on one run of the item's selection: it runs the read-only `check` commands of `tools/env` and prints "would be REFUSED" with the failing check; a need is met when no item that needs it would be refused; `perf` is the program and `kernel.perf_event_paranoid` at 2 or below, `perf-kernel` the sysctl at 1 or below); prints it, the label every number will carry (`results` or `orientation only, profile=<p>, governor=<g>`) and the root commands that would turn skipped items on | host | stdout (`<DATA>/preflight.json` and `.txt` when a directory is given) | 0 state read, whatever it is; 2 something that must be readable is not (no `/sys`) |
-| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--scale full\|quick] [--jobs N] [--variants V,..]` | the ordered items with their run counts (from the sweep files), what each would do on this host (`run`, `not run (environment not confirmed: <need>)`, `not run (finding F-nnn)`, `not selected`), what each leaves; the totals; no times; with `--jobs N` also the lanes and, per item, the lane or `alone` and what it waits for (section 11) | manifest, sweep files, preflight | stdout | 0; 2 the manifest is invalid |
-| `run [--resume DATA] [--profile full\|smoke] [--scale full\|quick] [--jobs N] [--variants V,..] [--group G,..] [--item ID,..] [--label NAME] [--peer P] [--bench-dir D] [--build-dir D] [--allow-dirty] [--redo ITEM,..] [--include-skipped ITEM,..]` | the collection phase | manifest, host | `<DATA>/` (section 4) | 0 no item failed (not-run items are outcomes, listed at the end); 1 at least one item failed after its retries; 2 refused to start (invalid manifest, dirty tree without `--allow-dirty`, a resume whose directory does not match, a build that failed); 130 interrupted (the state is saved; resume) |
+| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--scale full\|quick] [--jobs N] [--with-validate] [--variants V,..]` | the ordered items with their run counts (from the sweep files), what each would do on this host (`run`, `not run (environment not confirmed: <need>)`, `not run (finding F-nnn)`, `not selected`), what each leaves; the totals; no times; with `--jobs N` also the lanes and, per item, the lane or `alone` and what it waits for (section 11) | manifest, sweep files, preflight | stdout | 0; 2 the manifest is invalid |
+| `run [--resume DATA] [--profile full\|smoke] [--scale full\|quick] [--jobs N] [--with-validate] [--variants V,..] [--group G,..] [--item ID,..] [--label NAME] [--peer P] [--bench-dir D] [--build-dir D] [--allow-dirty] [--redo ITEM,..] [--include-skipped ITEM,..]` | the collection phase | manifest, host | `<DATA>/` (section 4) | 0 no item failed (not-run items are outcomes, listed at the end); 1 at least one item failed after its retries; 2 refused to start (invalid manifest, dirty tree without `--allow-dirty`, a resume whose directory does not match, a build that failed); 130 interrupted (the state is saved; resume) |
 | `report DATA [--out DIR] [--check]` | the processing phase: runs `check` first and prints its verdict at the top of the report, then the readers and the report scripts of the `[[derive]]` entries | `<DATA>/` only | `<DATA>/report/`; with `--check` nothing: it makes the report in memory and compares byte for byte | 0 written (or identical); 1 `--check` differs; 2 not a data directory |
 | `check DATA [--complete] [--group G,..]` | every item has data or an explicit outcome; no silent gap (section 5; example below) | `<DATA>/`, manifest, annotations | stdout | 0 every item is `ran`, `not run (...)` with its command, or `not selected`, and every annotation shown is current; 1 a problem (`FAILED`, `GAP`, `DATA`, `MANIFEST`, `ANNOTATION`); 2 not a data directory. `--complete` also fails on `not run` items |
 | `compare A B [--out FILE] [--across-states]` | two result sets side by side: the deltas against the noise bound (what P5 and P6 re-use; S13 compares the suite with the manual baseline with it) | A, B | stdout or `FILE` | 0 every common point is inside the bound; 1 at least one is outside; 2 an input is not a result set |
@@ -49,7 +49,7 @@ larger point bound `noise.json` lists); the output names both labels, and a poin
 
 | Table | Holds |
 | --- | --- |
-| `[[item]]` | the collection items, **in run order**. `kind`: `build`, `env` (read-only captures, each a shell command and a name), `validate` (one check of `validate.py`), `sweep` and `drift` (`runs`: sweep, runner `--only` tokens, `dir`, `tag`), `probe` (a tool whose output is a file), `profile` (`job`, `takes`, optional `name`, `cpus`, `short`). Common: `id`, `group` (`env`, `baseline`, `mdp-size`, `mdp-loss`, `mdp-load`, `mdp-scale`, `mdp-recovery`, `profile`), `stages`, `needs`, `sections`, `smoke`, `skip`, `note` |
+| `[[item]]` | the collection items, **in run order**. `kind`: `build`, `env` (read-only captures, each a shell command and a name), `validate` (one check of `validate.py`), `sweep` and `drift` (`runs`: sweep, runner `--only` tokens, `dir`, `tag`), `probe` (a tool whose output is a file), `profile` (`job`, `takes`, optional `name`, `cpus`, `short`). Common: `id`, `group` (`env`, `baseline`, `mdp-size`, `mdp-loss`, `mdp-load`, `mdp-scale`, `mdp-recovery`, `profile`), `stages`, `needs`, `sections`, `smoke`, `skip`, `switch`, `note` |
 | `[[root_step]]` | what the owner runs as root, the ledger rows, what it enables; `needs` of an item names one |
 | `[[out]]` | what is not in the suite, why, the command by hand |
 | `[[derive]]` | the report phase: a reader or maker, its arguments (`{D}` `<DATA>/runs`, `{P}` `<DATA>/profiles`, `{N}` `<DATA>/noise`, `{R}` `<DATA>/report`), the sweeps it reads, the section it feeds, `new` for a reader not written yet |
@@ -96,7 +96,7 @@ report/                    processing phase (section 6)
 ```
 
 `suite.json`: `schema`, `manifest_hash`, `profile` (`full` or `smoke`), `scale` (`full` or `quick`; each item of a quick directory also records `shortened`), `jobs`, `jobs_requested`, `lanes`, `lane_cores` (section 11; each item of a parallel directory also records `lane` and `cpus`), `variants`, `label`, `build_label`, `runner_args` (the programs and options the directory was started with: a resume takes them from here), `build` (`commit`, `dirty`, `compiler`, `flags`, the `mdp_peer` and baseline paths, `reference` commit when the tree is the frozen baseline), `preflight` (the state read and the label), `started` and `finished`
-(clock readings: recorded, never decided on), and per item `outcome` (`ran`, `failed`, `not run (environment not confirmed)`, `not run (finding)`, `not selected`), `text`, `attempts`, `exit`, `started`, `ended`, `runs` (count), `run_folders`, `load_seen` (the load average and the busy share of the pinned CPUs at the start of the item: recorded, the runner flags a neighbour per run), `aside` (the runs set aside and why), `flagged` (runs still flagged after the retake: the report leaves them out). An item that was running when the suite was stopped by an interrupt is `interrupted` in the file, one that was running when the suite was killed (SIGKILL, a crash) is `running`: `check` calls either a problem (`GAP`) and a resume takes it again. The env captures of the host that exit non-zero (a program the host lacks) are recorded in their files and in the item's `text`; they do not fail the item.
+(clock readings: recorded, never decided on), and per item `outcome` (`ran`, `failed`, `not run (environment not confirmed)`, `not run (finding)`, `not run (off by default)`, `not selected`, `interrupted`), `text`, `attempts`, `exit`, `started`, `ended`, `runs` (count), `run_folders`, `load_seen` (the load average and the busy share of the pinned CPUs at the start of the item: recorded, the runner flags a neighbour per run), `aside` (the runs set aside and why), `flagged` (runs still flagged after the retake: the report leaves them out). An item that was running when the suite was stopped by an interrupt is `interrupted` in the file, one that was running when the suite was killed (SIGKILL, a crash) is `running`: `check` calls either a problem (`GAP`) and a resume takes it again. The env captures of the host that exit non-zero (a program the host lacks) are recorded in their files and in the item's `text`; they do not fail the item.
 
 Guarantees: **sequential** (one item at a time; with `--jobs`, section 11, items that do not depend on each other run at the same time, in lanes of their own CPUs); **resumable** (`run --resume DATA` skips `ran`, retries `failed` and re-reads the state of `not run (environment...)` items; a second `run` over a finished directory does nothing, exit 0);
 **a failed item is recorded and the suite goes on**: an item that exits with failure is run once more (`retries`, the runner retakes a failed run: F-029), then recorded `failed` (exit 1 at the end); **a flagged run is set aside once and retaken**
@@ -112,7 +112,7 @@ The host of the examples is canned state (mains power, profile `balanced`, gover
 
 <!-- generated:begin plan-example -->
 ```
-suite p4-baseline  manifest 1dd08d6bd141  profile full
+suite p4-baseline  manifest 702af75cfc18  profile full
 label: orientation only, profile=balanced, governor=powersave
 
 no  item                           group     count     would                                            leaves (under <DATA>)
@@ -128,7 +128,7 @@ no  item                           group     count     would                    
 60  reqresp_loss_netns             mdp-loss  runs 40   not run (environment not confirmed: netns-1500)  runs/<sweep>/<run>/
 61  loss_wide_netns                mdp-loss  runs 180  not run (environment not confirmed: netns-1500)  runs/<sweep>/<run>/
 
-11 items: 7 to run (195 sweep runs), 3 not run (environment not confirmed), 1 not run (finding), 0 not selected
+11 items: 7 to run (195 sweep runs), 3 not run (environment not confirmed), 1 not run (finding), 0 not run (off by default), 0 not selected
 root commands that would turn the skipped items on (the suite never runs them):
   sudo tools/env/netns.sh --mtu 1500 up  [O-067]  enables 3 items
 ```
@@ -138,33 +138,34 @@ root commands that would turn the skipped items on (the suite never runs them):
 
 <!-- generated:begin plan-smoke-example -->
 ```
-suite p4-baseline  manifest 1dd08d6bd141  profile smoke
+suite p4-baseline  manifest 702af75cfc18  profile smoke
 label: orientation only, profile=balanced, governor=powersave
 
-no   item                group     count        would                 leaves (under <DATA>)
-1    build               env       builds 3     run                   build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
-2    env-capture         env       captures 12  run                   env/*.txt (12 captures)
-3    validate-placement  env       -            run                   validate/placement.txt, validate/runs/
-4    validate-netem      env       -            not selected (smoke)  validate/netem.txt, validate/runs/
-5    validate-loss       env       -            not selected (smoke)  validate/loss.txt, validate/runs/
-6    validate-calibrate  env       -            not selected (smoke)  validate/calibrate.txt, validate/runs/
-7    validate-warmup     env       -            not selected (smoke)  validate/warmup.txt, validate/runs/
-8    validate-repro      env       -            not selected (smoke)  validate/repro.txt, validate/runs/
-9    validate-noise      env       -            not selected (smoke)  validate/noise.txt, validate/runs/
-10   drift-start         env       runs 1       run                   drift/start/<sweep>/<run>/
-11   msgsize_iops        baseline  runs 1       run                   runs/<sweep>/<run>/
-12   msgsize_bulk        baseline  runs 40      not selected (smoke)  runs/<sweep>/<run>/
-15   noise-take-b        env       runs 140     not selected (smoke)  noise/take-b/<sweep>/<run>/
-16   noise-take-c        env       runs 105     not selected (smoke)  noise/take-c/<sweep>/<run>/
-17   msgsize_bulk_large  baseline  runs 45      not selected (smoke)  runs/<sweep>/<run>/
-18   tcp_buffer_iops     baseline  runs 25      not selected (smoke)  runs/<sweep>/<run>/
-65   offload_iops        baseline  runs 30      not selected (smoke)  runs/<sweep>/<run>/
-66   reqresp_offload     baseline  runs 30      not selected (smoke)  runs/<sweep>/<run>/
-67   sockbuf_iops        baseline  runs 60      not selected (smoke)  runs/<sweep>/<run>/
-68   reqresp_sockbuf     baseline  runs 40      not selected (smoke)  runs/<sweep>/<run>/
-102  drift-end           env       runs 1       run                   drift/end/<sweep>/<run>/
+no   item                group     count        would                                      leaves (under <DATA>)
+1    build               env       builds 3     run                                        build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
+2    env-capture         env       captures 12  run                                        env/*.txt (12 captures)
+3    validate-placement  env       -            not run (off by default: --with-validate)  validate/placement.txt, validate/runs/
+4    validate-netem      env       -            not selected (smoke)                       validate/netem.txt, validate/runs/
+5    validate-loss       env       -            not selected (smoke)                       validate/loss.txt, validate/runs/
+6    validate-calibrate  env       -            not selected (smoke)                       validate/calibrate.txt, validate/runs/
+7    validate-warmup     env       -            not selected (smoke)                       validate/warmup.txt, validate/runs/
+8    validate-repro      env       -            not selected (smoke)                       validate/repro.txt, validate/runs/
+9    validate-noise      env       -            not selected (smoke)                       validate/noise.txt, validate/runs/
+10   drift-start         env       runs 1       run                                        drift/start/<sweep>/<run>/
+11   msgsize_iops        baseline  runs 1       run                                        runs/<sweep>/<run>/
+12   msgsize_bulk        baseline  runs 40      not selected (smoke)                       runs/<sweep>/<run>/
+15   noise-take-b        env       runs 140     not selected (smoke)                       noise/take-b/<sweep>/<run>/
+16   noise-take-c        env       runs 105     not selected (smoke)                       noise/take-c/<sweep>/<run>/
+17   msgsize_bulk_large  baseline  runs 45      not selected (smoke)                       runs/<sweep>/<run>/
+18   tcp_buffer_iops     baseline  runs 25      not selected (smoke)                       runs/<sweep>/<run>/
+65   offload_iops        baseline  runs 30      not selected (smoke)                       runs/<sweep>/<run>/
+66   reqresp_offload     baseline  runs 30      not selected (smoke)                       runs/<sweep>/<run>/
+67   sockbuf_iops        baseline  runs 60      not selected (smoke)                       runs/<sweep>/<run>/
+68   reqresp_sockbuf     baseline  runs 40      not selected (smoke)                       runs/<sweep>/<run>/
+102  drift-end           env       runs 1       run                                        drift/end/<sweep>/<run>/
 
-21 items: 6 to run (3 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 15 not selected
+21 items: 5 to run (3 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 1 not run (off by default), 15 not selected
+off by default: 1 `validate` items are recorded `not run (off by default: --with-validate)`; --with-validate takes them (an item named with --item runs whatever its group)
 ```
 <!-- generated:end plan-smoke-example -->
 
@@ -172,7 +173,7 @@ no   item                group     count        would                 leaves (un
 
 <!-- generated:begin check-example -->
 ```
-check runs/suite-unoptimized-5ad1091fd181-1  manifest 1dd08d6bd141 (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
+check runs/suite-unoptimized-5ad1091fd181-1  manifest 702af75cfc18 (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
 
 item                           outcome                                          runs
 reqresp_loss                   ran                                              20
@@ -276,25 +277,26 @@ on their build and `compare` the two directories (the baselines' rows are not ta
 
 <!-- generated:begin plan-quick-example -->
 ```
-suite p4-baseline  manifest 1dd08d6bd141  profile full  scale quick
+suite p4-baseline  manifest 702af75cfc18  profile full  scale quick
 label: QUICK SCALE: not results; orientation only, profile=balanced, governor=powersave
 
-no   item                group  count        would                    leaves (under <DATA>)
-1    build               env    builds 3     run, nothing to shorten  build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
-2    env-capture         env    captures 12  run, nothing to shorten  env/*.txt (12 captures)
-3    validate-placement  env    -            run, not shortened       validate/placement.txt, validate/runs/
-4    validate-netem      env    -            run, not shortened       validate/netem.txt, validate/runs/
-5    validate-loss       env    -            run, not shortened       validate/loss.txt, validate/runs/
-6    validate-calibrate  env    -            run, not shortened       validate/calibrate.txt, validate/runs/
-7    validate-warmup     env    -            run, not shortened       validate/warmup.txt, validate/runs/
-8    validate-repro      env    -            run, not shortened       validate/repro.txt, validate/runs/
-9    validate-noise      env    -            run, not shortened       validate/noise.txt, validate/runs/
-10   drift-start         env    runs 6       run, quick               drift/start/<sweep>/<run>/
-15   noise-take-b        env    runs 84      run, quick               noise/take-b/<sweep>/<run>/
-16   noise-take-c        env    runs 63      run, quick               noise/take-c/<sweep>/<run>/
-102  drift-end           env    runs 6       run, quick               drift/end/<sweep>/<run>/
+no   item                group  count        would                                      leaves (under <DATA>)
+1    build               env    builds 3     run, nothing to shorten                    build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
+2    env-capture         env    captures 12  run, nothing to shorten                    env/*.txt (12 captures)
+3    validate-placement  env    -            not run (off by default: --with-validate)  validate/placement.txt, validate/runs/
+4    validate-netem      env    -            not run (off by default: --with-validate)  validate/netem.txt, validate/runs/
+5    validate-loss       env    -            not run (off by default: --with-validate)  validate/loss.txt, validate/runs/
+6    validate-calibrate  env    -            not run (off by default: --with-validate)  validate/calibrate.txt, validate/runs/
+7    validate-warmup     env    -            not run (off by default: --with-validate)  validate/warmup.txt, validate/runs/
+8    validate-repro      env    -            not run (off by default: --with-validate)  validate/repro.txt, validate/runs/
+9    validate-noise      env    -            not run (off by default: --with-validate)  validate/noise.txt, validate/runs/
+10   drift-start         env    runs 6       run, quick                                 drift/start/<sweep>/<run>/
+15   noise-take-b        env    runs 84      run, quick                                 noise/take-b/<sweep>/<run>/
+16   noise-take-c        env    runs 63      run, quick                                 noise/take-c/<sweep>/<run>/
+102  drift-end           env    runs 6       run, quick                                 drift/end/<sweep>/<run>/
 
-13 items: 13 to run (159 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 0 not selected
+13 items: 6 to run (159 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 7 not run (off by default), 0 not selected
+off by default: 7 `validate` items are recorded `not run (off by default: --with-validate)`; --with-validate takes them (an item named with --item runs whatever its group)
 quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override (3 s, 1 s warm-up, at most 3 repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
 the noise bound is not derived from quick takes (the report says so)
 ```
@@ -328,7 +330,7 @@ The owner's word (R-30): "can we add flag to parallellize benchmarks when --scal
 
 **Lanes: CPUs of their own, without a change of either tool.** `Runner.__init__` takes `allowed = os.sched_getaffinity(0)`, `hostenv.choose_cpus(n, allowed)` picks a run's CPUs and the runner's own CPU from it (an `unrestricted` budget is `len(allowed)`), and `profile.py` calls `choose_cpus(n)` which reads the same mask; every child is started under `taskset -c` of those CPUs (`procs.prefix`). So an item started as `taskset -c LANE <command>` is confined to its lane, and every pinning the tools make happens inside it. The lanes are dealt by `suite_schedule.host_cores` and `make_lanes` from the host's physical cores (the hardware threads of a core stay together), in the order `choose_cpus` prefers them (the performance cores of a hybrid processor first), round robin, so each lane has the same mix of core types; **the core of CPU 0 is in no lane** (interrupts land there; the suite itself runs there). An item needs `budget + 1` cores of a lane (its CPU budget and the runner's CPU, as `choose_cpus` gives it; a budget of `unrestricted` needs them all). `N` is capped to `min(N, pool // smallest need of an item that can run in a lane)` and the lanes are `pool // N` cores wide; fewer than two lanes is refused (exit 2) with the numbers. `plan` says both.
 
-**What runs alone** (nothing else runs while it does): the kinds that look at the whole host (`build`, `env`, `validate`, `probe`, `drift`: the validation checks judge bounds on the whole host and the guard's two ends are taken on an idle one, so they run as in a sequential run), an item that `needs` a root step (the namespaces, the offloads, the socket buffers, a second host: shared host state, never parallel), an item that needs more cores than a lane has, and an item that would build the original itself. Everything else (`sweep`, `profile`) runs in a lane.
+**What runs alone** (nothing else runs while it does): the kinds that look at the whole host (`build`, `env`, `validate`, `probe`, `drift`: the validation checks judge bounds on the whole host and the guard's two ends are taken on an idle one, so they run as in a sequential run) (a validation check that is off is not scheduled at all: section 12), an item that `needs` a root step (the namespaces, the offloads, the socket buffers, a second host: shared host state, never parallel), an item that needs more cores than a lane has, and an item that would build the original itself. Everything else (`sweep`, `profile`) runs in a lane.
 
 **Order only where it matters.** An item that runs alone waits for every item before it and holds back every item after it; an item in a lane waits for the last alone item before it, for an earlier item of the same sweep (the same runs folder, and a noise take after its reference take), and a profile job for every earlier sweep (the selection rule reads their data: it is made, as in a sequential run, when every item before the first profile job has ended, and the `auto-` jobs it adds are scheduled like the others). So `build` and `env-capture` come first, `drift-start` before every sweep, `drift-end` after everything, and a manifest order that does not matter is not kept. A failed item does not stop the others (as in a sequential run); the exit status and `check` are unchanged.
 
@@ -351,7 +353,7 @@ The owner's word (R-30): "can we add flag to parallellize benchmarks when --scal
 
 <!-- generated:begin plan-jobs-example -->
 ```
-suite p4-baseline  manifest 1dd08d6bd141  profile full  scale quick  jobs 4
+suite p4-baseline  manifest 702af75cfc18  profile full  scale quick  jobs 4
 label: QUICK SCALE: not results; PARALLEL x4: not results; orientation only, profile=balanced, governor=powersave
 
 no   item                       group      count     would                                            lane                                   after                                  leaves (under <DATA>)
@@ -373,7 +375,7 @@ no   item                       group      count     would                      
 77   profile-reqresp_cores4     profile    takes 3   run, windows                                     lane (5 cores)                         eviction-probe, every sweep before it  profiles/reqresp_cores4/ (raw/, summary.txt, profile.json, .r2 .r3)
 102  drift-end                  env        runs 6    run, quick                                       alone: guard end: idle host            every item before it                   drift/end/<sweep>/<run>/
 
-17 items: 15 to run (366 sweep runs), 1 not run (environment not confirmed), 1 not run (finding), 0 not selected
+17 items: 15 to run (366 sweep runs), 1 not run (environment not confirmed), 1 not run (finding), 0 not run (off by default), 0 not selected
 quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override (3 s, 1 s warm-up, at most 3 repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
 the noise bound is not derived from quick takes (the report says so)
 jobs 4: 4 lanes of 5 cores each (20 of the 23 cores a lane may take; the core of CPUs 0,1 is left out: interrupts and the suite itself)
@@ -392,3 +394,111 @@ root commands that would turn the skipped items on (the suite never runs them):
 <!-- generated:end plan-jobs-example -->
 
 Defaults taken (ledger O-123): the validation checks, the probe and the drift guard run alone; a neighbour flag does not set a run aside in a lane; a resume must keep the directory's `jobs`; `--jobs` is refused when the programs are not built before. What no test of the gate can prove, and a real run shows: how many seconds `--jobs N` saves (the guide gives the one measured, with its command).
+
+## 12. The validation checks are off by default (R-31)
+
+The owner's word (R-31): "disable validata-* items by default in `all`; you have run them already and verified they work, right?". The seven `validate-*` items (group `env`, kind `validate`: `placement`, `netem`, `loss`, `calibrate`, `warmup`, `repro`, `noise`) are not taken unless asked for. The decisions, each from the code it relies on:
+
+**The manifest carries it.** Each of the seven items has `switch = "validate"` in [tools/bench/suite.toml](../../../tools/bench/suite.toml); `suite_manifest.SWITCHES` maps a switch to its flag (`--with-validate`, of `plan`, `preflight`, `run` and `all`) and the manifest check refuses a switch it does not know. `suite_manifest.item_status` is the one place that decides: an item whose switch is not on, and that was not named, is `not run (off by default: --with-validate)`. The manifest hash changes with the keys, so a data directory taken with the older manifest is refused for `run --resume` (`manifest A, now B`, exit 2) and `check` says `MANIFEST ... DIFFERS` for it: take a new directory.
+
+**The outcome is explicit and accepted.** It is recorded in `suite.json` like `not run (environment not confirmed)`, listed by `plan`, `run` and `check` (a line under the table names the items and the way to take them: `run --resume DATA --with-validate`), counted in the totals (`N not run (off by default)`), and in `suite_manifest.ACCEPTED`: `check` does not fail on it and the report does not fail either. The report says it where a reader looks: the state section has the row `validation of the harness` (`not taken` with the count and what was not judged, or `taken`), the count line `Items:` has the outcome, the section `env` replaces the listing of the checks' first lines by `Not run: ...`, and the check of the data directory is printed in the state section as always. `check --complete` (every item ran) still lists them as `INCOMPLETE`: a complete directory is one that was validated.
+
+**What in the report reads a validation output** (found, not assumed): only the section `env` of the report (`suite_report_build.sec_env`) lists `validate/*.txt`. The noise bound is derived from the takes `noise-take-b` and `noise-take-c` and this directory's runs of the four reference sweeps (`make_noise`), never from `validate-noise` or `validate-repro`; no annotation of `tools/bench/annotations/` is keyed on a validation file; no `[[derive]]`, `[[hypothesis]]` or `[[bl]]` names a validation item (`grep -n validate tools/bench/annotations/*.toml` is empty; the only producer lists that name them are the `env.md` artifact of the committed `results/`). The manifest's `sections` of `validate-repro` and `validate-noise` said `noise` and were corrected to `env` (the key lists the sections that read the item). Nothing the full report needs is dropped; what it prints when the checks are off is the `Not run` statement and the row above.
+
+**Explicit selection wins.** `--item validate-loss` (and `--redo validate-loss`) takes that check whatever the flag: the owner named it. `--group env` does not name its items: with the flag off the seven stay `not run (off by default)`. `--with-validate` takes all seven in any selection (`--item` or not). The smoke profile's one validation item, `validate-placement`, is off like the others (the smoke profile runs eight items without the flag, nine with it).
+
+**With `--jobs` the alone items drop out.** Items that are off are not scheduled (`suite_schedule.make` is given the items that would run), so the seven alone items and their barriers are not in the schedule.
+
+**Resume.** `suite.json` records `switches`; a resume keeps them and `--with-validate` on a resume adds the group (the seven become `ran` when taken; the directory's other outcomes stay); it never turns a group off.
+
+`plan --group env` on the canned host of this page (profile `balanced`; the group has thirteen items: the build, the captures, the seven checks, the drift guard's two ends and the two noise takes). Computed by hand: six items run (`build`, `env-capture`, `drift-start`, `noise-take-b`, `noise-take-c`, `drift-end`), 6 + 140 + 105 + 6 = 257 sweep runs, seven items off:
+
+<!-- generated:begin plan-validate-example -->
+```
+suite p4-baseline  manifest 702af75cfc18  profile full
+label: orientation only, profile=balanced, governor=powersave
+
+no   item                group  count        would                                      leaves (under <DATA>)
+1    build               env    builds 3     run                                        build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
+2    env-capture         env    captures 12  run                                        env/*.txt (12 captures)
+3    validate-placement  env    -            not run (off by default: --with-validate)  validate/placement.txt, validate/runs/
+4    validate-netem      env    -            not run (off by default: --with-validate)  validate/netem.txt, validate/runs/
+5    validate-loss       env    -            not run (off by default: --with-validate)  validate/loss.txt, validate/runs/
+6    validate-calibrate  env    -            not run (off by default: --with-validate)  validate/calibrate.txt, validate/runs/
+7    validate-warmup     env    -            not run (off by default: --with-validate)  validate/warmup.txt, validate/runs/
+8    validate-repro      env    -            not run (off by default: --with-validate)  validate/repro.txt, validate/runs/
+9    validate-noise      env    -            not run (off by default: --with-validate)  validate/noise.txt, validate/runs/
+10   drift-start         env    runs 6       run                                        drift/start/<sweep>/<run>/
+15   noise-take-b        env    runs 140     run                                        noise/take-b/<sweep>/<run>/
+16   noise-take-c        env    runs 105     run                                        noise/take-c/<sweep>/<run>/
+102  drift-end           env    runs 6       run                                        drift/end/<sweep>/<run>/
+
+13 items: 6 to run (257 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 7 not run (off by default), 0 not selected
+off by default: 7 `validate` items are recorded `not run (off by default: --with-validate)`; --with-validate takes them (an item named with --item runs whatever its group)
+```
+<!-- generated:end plan-validate-example -->
+
+The same with `--with-validate` (the seven take their `run` rows; the counts of sweep runs are the same):
+
+<!-- generated:begin plan-validate-on-example -->
+```
+suite p4-baseline  manifest 702af75cfc18  profile full
+label: orientation only, profile=balanced, governor=powersave
+
+no   item                group  count        would  leaves (under <DATA>)
+1    build               env    builds 3     run    build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
+2    env-capture         env    captures 12  run    env/*.txt (12 captures)
+3    validate-placement  env    -            run    validate/placement.txt, validate/runs/
+4    validate-netem      env    -            run    validate/netem.txt, validate/runs/
+5    validate-loss       env    -            run    validate/loss.txt, validate/runs/
+6    validate-calibrate  env    -            run    validate/calibrate.txt, validate/runs/
+7    validate-warmup     env    -            run    validate/warmup.txt, validate/runs/
+8    validate-repro      env    -            run    validate/repro.txt, validate/runs/
+9    validate-noise      env    -            run    validate/noise.txt, validate/runs/
+10   drift-start         env    runs 6       run    drift/start/<sweep>/<run>/
+15   noise-take-b        env    runs 140     run    noise/take-b/<sweep>/<run>/
+16   noise-take-c        env    runs 105     run    noise/take-c/<sweep>/<run>/
+102  drift-end           env    runs 6       run    drift/end/<sweep>/<run>/
+
+13 items: 13 to run (257 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 0 not run (off by default), 0 not selected
+```
+<!-- generated:end plan-validate-on-example -->
+
+`plan --group env --scale quick --jobs 4` (the lanes of section 11): with the checks off, four items run alone (`build`, `env-capture`, `drift-start`, `drift-end`) and the two noise takes are in lanes, one after the other (take C waits for B: the same sweeps); with `--with-validate` the seven checks join the alone items, so eleven run alone and the lanes are as before (`tests/bench/test_suite.py`, `test_validate_switch`, pins both counts).
+
+<!-- generated:begin plan-validate-jobs-example -->
+```
+suite p4-baseline  manifest 702af75cfc18  profile full  scale quick  jobs 4
+label: QUICK SCALE: not results; PARALLEL x4: not results; orientation only, profile=balanced, governor=powersave
+
+no   item                group  count        would                                      lane                           after                      leaves (under <DATA>)
+1    build               env    builds 3     run, nothing to shorten                    alone: builds with every core  every item before it       build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
+2    env-capture         env    captures 12  run, nothing to shorten                    alone: reads the whole host    every item before it       env/*.txt (12 captures)
+3    validate-placement  env    -            not run (off by default: --with-validate)  -                              -                          validate/placement.txt, validate/runs/
+4    validate-netem      env    -            not run (off by default: --with-validate)  -                              -                          validate/netem.txt, validate/runs/
+5    validate-loss       env    -            not run (off by default: --with-validate)  -                              -                          validate/loss.txt, validate/runs/
+6    validate-calibrate  env    -            not run (off by default: --with-validate)  -                              -                          validate/calibrate.txt, validate/runs/
+7    validate-warmup     env    -            not run (off by default: --with-validate)  -                              -                          validate/warmup.txt, validate/runs/
+8    validate-repro      env    -            not run (off by default: --with-validate)  -                              -                          validate/repro.txt, validate/runs/
+9    validate-noise      env    -            not run (off by default: --with-validate)  -                              -                          validate/noise.txt, validate/runs/
+10   drift-start         env    runs 6       run, quick                                 alone: guard end: idle host    every item before it       drift/start/<sweep>/<run>/
+15   noise-take-b        env    runs 84      run, quick                                 lane (5 cores)                 drift-start                noise/take-b/<sweep>/<run>/
+16   noise-take-c        env    runs 63      run, quick                                 lane (5 cores)                 drift-start, noise-take-b  noise/take-c/<sweep>/<run>/
+102  drift-end           env    runs 6       run, quick                                 alone: guard end: idle host    every item before it       drift/end/<sweep>/<run>/
+
+13 items: 6 to run (159 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 7 not run (off by default), 0 not selected
+off by default: 7 `validate` items are recorded `not run (off by default: --with-validate)`; --with-validate takes them (an item named with --item runs whatever its group)
+quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override (3 s, 1 s warm-up, at most 3 repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
+the noise bound is not derived from quick takes (the report says so)
+jobs 4: 4 lanes of 5 cores each (20 of the 23 cores a lane may take; the core of CPUs 0,1 is left out: interrupts and the suite itself)
+  lane A  CPUs 2,3,10,11,17,21,25
+  lane B  CPUs 4,5,12,13,18,22,26
+  lane C  CPUs 6,7,14,15,19,23,27
+  lane D  CPUs 8,9,16,20,24,28
+4 items run alone (each waits for every item before it and holds back every item after it), 2 in a lane
+  stretch noise-take-b .. noise-take-c: 2 items, longest chain of waits 2, at least 2 rounds of up to 4
+parallel numbers are never results: items that run at the same time share the caches, the loopback, the memory bandwidth and the power budget (every run of a lane is flagged parallel_override; a neighbour flag does not set a run aside in a lane)
+```
+<!-- generated:end plan-validate-jobs-example -->
+
+Defaults taken (ledger O-124): off by default, `--with-validate` as the name, an item that is named runs, a resume can turn the group on, the report says plainly that the environment was not judged. What no test of the gate can prove, and a real run shows: that the checks pass on the owner's host (they read the clock; the evidence of the runs that were taken is in the P4 suite follow-up paragraph of [STATUS.md](../../STATUS.md)).

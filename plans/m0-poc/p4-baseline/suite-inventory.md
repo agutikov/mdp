@@ -10,19 +10,19 @@ Everything the baseline stages S1 to S9 measured or derived, one row per item of
 
 ## Items (collection phase, in run order)
 
-`needs`: a root step of the owner (see below) or a capability; an item that needs one is attempted only when `preflight` reads it, otherwise it is recorded `not run (environment not confirmed)` with this command. `skip`: a finding that makes the item fail by itself; recorded `not run (finding)`. `<DATA>` is the data directory of a run.
+`needs`: a root step of the owner (see below) or a capability; an item that needs one is attempted only when `preflight` reads it, otherwise it is recorded `not run (environment not confirmed)` with this command. `skip`: a finding that makes the item fail by itself; recorded `not run (finding)`. `switch`: the item is off unless its flag is given (`validate`: `--with-validate`) and is recorded `not run (off by default: --with-validate)`; an item named with `--item` runs. `<DATA>` is the data directory of a run.
 
 | no | item | group | stage | command | needs | count | leaves (under <DATA>) | table | report sections |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `build` | env | S1 | `tools/bench_build.sh` (+2 more) | nothing | builds 3 | build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json | results/env.md | state |
 | 2 | `env-capture` | env | S1 | read-only captures: power-state, run-state, cpu, cpu-topology, caches, kernel-memory, interfaces, loopback, loopback-check, sysctl-iperf, pinning, fingerprint | nothing | captures 12 | env/*.txt (12 captures) | results/env.md | env, state |
-| 3 | `validate-placement` | env | S1 | `python3 tools/bench/validate/validate.py placement --runs-dir <DATA>/validate/runs --out <DATA>/validate` | nothing | - | validate/placement.txt, validate/runs/ | results/env.md | env |
-| 4 | `validate-netem` | env | S1 | `python3 tools/bench/validate/validate.py netem --runs-dir <DATA>/validate/runs --out <DATA>/validate` | nothing | - | validate/netem.txt, validate/runs/ | results/env.md | env, notrun |
-| 5 | `validate-loss` | env | S1 | `python3 tools/bench/validate/validate.py loss --runs-dir <DATA>/validate/runs --out <DATA>/validate` | nothing | - | validate/loss.txt, validate/runs/ | results/env.md | env |
-| 6 | `validate-calibrate` | env | S1 | `python3 tools/bench/validate/validate.py calibrate --runs-dir <DATA>/validate/runs --out <DATA>/validate` | nothing | - | validate/calibrate.txt, validate/runs/ | results/env.md | env |
-| 7 | `validate-warmup` | env | S1 | `python3 tools/bench/validate/validate.py warmup --runs-dir <DATA>/validate/runs --out <DATA>/validate` | nothing | - | validate/warmup.txt, validate/runs/ | results/env.md | env |
-| 8 | `validate-repro` | env | S1 | `python3 tools/bench/validate/validate.py repro --runs-dir <DATA>/validate/runs --out <DATA>/validate` | nothing | - | validate/repro.txt, validate/runs/ | results/env.md | env, noise |
-| 9 | `validate-noise` | env | S1 | `python3 tools/bench/validate/validate.py noise --runs-dir <DATA>/validate/runs --out <DATA>/validate` | nothing | - | validate/noise.txt, validate/runs/ | results/env.md | noise |
+| 3 | `validate-placement` | env | S1 | `python3 tools/bench/validate/validate.py placement --runs-dir <DATA>/validate/runs --out <DATA>/validate` | switch validate | - | validate/placement.txt, validate/runs/ | results/env.md | env |
+| 4 | `validate-netem` | env | S1 | `python3 tools/bench/validate/validate.py netem --runs-dir <DATA>/validate/runs --out <DATA>/validate` | switch validate | - | validate/netem.txt, validate/runs/ | results/env.md | env, notrun |
+| 5 | `validate-loss` | env | S1 | `python3 tools/bench/validate/validate.py loss --runs-dir <DATA>/validate/runs --out <DATA>/validate` | switch validate | - | validate/loss.txt, validate/runs/ | results/env.md | env |
+| 6 | `validate-calibrate` | env | S1 | `python3 tools/bench/validate/validate.py calibrate --runs-dir <DATA>/validate/runs --out <DATA>/validate` | switch validate | - | validate/calibrate.txt, validate/runs/ | results/env.md | env |
+| 7 | `validate-warmup` | env | S1 | `python3 tools/bench/validate/validate.py warmup --runs-dir <DATA>/validate/runs --out <DATA>/validate` | switch validate | - | validate/warmup.txt, validate/runs/ | results/env.md | env |
+| 8 | `validate-repro` | env | S1 | `python3 tools/bench/validate/validate.py repro --runs-dir <DATA>/validate/runs --out <DATA>/validate` | switch validate | - | validate/repro.txt, validate/runs/ | results/env.md | env |
+| 9 | `validate-noise` | env | S1 | `python3 tools/bench/validate/validate.py noise --runs-dir <DATA>/validate/runs --out <DATA>/validate` | switch validate | - | validate/noise.txt, validate/runs/ | results/env.md | env |
 | 10 | `drift-start` | env | - | `python3 tools/bench/run.py msgsize_iops --only variant=tcp_framed --only value=64B,1KiB --only repeat=1,2,3 --runs-dir <DATA>/drift/start` | nothing | runs 6 | drift/start/<sweep>/<run>/ | - | drift |
 | 11 | `msgsize_iops` | baseline | S1, S2, S3, S5 | `python3 tools/bench/run.py msgsize_iops --runs-dir <DATA>/runs` | nothing | runs 150 | runs/<sweep>/<run>/ | results/msgsize_iops.md | ceilings, sizes, noise, primary |
 | 12 | `msgsize_bulk` | baseline | S1, S2, S3 | `python3 tools/bench/run.py msgsize_bulk --runs-dir <DATA>/runs` | nothing | runs 40 | runs/<sweep>/<run>/ | results/msgsize_bulk.md | ceilings, sizes, noise |
@@ -329,8 +329,8 @@ From the table of numbers to compare of the [baseline report](report.md); the sw
 | id | title | stage pages | read by |
 | --- | --- | --- | --- |
 | `state` | State and label of every number | S1, S9 | 2 items, 1 derived |
-| `env` | Environment | S1 | 7 items, 1 derived |
-| `noise` | Noise bound | S1 | 8 items, 1 derived |
+| `env` | Environment | S1 | 8 items, 1 derived |
+| `noise` | Noise bound | S1 | 6 items, 1 derived |
 | `ceilings` | Raw baselines and ceilings | S2 | 10 items, 7 derived |
 | `primary` | Primary workload: 4 KiB request/response | S3 | 11 items, 3 derived |
 | `sizes` | Message size, block size, MTU forms, classes | S3 | 12 items, 4 derived |

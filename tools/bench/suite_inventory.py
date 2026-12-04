@@ -325,11 +325,11 @@ def inventory_text(m):
                   sum(1 for s in sweep_names() if sm.sweep_of(s).status == "ready"), len(sm.profile_configs()), len(m.derives), len(m.outs)), ""]
     lines += ["## Items (collection phase, in run order)", "",
               "`needs`: a root step of the owner (see below) or a capability; an item that needs one is attempted only when `preflight` reads it, otherwise it is recorded "
-              "`not run (environment not confirmed)` with this command. `skip`: a finding that makes the item fail by itself; recorded `not run (finding)`. "
+              "`not run (environment not confirmed)` with this command. `skip`: a finding that makes the item fail by itself; recorded `not run (finding)`. `switch`: the item is off unless its flag is given (`validate`: `--with-validate`) and is recorded `not run (off by default: --with-validate)`; an item named with `--item` runs. "
               "`<DATA>` is the data directory of a run.", ""]
     rows = []
     for n, i in enumerate(m.items, 1):
-        rows.append((n, "`%s`" % i["id"], i["group"], ", ".join(i.get("stages", [])) or "-", first_command(i), ", ".join(i.get("needs", [])) or ("skip " + i["skip"] if i.get("skip") else "nothing"),
+        rows.append((n, "`%s`" % i["id"], i["group"], ", ".join(i.get("stages", [])) or "-", first_command(i), ", ".join(i.get("needs", [])) or ("skip " + i["skip"] if i.get("skip") else "switch " + i["switch"] if i.get("switch") else "nothing"),
                      sm.count_text(m, i), sm.leaves(i), table_of(m, i), ", ".join(i.get("sections", []))))
     lines += md_table(("no", "item", "group", "stage", "command", "needs", "count", "leaves (under <DATA>)", "table", "report sections"), rows)
     lines += ["", "## Root steps (the owner's; the suite prints them and never runs them)", ""]
@@ -429,7 +429,11 @@ def blocks(m):
     pool, reserved = suite_schedule.example_cores()
     jobs = sm.format_plan(m, st, ids=JOBS_EXAMPLE_ITEMS, scale="quick", jobs=4, pool=pool, reserved=reserved)
     pre = sm.format_preflight(m, st)
-    return {"plan-example": plan, "plan-smoke-example": smoke, "plan-quick-example": quick, "plan-jobs-example": jobs, "check-example": check, "preflight-example": pre}
+    val_off = sm.format_plan(m, st, groups=["env"])
+    val_on = sm.format_plan(m, st, groups=["env"], switches=("validate",))
+    val_jobs = sm.format_plan(m, st, groups=["env"], scale="quick", jobs=4, pool=pool, reserved=reserved)
+    return {"plan-example": plan, "plan-smoke-example": smoke, "plan-quick-example": quick, "plan-jobs-example": jobs, "plan-validate-example": val_off,
+            "plan-validate-on-example": val_on, "plan-validate-jobs-example": val_jobs, "check-example": check, "preflight-example": pre}
 
 
 def apply_blocks(text, blks):

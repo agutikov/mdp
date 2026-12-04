@@ -41,6 +41,7 @@ Label of every number: **orientation only, profile=balanced, governor=powersave*
 | reference build | `5ad1091fd181`, library tree unchanged |
 | compiler, flags | fixture-gcc 1.0; -O3 -DNDEBUG |
 | manifest | `<MANIFEST>` |
+| validation of the harness | **not taken**: none of the 7 checks ran in this directory (not selected) |
 | host at the start | mains power yes, platform profile balanced, governor powersave, turbo on |
 
 Items: 93 not selected, 9 ran.

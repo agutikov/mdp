@@ -414,6 +414,23 @@ class Build:
         return "| jobs | %d: items taken at the same time, each on CPUs of its own (lanes: %s); every run of a lane is flagged `parallel_override`: never a result |" % (
             doc["jobs"], "; ".join(",".join(str(c) for c in lane) for lane in doc.get("lanes", [])))
 
+    def validation_off(self):
+        """The ids of the validation checks this directory records as `not run (off by default)`."""
+        return [i["id"] for i in self.m.items if i["kind"] == "validate" and (self.doc["items"].get(i["id"]) or {}).get("outcome") == sm.NOT_RUN_OFF]
+
+    def validation_row(self):
+        """The row of the state section that says whether the harness's own checks were taken: the reader must see that the environment was not judged when they were not."""
+        checks = [i["id"] for i in self.m.items if i["kind"] == "validate"]
+        off = self.validation_off()
+        ran = [i for i in checks if (self.doc["items"].get(i) or {}).get("outcome") == sm.RAN]
+        if off:
+            return "| validation of the harness | **not taken**: %d of %d checks `not run (off by default: --with-validate)`, %d ran; %s |" % (len(off), len(checks), len(ran), sm.SWITCH_WHAT["validate"])
+        if len(ran) == len(checks):
+            return "| validation of the harness | taken: all %d checks ran (their outcomes are in the check of the data directory below) |" % len(checks)
+        if ran:
+            return "| validation of the harness | partly taken: %d of %d checks ran, the others are not selected in this directory |" % (len(ran), len(checks))
+        return "| validation of the harness | **not taken**: none of the %d checks ran in this directory (not selected) |" % len(checks)
+
     # the sections that are not tables of sweeps
     def sec_state(self):
         b, doc = self.doc["build"], self.doc
@@ -429,6 +446,7 @@ class Build:
                "| reference build | %s |" % (("`%s`, library tree %s" % (ref["commit"][:12], "unchanged" if ref.get("library_tree_same") else "DIFFERS")) if ref else "none recorded (`--reference`)"),
                "| compiler, flags | %s; %s |" % (b.get("compiler") or "?", (" ".join(b["flags"]) if isinstance(b.get("flags"), list) else b.get("flags")) or "?"),
                "| manifest | `%s` |" % doc["manifest_hash"][:12],
+               self.validation_row(),
                "| host at the start | mains power %s, platform profile %s, governor %s, turbo %s |" % (
                    "yes" if pre.get("ac") else "no", pre.get("profile", "?"), pre.get("governor", "?"), pre.get("turbo", "?")), ""]
         outcomes = {}
@@ -467,8 +485,12 @@ class Build:
                 out.append("... %d more lines in the file" % (len(lines) - 30))
             out += ["```", ""]
         out += ["## The validation of the harness", ""]
+        off = self.validation_off()
+        if off:
+            out += ["Not run: %s `not run (off by default: --with-validate)`. %s Take them in this directory with `run --resume DATA --with-validate`." % (
+                ", ".join("`%s`" % i for i in off), sm.SWITCH_WHAT["validate"][0].upper() + sm.SWITCH_WHAT["validate"][1:] + "."), ""]
         vals = sorted(glob.glob(os.path.join(self.data, "validate", "*.txt")))
-        if not vals:
+        if not vals and not off:
             out += ["No validation output in this directory.", ""]
         for v in vals:
             with open(v) as f:
