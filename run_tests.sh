@@ -124,6 +124,9 @@ tools/check_links.py
 tools/check_findings.py
 [ ! -f plans/m0-poc/p4-baseline/report.md ] || tools/check_findings.py --report plans/m0-poc/p4-baseline/report.md
 
+step "benchmark suite design (tools/bench/suite.toml, lib/suite_manifest.py, suite_inventory.py): the manifest's rules, the coverage of the sweep files, the label and status of an item on a host, plan, check and preflight texts, the inventory's checks of results/, the profile folders and the baseline report's numbers, each shown by an input built here; the committed inventory and the design page's examples are held by the generators"
+python3 tools/selftest_suite_design.py
+
 step "release voice"
 tools/release_voice.sh
 

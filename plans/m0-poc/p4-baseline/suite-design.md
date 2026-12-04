@@ -1,0 +1,287 @@
+# The benchmark suite: design (P4-S10, R-27)
+
+The owner's word (R-27): one start point that runs every benchmark of S1 to S9 one after another, stores all data in files, then runs scripts that turn
+the data into the final report. This page is the design the stages [S11](s11-suite-collection.md) (collection), [S12](s12-suite-processing.md) (processing),
+[S13](s13-suite-proof.md) (proof) and [S14](s14-suite-close.md) (close) build. What exists after S10 is the manifest [tools/bench/suite.toml](../../../tools/bench/suite.toml) (a draft
+the suite reads as it stands), its parser and the text of `plan`, `check` and `preflight` ([tools/bench/lib/suite_manifest.py](../../../tools/bench/lib/suite_manifest.py)),
+the [inventory](suite-inventory.md) with the checks that hold the manifest against the sweep files, the profile configurations, `results/` and the
+[baseline report](report.md) ([tools/bench/suite_inventory.py](../../../tools/bench/suite_inventory.py), a generator of the gate), and their self-test
+([tools/selftest_suite_design.py](../../../tools/selftest_suite_design.py)). No measurement was taken and no runner code changed.
+
+## 1. What the suite is
+
+A process tool (`./run_benchmarks.sh` over `tools/bench/suite.py`). It calls what S1 to S9 used: the runner (`tools/bench/run.py`), the validation
+(`tools/bench/validate/validate.py`), the profile jobs (`tools/profile/profile.py`), the probe (`tools/bench/eviction_probe.py`), the readers (`extras`, `stalls`, `overload`, `scaling`,
+`recovery`, `unfinished`, `ceilings`, `noise`) and the report (`tools/bench/report.py`). It rewrites no measurement code. Two phases:
+
+1. **Collection** (`run`): the items of the manifest, one at a time, in manifest order, nothing else heavy on the host; every item leaves files in one data directory.
+2. **Processing** (`report`): scripts over that directory only: the same bytes every time.
+
+The suite never runs a root command and never changes the host (it prints the commands, `preflight`), never reads or writes a drive, and does not change `src/` or `include/`
+(Q-001, Q-002: it measures the tree under test). It runs and labels on a host that is not in the confirmed state (O-108); it is not a gate step (the gate runs its `smoke` profile, CI never reads a clock).
+
+## 2. Entry point, subcommands, exit statuses
+
+`./run_benchmarks.sh [SUBCOMMAND] ...` is a one-line wrapper of `python3 tools/bench/suite.py` (like `./run_tests.sh`). With no subcommand: `preflight`, `run`, `report`, in that order, on a new data directory.
+
+| Subcommand | Does | Reads | Writes | Exit status |
+| --- | --- | --- | --- | --- |
+| `preflight` | reads (never changes) the state: mains power, platform profile, governor of the pinned CPUs, turbo, load, free disk under `runs/`, `kernel.perf_event_paranoid`, the programs (`perf`, `strace`, `iperf`, `taskset`, `setpriv`, `ip`, `tc`, `ethtool`), the build, the tree; for each item that `needs` a root step, the same read-back the runner makes (`run.py SWEEP --dry-run`: "would be REFUSED" with the failing `tools/env` check); prints it, the label every number will carry (`results` or `orientation only, profile=<p>, governor=<g>`) and the root commands that would turn skipped items on | host | stdout (`<DATA>/preflight.json` and `.txt` when a directory is given) | 0 state read, whatever it is; 2 something that must be readable is not (no `/sys`) |
+| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--variants V,..]` | the ordered items with their run counts (from the sweep files), what each would do on this host (`run`, `not run (environment not confirmed: <need>)`, `not run (finding F-nnn)`, `not selected`), what each leaves; the totals; no times | manifest, sweep files, preflight | stdout | 0; 2 the manifest is invalid |
+| `run [--resume DATA] [--profile full\|smoke] [--variants V,..] [--group G,..] [--item ID,..] [--label NAME] [--peer P] [--bench-dir D] [--build-dir D] [--allow-dirty] [--redo ITEM,..] [--include-skipped ITEM,..]` | the collection phase | manifest, host | `<DATA>/` (section 4) | 0 no item failed (not-run items are outcomes, listed at the end); 1 at least one item failed after its retries; 2 refused to start (invalid manifest, dirty tree without `--allow-dirty`, a resume whose directory does not match, a build that failed); 130 interrupted (the state is saved; resume) |
+| `report DATA [--out DIR] [--check]` | the processing phase: runs `check` first and prints its verdict at the top of the report, then the readers and the report scripts of the `[[derive]]` entries | `<DATA>/` only | `<DATA>/report/`; with `--check` nothing: it makes the report in memory and compares byte for byte | 0 written (or identical); 1 `--check` differs; 2 not a data directory |
+| `check DATA [--complete] [--group G,..]` | every item has data or an explicit outcome; no silent gap (section 5; example below) | `<DATA>/`, manifest, annotations | stdout | 0 every item is `ran`, `not run (...)` with its command, or `not selected`, and every annotation shown is current; 1 a problem (`FAILED`, `GAP`, `DATA`, `MANIFEST`, `ANNOTATION`); 2 not a data directory. `--complete` also fails on `not run` items |
+| `compare A B [--out FILE] [--across-states]` | two result sets side by side: the deltas against the noise bound (what P5 and P6 re-use; S13 compares the suite with the manual baseline with it) | A, B | stdout or `FILE` | 0 every common point is inside the bound; 1 at least one is outside; 2 an input is not a result set |
+
+Every file the suite writes carries the label of the run (`results` or `orientation only, ...`, and `SMOKE: not results` for the smoke profile).
+
+**Result sets for `compare`.** A and B are each a suite data directory (its `report/tables/`, the output of `tools/bench/report.py`) or a committed results folder
+(`results/`). Both have per sweep a `<sweep>.csv` (one row per point: variant, value, `primary_median`, `spread_range_over_median`, repeats, commit, status) and a `noise.json`. The manual
+baseline is a results folder, so S13's comparison needs no raw runs (which are git-ignored): point by point, ratio of medians against the larger of the two noise bounds of the point's class (or the
+larger point bound `noise.json` lists); the output names both labels, and a point that is outside the bound while the two labels differ says so (a different governor is a reason, not a finding).
+
+## 3. The manifest
+
+`tools/bench/suite.toml` (schema 1; the comments at its top are the format). The tables:
+
+| Table | Holds |
+| --- | --- |
+| `[[item]]` | the collection items, **in run order**. `kind`: `build`, `env` (read-only captures, each a shell command and a name), `validate` (one check of `validate.py`), `sweep` and `drift` (`runs`: sweep, runner `--only` tokens, `dir`, `tag`), `probe` (a tool whose output is a file), `profile` (`job`, `takes`, optional `name`, `cpus`, `short`). Common: `id`, `group` (`env`, `baseline`, `mdp-size`, `mdp-loss`, `mdp-load`, `mdp-scale`, `mdp-recovery`, `profile`), `stages`, `needs`, `sections`, `smoke`, `skip`, `note` |
+| `[[root_step]]` | what the owner runs as root, the ledger rows, what it enables; `needs` of an item names one |
+| `[[out]]` | what is not in the suite, why, the command by hand |
+| `[[derive]]` | the report phase: a reader or maker, its arguments (`{D}` `<DATA>/runs`, `{P}` `<DATA>/profiles`, `{N}` `<DATA>/noise`, `{R}` `<DATA>/report`), the sweeps it reads, the section it feeds, `new` for a reader S12 writes |
+| `[[artifact]]` | files of `results/` that are not a sweep's table and what produces them |
+| `[[probe_pair]]` | a base job and its probe, the metric, the bottleneck id: the report ranks pairs by the measured ratio |
+| `[[hypothesis]]`, `[[section]]`, `[[bl]]`, `[rule.profile_selection]` | what the hypothesis tables and the report's sections read; the numbers of the baseline report whose command names no sweep; the profile rule |
+
+**Order** (checked by the parser): `build` first; `drift-start` before the first sweep and `drift-end` last; a repeat of a sweep for the noise bound (`noise/take-b`, `noise/take-c`) after
+its reference take (the sweep in `runs`, take A); every `profile` item after every sweep (the profiles of what the sweeps flagged); everything else in the order the stages found it
+(S1 to S9: the raw baselines and the reference sweeps first, then size, loss, load, scale, recovery, the rows that need the owner's environment, the profiles). A sweep's items are one invocation each: the
+runner skips complete runs, so an item that was interrupted and run again finishes the sweep.
+
+**Noise bound and its place.** The bound is derived from three takes of the same points (`tools/bench/noise.py`: take A the reference, takes B and C other invocations). In the suite take A is the suite's own run of the four
+reference sweeps (`msgsize_iops`, `msgsize_bulk`, `cores_iops`, `reqresp_cores`: S1's), B and C are the items `noise-take-b`, `noise-take-c`, which come right after them; the bound is then *derived in the report phase* (`noise-bound`)
+and used by every "within noise" and by the drift guard. Collection reads no bound: nothing in it is decided by a number of another item. `noise.py` reads every sweep of a take directory, so
+the derive restricts take A to the four sweeps with a new flag (`--sweeps`, S12): without it the loss rows' spreads would enter the bound.
+
+**Profiles.** The 31 configurations of `tools/profile/configs.toml` plus `oneway_overload.cpus8` are a fixed list: a probe (a what-if by a configuration key or a peer flag) is a question, and no rule over data finds it. They are
+items `profile-<name>`; `takes` 3 is the full job and two short takes (`--no-allocs --no-syscalls --record-seconds 2`, folders `.r2`, `.r3`), as S8 took them. `[rule.profile_selection]` adds, from the collected data, the profile of the point of each primary
+sweep that has the least CPU headroom (largest busiest-thread share, as `tools/bench/scaling.py` reads it) when no fixed job already profiles it: job `auto-<sweep>-<value>`, one take, marked *auto* in the ranking. The rule is evaluated before the profile group
+starts; a host that cannot read the share leaves the list alone and says so. The scratch-build probe of S8 (a source constant changed in a copy) is out of the suite: the suite measures the tree under test and changes no source.
+
+**Not-run items.** An item whose `needs` is not read as ready by `preflight` is recorded `not run (environment not confirmed: <need>)` with its command (the `check` output prints it); a later `run --resume` re-reads the state and takes it once the owner's cycle was done.
+An item with `skip = "F-nnn"` is a row a finding makes fail by itself (raw UDP through the shim, F-020; raw UDP one-way from several senders, F-040; the baselines' fan-out, F-039): never attempted, recorded `not run (finding F-nnn)`; `--include-skipped ITEM` attempts it.
+
+## 4. Data layout and guarantees
+
+One directory per suite run, `runs/suite-<label>-<commit12>[-dirty|-smoke]-<n>/` (git-ignored; `<label>` the build under test, default `unoptimized`; `<n>` the next free number):
+
+```
+suite.json                 state file: written after every item (write, then rename), schema below
+manifest.toml              the manifest as the run read it (its hash is in suite.json)
+preflight.json, preflight.txt
+env/<capture>.txt          items env-capture
+validate/<check>.txt, validate/runs/
+runs/<sweep>/<run-id>/     the runner's raw runs (run.json, series.csv, the peers' files, logs, bench.json): report.py's RUNS_DIR
+noise/take-b/, noise/take-c/, drift/start/, drift/end/    the same layout, one folder per invocation
+profiles/<job>[.rN]/       profile.py's folders (raw/, derived/, summary.txt, profile.json, command.txt, state.json); never read as sweeps
+probes/eviction.md
+items/<id>/command.txt, log.txt, attempts.json    the argv, the output of every attempt
+aside/<sweep>/<run-id>/    runs set aside (flagged) and what replaced them
+report/                    processing phase (section 6)
+```
+
+`suite.json`: `schema`, `manifest_hash`, `profile` (`full` or `smoke`), `variants`, `label`, `build` (`commit`, `dirty`, `compiler`, `flags`, the `mdp_peer` and baseline paths, `reference` commit when the tree is the frozen baseline), `preflight` (the state read and the label), `started` and `finished`
+(clock readings: recorded, never decided on), and per item `outcome` (`ran`, `failed`, `not run (environment not confirmed)`, `not run (finding)`, `not selected`), `text`, `attempts`, `exit`, `started`, `ended`, `runs` (count), `run_folders`, `load_seen` (the load average and the busy share of the pinned CPUs at the start of the item: recorded, the runner flags a neighbour per run), `aside`.
+
+Guarantees: **sequential** (one item at a time); **resumable** (`run --resume DATA` skips `ran`, retries `failed` and re-reads the state of `not run (environment...)` items; a second `run` over a finished directory does nothing, exit 0);
+**a failed item is recorded and the suite goes on**: an item that exits with failure is run once more (`retries`, the runner retakes a failed run: F-029), then recorded `failed` (exit 1 at the end); **a flagged run is set aside once and retaken**
+(a run with `noisy_neighbour`, `dirty_tree` or a power-state change within the item is moved to `aside/` and the item invoked again: the procedure S4 and S7 followed by hand); **no resume into the wrong directory**: a dirty tree is refused at the start (`--allow-dirty` for development; every run is then flagged `dirty_tree` by
+the runner and the report leaves it out), a resume whose recorded commit, dirty flag, manifest hash or profile differs from the present is refused (exit 2) with the difference; `--redo ITEM` moves the item's data to `aside/` and takes it again.
+
+## 5. `check`, `preflight`, `plan`: worked examples
+
+The host of the examples is canned state (mains power, profile `balanced`, governor `powersave`, namespaces absent; `sm.EXAMPLE_STATE` in the library), the manifest is the committed one; the blocks are generated by `tools/bench/suite_inventory.py` and
+`--check` fails when they differ from what `tools/bench/lib/suite_manifest.py` prints. A real `run` writes the same texts from the state it reads.
+
+`plan --group mdp-loss` (the counts are `points x variants x repeats` of the sweep files after the item's `--only`; the three netem sweeps and the raw UDP shim rows are not run on this host and say why):
+
+<!-- generated:begin plan-example -->
+```
+suite p4-baseline  manifest c4c1a810086d  profile full
+label: orientation only, profile=balanced, governor=powersave
+
+no  item                           group     count     would                                            leaves (under <DATA>)
+30  reqresp_loss                   mdp-loss  runs 20   run                                              runs/<sweep>/<run>/
+31  reqresp_burst_loss             mdp-loss  runs 20   run                                              runs/<sweep>/<run>/
+32  reqresp_mixed_transfer_64mib   mdp-loss  runs 10   run                                              runs/<sweep>/<run>/
+33  reqresp_mixed_transfer_256mib  mdp-loss  runs 10   run                                              runs/<sweep>/<run>/
+34  reqresp_mixed_loss             mdp-loss  runs 15   run                                              runs/<sweep>/<run>/
+35  loss_wide                      mdp-loss  runs 60   run                                              runs/<sweep>/<run>/
+36  loss_wide_shim                 mdp-loss  runs 60   run                                              runs/<sweep>/<run>/
+37  loss_wide_shim-raw-udp         mdp-loss  runs 120  not run (finding F-020)                          runs/<sweep>/<run>/
+59  reqresp_rtt                    mdp-loss  runs 70   not run (environment not confirmed: netns-1500)  runs/<sweep>/<run>/
+60  reqresp_loss_netns             mdp-loss  runs 40   not run (environment not confirmed: netns-1500)  runs/<sweep>/<run>/
+61  loss_wide_netns                mdp-loss  runs 180  not run (environment not confirmed: netns-1500)  runs/<sweep>/<run>/
+
+11 items: 7 to run (195 sweep runs), 3 not run (environment not confirmed), 1 not run (finding), 0 not selected
+root commands that would turn the skipped items on (the suite never runs them):
+  sudo tools/env/netns.sh --mtu 1500 up  [O-067]  enables 3 items
+```
+<!-- generated:end plan-example -->
+
+`plan --group env,baseline --profile smoke` (the smoke profile runs the items that have a `smoke` entry, with the runner's smoke override, on the fixtures of `tests/bench/fixtures` in the gate):
+
+<!-- generated:begin plan-smoke-example -->
+```
+suite p4-baseline  manifest c4c1a810086d  profile smoke
+label: orientation only, profile=balanced, governor=powersave
+
+no   item                group     count        would                 leaves (under <DATA>)
+1    build               env       builds 3     run                   build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
+2    env-capture         env       captures 12  run                   env/*.txt (12 captures)
+3    validate-placement  env       -            run                   validate/placement.txt, validate/runs/
+4    validate-netem      env       -            not selected (smoke)  validate/netem.txt, validate/runs/
+5    validate-loss       env       -            not selected (smoke)  validate/loss.txt, validate/runs/
+6    validate-calibrate  env       -            not selected (smoke)  validate/calibrate.txt, validate/runs/
+7    validate-warmup     env       -            not selected (smoke)  validate/warmup.txt, validate/runs/
+8    validate-repro      env       -            not selected (smoke)  validate/repro.txt, validate/runs/
+9    validate-noise      env       -            not selected (smoke)  validate/noise.txt, validate/runs/
+10   drift-start         env       runs 1       run                   drift/start/<sweep>/<run>/
+11   msgsize_iops        baseline  runs 1       run                   runs/<sweep>/<run>/
+12   msgsize_bulk        baseline  runs 40      not selected (smoke)  runs/<sweep>/<run>/
+15   noise-take-b        env       runs 140     not selected (smoke)  noise/take-b/<sweep>/<run>/
+16   noise-take-c        env       runs 105     not selected (smoke)  noise/take-c/<sweep>/<run>/
+17   msgsize_bulk_large  baseline  runs 45      not selected (smoke)  runs/<sweep>/<run>/
+18   tcp_buffer_iops     baseline  runs 25      not selected (smoke)  runs/<sweep>/<run>/
+65   offload_iops        baseline  runs 30      not selected (smoke)  runs/<sweep>/<run>/
+66   reqresp_offload     baseline  runs 30      not selected (smoke)  runs/<sweep>/<run>/
+67   sockbuf_iops        baseline  runs 60      not selected (smoke)  runs/<sweep>/<run>/
+68   reqresp_sockbuf     baseline  runs 40      not selected (smoke)  runs/<sweep>/<run>/
+102  drift-end           env       runs 1       run                   drift/end/<sweep>/<run>/
+
+21 items: 6 to run (3 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 15 not selected
+```
+<!-- generated:end plan-smoke-example -->
+
+`check` of a finished directory of that host in which `loss_wide` failed twice and `reqresp_burst_loss`'s folder was deleted afterwards (`check --group mdp-loss`; without the filter every item has a row; exit 1):
+
+<!-- generated:begin check-example -->
+```
+check runs/suite-unoptimized-5ad1091fd181-1  manifest c4c1a810086d (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
+
+item                           outcome                                          runs
+reqresp_loss                   ran                                              20
+reqresp_burst_loss             ran                                              20
+reqresp_mixed_transfer_64mib   ran                                              10
+reqresp_mixed_transfer_256mib  ran                                              10
+reqresp_mixed_loss             ran                                              15
+loss_wide                      failed (exit 1, attempts 2)
+loss_wide_shim                 ran                                              60
+loss_wide_shim-raw-udp         not run (finding F-020)
+reqresp_rtt                    not run (environment not confirmed: netns-1500)
+reqresp_loss_netns             not run (environment not confirmed: netns-1500)
+loss_wide_netns                not run (environment not confirmed: netns-1500)
+
+not run, with the command that takes it:
+  loss_wide_shim-raw-udp: python3 tools/bench/run.py loss_wide_shim --only variant=udp_mmsg,udp_raw --runs-dir <DATA>/runs
+  reqresp_rtt: python3 tools/bench/run.py reqresp_rtt --runs-dir <DATA>/runs
+  reqresp_loss_netns: python3 tools/bench/run.py reqresp_loss_netns --runs-dir <DATA>/runs
+  loss_wide_netns: python3 tools/bench/run.py loss_wide_netns --runs-dir <DATA>/runs
+
+problems:
+  DATA reqresp_burst_loss: ran, but runs/reqresp_burst_loss/ is missing
+  FAILED loss_wide: exit 1 after 2 attempts
+11 items: 1 failed, 3 not run (environment), 1 not run (finding), 6 ran
+check: FAIL, exit 1
+```
+<!-- generated:end check-example -->
+
+`preflight` (read only):
+
+<!-- generated:begin preflight-example -->
+```
+preflight (read only: nothing was changed)
+
+what                         read
+mains power                  yes
+platform profile             balanced
+governor (pinned CPUs)       powersave
+turbo                        on
+load average (1 min)         0.13
+free disk under runs/ (GiB)  775
+kernel.perf_event_paranoid   2
+build                        unoptimized 5ad1091fd181 (release O3, GCC)
+tree                         clean
+
+label of every number of this run: orientation only, profile=balanced, governor=powersave
+
+need         state
+netns-1500   not confirmed
+netns-9000   not confirmed
+offload      not confirmed
+buffers      not confirmed
+second-host  not confirmed
+perf         ready
+
+root commands that turn skipped items on (given, never run by the suite):
+  powerprofilesctl set performance ; sudo cpupower frequency-set -g performance   [O-060, O-100] every number being a result instead of orientation only
+  sudo tools/env/netns.sh --mtu 1500 up   [O-067] round trip, loss under netem, per-peer paths
+  sudo tools/env/netns.sh --mtu 9000 up ; sudo tools/env/mtu_netns.sh run   [O-067, O-061] real MTUs on a veth
+  sudo tools/env/offload.sh --all off up   [O-067] offloads on and off
+  sudo tools/env/sysctl.sh --buffers 33554432 up ; sudo tools/env/sysctl.sh down   [O-067] socket buffers above net.core.rmem_max
+  a second host and a physical link (the owner provides them)   [O-005] the physical network row
+```
+<!-- generated:end preflight-example -->
+
+## 6. The report: generated and curated
+
+`report DATA` writes `<DATA>/report/`: `report.md` (reads in order: state and label, the check verdict, environment, noise bound, ceilings, primary workload, size classes, loss, load, scalability, recovery, profiles and ranked bottlenecks, drift and flags,
+hypotheses, limitations, not-run list with commands, how each number is re-taken), a page per section (`sections/<id>.md`, the ids of `[[section]]`: they correspond one to one to the pages of S1 to S9), `tables/` (the output of `tools/bench/report.py`: per sweep a page, `.csv`, `.runs.csv`, `.compare.csv`, plots with their source json),
+`derived/<id>.md` (one file per `[[derive]]` entry: the reader's output), `ranking.md`, `annotations.md`. Deterministic: the same directory gives the same bytes (`report --check`); a copy of the final one is committed to `results/` by the owner's stage (S13).
+
+**Generated (every one with the rule written in the report):** every number and table; plots; the noise bound; every "within noise" statement (the ratio against the bound of the class, larger of the two points' bounds); crossovers (where a library curve crosses a baseline's: linear interpolation between the two points around the sign change of the difference, with the interval the two points' noise bounds allow; "no crossing in the range" otherwise); the eligibility list
+(per run: eligible or the flags); the anomaly flags (`anomaly-flags`: a point bimodal when its repeats split in two clusters more than the bound apart, as F-022 and F-030; a spread above the class bound; an ineligible or failed run; runs of a build that differs from the rest of their sweep); the drift guard (median of each reference point at the end against the start, in the noise bound of its class: "the machine drifted"
+or "did not drift beyond the bound"); the bottleneck ranking (each `[[probe_pair]]`'s measured ratio, the primary workload's rows first, and per job the share by function and thread from the folded stacks; items with no probe pair are listed with the profile's own evidence and an annotation); the hypothesis tables (per hypothesis the rows that test it, what each row shows against its stated test, `not tested` where its rows were not run: the `[[hypothesis]]` entries);
+the not-run list with each item's command; the retake commands. A flag is a line with the row id and the evidence; whether a flag is a finding is a human step (the register).
+
+**Curated: annotations.** The analysis the stage pages wrote in words is kept in `tools/bench/annotations/<section>.toml`, one entry per row, finding or section:
+
+```toml
+[[note]]
+id = "S3-primary-1"                                   # unique
+row = "reqresp_outstanding_mtu9000/unoptimized/64"    # sweep/variant/value, a row of tables/<sweep>.csv; or `finding = "F-008"`; or `section = "primary"`
+metric = "primary_median"                             # the column the words were written against
+written_against = 28656                               # its value then
+tolerance = "6%"                                      # default: the noise bound of the row's class in the directory; a wider one carries a reason
+text = "..."                                          # the words
+```
+
+The report prints a note beside the generated numbers of its row (under the sweep's table) or finding, or at the head of its section. `check` fails (`ANNOTATION`) when a note is stale: its row is gone from a sweep that ran, its number moved beyond the tolerance, its finding is no longer open or has no witness, its section does not exist. A note whose sweep did not run in the directory is not shown and not checked
+(the not-run list says so); a note is written for the baseline build and is shown only for a directory whose `build.reference` is that commit (another build gets its own notes with `--annotations DIR`, or none). The report prints a stale note, marked STALE, rather than dropping it: prose cannot outlive its data and cannot disappear silently.
+
+## 7. Variants, profiles of the run, builds
+
+`--variants unoptimized,tcp_framed,...` filters each sweep item's runs to the variants named; an item with none left is `not selected (variants)`. The sweep files list the library as `unoptimized`, which stands for the tree under test: P5 and P6 run `./run_benchmarks.sh run --variants unoptimized --label <name> --peer <path>` (or `--build-dir`)
+on their build and `compare` the two directories (the baselines' rows are not taken again; `compare` reads them from the baseline). When the tag `mdp-optimized` exists (O-071) the files list `optimized` and `--variants optimized` selects it. `--profile full` is the sweeps' own repeats, duration and warm-up (results, or orientation-only numbers by the label);
+`--profile smoke` is the same code path with the runner's smoke override (`run.py --smoke`: about a second per run, one repeat, every run flagged `smoke_override` and never eligible; `profile.py --smoke` exists) over the items that have a `smoke` entry; every file it writes is labelled `SMOKE: not results`.
+
+## 8. Out of the suite
+
+Anything that needs the owner at the keyboard (the root steps of the table above; `preflight` prints their commands), a second host (O-005), or a drive (CLAUDE.md: ask first). The [inventory](suite-inventory.md) lists each with its reason and the command by hand:
+the netem read-back, the sleep-constant probe (a scratch build), kernel-side profiles and `perf lock`/`bpftrace`, the original-against-this-tree comparison of an earlier phase (the original is a variant of `cores_iops`), and what no sweep, tool or driver covers (not tested).
+
+## 9. What the inventory and its checks hold
+
+[suite-inventory.md](suite-inventory.md) lists every item (stage, command, needs, data left, table, report section), every derived reader, every profile job, the map of every file of `results/` to its producer, and of every BL number of the [baseline report](report.md) to its items and readers.
+`tools/bench/suite_inventory.py --check` (the gate) fails when a file of `results/` has no producer, a profile folder has no item or the takes of an item differ from the folders, a configuration of `tools/profile/configs.toml` has no item, a BL number has no producer, a sweep or job that a stage page runs by command has no item, a reader and sweep a stage page names has no `[[derive]]`,
+a sweep the report lists as not run is run by an item that does not need the owner's environment, a ready sweep or one of its points is taken by no item. The collection stage's coverage test is `suite_manifest.coverage_problems`.
+
+## 10. What the later stages find changed
+
+The stage briefs were amended where the design found them wrong or incomplete; each amendment is in the brief. In short:
+
+- S11: the noise item is not "before the sweeps that quote it" but a repeat after their reference take (section 3); `tools/profile/` already has the profile jobs (S8), so the work is the items, the selection rule and the data directory; the runner gains `--smoke`; the suite sets aside flagged runs and retakes them once (section 4); the drift guard and the readiness read-back are specified here.
+- S12: `noise.py` gains `--sweeps`; the annotations' format, staleness rules and build scope are fixed (section 6); the readers marked `new` in the manifest are S12's; the report's sections are the manifest's `[[section]]` entries.
+- S13: `compare` takes the committed `results/` folder as one side (the manual baseline has no raw runs in the repository), per point against the noise bound, and the BL table of the baseline report is the checklist: every BL number is a row of a `<sweep>.csv` or a reader's output the suite produces.
+- S14: the guide's commands are run by a gate test over the smoke profile; the root commands are those of the `[[root_step]]` table.

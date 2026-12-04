@@ -1,0 +1,641 @@
+"""The suite's manifest (tools/bench/suite.toml): parser, validation, and the text of `plan`, `check` and `preflight`.
+
+The manifest lists, in run order, everything the baseline stages measured or derived. This module reads it, checks it against
+what it names (the sweep files, the profile configurations, the readers, the report sections) and renders the three listings that
+need no measurement: `plan` (the items with their run counts and what each leaves), `check` (every item has data or an explicit
+outcome) and `preflight` (the state read, the label every number will carry, the root commands that turn skipped items on).
+tools/bench/suite.py calls these functions; tools/bench/suite_inventory.py writes the inventory page from the same data.
+
+Nothing here reads a clock, starts a process or changes the host: the state is an argument.
+"""
+import hashlib
+import os
+import re
+import sys
+import tomllib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BENCH = os.path.abspath(os.path.join(HERE, ".."))
+ROOT = os.path.abspath(os.path.join(BENCH, "..", ".."))
+MANIFEST = os.path.join(BENCH, "suite.toml")
+CONFIGS = os.path.join(ROOT, "tools", "profile", "configs.toml")
+sys.path.insert(0, BENCH)
+
+import sweep as sw  # noqa: E402
+from lib import runner  # noqa: E402
+import plan as planner  # noqa: E402
+
+GROUPS = ("env", "baseline", "mdp-size", "mdp-loss", "mdp-load", "mdp-scale", "mdp-recovery", "profile")
+KINDS = ("build", "env", "validate", "sweep", "drift", "probe", "profile")
+CHECKS = ("calibrate", "loss", "placement", "warmup", "repro", "noise", "netem")
+CAPABILITIES = ("perf",)
+STAGES = tuple("S%d" % i for i in range(1, 10))
+FINDING = re.compile(r"^F-\d+$")
+
+# The outcomes an item can carry in the state file, and which of them `check` accepts without a finding of its own.
+RAN, FAILED, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_SELECTED, PENDING = (
+    "ran", "failed", "not run (environment not confirmed)", "not run (finding)", "not selected", "pending")
+ACCEPTED = (RAN, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_SELECTED)
+
+LABEL_RESULTS = "results"
+
+
+class ManifestError(Exception):
+    def __init__(self, errors):
+        super().__init__("\n".join(errors))
+        self.errors = errors
+
+
+class Manifest:
+    def __init__(self, path, raw, text):
+        self.path = path
+        self.raw = raw
+        self.hash = hashlib.sha256(text).hexdigest()
+        self.name = raw.get("name", "")
+        self.retries = raw.get("retries", 1)
+        self.items = raw.get("item", [])
+        self.sections = raw.get("section", [])
+        self.root_steps = raw.get("root_step", [])
+        self.outs = raw.get("out", [])
+        self.derives = raw.get("derive", [])
+        self.artifacts = raw.get("artifact", [])
+        self.pairs = raw.get("probe_pair", [])
+        self.hypotheses = raw.get("hypothesis", [])
+        self.bls = raw.get("bl", [])
+        self.rule = raw.get("rule", {}).get("profile_selection", {})
+
+    def item(self, ident):
+        for i in self.items:
+            if i["id"] == ident:
+                return i
+        raise KeyError(ident)
+
+    def item_ids(self):
+        return [i["id"] for i in self.items]
+
+    def sweeps_of(self, item):
+        return sorted({r["sweep"] for r in item.get("runs", [])})
+
+    def sweeps_run(self, include_skipped=True):
+        """{sweep name: [item ids that run it]} over every item of kind sweep (drift and noise takes included)."""
+        out = {}
+        for i in self.items:
+            if i["kind"] != "sweep" and i["kind"] != "drift":
+                continue
+            if i.get("skip") and not include_skipped:
+                continue
+            for r in i.get("runs", []):
+                out.setdefault(r["sweep"], []).append(i["id"])
+        return out
+
+
+def load(path=MANIFEST, root=ROOT):
+    """The validated manifest; ManifestError carries every error found (not only the first)."""
+    with open(path, "rb") as fh:
+        text = fh.read()
+    try:
+        raw = tomllib.loads(text.decode("utf8"))
+    except tomllib.TOMLDecodeError as e:
+        raise ManifestError(["%s: %s" % (path, e)])
+    m = Manifest(path, raw, text)
+    errors = validate(m, root)
+    if errors:
+        raise ManifestError(errors)
+    return m
+
+
+def profile_configs(path=CONFIGS):
+    with open(path, "rb") as fh:
+        return tomllib.load(fh)
+
+
+_SWEEPS = {}
+
+
+def sweep_of(name, root=ROOT):
+    key = (name, root)
+    if key not in _SWEEPS:
+        path = os.path.join(root, "tools", "bench", "sweeps", name + ".toml")
+        try:
+            _SWEEPS[key] = sw.load(path, root)
+        except (sw.SweepError, OSError) as e:
+            _SWEEPS[key] = e
+    return _SWEEPS[key]
+
+
+def selected_runs(run_entry, root=ROOT):
+    """The plan's runs a `runs` entry of an item selects (the runner's --only), or None when the sweep does not load."""
+    s = sweep_of(run_entry["sweep"], root)
+    if isinstance(s, Exception):
+        return None
+    only = runner.parse_only(run_entry.get("only", []))
+    return [r for r in planner.expand(s) if runner.selected(r, only)]
+
+
+def validate(m, root=ROOT):
+    errors = []
+    err = errors.append
+    if m.raw.get("schema") != 1:
+        err("schema: 1 expected")
+    ids = [i.get("id") for i in m.items]
+    for dup in sorted({x for x in ids if ids.count(x) > 1}):
+        err("item %s: the id is used twice" % dup)
+    section_ids = {s["id"] for s in m.sections}
+    step_ids = {s["id"] for s in m.root_steps}
+    configs = profile_configs(os.path.join(root, "tools", "profile", "configs.toml"))
+    profile_names = set()
+    for i in m.items:
+        where = "item %s" % i.get("id", "?")
+        if not i.get("id"):
+            err("an item has no id")
+            continue
+        if i.get("group") not in GROUPS:
+            err("%s: group %r is not one of %s" % (where, i.get("group"), ", ".join(GROUPS)))
+        if i.get("kind") not in KINDS:
+            err("%s: kind %r is not one of %s" % (where, i.get("kind"), ", ".join(KINDS)))
+            continue
+        for st in i.get("stages", []):
+            if st not in STAGES:
+                err("%s: stage %r" % (where, st))
+        for s in i.get("sections", []):
+            if s not in section_ids:
+                err("%s: section %r is not defined" % (where, s))
+        for n in i.get("needs", []):
+            if n not in step_ids and n not in CAPABILITIES:
+                err("%s: needs %r is neither a root_step nor a capability" % (where, n))
+        if "skip" in i and not FINDING.match(i["skip"]):
+            err("%s: skip names a finding id (F-nnn), not %r" % (where, i["skip"]))
+        kind = i["kind"]
+        if kind in ("sweep", "drift"):
+            runs = i.get("runs")
+            if not runs:
+                err("%s: runs: at least one {sweep, only, dir, tag}" % where)
+                continue
+            for r in runs:
+                got = selected_runs(r, root)
+                if got is None:
+                    err("%s: sweep %s does not load: %s" % (where, r.get("sweep"), sweep_of(r.get("sweep"), root)))
+                elif not got:
+                    err("%s: %s with only %s selects no run" % (where, r["sweep"], r.get("only", [])))
+                if i.get("smoke", {}).get("only") is not None:
+                    got = selected_runs(dict(r, only=i["smoke"]["only"]), root)
+                    if got is not None and not got:
+                        err("%s: the smoke selection %s of %s selects no run" % (where, i["smoke"]["only"], r["sweep"]))
+                d = r.get("dir", "runs")
+                if d != "runs" and not (d.startswith("noise/") or d.startswith("drift/")):
+                    err("%s: dir %r is `runs`, `noise/<take>` or `drift/<which>`" % (where, d))
+        elif kind == "validate":
+            if i.get("check") not in CHECKS:
+                err("%s: check %r is not one of %s" % (where, i.get("check"), ", ".join(CHECKS)))
+        elif kind == "env":
+            names = [c.get("name") for c in i.get("capture", [])]
+            if not names or len(set(names)) != len(names) or not all(c.get("cmd") for c in i["capture"]):
+                err("%s: capture: named commands, names unique" % where)
+        elif kind == "probe":
+            if not i.get("command") or not i.get("out"):
+                err("%s: command and out" % where)
+        elif kind == "build":
+            if not i.get("commands"):
+                err("%s: commands" % where)
+        elif kind == "profile":
+            job = i.get("job")
+            if job not in configs:
+                err("%s: job %r is not a configuration of tools/profile/configs.toml" % (where, job))
+            if not isinstance(i.get("takes"), int) or i["takes"] < 1:
+                err("%s: takes: a count of 1 or more" % where)
+            name = i.get("name", job)
+            if name in profile_names:
+                err("%s: the folder name %s is used twice" % (where, name))
+            profile_names.add(name)
+    # order
+    kinds = [i.get("kind") for i in m.items]
+    if m.items and m.items[0].get("kind") != "build":
+        err("the first item is the build")
+    first_sweep = next((n for n, i in enumerate(m.items) if i.get("kind") == "sweep"), len(m.items))
+    last_sweep = max((n for n, i in enumerate(m.items) if i.get("kind") == "sweep"), default=-1)
+    first_profile = next((n for n, i in enumerate(m.items) if i.get("kind") == "profile"), len(m.items))
+    if first_profile <= last_sweep:
+        err("a profile item comes before a sweep item: the profiles follow the sweeps whose limits select them")
+    for n, i in enumerate(m.items):
+        if i.get("id") == "drift-start" and n > first_sweep:
+            err("drift-start comes after a sweep: it is the first measurement")
+    if not m.items or m.items[-1].get("id") != "drift-end":
+        err("the last item is drift-end")
+    if "drift-start" not in ids:
+        err("drift-start is missing")
+    seen_main = set()
+    for i in m.items:
+        for r in i.get("runs", []):
+            d = r.get("dir", "runs")
+            if d == "runs":
+                seen_main.add(r["sweep"])
+            elif d.startswith("noise/") and r["sweep"] not in seen_main:
+                err("item %s: %s is repeated in %s before its reference take (take A) has run" % (i["id"], r["sweep"], d))
+    # the rest of the tables
+    item_ids = set(ids)
+    derive_ids = {d.get("id") for d in m.derives}
+    for d in m.derives:
+        where = "derive %s" % d.get("id", "?")
+        reader = d.get("reader", "")
+        if not os.path.exists(os.path.join(root, reader)) and not d.get("new"):
+            err("%s: reader %s does not exist (a reader still to be written says `new = \"S12\"`)" % (where, reader))
+        runs = m.sweeps_run()
+        for s in d.get("sweeps", []):
+            if s not in runs:
+                err("%s: sweep %s is run by no item" % (where, s))
+        for s in d.get("sections", []):
+            if s not in section_ids:
+                err("%s: section %r is not defined" % (where, s))
+        for st in d.get("stages", []):
+            if st not in STAGES:
+                err("%s: stage %r" % (where, st))
+    if len(derive_ids) != len(m.derives):
+        err("derive ids are not unique")
+    for a in m.artifacts:
+        for p in a.get("producer", []):
+            if p not in item_ids and p not in derive_ids:
+                err("artifact %s: producer %s is no item or derive" % (a.get("file"), p))
+    names = {i.get("name", i.get("job")) for i in m.items if i.get("kind") == "profile"}
+    for p in m.pairs:
+        for k in ("base", "probe"):
+            if p.get(k) not in names:
+                err("probe_pair %s/%s: %s is the folder name of no profile item" % (p.get("base"), p.get("probe"), p.get(k)))
+    for h in m.hypotheses:
+        for x in h.get("items", []) + h.get("not_tested_without", []):
+            if x not in item_ids:
+                err("hypothesis %s: item %s does not exist" % (h.get("id"), x))
+    for b in m.bls:
+        for x in b.get("produced_by", []):
+            if x not in item_ids and x not in derive_ids:
+                err("bl %s: %s is no item or derive" % (b.get("id"), x))
+    for o in m.outs:
+        for n in o.get("needs", []):
+            if n not in step_ids:
+                err("out %s: needs %s" % (o.get("id"), n))
+    for rs in m.rule.get("sweeps", []):
+        if rs not in m.sweeps_run():
+            err("rule.profile_selection: sweep %s is run by no item" % rs)
+    for kind in ("section", "root_step", "out"):
+        idl = [x.get("id") for x in m.raw.get(kind, [])]
+        for dup in sorted({x for x in idl if idl.count(x) > 1}):
+            err("%s %s: the id is used twice" % (kind, dup))
+    return errors
+
+
+# ------------------------------------------------------------------------------------------------------ coverage of the sweeps
+
+def coverage_problems(m, root=ROOT):
+    """What the manifest leaves out of the sweep files: a `ready` sweep that no item runs and no `out` entry excludes; a sweep that
+    needs the owner's environment and has no item. (The gate test of the collection stage calls this.)"""
+    problems = []
+    runs = m.sweeps_run()
+    d = os.path.join(root, "tools", "bench", "sweeps")
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".toml") or f == "matrix.toml":
+            continue
+        name = f[:-5]
+        s = sweep_of(name, root)
+        if isinstance(s, Exception):
+            problems.append("sweep file %s does not load: %s" % (name, s))
+            continue
+        if name not in runs:
+            problems.append("sweep %s (%s) is in no item" % (name, s.status))
+        elif s.status == "ready":
+            ran = [i for i in runs[name] if not m.item(i).get("skip") and not m.item(i).get("needs")]
+            if not ran:
+                problems.append("sweep %s is ready and every item that names it is skipped or needs the owner" % name)
+        elif s.status == "needs_owner_hardware":
+            if not all(m.item(i).get("needs") for i in runs[name]):
+                problems.append("sweep %s needs the owner's hardware and an item runs it without `needs`" % name)
+    # every variant of every ready sweep is taken by some item, or is in a skipped item (F-...)
+    for name, ids in sorted(runs.items()):
+        s = sweep_of(name, root)
+        if isinstance(s, Exception) or s.status != "ready":
+            continue
+        taken = set()
+        for i in ids:
+            for r in m.item(i).get("runs", []):
+                if r.get("dir", "runs") != "runs":
+                    continue
+                for run in selected_runs(r, root) or []:
+                    taken.add((run["variant"], str(run["vary"])))
+        want = {(v, str(r["vary"])) for r in planner.expand(s) for v in [r["variant"]]}
+        for v, value in sorted(want - taken):
+            problems.append("sweep %s: variant/point %s %s is taken by no item" % (name, v, value))
+    return problems
+
+
+# ------------------------------------------------------------------------------------------------------------ commands, counts
+
+PLACEHOLDER_DATA = "<DATA>"
+
+
+def run_count(m, item, variants=None, root=ROOT, smoke=False):
+    """Runs a sweep or drift item would start (sweep runs: points x variants x repeats of the selection; under the smoke profile
+    the item's smoke selection)."""
+    n = 0
+    for r in item.get("runs", []):
+        if smoke and item.get("smoke", {}).get("only") is not None:
+            r = dict(r, only=item["smoke"]["only"])
+        got = selected_runs(r, root) or []
+        if variants:
+            got = [x for x in got if x["variant"] in variants]
+        n += len(got)
+    return n
+
+
+def command_lines(item, data=PLACEHOLDER_DATA, smoke=False):
+    kind = item["kind"]
+    if kind == "build":
+        return list(item["commands"])
+    if kind == "env":
+        return ["(%s) > %s/env/%s.txt" % (c["cmd"], data, c["name"]) for c in item["capture"]]
+    if kind == "validate":
+        return ["python3 tools/bench/validate/validate.py %s --runs-dir %s/validate/runs --out %s/validate" % (item["check"], data, data)]
+    if kind in ("sweep", "drift"):
+        out = []
+        for r in item["runs"]:
+            only = list(r.get("only", []))
+            if smoke and item.get("smoke", {}).get("only") is not None:
+                only = list(item["smoke"]["only"])
+            line = "python3 tools/bench/run.py %s" % r["sweep"]
+            for o in only:
+                line += " --only %s" % o
+            line += " --runs-dir %s/%s" % (data, r.get("dir", "runs"))
+            if r.get("tag"):
+                line += " --tag %s" % r["tag"]
+            out.append(line)
+        return out
+    if kind == "probe":
+        return [" ".join(item["command"]) + " > %s/%s" % (data, item["out"])]
+    if kind == "profile":
+        name = item.get("name", item["job"])
+        base = "python3 tools/profile/profile.py run %s" % item["job"]
+        short = " --no-allocs --no-syscalls --record-seconds 2"
+        cpus = " --cpus %s" % item["cpus"] if item.get("cpus") else ""
+        lines = []
+        for t in range(1, item["takes"] + 1):
+            suffix = "" if t == 1 else ".r%d" % t
+            lines.append("%s --out %s/profiles/%s%s --force%s%s" % (base, data, name, suffix, short if (t > 1 or item.get("short")) else "", cpus))
+        return lines
+    return []
+
+
+def retake_command(item):
+    """The command that takes a not-run item once its need is met (what `check` and the report print)."""
+    return command_lines(item)[0] if item["kind"] in ("sweep", "drift", "profile") else ""
+
+
+def leaves(item):
+    kind = item["kind"]
+    if kind == "build":
+        return "build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json"
+    if kind == "env":
+        return "env/*.txt (%d captures)" % len(item["capture"])
+    if kind == "validate":
+        return "validate/%s.txt, validate/runs/" % item["check"]
+    if kind in ("sweep", "drift"):
+        dirs = sorted({r.get("dir", "runs") for r in item["runs"]})
+        return ", ".join("%s/<sweep>/<run>/" % d for d in dirs)
+    if kind == "probe":
+        return item["out"]
+    if kind == "profile":
+        name = item.get("name", item["job"])
+        return "profiles/%s/ (raw/, summary.txt, profile.json%s)" % (name, ", .r2 .r3" if item["takes"] == 3 else "")
+    return ""
+
+
+def count_text(m, item, variants=None, smoke=False):
+    kind = item["kind"]
+    if kind in ("sweep", "drift"):
+        return "runs %d" % run_count(m, item, variants, smoke=smoke)
+    if kind == "profile":
+        return "takes %d" % item["takes"]
+    if kind == "env":
+        return "captures %d" % len(item["capture"])
+    if kind == "build":
+        return "builds %d" % len(item["commands"])
+    return "-"
+
+
+# ------------------------------------------------------------------------------------------------------------------ the state
+
+def label_of(state):
+    """The label every number of a run carries: `results` only on mains power, in the performance profile with the performance
+    governor; otherwise `orientation only, ...` with the state (the host is read, never changed)."""
+    if state["ac"] and state["profile"] == "performance" and state["governor"] == "performance":
+        return LABEL_RESULTS
+    bits = ["profile=%s" % state["profile"], "governor=%s" % state["governor"]]
+    if not state["ac"]:
+        bits.append("on battery")
+    return "orientation only, " + ", ".join(bits)
+
+
+def item_status(m, item, state, profile="full", variants=None):
+    """What the suite would do with an item on this host: (outcome class, text). `state["ready"]` maps a root step or capability to
+    True, or to False; a missing key counts as not ready (a state that cannot be read is not confirmed)."""
+    if profile == "smoke" and "smoke" not in item:
+        return NOT_SELECTED, "not selected (smoke)"
+    if variants and item["kind"] in ("sweep", "drift") and run_count(m, item, variants) == 0:
+        return NOT_SELECTED, "not selected (variants)"
+    if item.get("skip"):
+        return NOT_RUN_FINDING, "not run (finding %s)" % item["skip"]
+    missing = [n for n in item.get("needs", []) if not state["ready"].get(n)]
+    if missing:
+        return NOT_RUN_ENV, "not run (environment not confirmed: %s)" % ", ".join(missing)
+    return RAN, "run"
+
+
+def select(m, groups=None, ids=None):
+    out = []
+    for i in m.items:
+        if groups and i["group"] not in groups:
+            continue
+        if ids and i["id"] not in ids:
+            continue
+        out.append(i)
+    return out
+
+
+def _table(rows, header):
+    widths = [max(len(str(r[c])) for r in [header] + rows) for c in range(len(header))]
+    out = []
+    for r in [header] + rows:
+        out.append("  ".join(str(c).ljust(w) for c, w in zip(r, widths)).rstrip())
+    return out
+
+
+def root_commands_for(m, items, state):
+    """The root steps that would turn not-ready items on, each with the items it would enable (in plan order)."""
+    steps = {}
+    for i in items:
+        for n in i.get("needs", []):
+            if not state["ready"].get(n):
+                steps.setdefault(n, []).append(i["id"])
+    out = []
+    for s in m.root_steps:
+        if s["id"] in steps:
+            out.append((s, steps[s["id"]]))
+    return out
+
+
+def format_plan(m, state, groups=None, ids=None, profile="full", variants=None):
+    """The text of `plan`: the ordered items with their run counts and what each would leave; no times."""
+    items = select(m, groups, ids)
+    rows = []
+    totals = {RAN: 0, NOT_RUN_ENV: 0, NOT_RUN_FINDING: 0, NOT_SELECTED: 0}
+    runs_total = 0
+    for i in items:
+        cls, text = item_status(m, i, state, profile, variants)
+        totals[cls] += 1
+        smoke = profile == "smoke"
+        if cls == RAN and i["kind"] in ("sweep", "drift"):
+            runs_total += run_count(m, i, variants, smoke=smoke)
+        rows.append((m.items.index(i) + 1, i["id"], i["group"], count_text(m, i, variants, smoke=smoke), text, leaves(i)))
+    head = ["suite %s  manifest %s  profile %s%s" % (m.name, m.hash[:12], profile, "  variants %s" % ",".join(variants) if variants else ""),
+            "label: %s" % label_of(state), ""]
+    body = _table([tuple(str(c) for c in r) for r in rows], ("no", "item", "group", "count", "would", "leaves (under <DATA>)"))
+    foot = ["", "%d items: %d to run (%d sweep runs), %d not run (environment not confirmed), %d not run (finding), %d not selected" % (
+        len(items), totals[RAN], runs_total, totals[NOT_RUN_ENV], totals[NOT_RUN_FINDING], totals[NOT_SELECTED])]
+    rc = root_commands_for(m, [i for i in items if item_status(m, i, state, profile, variants)[0] == NOT_RUN_ENV], state)
+    if rc:
+        foot.append("root commands that would turn the skipped items on (the suite never runs them):")
+        for s, enabled in rc:
+            foot.append("  %s  [%s]  enables %d item%s" % (" ; ".join(s["commands"]), ", ".join(s["ledger"]), len(enabled), "" if len(enabled) == 1 else "s"))
+    return "\n".join(head + body + foot) + "\n"
+
+
+# ---------------------------------------------------------------------------------------------------------------------- check
+
+def check_state(m, suite, files=None, items=None):
+    """The problems of a data directory's state against the manifest. `suite` is the parsed suite.json: {"manifest_hash", "profile",
+    "items": {id: {"outcome", "attempts", "exit", "runs"}}}; `files` (optional) maps an item id to the data paths that must exist
+    (the caller lists them: this function reads no file). Returns (rows, problems): a row per item of the manifest, the problems
+    (each starts with its class: MANIFEST, FAILED, GAP, DATA) that make `check` fail."""
+    problems = []
+    rows = []
+    if suite.get("manifest_hash") != m.hash:
+        problems.append("MANIFEST the data directory was taken with manifest %s, the manifest is %s" % ((suite.get("manifest_hash") or "?")[:12], m.hash[:12]))
+    states = suite.get("items", {})
+    for i in (items if items is not None else m.items):
+        st = states.get(i["id"])
+        if st is None:
+            rows.append((i["id"], PENDING, "", ""))
+            if suite.get("profile") == "smoke" and "smoke" not in i:
+                rows[-1] = (i["id"], NOT_SELECTED + " (smoke)", "", "")
+            else:
+                problems.append("GAP %s: no outcome recorded (the suite did not reach it)" % i["id"])
+            continue
+        outcome = st["outcome"]
+        if outcome == FAILED:
+            problems.append("FAILED %s: exit %s after %s attempt%s" % (i["id"], st.get("exit"), st.get("attempts", 1), "" if st.get("attempts", 1) == 1 else "s"))
+            rows.append((i["id"], "failed (exit %s, attempts %s)" % (st.get("exit"), st.get("attempts", 1)), "", ""))
+            continue
+        if outcome == RAN:
+            missing = [p for p in (files or {}).get(i["id"], []) if p is not None and not p[1]]
+            for p in missing:
+                problems.append("DATA %s: ran, but %s is missing" % (i["id"], p[0]))
+            rows.append((i["id"], "ran", str(st.get("runs", "")) if st.get("runs") is not None else "", ""))
+        elif outcome in (NOT_RUN_ENV, NOT_RUN_FINDING):
+            rows.append((i["id"], st.get("text", outcome), "", retake_command(i)))
+        elif outcome == NOT_SELECTED:
+            rows.append((i["id"], "not selected", "", ""))
+        else:
+            problems.append("GAP %s: outcome %r is not one of ran, failed, not run, not selected" % (i["id"], outcome))
+            rows.append((i["id"], outcome, "", ""))
+    if items is None:
+        for stray in sorted(set(states) - set(m.item_ids())):
+            problems.append("MANIFEST %s: an outcome for an item the manifest does not have" % stray)
+    return rows, problems
+
+
+def _category(outcome):
+    if outcome.startswith("not run (environment"):
+        return "not run (environment)"
+    if outcome.startswith("not run (finding"):
+        return "not run (finding)"
+    return outcome.split(" (")[0]
+
+
+def format_check(m, suite, label, data_name, files=None, annotation_problems=(), groups=None):
+    rows, problems = check_state(m, suite, files, select(m, groups) if groups else None)
+    problems = list(problems) + list(annotation_problems)
+    head = ["check %s  manifest %s%s  profile %s  label: %s" % (
+        data_name, m.hash[:12], " (matches)" if suite.get("manifest_hash") == m.hash else " (DIFFERS)", suite.get("profile", "full"), label), ""]
+    body = _table([(r[0], r[1], r[2]) for r in rows], ("item", "outcome", "runs"))
+    counts = {}
+    for r in rows:
+        counts[_category(r[1])] = counts.get(_category(r[1]), 0) + 1
+    foot = [""]
+    notrun = [r for r in rows if r[1].startswith("not run") and r[3]]
+    if notrun:
+        foot.append("not run, with the command that takes it:")
+        for r in notrun:
+            foot.append("  %s: %s" % (r[0], r[3]))
+        foot.append("")
+    if problems:
+        foot.append("problems:")
+        foot += ["  " + p for p in problems]
+    foot.append("%d items: %s" % (len(rows), ", ".join("%d %s" % (n, k) for k, n in sorted(counts.items()))))
+    foot.append("check: %s" % ("FAIL, exit 1" if problems else "ok, exit 0"))
+    return "\n".join(head + body + foot) + "\n", (1 if problems else 0)
+
+
+# -------------------------------------------------------------------------------------------------------------------- preflight
+
+def format_preflight(m, state, items=None):
+    """The text of `preflight`: the state that was read, the label, what it means for each need, the root commands."""
+    items = items if items is not None else m.items
+    lines = ["preflight (read only: nothing was changed)", ""]
+    lines += _table([
+        ("mains power", "yes" if state["ac"] else "no"),
+        ("platform profile", state["profile"]),
+        ("governor (pinned CPUs)", state["governor"]),
+        ("turbo", state["turbo"]),
+        ("load average (1 min)", "%.2f" % state["load1"]),
+        ("free disk under runs/ (GiB)", "%d" % state["disk_free_gib"]),
+        ("kernel.perf_event_paranoid", str(state["perf_event_paranoid"])),
+        ("build", state["build"]),
+        ("tree", state["tree"]),
+    ], ("what", "read"))
+    lines += ["", "label of every number of this run: %s" % label_of(state), ""]
+    needs = []
+    for i in items:
+        for n in i.get("needs", []):
+            if n not in needs:
+                needs.append(n)
+    ready = [(n, "ready" if state["ready"].get(n) else "not confirmed") for n in needs]
+    lines += _table(ready, ("need", "state"))
+    lines.append("")
+    rc = root_commands_for(m, items, state)
+    if state["profile"] != "performance" or state["governor"] != "performance":
+        gov = next(s for s in m.root_steps if s["id"] == "governor")
+        rc = [(gov, [])] + [r for r in rc if r[0]["id"] != "governor"]
+    if rc:
+        lines.append("root commands that turn skipped items on (given, never run by the suite):")
+        for s, enabled in rc:
+            lines.append("  %s   [%s] %s" % (" ; ".join(s["commands"]), ", ".join(s["ledger"]), s["enables"]))
+    return "\n".join(lines) + "\n"
+
+
+# The canned state of the worked examples: a host in the balanced profile on mains power with the namespaces absent.
+EXAMPLE_STATE = {
+    "ac": True, "profile": "balanced", "governor": "powersave", "turbo": "on", "load1": 0.13, "disk_free_gib": 775,
+    "perf_event_paranoid": 2, "build": "unoptimized 5ad1091fd181 (release O3, GCC)", "tree": "clean",
+    "ready": {"perf": True},
+}
+EXAMPLE_NAME = "runs/suite-unoptimized-5ad1091fd181-1"
+
+
+def example_suite(m):
+    """The suite.json of a finished run on the host above in which `loss_wide` failed twice: every other item has the outcome the host
+    gives it. The data of `check`'s worked example (a real run's file has more per item: clock readings, the load seen, the log)."""
+    items = {}
+    for i in m.items:
+        cls, text = item_status(m, i, EXAMPLE_STATE)
+        if cls == RAN:
+            items[i["id"]] = {"outcome": RAN, "attempts": 1, "runs": run_count(m, i) if i["kind"] in ("sweep", "drift") else None}
+        else:
+            items[i["id"]] = {"outcome": cls, "text": text}
+    items["loss_wide"] = {"outcome": FAILED, "attempts": 2, "exit": 1}
+    return {"manifest_hash": m.hash, "profile": "full", "items": items}

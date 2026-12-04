@@ -1,0 +1,1573 @@
+# The benchmark suite's manifest (draft): everything the baseline stages measured or derived, in the order the suite runs it.
+# Read by tools/bench/lib/suite_manifest.py (parser, validation, plan and check output) and by tools/bench/suite_inventory.py,
+# which writes the inventory page of the plans and checks this file against the sweep files, tools/profile/configs.toml and the
+# committed results; the suite itself (tools/bench/suite.py) reads it as it stands.
+#
+# [[item]]      collection phase, in run order. One item at a time. kind:
+#                 build     the programs the items use (the benchmark build, the -g build of the profiles, the allocation build)
+#                 env       read-only captures of the host (every command is a read; none changes the host)
+#                 validate  one known-answer check of the harness (tools/bench/validate/validate.py CHECK)
+#                 sweep     tools/bench/run.py over a sweep file; `runs` lists the invocations: sweep, optional `only` (the
+#                           runner's --only tokens), `dir` (a folder of the data directory; default `runs`) and `tag`
+#                 drift     the reference point taken at the start and at the end of the suite
+#                 probe     a stand-alone tool whose output is a file
+#                 profile   tools/profile/profile.py run JOB: `takes` 1 is the full job; more are the short takes (.r2, .r3)
+#               common keys: id (unique), group, stages (the stage pages it comes from), needs (root steps, `second-host`, or
+#               capabilities: `perf`), sections (the report sections that read it), smoke (a table: the --only tokens of the
+#               smoke profile; an item without it does not run under `--profile smoke`), skip (a finding id: the item is
+#               never attempted and is recorded `not run (finding ID)`; the command is the one that takes it), note.
+# [[root_step]] what the owner runs as root (the suite prints them, never runs them) and the items they enable.
+# [[out]]       what is not in the suite, with the reason and the command that takes it by hand.
+# [[derive]]    the report phase: one reader or table maker over collected data; its output file is under <DATA>/report/.
+# [[artifact]]  files of results/ that are not a sweep's table, with what produces them.
+# [[probe_pair]] a base job and its probe: the report ranks the pairs by the measured ratio.
+# [[hypothesis]] [[section]] what the report's sections and hypothesis tables read.
+# [[bl]]        a number of the manual baseline report whose command names no sweep, and what produces it.
+#
+# <DATA> is the data directory of a suite run (runs/suite-<build>-<n>/).
+
+schema = 1
+name = "p4-baseline"
+retries = 1                      # an item that exits with failure is run once more (the runner retakes a failed run: F-029)
+
+# --------------------------------------------------------------------------------------------------------------- sections
+
+[[section]]
+id = "state"
+title = "State and label of every number"
+pages = ["S1", "S9"]
+
+[[section]]
+id = "env"
+title = "Environment"
+pages = ["S1"]
+
+[[section]]
+id = "noise"
+title = "Noise bound"
+pages = ["S1"]
+
+[[section]]
+id = "ceilings"
+title = "Raw baselines and ceilings"
+pages = ["S2"]
+
+[[section]]
+id = "primary"
+title = "Primary workload: 4 KiB request/response"
+pages = ["S3"]
+
+[[section]]
+id = "sizes"
+title = "Message size, block size, MTU forms, classes"
+pages = ["S3"]
+
+[[section]]
+id = "loss"
+title = "Loss and mixed traffic"
+pages = ["S4"]
+
+[[section]]
+id = "load"
+title = "Offered load, overload, fairness"
+pages = ["S5"]
+
+[[section]]
+id = "scale"
+title = "Scalability"
+pages = ["S6"]
+
+[[section]]
+id = "recovery"
+title = "Recovery and failure"
+pages = ["S7"]
+
+[[section]]
+id = "profiles"
+title = "Profiles and ranked bottlenecks"
+pages = ["S8"]
+
+[[section]]
+id = "drift"
+title = "Drift during the run and anomaly flags"
+pages = []
+
+[[section]]
+id = "hypotheses"
+title = "Hypotheses"
+pages = ["S9"]
+
+[[section]]
+id = "limits"
+title = "Limitations and defects"
+pages = ["S9"]
+
+[[section]]
+id = "notrun"
+title = "Not run, not tested, and the commands"
+pages = ["S9"]
+
+# ------------------------------------------------------------------------------------------------------------- root steps
+
+[[root_step]]
+id = "governor"
+ledger = ["O-060", "O-100"]
+commands = ["powerprofilesctl set performance", "sudo cpupower frequency-set -g performance"]
+enables = "every number being a result instead of orientation only"
+
+[[root_step]]
+id = "netns-1500"
+ledger = ["O-067"]
+commands = ["sudo tools/env/netns.sh --mtu 1500 up"]
+enables = "round trip, loss under netem, per-peer paths"
+
+[[root_step]]
+id = "netns-9000"
+ledger = ["O-067", "O-061"]
+commands = ["sudo tools/env/netns.sh --mtu 9000 up", "sudo tools/env/mtu_netns.sh run"]
+enables = "real MTUs on a veth"
+
+[[root_step]]
+id = "offload"
+ledger = ["O-067"]
+commands = ["sudo tools/env/offload.sh --all off up"]
+enables = "offloads on and off"
+
+[[root_step]]
+id = "buffers"
+ledger = ["O-067"]
+commands = ["sudo tools/env/sysctl.sh --buffers 33554432 up", "sudo tools/env/sysctl.sh down"]
+enables = "socket buffers above net.core.rmem_max"
+
+[[root_step]]
+id = "perf-kernel"
+ledger = ["O-115"]
+commands = ["sudo sysctl -w kernel.perf_event_paranoid=1"]
+enables = "kernel-side samples in the profile jobs (the jobs take user space only without it)"
+
+[[root_step]]
+id = "second-host"
+ledger = ["O-005"]
+commands = ["a second host and a physical link (the owner provides them)"]
+enables = "the physical network row"
+
+# ------------------------------------------------------------------------------------------------------ the items, in order
+
+[[item]]
+id = "build"
+group = "env"
+kind = "build"
+stages = ["S1"]
+sections = ["state"]
+commands = ["tools/bench_build.sh", "BENCH_CPP_ARGS=-g tools/bench_build.sh", "ninja -C build/alloc"]
+smoke = {}
+
+[[item]]
+id = "env-capture"
+group = "env"
+kind = "env"
+stages = ["S1"]
+sections = ["env", "state"]
+smoke = {}
+capture = [
+  { name = "power-state", cmd = 'for f in /sys/class/power_supply/ACAD/online /sys/firmware/acpi/platform_profile /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference /sys/devices/system/cpu/intel_pstate/status /sys/devices/system/cpu/intel_pstate/no_turbo /sys/devices/system/cpu/intel_pstate/max_perf_pct /sys/devices/system/cpu/cpu2/cpufreq/scaling_driver; do echo "${f#/sys/}: $(cat $f)"; done' },
+  { name = "run-state", cmd = "python3 tools/bench/run.py reqresp_cores --dry-run --only variant=tcp_framed --only value=4 --only repeat=1 | grep -E '^  (check|cpus)'" },
+  { name = "cpu", cmd = "lscpu | grep -E 'Model name|Thread|Core|Socket|^CPU\\(s\\)|NUMA|L1d|L1i|L2|L3|max MHz|min MHz'" },
+  { name = "cpu-topology", cmd = 'cat /sys/devices/cpu_core/cpus /sys/devices/cpu_atom/cpus; for c in 0 2 4 6 8 16; do echo "cpu$c siblings $(cat /sys/devices/system/cpu/cpu$c/topology/thread_siblings_list)"; done' },
+  { name = "caches", cmd = 'for c in 2 16; do for i in 0 1 2 3; do d=/sys/devices/system/cpu/cpu$c/cache/index$i; echo "cpu$c L$(cat $d/level) $(cat $d/type) $(cat $d/size) shared by $(cat $d/shared_cpu_list)"; done; done' },
+  { name = "kernel-memory", cmd = "uname -srm; free -m | sed -n 1,2p; ls /sys/devices/system/node | grep -c '^node'; cat /sys/devices/system/cpu/smt/control; cat /proc/sys/kernel/perf_event_paranoid" },
+  { name = "interfaces", cmd = "ip -br link show; ip link show type veth; ip netns list | wc -l" },
+  { name = "loopback", cmd = "ip -d link show lo | sed -n 1,2p | cut -c1-200; tc qdisc show; echo \"netem qdiscs: $(tc qdisc show | grep -c netem)\"; ethtool -k lo | grep -E 'segmentation-offload|receive-offload|checksumming|scatter-gather:|tx-udp-segmentation'" },
+  { name = "loopback-check", cmd = 'tools/env/loopback.sh check; echo "exit $?"' },
+  { name = "sysctl-iperf", cmd = "sysctl net.core.rmem_max net.core.wmem_max net.core.netdev_max_backlog net.ipv4.udp_mem net.ipv4.tcp_rmem net.ipv4.tcp_wmem; iperf -v 2>&1 | head -1" },
+  { name = "pinning", cmd = "python3 -c \"import os, sys; sys.path.insert(0, 'tools/bench'); from lib import hostenv; a = set(os.sched_getaffinity(0)); [print('budget %2d: %s' % (n, hostenv.format_cpulist(hostenv.choose_cpus(n, a)[0]))) for n in (1, 2, 4, 8, 16, 32)]\"" },
+  { name = "fingerprint", cmd = "python3 tools/collect/fingerprint.py" },
+]
+
+[[item]]
+id = "validate-placement"
+group = "env"
+kind = "validate"
+check = "placement"
+stages = ["S1"]
+sections = ["env"]
+smoke = {}
+
+[[item]]
+id = "validate-netem"
+group = "env"
+kind = "validate"
+check = "netem"
+stages = ["S1"]
+sections = ["env", "notrun"]
+note = "the dry run only: the commands of the read-back; the read-back itself is the root step of `netem-readback`"
+
+[[item]]
+id = "validate-loss"
+group = "env"
+kind = "validate"
+check = "loss"
+stages = ["S1"]
+sections = ["env"]
+
+[[item]]
+id = "validate-calibrate"
+group = "env"
+kind = "validate"
+check = "calibrate"
+stages = ["S1"]
+sections = ["env"]
+
+[[item]]
+id = "validate-warmup"
+group = "env"
+kind = "validate"
+check = "warmup"
+stages = ["S1"]
+sections = ["env"]
+
+[[item]]
+id = "validate-repro"
+group = "env"
+kind = "validate"
+check = "repro"
+stages = ["S1"]
+sections = ["env", "noise"]
+
+[[item]]
+id = "validate-noise"
+group = "env"
+kind = "validate"
+check = "noise"
+stages = ["S1"]
+sections = ["noise"]
+note = "nine repeats of the library's one-way 1 KiB point against the frequency of its CPUs (F-022's point)"
+
+[[item]]
+id = "drift-start"
+group = "env"
+kind = "drift"
+stages = []
+sections = ["drift"]
+runs = [{ sweep = "msgsize_iops", only = ["variant=tcp_framed", "value=64B,1KiB", "repeat=1,2,3"], dir = "drift/start" }]
+smoke = { only = ["variant=tcp_framed", "value=64B", "repeat=1"] }
+note = "the reference point of the drift guard: the framed TCP baseline at 64 B and 1 KiB, three repeats, taken again at the end"
+
+# ---- take A of the noise bound and the raw baselines (S1, S2)
+
+[[item]]
+id = "msgsize_iops"
+group = "baseline"
+kind = "sweep"
+stages = ["S1", "S2", "S3", "S5"]
+sections = ["ceilings", "sizes", "noise", "primary"]
+runs = [{ sweep = "msgsize_iops" }]
+smoke = { only = ["variant=tcp_framed", "value=64B", "repeat=1"] }
+
+[[item]]
+id = "msgsize_bulk"
+group = "baseline"
+kind = "sweep"
+stages = ["S1", "S2", "S3"]
+sections = ["ceilings", "sizes", "noise"]
+runs = [{ sweep = "msgsize_bulk" }]
+
+[[item]]
+id = "cores_iops"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S1", "S6"]
+sections = ["ceilings", "scale", "noise"]
+runs = [{ sweep = "cores_iops", only = ["variant=tcp_framed,udp_mmsg,iperf_tcp,unoptimized"] }]
+note = "the `original` variant has its own item"
+
+[[item]]
+id = "reqresp_cores"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S1", "S6"]
+sections = ["ceilings", "scale", "noise", "primary"]
+runs = [{ sweep = "reqresp_cores" }]
+
+[[item]]
+id = "noise-take-b"
+group = "env"
+kind = "sweep"
+stages = ["S1"]
+sections = ["noise"]
+runs = [
+  { sweep = "msgsize_iops", only = ["variant=tcp_framed,udp_mmsg,iperf_tcp,iperf_udp,unoptimized", "value=64B,1KiB"], dir = "noise/take-b", tag = "take-b" },
+  { sweep = "msgsize_bulk", only = ["variant=tcp_framed,udp_mmsg,iperf_tcp,unoptimized", "value=1MiB"], dir = "noise/take-b", tag = "take-b" },
+  { sweep = "cores_iops", only = ["variant=tcp_framed,udp_mmsg,iperf_tcp,unoptimized", "value=1,4"], dir = "noise/take-b", tag = "take-b" },
+  { sweep = "reqresp_cores", only = ["value=1,4"], dir = "noise/take-b", tag = "take-b" },
+]
+note = "the same points again in another invocation: the drift of the medians; with take A (the four sweeps above) it gives the bound"
+
+[[item]]
+id = "noise-take-c"
+group = "env"
+kind = "sweep"
+stages = ["S1"]
+sections = ["noise"]
+runs = [
+  { sweep = "msgsize_iops", only = ["variant=tcp_framed,udp_mmsg,unoptimized", "value=64B,1KiB"], dir = "noise/take-c", tag = "take-c" },
+  { sweep = "msgsize_bulk", only = ["variant=tcp_framed,udp_mmsg,unoptimized", "value=1MiB"], dir = "noise/take-c", tag = "take-c" },
+  { sweep = "cores_iops", only = ["variant=tcp_framed,udp_mmsg,unoptimized", "value=1,4"], dir = "noise/take-c", tag = "take-c" },
+  { sweep = "reqresp_cores", only = ["value=1,4"], dir = "noise/take-c", tag = "take-c" },
+]
+note = "the confirming take: held to the bound the two before it gave, never part of it"
+
+[[item]]
+id = "msgsize_bulk_large"
+group = "baseline"
+kind = "sweep"
+stages = ["S2", "S3"]
+sections = ["ceilings", "sizes"]
+runs = [{ sweep = "msgsize_bulk_large" }]
+
+[[item]]
+id = "tcp_buffer_iops"
+group = "baseline"
+kind = "sweep"
+stages = ["S2"]
+sections = ["ceilings"]
+runs = [{ sweep = "tcp_buffer_iops" }]
+
+# ---- the primary workload and the size classes (S3)
+
+[[item]]
+id = "reqresp_outstanding_mtu9000"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["primary"]
+runs = [{ sweep = "reqresp_outstanding_mtu9000" }]
+smoke = { only = ["variant=tcp_framed", "value=16", "repeat=1"] }
+
+[[item]]
+id = "reqresp_outstanding_mtu1500"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["primary", "sizes"]
+runs = [{ sweep = "reqresp_outstanding_mtu1500" }]
+
+[[item]]
+id = "reqresp_write_outstanding"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["primary"]
+runs = [{ sweep = "reqresp_write_outstanding" }]
+
+[[item]]
+id = "reqresp_read_outstanding"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["primary"]
+runs = [{ sweep = "reqresp_read_outstanding" }]
+
+[[item]]
+id = "reqresp_size"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["primary", "sizes"]
+runs = [{ sweep = "reqresp_size" }]
+
+[[item]]
+id = "reqresp_size_boundary"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["primary", "sizes"]
+runs = [{ sweep = "reqresp_size_boundary" }]
+
+[[item]]
+id = "blocksize_iops"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["sizes"]
+runs = [{ sweep = "blocksize_iops" }]
+
+[[item]]
+id = "blocksize_bulk"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["sizes"]
+runs = [{ sweep = "blocksize_bulk" }]
+
+[[item]]
+id = "msgsize_bulk_8k"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["sizes"]
+runs = [{ sweep = "msgsize_bulk_8k" }]
+
+[[item]]
+id = "cores_iops-original"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["sizes"]
+runs = [{ sweep = "cores_iops", only = ["variant=original"] }]
+note = "the preserved original at every CPU count of the sweep (the manual baseline took 4 CPUs only): packets per second, never in a median (unreliable data)"
+
+[[item]]
+id = "pattern_oneway"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S9"]
+sections = ["sizes"]
+runs = [{ sweep = "pattern_oneway" }]
+
+# ---- loss (S4)
+
+[[item]]
+id = "reqresp_loss"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss", "primary"]
+runs = [{ sweep = "reqresp_loss" }]
+smoke = { only = ["value=0", "repeat=1"] }
+
+[[item]]
+id = "reqresp_burst_loss"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss"]
+runs = [{ sweep = "reqresp_burst_loss" }]
+
+[[item]]
+id = "reqresp_mixed_transfer_64mib"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss"]
+runs = [{ sweep = "reqresp_mixed_transfer_64mib" }]
+
+[[item]]
+id = "reqresp_mixed_transfer_256mib"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss"]
+runs = [{ sweep = "reqresp_mixed_transfer_256mib" }]
+
+[[item]]
+id = "reqresp_mixed_loss"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss"]
+runs = [{ sweep = "reqresp_mixed_loss" }]
+
+[[item]]
+id = "loss_wide"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss"]
+runs = [{ sweep = "loss_wide" }]
+
+[[item]]
+id = "loss_wide_shim"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss"]
+runs = [{ sweep = "loss_wide_shim", only = ["variant=unoptimized"] }]
+
+[[item]]
+id = "loss_wide_shim-raw-udp"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss", "notrun"]
+runs = [{ sweep = "loss_wide_shim", only = ["variant=udp_mmsg,udp_raw"] }]
+skip = "F-020"
+note = "the unpaced raw senders overrun the shim and the runs do not end"
+
+# ---- load (S5)
+
+[[item]]
+id = "reqresp_offered_load"
+group = "mdp-load"
+kind = "sweep"
+stages = ["S1", "S5"]
+sections = ["load"]
+runs = [{ sweep = "reqresp_offered_load" }]
+note = "the closed-loop calibration of every point (the 100 % of an offered load) is taken by the runner inside the sweep"
+
+[[item]]
+id = "offered_load_iops"
+group = "mdp-load"
+kind = "sweep"
+stages = ["S1", "S5"]
+sections = ["load"]
+runs = [{ sweep = "offered_load_iops" }]
+
+[[item]]
+id = "reqresp_fairness_overload"
+group = "mdp-load"
+kind = "sweep"
+stages = ["S5"]
+sections = ["load"]
+runs = [{ sweep = "reqresp_fairness_overload" }]
+
+# ---- scalability (S6)
+
+[[item]]
+id = "reqresp_incast"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale"]
+runs = [{ sweep = "reqresp_incast" }]
+
+[[item]]
+id = "peers_iops"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale"]
+runs = [{ sweep = "peers_iops", only = ["variant=unoptimized,tcp_framed"] }]
+
+[[item]]
+id = "peers_iops-udp_mmsg"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale"]
+runs = [{ sweep = "peers_iops", only = ["variant=udp_mmsg", "value=1,2"] }]
+
+[[item]]
+id = "peers_iops-udp_mmsg-many"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale", "notrun"]
+runs = [{ sweep = "peers_iops", only = ["variant=udp_mmsg", "value=4,8,16,32,64"] }]
+skip = "F-040"
+note = "raw UDP one-way with several senders never ends and holds the runner for minutes"
+
+[[item]]
+id = "reqresp_topology"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale"]
+runs = [{ sweep = "reqresp_topology", only = ["variant=unoptimized"] }]
+
+[[item]]
+id = "reqresp_topology-tcp_framed"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale"]
+runs = [{ sweep = "reqresp_topology", only = ["variant=tcp_framed", "value=1:1,N:1"] }]
+
+[[item]]
+id = "reqresp_topology-tcp_framed-fanout"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale", "notrun"]
+runs = [{ sweep = "reqresp_topology", only = ["variant=tcp_framed", "value=1:N,N:N"] }]
+skip = "F-039"
+note = "the baselines take one destination"
+
+[[item]]
+id = "topology_iops"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale"]
+runs = [{ sweep = "topology_iops", only = ["variant=unoptimized"] }]
+
+[[item]]
+id = "topology_iops-baselines"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale"]
+runs = [{ sweep = "topology_iops", only = ["variant=tcp_framed,udp_mmsg", "value=1:1,N:1"] }]
+
+[[item]]
+id = "topology_iops-baselines-fanout"
+group = "mdp-scale"
+kind = "sweep"
+stages = ["S6"]
+sections = ["scale", "notrun"]
+runs = [{ sweep = "topology_iops", only = ["variant=tcp_framed,udp_mmsg", "value=1:N,N:N"] }]
+skip = "F-039"
+note = "the baselines take one destination"
+
+[[item]]
+id = "eviction-probe"
+group = "mdp-scale"
+kind = "probe"
+stages = ["S6"]
+sections = ["scale"]
+command = ["python3", "tools/bench/eviction_probe.py", "--peers", "1,8,64"]
+out = "probes/eviction.md"
+note = "shortens peer_heartbeat_timeout to count evictions: a probe, not a sweep"
+
+# ---- recovery (S7)
+
+[[item]]
+id = "reqresp_recovery_burst"
+group = "mdp-recovery"
+kind = "sweep"
+stages = ["S7"]
+sections = ["recovery"]
+runs = [{ sweep = "reqresp_recovery_burst" }]
+
+[[item]]
+id = "reqresp_outage"
+group = "mdp-recovery"
+kind = "sweep"
+stages = ["S7"]
+sections = ["recovery"]
+runs = [{ sweep = "reqresp_outage" }]
+
+[[item]]
+id = "reqresp_hold_message"
+group = "mdp-recovery"
+kind = "sweep"
+stages = ["S7"]
+sections = ["recovery"]
+runs = [{ sweep = "reqresp_hold_message" }]
+
+[[item]]
+id = "reqresp_duplication"
+group = "mdp-recovery"
+kind = "sweep"
+stages = ["S7"]
+sections = ["recovery"]
+runs = [{ sweep = "reqresp_duplication" }]
+
+[[item]]
+id = "reqresp_reordering"
+group = "mdp-recovery"
+kind = "sweep"
+stages = ["S7"]
+sections = ["recovery"]
+runs = [{ sweep = "reqresp_reordering" }]
+
+[[item]]
+id = "reqresp_peer_restart"
+group = "mdp-recovery"
+kind = "sweep"
+stages = ["S7"]
+sections = ["recovery"]
+runs = [{ sweep = "reqresp_peer_restart" }]
+note = "ineligible by construction: the restarted responder fails verdicts; read as expected against observed"
+
+[[item]]
+id = "peer_restart_oneway"
+group = "mdp-recovery"
+kind = "sweep"
+stages = ["S7"]
+sections = ["recovery"]
+runs = [{ sweep = "peer_restart_oneway" }]
+
+# ---- the rows that need the owner's environment: attempted when preflight reads the state, else `not run (environment not confirmed)`
+
+[[item]]
+id = "reqresp_rtt"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss", "notrun"]
+needs = ["netns-1500"]
+runs = [{ sweep = "reqresp_rtt" }]
+
+[[item]]
+id = "reqresp_loss_netns"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4", "S5"]
+sections = ["loss", "notrun"]
+needs = ["netns-1500"]
+runs = [{ sweep = "reqresp_loss_netns" }]
+
+[[item]]
+id = "loss_wide_netns"
+group = "mdp-loss"
+kind = "sweep"
+stages = ["S4"]
+sections = ["loss", "notrun"]
+needs = ["netns-1500"]
+runs = [{ sweep = "loss_wide_netns" }]
+
+[[item]]
+id = "reqresp_heterogeneous"
+group = "mdp-recovery"
+kind = "sweep"
+stages = ["S4", "S7"]
+sections = ["recovery", "notrun"]
+needs = ["netns-1500"]
+runs = [{ sweep = "reqresp_heterogeneous" }]
+note = "also needs a path per peer in the planner: the runner refuses it by itself"
+
+[[item]]
+id = "mtu_netns"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["sizes", "notrun"]
+needs = ["netns-9000"]
+runs = [{ sweep = "mtu_netns" }]
+
+[[item]]
+id = "reqresp_outstanding_netns"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["primary", "notrun"]
+needs = ["netns-9000"]
+runs = [{ sweep = "reqresp_outstanding_netns" }]
+
+[[item]]
+id = "offload_iops"
+group = "baseline"
+kind = "sweep"
+stages = ["S2", "S3"]
+sections = ["ceilings", "notrun"]
+needs = ["offload"]
+runs = [{ sweep = "offload_iops" }]
+
+[[item]]
+id = "reqresp_offload"
+group = "baseline"
+kind = "sweep"
+stages = ["S2", "S3"]
+sections = ["ceilings", "notrun"]
+needs = ["offload"]
+runs = [{ sweep = "reqresp_offload" }]
+
+[[item]]
+id = "sockbuf_iops"
+group = "baseline"
+kind = "sweep"
+stages = ["S2"]
+sections = ["ceilings", "notrun"]
+needs = ["buffers"]
+runs = [{ sweep = "sockbuf_iops" }]
+
+[[item]]
+id = "reqresp_sockbuf"
+group = "baseline"
+kind = "sweep"
+stages = ["S2"]
+sections = ["ceilings", "notrun"]
+needs = ["buffers"]
+runs = [{ sweep = "reqresp_sockbuf" }]
+
+[[item]]
+id = "reqresp_outstanding_physical"
+group = "mdp-size"
+kind = "sweep"
+stages = ["S3"]
+sections = ["primary", "notrun"]
+needs = ["second-host"]
+runs = [{ sweep = "reqresp_outstanding_physical" }]
+
+# ---- the profile jobs (S8): after the sweeps whose limits select them. The base jobs and the probes of tools/profile/configs.toml
+#      are a fixed list (a probe is a question, not a point a rule can find); `rule.profile_selection` adds the points the data of
+#      this run flags. `takes` 3 is the full take and two short ones (--no-allocs --no-syscalls --record-seconds 2: .r2, .r3).
+
+[[item]]
+id = "profile-reqresp_open1"
+group = "profile"
+kind = "profile"
+job = "reqresp_open1"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+smoke = {}
+
+[[item]]
+id = "profile-reqresp_open64"
+group = "profile"
+kind = "profile"
+job = "reqresp_open64"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-reqresp_open1024"
+group = "profile"
+kind = "profile"
+job = "reqresp_open1024"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-reqresp_open1024_nohist"
+group = "profile"
+kind = "profile"
+job = "reqresp_open1024_nohist"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-reqresp_open1024_delivered1"
+group = "profile"
+kind = "profile"
+job = "reqresp_open1024_delivered1"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-reqresp_mtu1500_open2048"
+group = "profile"
+kind = "profile"
+job = "reqresp_mtu1500_open2048"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-reqresp_cores1"
+group = "profile"
+kind = "profile"
+job = "reqresp_cores1"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-reqresp_cores4"
+group = "profile"
+kind = "profile"
+job = "reqresp_cores4"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_cores1"
+group = "profile"
+kind = "profile"
+job = "oneway_cores1"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_cores4"
+group = "profile"
+kind = "profile"
+job = "oneway_cores4"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_cores4_nohist"
+group = "profile"
+kind = "profile"
+job = "oneway_cores4_nohist"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_cores4_delivered1"
+group = "profile"
+kind = "profile"
+job = "oneway_cores4_delivered1"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_cores4_window1k"
+group = "profile"
+kind = "profile"
+job = "oneway_cores4_window1k"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_cores4_window16k"
+group = "profile"
+kind = "profile"
+job = "oneway_cores4_window16k"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_senders16"
+group = "profile"
+kind = "profile"
+job = "oneway_senders16"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_senders16_nohist"
+group = "profile"
+kind = "profile"
+job = "oneway_senders16_nohist"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_senders16_delivered1"
+group = "profile"
+kind = "profile"
+job = "oneway_senders16_delivered1"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_load100"
+group = "profile"
+kind = "profile"
+job = "oneway_load100"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_overload"
+group = "profile"
+kind = "profile"
+job = "oneway_overload"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-oneway_overload.cpus8"
+group = "profile"
+kind = "profile"
+job = "oneway_overload"
+name = "oneway_overload.cpus8"
+takes = 1
+short = true
+cpus = "0,2,4,6,8,10,12,14"
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+note = "the same job on 8 CPUs: is the generator taking the library's CPU"
+
+[[item]]
+id = "profile-bulk_1mib_1k"
+group = "profile"
+kind = "profile"
+job = "bulk_1mib_1k"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-bulk_1mib_8k"
+group = "profile"
+kind = "profile"
+job = "bulk_1mib_8k"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-bulk_4mib_1k"
+group = "profile"
+kind = "profile"
+job = "bulk_4mib_1k"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-bulk_4mib_1k_window4"
+group = "profile"
+kind = "profile"
+job = "bulk_4mib_1k_window4"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-bulk_1mib_4k_bound7"
+group = "profile"
+kind = "profile"
+job = "bulk_1mib_4k_bound7"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-reassembly_bound"
+group = "profile"
+kind = "profile"
+job = "reassembly_bound"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-reassembly_bound_1mib"
+group = "profile"
+kind = "profile"
+job = "reassembly_bound_1mib"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-loss_oneway_0"
+group = "profile"
+kind = "profile"
+job = "loss_oneway_0"
+takes = 1
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-loss_oneway_1pct"
+group = "profile"
+kind = "profile"
+job = "loss_oneway_1pct"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-loss_oneway_1pct_timeout20ms"
+group = "profile"
+kind = "profile"
+job = "loss_oneway_1pct_timeout20ms"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-loss_reqresp_1pct"
+group = "profile"
+kind = "profile"
+job = "loss_reqresp_1pct"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "profile-loss_reqresp_1pct_timeout20ms"
+group = "profile"
+kind = "profile"
+job = "loss_reqresp_1pct_timeout20ms"
+takes = 3
+needs = ["perf"]
+stages = ["S8"]
+sections = ["profiles"]
+
+[[item]]
+id = "drift-end"
+group = "env"
+kind = "drift"
+stages = []
+sections = ["drift"]
+runs = [{ sweep = "msgsize_iops", only = ["variant=tcp_framed", "value=64B,1KiB", "repeat=1,2,3"], dir = "drift/end" }]
+smoke = { only = ["variant=tcp_framed", "value=64B", "repeat=1"] }
+
+# ----------------------------------------------------------------------------------------------------- selection of profiles
+
+[rule.profile_selection]
+text = "for each sweep of `sweeps`, the point of the variant under test with the least CPU headroom (the largest share of the busiest thread of the budget, as tools/bench/scaling.py reads it); if no fixed job already profiles that point, the suite adds the job `auto-<sweep>-<value>` (one take, the full job). A host that cannot read the share leaves the fixed list alone and says so."
+sweeps = ["reqresp_outstanding_mtu9000", "msgsize_iops", "msgsize_bulk", "reqresp_incast", "peers_iops", "reqresp_loss", "offered_load_iops"]
+reader = "tools/bench/scaling.py"
+
+# --------------------------------------------------------------------------------------------------- what is not in the suite
+
+[[out]]
+id = "netem-readback"
+stages = ["S1"]
+needs = ["netns-1500"]
+reason = "the netem read-back of the harness needs root and the namespaces"
+command = "sudo python3 tools/bench/validate/netem_readback.py"
+
+[[out]]
+id = "probe-sleep-20us"
+stages = ["S8"]
+reason = "the probe of B-1 builds a scratch copy of the tree with one constant changed and measures that build: the suite changes no source and builds only the tree under test"
+command = "the recipe of the entry B-1 of the bottleneck list; then python3 tools/profile/profile.py run reqresp_open64 --peer <scratch mdp_peer> --out runs/profiles/reqresp_open64.sleep20us.r1"
+
+[[out]]
+id = "profile-kernel-side"
+stages = ["S8"]
+needs = ["perf-kernel"]
+reason = "kernel-side samples, lock contention and a system call count without strace's slowdown need root"
+command = "sudo sysctl -w kernel.perf_event_paranoid=1 && python3 tools/profile/profile.py run bulk_1mib_1k --force; sudo perf lock record -p PID -- sleep 5; sudo bpftrace -e 'tracepoint:syscalls:sys_enter_* /pid == PID/ { @[probe] = count(); }'"
+
+[[out]]
+id = "drive-io"
+stages = []
+reason = "drive I/O is never run by the suite: the owner is asked first (no sweep or job reads or writes a drive)"
+command = "none"
+
+[[out]]
+id = "compare-original"
+stages = ["S3"]
+reason = "the pinned comparison of the preserved original against this tree is the tool of an earlier phase; the original enters the suite as the `original` variant of cores_iops"
+command = "python3 tools/compare_original/run.py --repeats 3"
+
+[[out]]
+id = "not-tested"
+stages = ["S2", "S4", "S5", "S6", "S9"]
+reason = "no sweep, tool or driver: framed TCP batching, cork and nodelay; udp_mmsg at 16 and 64 MiB; a TCP socket buffer above 128 KiB; one-way sizes between 1 KiB and 1 MiB; the message completion time as a distribution; a step-down of the offered load; fairness between unequal sources; N independent pairs on their own cores; eviction under load and a returning evicted peer; a reorder window beyond the timer; Gilbert-Elliott burst loss"
+command = "not tested"
+
+# ------------------------------------------------------------------------------------------------------- derived (report phase)
+# `{D}` is <DATA>/runs and `{P}` <DATA>/profiles; the output of a reader goes to <DATA>/report/derived/<id>.md.
+
+[[derive]]
+id = "report-tables"
+reader = "tools/bench/report.py"
+args = ["{D}", "--out", "{R}/tables"]
+sweeps = []
+stages = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S9"]
+sections = ["state", "ceilings", "primary", "sizes", "loss", "load", "scale", "recovery"]
+note = "the committed tables of results/ (a page, csv, runs csv and compare csv per sweep, plots, the class pages and the index); --orientation exactly when preflight labelled the state"
+
+[[derive]]
+id = "noise-bound"
+reader = "tools/bench/noise.py"
+args = ["{D}", "--sweeps", "msgsize_iops,msgsize_bulk,cores_iops,reqresp_cores", "{N}/take-b", "--confirm", "{N}/take-c", "--out", "{R}/noise.json"]
+sweeps = ["msgsize_iops", "msgsize_bulk", "cores_iops", "reqresp_cores"]
+stages = ["S1"]
+sections = ["noise"]
+note = "take A is the suite's own runs of the four sweeps (`--sweeps` restricts the reference take to them: a new flag of the reader); the bound is then used by every `within noise`"
+
+[[derive]]
+id = "ceilings-iops"
+reader = "tools/bench/ceilings.py"
+args = ["{D}", "msgsize_iops", "--variants", "tcp_framed,udp_mmsg,udp_raw,iperf_tcp,iperf_udp"]
+sweeps = ["msgsize_iops"]
+stages = ["S1", "S2"]
+sections = ["ceilings"]
+
+[[derive]]
+id = "ceilings-bulk"
+reader = "tools/bench/ceilings.py"
+args = ["{D}", "msgsize_bulk", "msgsize_bulk_large", "--variants", "tcp_framed,udp_mmsg,iperf_tcp"]
+sweeps = ["msgsize_bulk", "msgsize_bulk_large"]
+stages = ["S1", "S2"]
+sections = ["ceilings"]
+
+[[derive]]
+id = "ceilings-tcp-buffer"
+reader = "tools/bench/ceilings.py"
+args = ["{D}", "tcp_buffer_iops", "--variants", "tcp_framed"]
+sweeps = ["tcp_buffer_iops"]
+stages = ["S2"]
+sections = ["ceilings"]
+
+[[derive]]
+id = "ceilings-cores"
+reader = "tools/bench/ceilings.py"
+args = ["{D}", "cores_iops", "--variants", "tcp_framed,udp_mmsg,iperf_tcp"]
+sweeps = ["cores_iops"]
+stages = ["S1"]
+sections = ["ceilings", "scale"]
+
+[[derive]]
+id = "ceilings-reqresp-cores"
+reader = "tools/bench/ceilings.py"
+args = ["{D}", "reqresp_cores", "--variants", "tcp_framed,udp_mmsg"]
+sweeps = ["reqresp_cores"]
+stages = ["S1"]
+sections = ["ceilings", "scale"]
+
+[[derive]]
+id = "calibration"
+reader = "tools/bench/ceilings.py"
+args = ["{D}", "reqresp_offered_load", "offered_load_iops", "--calibration"]
+sweeps = ["reqresp_offered_load", "offered_load_iops"]
+stages = ["S1", "S5"]
+sections = ["load", "env"]
+
+[[derive]]
+id = "extras-primary"
+reader = "tools/bench/extras.py"
+args = ["{D}", "reqresp_outstanding_mtu1500", "reqresp_outstanding_mtu9000", "--variants", "unoptimized"]
+sweeps = ["reqresp_outstanding_mtu1500", "reqresp_outstanding_mtu9000"]
+stages = ["S3"]
+sections = ["primary"]
+
+[[derive]]
+id = "extras-bulk"
+reader = "tools/bench/extras.py"
+args = ["{D}", "msgsize_bulk_large", "msgsize_bulk_8k", "blocksize_bulk", "--variants", "unoptimized"]
+sweeps = ["msgsize_bulk_large", "msgsize_bulk_8k", "blocksize_bulk"]
+stages = ["S3"]
+sections = ["sizes"]
+
+[[derive]]
+id = "extras-iops"
+reader = "tools/bench/extras.py"
+args = ["{D}", "msgsize_iops", "blocksize_iops", "pattern_oneway", "--variants", "unoptimized"]
+sweeps = ["msgsize_iops", "blocksize_iops", "pattern_oneway"]
+stages = ["S3", "S9"]
+sections = ["sizes"]
+
+[[derive]]
+id = "extras-loss"
+reader = "tools/bench/extras.py"
+args = ["{D}", "reqresp_loss", "reqresp_burst_loss", "reqresp_mixed_loss", "reqresp_mixed_transfer_64mib", "reqresp_mixed_transfer_256mib", "loss_wide", "loss_wide_shim"]
+sweeps = ["reqresp_loss", "reqresp_burst_loss", "reqresp_mixed_loss", "reqresp_mixed_transfer_64mib", "reqresp_mixed_transfer_256mib", "loss_wide", "loss_wide_shim"]
+stages = ["S4"]
+sections = ["loss"]
+
+[[derive]]
+id = "extras-load"
+reader = "tools/bench/extras.py"
+args = ["{D}", "reqresp_offered_load", "offered_load_iops", "reqresp_fairness_overload"]
+sweeps = ["reqresp_offered_load", "offered_load_iops", "reqresp_fairness_overload"]
+stages = ["S5"]
+sections = ["load"]
+
+[[derive]]
+id = "extras-duplication"
+reader = "tools/bench/extras.py"
+args = ["{D}", "reqresp_duplication"]
+sweeps = ["reqresp_duplication"]
+stages = ["S7"]
+sections = ["recovery"]
+
+[[derive]]
+id = "stalls-loss"
+reader = "tools/bench/stalls.py"
+args = ["{D}", "reqresp_burst_loss", "reqresp_mixed_transfer_64mib", "reqresp_mixed_transfer_256mib", "reqresp_mixed_loss"]
+sweeps = ["reqresp_burst_loss", "reqresp_mixed_transfer_64mib", "reqresp_mixed_transfer_256mib", "reqresp_mixed_loss"]
+stages = ["S4"]
+sections = ["loss"]
+
+[[derive]]
+id = "stalls-load"
+reader = "tools/bench/stalls.py"
+args = ["{D}", "reqresp_offered_load"]
+sweeps = ["reqresp_offered_load"]
+stages = ["S5"]
+sections = ["load"]
+
+[[derive]]
+id = "stalls-load-oneway"
+reader = "tools/bench/stalls.py"
+args = ["{D}", "offered_load_iops", "--peer", "resp"]
+sweeps = ["offered_load_iops"]
+stages = ["S5"]
+sections = ["load"]
+
+[[derive]]
+id = "unfinished-loss"
+reader = "tools/bench/unfinished.py"
+args = ["{D}", "loss_wide"]
+sweeps = ["loss_wide"]
+stages = ["S4"]
+sections = ["loss", "limits"]
+
+[[derive]]
+id = "overload"
+reader = "tools/bench/overload.py"
+args = ["{D}", "reqresp_offered_load", "offered_load_iops"]
+sweeps = ["reqresp_offered_load", "offered_load_iops"]
+stages = ["S5"]
+sections = ["load"]
+
+[[derive]]
+id = "overload-fairness"
+reader = "tools/bench/overload.py"
+args = ["{D}", "reqresp_fairness_overload", "--fairness"]
+sweeps = ["reqresp_fairness_overload"]
+stages = ["S5"]
+sections = ["load"]
+
+[[derive]]
+id = "scaling"
+reader = "tools/bench/scaling.py"
+args = ["{D}", "reqresp_incast", "reqresp_topology", "topology_iops", "peers_iops", "reqresp_cores", "cores_iops"]
+sweeps = ["reqresp_incast", "reqresp_topology", "topology_iops", "peers_iops", "reqresp_cores", "cores_iops"]
+stages = ["S1", "S6"]
+sections = ["scale"]
+
+[[derive]]
+id = "scaling-state"
+reader = "tools/bench/scaling.py"
+args = ["{D}", "reqresp_incast", "reqresp_topology", "topology_iops", "peers_iops", "reqresp_cores", "cores_iops", "--state"]
+sweeps = ["reqresp_incast", "reqresp_topology", "topology_iops", "peers_iops", "reqresp_cores", "cores_iops"]
+stages = ["S6"]
+sections = ["scale"]
+
+[[derive]]
+id = "recovery"
+reader = "tools/bench/recovery.py"
+args = ["{D}", "reqresp_recovery_burst", "reqresp_outage", "reqresp_hold_message", "reqresp_duplication", "reqresp_reordering", "reqresp_peer_restart", "peer_restart_oneway"]
+sweeps = ["reqresp_recovery_burst", "reqresp_outage", "reqresp_hold_message", "reqresp_duplication", "reqresp_reordering", "reqresp_peer_restart", "peer_restart_oneway"]
+stages = ["S7"]
+sections = ["recovery"]
+
+[[derive]]
+id = "profile-rates"
+reader = "tools/profile/profile.py"
+args = ["rates", "{P}/*"]
+sweeps = []
+stages = ["S8"]
+sections = ["profiles"]
+note = "the data datagram rate of every job folder over its counter window and its sampling window; the families (a base and its probes) are the [[probe_pair]] entries"
+
+[[derive]]
+id = "profile-pictures"
+reader = "tools/profile/flamegraph.py"
+args = ["--check", "{P}"]
+sweeps = []
+stages = ["S8"]
+sections = ["profiles"]
+
+[[derive]]
+id = "bottleneck-ranking"
+reader = "tools/bench/lib/suite_report.py"
+new = "S12"
+args = ["ranking", "{P}"]
+sweeps = []
+stages = ["S8"]
+sections = ["profiles"]
+note = "the ranking rule of the bottleneck list as code: each probe pair's measured ratio, the primary workload's rows first; items without a probe pair are listed with the profile's own evidence and carry an annotation"
+
+[[derive]]
+id = "drift-guard"
+reader = "tools/bench/lib/suite_report.py"
+new = "S12"
+args = ["drift", "{DATA}/drift/start", "{DATA}/drift/end"]
+sweeps = ["msgsize_iops"]
+stages = []
+sections = ["drift"]
+note = "median of each reference point at the end against the start, in the noise bound of its class"
+
+[[derive]]
+id = "anomaly-flags"
+reader = "tools/bench/lib/suite_report.py"
+new = "S12"
+args = ["flags", "{D}"]
+sweeps = []
+stages = []
+sections = ["drift", "limits"]
+note = "bimodal points, spread above the bound, ineligible or failed runs, points whose build differs from the rest"
+
+[[derive]]
+id = "hypotheses"
+reader = "tools/bench/lib/suite_report.py"
+new = "S12"
+args = ["hypotheses", "{D}"]
+sweeps = []
+stages = ["S9"]
+sections = ["hypotheses"]
+
+[[derive]]
+id = "crossovers"
+reader = "tools/bench/lib/suite_report.py"
+new = "S12"
+args = ["crossovers", "{D}"]
+sweeps = ["msgsize_iops", "reqresp_outstanding_mtu9000", "reqresp_size", "reqresp_incast", "msgsize_bulk", "msgsize_bulk_8k"]
+stages = ["S2", "S3", "S6"]
+sections = ["ceilings", "primary", "sizes", "scale"]
+note = "where the library's curve crosses a baseline's, interpolated between the two points around the crossing, with the interval the two noise bounds allow"
+
+# ---------------------------------------------------------------------------------------------- committed files that are not a sweep's
+
+[[artifact]]
+file = "README.md"
+producer = ["report-tables"]
+
+[[artifact]]
+file = "report-files.txt"
+producer = ["report-tables"]
+
+[[artifact]]
+file = "class-bulk.md"
+producer = ["report-tables"]
+
+[[artifact]]
+file = "class-iops.md"
+producer = ["report-tables"]
+
+[[artifact]]
+file = "class-reqresp.md"
+producer = ["report-tables"]
+
+[[artifact]]
+file = "noise.json"
+producer = ["noise-bound"]
+
+[[artifact]]
+file = "env.md"
+producer = ["env-capture", "validate-placement", "validate-calibrate", "validate-loss", "validate-warmup", "validate-repro", "validate-noise", "noise-bound", "calibration", "ceilings-iops", "ceilings-bulk", "ceilings-cores"]
+note = "the environment page: the captures, the validation, the ceilings, the noise method and the calibrated rates"
+
+[[artifact]]
+file = "baseline-builds.md"
+producer = ["build"]
+note = "the builds the numbers were taken on, from the run tables (tools/baseline_builds.py)"
+
+# ---------------------------------------------------------------------------------------------------- probe pairs and hypotheses
+
+[[probe_pair]]
+base = "loss_oneway_1pct"
+probe = "loss_oneway_1pct_timeout20ms"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-2"
+
+[[probe_pair]]
+base = "loss_reqresp_1pct"
+probe = "loss_reqresp_1pct_timeout20ms"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-2"
+
+[[probe_pair]]
+base = "oneway_cores4"
+probe = "oneway_cores4_delivered1"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-4"
+
+[[probe_pair]]
+base = "oneway_cores4"
+probe = "oneway_cores4_window1k"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-4"
+
+[[probe_pair]]
+base = "oneway_cores4"
+probe = "oneway_cores4_window16k"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-4"
+
+[[probe_pair]]
+base = "oneway_senders16"
+probe = "oneway_senders16_delivered1"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-4"
+
+[[probe_pair]]
+base = "reqresp_open1024"
+probe = "reqresp_open1024_delivered1"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-4"
+
+[[probe_pair]]
+base = "oneway_cores4"
+probe = "oneway_cores4_nohist"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-9"
+
+[[probe_pair]]
+base = "oneway_senders16"
+probe = "oneway_senders16_nohist"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-9"
+
+[[probe_pair]]
+base = "reqresp_open1024"
+probe = "reqresp_open1024_nohist"
+metric = "data datagrams per second of the counter window"
+bottleneck = "B-9"
+
+[[probe_pair]]
+base = "bulk_4mib_1k"
+probe = "bulk_4mib_1k_window4"
+metric = "resident size of the requester"
+bottleneck = "B-6"
+
+[[probe_pair]]
+base = "bulk_1mib_4k_bound7"
+probe = "reassembly_bound_1mib"
+metric = "messages per second of the counter window"
+bottleneck = "B-5"
+
+[[probe_pair]]
+base = "oneway_overload"
+probe = "oneway_overload.cpus8"
+metric = "messages per second of the counter window"
+bottleneck = "B-7"
+
+[[bl]]
+id = "BL-22"
+produced_by = ["noise-take-b", "noise-take-c", "noise-bound"]
+
+[[hypothesis]]
+id = "H1"
+statement = "a message-oriented transport beats a byte stream for some workload classes"
+items = ["reqresp_outstanding_mtu9000", "reqresp_size", "reqresp_incast", "msgsize_iops", "msgsize_bulk", "blocksize_bulk"]
+not_tested_without = ["reqresp_rtt", "reqresp_loss_netns", "loss_wide_netns"]
+
+[[hypothesis]]
+id = "H2"
+statement = "cumulative ACK-of-ACK frees state at low overhead"
+items = ["reqresp_outstanding_mtu9000", "reqresp_incast"]
+
+[[hypothesis]]
+id = "H3"
+statement = "separating reception from delivery controls retransmission and resources better"
+items = ["profile-oneway_cores4_delivered1", "profile-reqresp_open1024_delivered1", "reqresp_incast"]
+
+[[hypothesis]]
+id = "H4"
+statement = "no inter-message head-of-line blocking improves the tail"
+items = ["reqresp_mixed_transfer_64mib", "reqresp_mixed_loss", "reqresp_loss", "reqresp_hold_message"]
+not_tested_without = ["reqresp_loss_netns"]
+
+[[hypothesis]]
+id = "H5"
+statement = "a batch-oriented engine lowers CPU per message"
+items = ["msgsize_iops"]
+
+[[hypothesis]]
+id = "H8"
+statement = "tuned kernel networking approaches kernel bypass for some workloads"
+items = ["msgsize_iops", "msgsize_bulk"]
