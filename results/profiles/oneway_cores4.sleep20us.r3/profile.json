@@ -1,0 +1,1770 @@
+{
+ "allocations": {
+  "unavailable": "not asked (--no-allocs)"
+ },
+ "command": "python3 tools/profile/profile.py run oneway_cores4 --out runs/profiles/oneway_cores4.sleep20us.r3 --force --no-allocs --no-syscalls --record-seconds 2 --peer /tmp/claude-1000/-home-user-work-mdp/5e6d84db-fae7-447a-8c6d-b6af4783d997/scratchpad/sleepprobe/build/src/peer/mdp_peer",
+ "config": {
+  "findings": [
+   "S6",
+   "S3"
+  ],
+  "sweep": "cores_iops",
+  "value": "4",
+  "variant": "unoptimized",
+  "what": "one-way 1 KiB messages, 4 CPUs (flat 335 to 349 thousand/s from 2 CPUs with the threads at most 0.51 busy in S6)"
+ },
+ "configuration": "oneway_cores4",
+ "counters": {
+  "req/mdp-recv-308405": {
+   "L1-dcache-load-misses": 25686427,
+   "branch-misses": 13982502,
+   "cache-misses": 4412804,
+   "cycles": 3097718399,
+   "instructions": 5567542225
+  },
+  "req/mdp-send-308406": {
+   "L1-dcache-load-misses": 22637892,
+   "branch-misses": 3990892,
+   "cache-misses": 1604610,
+   "cycles": 1375411209,
+   "instructions": 1766004205
+  },
+  "req/mdp_peer-308403": {
+   "L1-dcache-load-misses": 244949,
+   "branch-misses": 97199,
+   "cache-misses": 69025,
+   "cycles": 14683039,
+   "instructions": 32405949
+  },
+  "req/peer-evt-308407": {
+   "L1-dcache-load-misses": 5196285,
+   "branch-misses": 1265643,
+   "cache-misses": 335912,
+   "cycles": 613684603,
+   "instructions": 539804675
+  },
+  "req/peer-gen-308409": {
+   "L1-dcache-load-misses": 13012737,
+   "branch-misses": 6668268,
+   "cache-misses": 2163628,
+   "cycles": 4066786395,
+   "instructions": 9460143879
+  },
+  "req/peer-rx-308408": {
+   "L1-dcache-load-misses": 84601,
+   "branch-misses": 22499,
+   "cache-misses": 13241,
+   "cycles": 5031749,
+   "instructions": 1714097
+  },
+  "resp/mdp-recv-308399": {
+   "L1-dcache-load-misses": 24798431,
+   "branch-misses": 9589831,
+   "cache-misses": 14789428,
+   "cycles": 2934145386,
+   "instructions": 4096389076
+  },
+  "resp/mdp-send-308400": {
+   "L1-dcache-load-misses": 55042834,
+   "branch-misses": 58194396,
+   "cache-misses": 16077626,
+   "cycles": 6297592580,
+   "instructions": 7897989198
+  },
+  "resp/mdp_peer-308397": {
+   "L1-dcache-load-misses": 277441,
+   "branch-misses": 98832,
+   "cache-misses": 91640,
+   "cycles": 14591274,
+   "instructions": 23358482
+  },
+  "resp/peer-evt-308401": {
+   "L1-dcache-load-misses": 69862,
+   "branch-misses": 17953,
+   "cache-misses": 9104,
+   "cycles": 4406163,
+   "instructions": 1223037
+  },
+  "resp/peer-rx-308402": {
+   "L1-dcache-load-misses": 35109374,
+   "branch-misses": 8366753,
+   "cache-misses": 15071514,
+   "cycles": 4687183935,
+   "instructions": 11740344846
+  }
+ },
+ "cpus": "2,4,6,8",
+ "owner": {
+  "308397": [
+   "resp",
+   "mdp_peer"
+  ],
+  "308399": [
+   "resp",
+   "mdp-recv"
+  ],
+  "308400": [
+   "resp",
+   "mdp-send"
+  ],
+  "308401": [
+   "resp",
+   "peer-evt"
+  ],
+  "308402": [
+   "resp",
+   "peer-rx"
+  ],
+  "308403": [
+   "req",
+   "mdp_peer"
+  ],
+  "308405": [
+   "req",
+   "mdp-recv"
+  ],
+  "308406": [
+   "req",
+   "mdp-send"
+  ],
+  "308407": [
+   "req",
+   "peer-evt"
+  ],
+  "308408": [
+   "req",
+   "peer-rx"
+  ],
+  "308409": [
+   "req",
+   "peer-gen"
+  ]
+ },
+ "peer": "/tmp/claude-1000/-home-user-work-mdp/5e6d84db-fae7-447a-8c6d-b6af4783d997/scratchpad/sleepprobe/build/src/peer/mdp_peer",
+ "perf": {
+  "hybrid": true,
+  "kernel": false,
+  "level": 2,
+  "ok": true,
+  "owner": "sudo sysctl -w kernel.perf_event_paranoid=1   # adds the kernel's share of the samples and the counters",
+  "why": null
+ },
+ "reference_msgs_per_s": null,
+ "rss_kib": [
+  [
+   0.0,
+   "resp",
+   10848
+  ],
+  [
+   0.0,
+   "req",
+   12536
+  ],
+  [
+   0.5,
+   "resp",
+   58956
+  ],
+  [
+   0.5,
+   "req",
+   15908
+  ],
+  [
+   1.0,
+   "resp",
+   78668
+  ],
+  [
+   1.0,
+   "req",
+   16220
+  ],
+  [
+   1.5,
+   "resp",
+   89192
+  ],
+  [
+   1.5,
+   "req",
+   15544
+  ],
+  [
+   2.0,
+   "resp",
+   108932
+  ],
+  [
+   2.0,
+   "req",
+   17216
+  ],
+  [
+   2.5,
+   "resp",
+   116964
+  ],
+  [
+   2.5,
+   "req",
+   15712
+  ],
+  [
+   3.0,
+   "resp",
+   135140
+  ],
+  [
+   3.0,
+   "req",
+   16108
+  ],
+  [
+   3.5,
+   "resp",
+   163764
+  ],
+  [
+   3.5,
+   "req",
+   18912
+  ],
+  [
+   4.0,
+   "resp",
+   199652
+  ],
+  [
+   4.0,
+   "req",
+   21588
+  ],
+  [
+   4.5,
+   "resp",
+   236620
+  ],
+  [
+   4.5,
+   "req",
+   24776
+  ],
+  [
+   5.0,
+   "resp",
+   251988
+  ],
+  [
+   5.0,
+   "req",
+   22900
+  ],
+  [
+   5.5,
+   "resp",
+   247132
+  ],
+  [
+   5.5,
+   "req",
+   20644
+  ],
+  [
+   6.0,
+   "resp",
+   258496
+  ],
+  [
+   6.0,
+   "req",
+   19808
+  ],
+  [
+   6.5,
+   "resp",
+   249232
+  ],
+  [
+   6.5,
+   "req",
+   16632
+  ],
+  [
+   7.0,
+   "resp",
+   249224
+  ],
+  [
+   7.01,
+   "req",
+   15808
+  ],
+  [
+   7.51,
+   "resp",
+   249228
+  ],
+  [
+   7.51,
+   "req",
+   15820
+  ],
+  [
+   8.01,
+   "resp",
+   249228
+  ],
+  [
+   8.01,
+   "req",
+   17648
+  ],
+  [
+   8.51,
+   "resp",
+   249236
+  ],
+  [
+   8.51,
+   "req",
+   17392
+  ],
+  [
+   9.01,
+   "resp",
+   249236
+  ],
+  [
+   9.01,
+   "req",
+   15880
+  ],
+  [
+   9.51,
+   "resp",
+   249240
+  ],
+  [
+   9.51,
+   "req",
+   15844
+  ],
+  [
+   10.01,
+   "resp",
+   249080
+  ],
+  [
+   10.01,
+   "req",
+   15848
+  ],
+  [
+   10.51,
+   "resp",
+   249080
+  ],
+  [
+   10.51,
+   "req",
+   16472
+  ],
+  [
+   11.01,
+   "resp",
+   248592
+  ],
+  [
+   11.01,
+   "req",
+   16028
+  ]
+ ],
+ "samples": 4504,
+ "set_aside": [],
+ "state_between": {
+  "ac_online": true,
+  "governor": {
+   "powersave": 4
+  },
+  "label": "orientation only, profile=balanced, governor=powersave",
+  "load_average": [
+   2.61,
+   2.69,
+   2.7
+  ],
+  "perf_event_paranoid": 2,
+  "platform_profile": "balanced",
+  "set_aside": []
+ },
+ "state_end": {
+  "ac_online": true,
+  "governor": {
+   "powersave": 4
+  },
+  "label": "orientation only, profile=balanced, governor=powersave",
+  "load_average": [
+   2.61,
+   2.69,
+   2.7
+  ],
+  "perf_event_paranoid": 2,
+  "platform_profile": "balanced",
+  "set_aside": []
+ },
+ "state_start": {
+  "ac_online": true,
+  "busy_share_of_the_cpus_before": 0.035,
+  "governor": {
+   "powersave": 4
+  },
+  "label": "orientation only, profile=balanced, governor=powersave",
+  "load_average": [
+   2.91,
+   2.75,
+   2.72
+  ],
+  "perf_event_paranoid": 2,
+  "platform_profile": "balanced",
+  "set_aside": []
+ },
+ "summaries": {
+  "req": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 9437.183,
+   "cpu_app_threads_s": 0.8200000000000001,
+   "cpu_ns_per_msg": 4471.665501505342,
+   "cpu_recv_thread_s": 2.51,
+   "cpu_send_thread_s": 3.45,
+   "cpu_system_s": 4.138108,
+   "cpu_user_s": 5.669914,
+   "late_sends": 0,
+   "msgs_per_s": 200985.68689298653,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 3.668,
+   "recvmmsg_calls": 48482,
+   "recvmmsg_datagrams": 177825,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 35474,
+   "retransmitted_bytes_share": 0.0156531367389208,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 15930.068429951598,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 24.836,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 91252,
+   "sendmmsg_datagrams": 2266367,
+   "tx_data_packets": 2266252,
+   "tx_messages": 2230777,
+   "tx_packets_per_s": 204304.99526921083,
+   "verification_clean": true
+  },
+  "resp": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 0,
+   "cpu_app_threads_s": 3.56,
+   "cpu_ns_per_msg": 5328.346580586047,
+   "cpu_recv_thread_s": 3.05,
+   "cpu_send_thread_s": 5.24,
+   "cpu_system_s": 2.420079,
+   "cpu_user_s": 9.471312,
+   "late_sends": 0,
+   "msgs_per_s": 205012.77102995222,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 108.201,
+   "recvmmsg_calls": 20618,
+   "recvmmsg_datagrams": 2230893,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 11081525,
+   "retransmissions_data": 0,
+   "retransmitted_bytes_share": 0,
+   "role": "receiver",
+   "rtt_us_p50": 0,
+   "rx_messages": 2230778,
+   "rx_packets_per_s": 205021.68551974205,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 2.423,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 73420,
+   "sendmmsg_datagrams": 177898,
+   "tx_data_packets": 0,
+   "tx_messages": 0,
+   "tx_packets_per_s": 16349.08237260623,
+   "verification_clean": true
+  }
+ },
+ "syscalls": {
+  "unavailable": "not asked (--no-syscalls)"
+ },
+ "threads_counters_window": [
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.0,
+   "process": "req",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 308403,
+   "user": 0.0025,
+   "vol_per_s": 496.0
+  },
+  {
+   "busy": 0.2625,
+   "invol_per_s": 1881.0,
+   "process": "req",
+   "system": 0.055,
+   "thread": "mdp-recv",
+   "tid": 308405,
+   "user": 0.2075,
+   "vol_per_s": 6996.0
+  },
+  {
+   "busy": 0.37,
+   "invol_per_s": 413.5,
+   "process": "req",
+   "system": 0.3,
+   "thread": "mdp-send",
+   "tid": 308406,
+   "user": 0.07,
+   "vol_per_s": 8487.8
+  },
+  {
+   "busy": 0.085,
+   "invol_per_s": 303.0,
+   "process": "req",
+   "system": 0.0425,
+   "thread": "peer-evt",
+   "tid": 308407,
+   "user": 0.0425,
+   "vol_per_s": 9046.2
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.2,
+   "process": "req",
+   "system": 0.0025,
+   "thread": "peer-rx",
+   "tid": 308408,
+   "user": 0.0,
+   "vol_per_s": 480.5
+  },
+  {
+   "busy": 0.325,
+   "invol_per_s": 608.2,
+   "process": "req",
+   "system": 0.0475,
+   "thread": "peer-gen",
+   "tid": 308409,
+   "user": 0.2775,
+   "vol_per_s": 13132.2
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 4.5,
+   "process": "resp",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 308397,
+   "user": 0.0025,
+   "vol_per_s": 614.0
+  },
+  {
+   "busy": 0.33,
+   "invol_per_s": 343.5,
+   "process": "resp",
+   "system": 0.1225,
+   "thread": "mdp-recv",
+   "tid": 308399,
+   "user": 0.2075,
+   "vol_per_s": 12554.2
+  },
+  {
+   "busy": 0.495,
+   "invol_per_s": 428.2,
+   "process": "resp",
+   "system": 0.0725,
+   "thread": "mdp-send",
+   "tid": 308400,
+   "user": 0.4225,
+   "vol_per_s": 11433.5
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.5,
+   "process": "resp",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 308401,
+   "user": 0.0,
+   "vol_per_s": 484.0
+  },
+  {
+   "busy": 0.3825,
+   "invol_per_s": 354.2,
+   "process": "resp",
+   "system": 0.06,
+   "thread": "peer-rx",
+   "tid": 308402,
+   "user": 0.3225,
+   "vol_per_s": 15859.2
+  }
+ ],
+ "threads_record_window": [
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.5,
+   "process": "req",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 308403,
+   "user": 0.0,
+   "vol_per_s": 514.0
+  },
+  {
+   "busy": 0.24,
+   "invol_per_s": 1925.5,
+   "process": "req",
+   "system": 0.05,
+   "thread": "mdp-recv",
+   "tid": 308405,
+   "user": 0.19,
+   "vol_per_s": 7831.5
+  },
+  {
+   "busy": 0.32,
+   "invol_per_s": 408.0,
+   "process": "req",
+   "system": 0.25,
+   "thread": "mdp-send",
+   "tid": 308406,
+   "user": 0.07,
+   "vol_per_s": 10340.5
+  },
+  {
+   "busy": 0.08,
+   "invol_per_s": 285.0,
+   "process": "req",
+   "system": 0.04,
+   "thread": "peer-evt",
+   "tid": 308407,
+   "user": 0.04,
+   "vol_per_s": 9617.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.5,
+   "process": "req",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 308408,
+   "user": 0.0,
+   "vol_per_s": 501.0
+  },
+  {
+   "busy": 0.27,
+   "invol_per_s": 573.0,
+   "process": "req",
+   "system": 0.04,
+   "thread": "peer-gen",
+   "tid": 308409,
+   "user": 0.23,
+   "vol_per_s": 12728.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.0,
+   "process": "resp",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 308397,
+   "user": 0.0,
+   "vol_per_s": 616.5
+  },
+  {
+   "busy": 0.28,
+   "invol_per_s": 323.5,
+   "process": "resp",
+   "system": 0.095,
+   "thread": "mdp-recv",
+   "tid": 308399,
+   "user": 0.185,
+   "vol_per_s": 12167.5
+  },
+  {
+   "busy": 0.525,
+   "invol_per_s": 475.5,
+   "process": "resp",
+   "system": 0.07,
+   "thread": "mdp-send",
+   "tid": 308400,
+   "user": 0.455,
+   "vol_per_s": 14170.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.5,
+   "process": "resp",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 308401,
+   "user": 0.0,
+   "vol_per_s": 502.0
+  },
+  {
+   "busy": 0.315,
+   "invol_per_s": 302.5,
+   "process": "resp",
+   "system": 0.05,
+   "thread": "peer-rx",
+   "tid": 308402,
+   "user": 0.265,
+   "vol_per_s": 16293.5
+  }
+ ],
+ "threads_top": {
+  "req/mdp-recv": {
+   "inclusive": [
+    [
+     "[libc.so.6]",
+     99.44
+    ],
+    [
+     "receiver_thread_loop",
+     99.25
+    ],
+    [
+     "receiver_thread_task",
+     99.25
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     99.25
+    ],
+    [
+     "handle_rcvd_msgs",
+     99.06
+    ],
+    [
+     "handle_datagram",
+     99.06
+    ],
+    [
+     "handle_confirm_msg",
+     94.55
+    ],
+    [
+     "mdp_peer::on_entries",
+     65.98
+    ],
+    [
+     "mdp::sender_window::on_entries",
+     64.66
+    ],
+    [
+     "mdp::sender_window::settle",
+     37.97
+    ],
+    [
+     "std::_Rb_tree<>::_M_erase_aux",
+     30.64
+    ],
+    [
+     "std::map<>::erase[abi:cxx11]",
+     22.93
+    ],
+    [
+     "std::_Rb_tree<>::erase[abi:cxx11]",
+     22.93
+    ],
+    [
+     "mdp::context::impl::publish_events",
+     22.37
+    ]
+   ],
+   "kept_samples": 470,
+   "samples": 532,
+   "self": [
+    [
+     "[libc.so.6]",
+     25.19
+    ],
+    [
+     "std::_Rb_tree_rebalance_for_erase",
+     10.34
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     9.21
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     5.64
+    ],
+    [
+     "std::__atomic_base<>::load",
+     4.14
+    ],
+    [
+     "auto_std::chrono::operator<><>",
+     3.2
+    ],
+    [
+     "cfree",
+     3.01
+    ],
+    [
+     "pthread_mutex_lock",
+     2.44
+    ],
+    [
+     "pthread_cond_broadcast",
+     2.44
+    ],
+    [
+     "mdp::wire::parse_entry_word",
+     2.44
+    ],
+    [
+     "mdp::wire::get_u64",
+     2.44
+    ],
+    [
+     "mdp::context::impl::publish_events",
+     2.07
+    ],
+    [
+     "std::_Rb_tree<>::_S_left",
+     2.07
+    ],
+    [
+     "mdp::latency_set::record",
+     2.07
+    ]
+   ],
+   "stack_samples": 532,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     8.65
+    ],
+    [
+     "[libc.so.6]<-std::_Sp_counted_base<>::_M_release",
+     7.89
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     4.14
+    ],
+    [
+     "[libc.so.6]<-operator_new",
+     3.57
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.75
+    ],
+    [
+     "[libc.so.6]<-[[unknown]]",
+     0.19
+    ]
+   ]
+  },
+  "req/mdp-send": {
+   "inclusive": [
+    [
+     "sender_thread_loop",
+     99.88
+    ],
+    [
+     "[libc.so.6]",
+     99.88
+    ],
+    [
+     "sender_thread_task",
+     99.88
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     99.51
+    ],
+    [
+     "sender_prepare_data_messages",
+     70.1
+    ],
+    [
+     "mdp_peer::collect_tx",
+     50.98
+    ],
+    [
+     "mdp::sender_window::on_sent",
+     36.64
+    ],
+    [
+     "sender_send_messages",
+     23.04
+    ],
+    [
+     "std::set<>::insert",
+     19.12
+    ],
+    [
+     "std::pair<>_std::_Rb_tree<>::_M_insert_unique<>",
+     19.12
+    ],
+    [
+     "std::allocator_traits<>::allocate",
+     17.77
+    ],
+    [
+     "std::allocator<>::allocate",
+     17.77
+    ],
+    [
+     "operator_new",
+     17.77
+    ],
+    [
+     "std::__new_allocator<>::allocate",
+     17.77
+    ]
+   ],
+   "kept_samples": 770,
+   "samples": 816,
+   "self": [
+    [
+     "[libc.so.6]",
+     25.25
+    ],
+    [
+     "std::__atomic_base<>::fetch_add",
+     10.91
+    ],
+    [
+     "sstate_prepare_data_msg",
+     8.7
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     6.13
+    ],
+    [
+     "__gnu_cxx::__exchange_and_add_dispatch",
+     5.76
+    ],
+    [
+     "std::_Rb_tree_insert_and_rebalance",
+     4.17
+    ],
+    [
+     "sender_send_messages",
+     4.04
+    ],
+    [
+     "auto_std::chrono::operator<><>",
+     3.19
+    ],
+    [
+     "count_tx",
+     3.06
+    ],
+    [
+     "count_decided",
+     2.7
+    ],
+    [
+     "pthread_mutex_lock",
+     2.21
+    ],
+    [
+     "std::_Sp_counted_base<>::_M_release",
+     2.08
+    ],
+    [
+     "std::_Rb_tree<>::_M_get_insert_unique_pos",
+     1.72
+    ],
+    [
+     "malloc",
+     1.59
+    ]
+   ],
+   "stack_samples": 816,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-operator_new",
+     15.44
+    ],
+    [
+     "[libc.so.6]<-sender_prepare_data_messages",
+     6.0
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     2.21
+    ],
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     0.74
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.49
+    ],
+    [
+     "[libc.so.6]<-__sendmmsg",
+     0.25
+    ]
+   ]
+  },
+  "req/peer-evt": {
+   "inclusive": [
+    [
+     "_M_invoke<>",
+     100.0
+    ],
+    [
+     "event_loop",
+     100.0
+    ],
+    [
+     "operator_call",
+     100.0
+    ],
+    [
+     "__invoke<>",
+     100.0
+    ],
+    [
+     "[libc.so.6]",
+     100.0
+    ],
+    [
+     "__invoke_impl<>",
+     100.0
+    ],
+    [
+     "std::thread::_State_impl<>::_M_run",
+     100.0
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     100.0
+    ],
+    [
+     "on_event",
+     81.77
+    ],
+    [
+     "erase",
+     42.19
+    ],
+    [
+     "_M_erase",
+     38.54
+    ],
+    [
+     "_M_deallocate_node_ptr",
+     38.02
+    ],
+    [
+     "_M_deallocate_node",
+     38.02
+    ],
+    [
+     "deallocate",
+     38.02
+    ]
+   ],
+   "kept_samples": 174,
+   "samples": 192,
+   "self": [
+    [
+     "[libc.so.6]",
+     45.83
+    ],
+    [
+     "std::__atomic_base<>::operator+=",
+     5.73
+    ],
+    [
+     "pthread_mutex_lock",
+     5.73
+    ],
+    [
+     "__vdso_clock_gettime",
+     5.73
+    ],
+    [
+     "peer::{anon}::runner::handle_terminal",
+     3.65
+    ],
+    [
+     "complete_one",
+     3.12
+    ],
+    [
+     "pthread_cond_signal",
+     3.12
+    ],
+    [
+     "cfree",
+     3.12
+    ],
+    [
+     "std::equal_to<>::operator_call",
+     3.12
+    ],
+    [
+     "__lll_lock_wait_private",
+     2.6
+    ],
+    [
+     "_M_get_previous_node",
+     2.6
+    ],
+    [
+     "std::vector<>::push_back",
+     2.08
+    ],
+    [
+     "pthread_cond_clockwait",
+     1.56
+    ],
+    [
+     "on_event",
+     1.56
+    ]
+   ],
+   "stack_samples": 192,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-deallocate",
+     33.33
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     4.17
+    ],
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     3.65
+    ],
+    [
+     "[libc.so.6]<-pthread_cond_clockwait",
+     2.6
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     2.08
+    ]
+   ]
+  },
+  "req/peer-gen": {
+   "inclusive": [
+    [
+     "peer::{anon}::runner::generate",
+     98.99
+    ],
+    [
+     "[libc.so.6]",
+     98.49
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     98.15
+    ],
+    [
+     "send_one",
+     93.96
+    ],
+    [
+     "peer::payload::build",
+     61.74
+    ],
+    [
+     "peer::payload::crc32",
+     38.26
+    ],
+    [
+     "write_fill",
+     23.15
+    ],
+    [
+     "mdp::context::send",
+     22.15
+    ],
+    [
+     "queue_one",
+     21.48
+    ],
+    [
+     "operator_new",
+     11.91
+    ],
+    [
+     "fill_word",
+     11.74
+    ],
+    [
+     "mix",
+     11.58
+    ],
+    [
+     "put64",
+     10.91
+    ],
+    [
+     "std::shared_ptr<>::shared_ptr<>",
+     8.39
+    ]
+   ],
+   "kept_samples": 568,
+   "samples": 596,
+   "self": [
+    [
+     "peer::payload::crc32",
+     38.26
+    ],
+    [
+     "[libc.so.6]",
+     13.76
+    ],
+    [
+     "mix",
+     11.58
+    ],
+    [
+     "put64",
+     10.91
+    ],
+    [
+     "__vdso_clock_gettime",
+     6.38
+    ],
+    [
+     "std::_Sp_counted_base<>::_S_chk",
+     4.19
+    ],
+    [
+     "__gnu_cxx::__exchange_and_add_dispatch",
+     2.52
+    ],
+    [
+     "pthread_mutex_lock",
+     1.68
+    ],
+    [
+     "peer::{anon}::runner::generate",
+     1.34
+    ],
+    [
+     "send_one",
+     1.34
+    ],
+    [
+     "malloc",
+     1.01
+    ],
+    [
+     "mdp_peer::enqueue",
+     0.5
+    ],
+    [
+     "mdp::histogram::quantile",
+     0.5
+    ],
+    [
+     "write_fill",
+     0.5
+    ]
+   ],
+   "stack_samples": 596,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-operator_new",
+     10.57
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     2.18
+    ],
+    [
+     "[libc.so.6]<-[[unknown]]",
+     0.34
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.34
+    ],
+    [
+     "[libc.so.6]<-std::byte*_std::__copy_move_a2<>",
+     0.34
+    ]
+   ]
+  },
+  "resp/mdp-recv": {
+   "inclusive": [
+    [
+     "[libc.so.6]",
+     99.48
+    ],
+    [
+     "receiver_thread_loop",
+     98.97
+    ],
+    [
+     "handle_rcvd_msgs",
+     98.97
+    ],
+    [
+     "receiver_thread_task",
+     98.97
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     98.97
+    ],
+    [
+     "handle_datagram",
+     97.94
+    ],
+    [
+     "handle_data_msg",
+     68.21
+    ],
+    [
+     "mdp::receiver_window::set_due",
+     31.96
+    ],
+    [
+     "operator_new",
+     22.16
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     20.45
+    ],
+    [
+     "std::_Rb_tree<>::find",
+     18.9
+    ],
+    [
+     "std::set<>::insert",
+     15.64
+    ],
+    [
+     "std::pair<>_std::_Rb_tree<>::_M_insert_unique<>",
+     15.29
+    ],
+    [
+     "std::allocator_traits<>::allocate",
+     15.12
+    ]
+   ],
+   "kept_samples": 548,
+   "samples": 582,
+   "self": [
+    [
+     "[libc.so.6]",
+     29.04
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     10.14
+    ],
+    [
+     "pthread_mutex_lock",
+     8.25
+    ],
+    [
+     "auto_std::chrono::operator<><>",
+     7.04
+    ],
+    [
+     "__vdso_clock_gettime",
+     6.7
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     4.47
+    ],
+    [
+     "std::__atomic_base<>::fetch_add",
+     3.95
+    ],
+    [
+     "__gnu_cxx::__exchange_and_add_dispatch",
+     3.09
+    ],
+    [
+     "std::_Rb_tree_rebalance_for_erase",
+     2.58
+    ],
+    [
+     "std::_Rb_tree_insert_and_rebalance",
+     2.41
+    ],
+    [
+     "std::_Rb_tree<>::_M_get_insert_unique_pos",
+     2.06
+    ],
+    [
+     "mdp::wire::parse",
+     1.72
+    ],
+    [
+     "count_rx",
+     1.55
+    ],
+    [
+     "__gthread_mutex_unlock",
+     1.37
+    ]
+   ],
+   "stack_samples": 582,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-operator_new",
+     20.45
+    ],
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     3.95
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     2.92
+    ],
+    [
+     "[libc.so.6]<-std::byte*_std::__copy_move_a2<>",
+     0.69
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.69
+    ]
+   ]
+  },
+  "resp/mdp-send": {
+   "inclusive": [
+    [
+     "sender_thread_loop",
+     99.91
+    ],
+    [
+     "[libc.so.6]",
+     99.91
+    ],
+    [
+     "sender_thread_task",
+     99.91
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     99.81
+    ],
+    [
+     "sender_prepare_service_messages",
+     98.42
+    ],
+    [
+     "mdp::receiver_window::poll",
+     93.67
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     37.24
+    ],
+    [
+     "std::set<>::insert",
+     33.24
+    ],
+    [
+     "std::pair<>_std::_Rb_tree<>::_M_insert_unique<>",
+     33.15
+    ],
+    [
+     "auto_std::__tuple_cmp<>",
+     29.05
+    ],
+    [
+     "std::less<>::operator_call",
+     29.05
+    ],
+    [
+     "bool_std::_Rb_tree<>::_M_key_compare<>",
+     29.05
+    ],
+    [
+     "_ZStssIJNSt6chrono10time_pointINS0_3_V212steady_clockENS0_8durationIlSt5ratioILl1ELl1000000000EEEEEEhmEJS8_hmEQaaeqsZT_sZT0_fraarqTDTclL_ZNSt8__detail11__synth3wayEEcl7declvalIRT_EEcl7declvalIRT0_EEEEEENSt26common_comparison_categoryIJDpSE_EE4typeERKSt5tupleIJDpSA_EERKSJ_IJDpSC_EE",
+     29.05
+    ],
+    [
+     "std::strong_ordering_std::__tuple_cmp<>",
+     29.05
+    ]
+   ],
+   "kept_samples": 1026,
+   "samples": 1074,
+   "self": [
+    [
+     "auto_std::chrono::operator<><>",
+     18.62
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     14.62
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     11.64
+    ],
+    [
+     "_ZNKSt8__detail10_Synth3wayclIhhEEDaRKT_RKT0_QrqXltfL0p_fL0p0_RNS_18__boolean_testableEXltfL0p0_fL0p_RNS_18__boolean_testableEE",
+     7.91
+    ],
+    [
+     "std::_Rb_tree<>::_M_get_insert_unique_pos",
+     5.49
+    ],
+    [
+     "std::_Rb_tree_rebalance_for_erase",
+     5.4
+    ],
+    [
+     "[libc.so.6]",
+     4.93
+    ],
+    [
+     "local_Rb_tree_increment",
+     4.84
+    ],
+    [
+     "std::_Rb_tree_insert_and_rebalance",
+     3.82
+    ],
+    [
+     "cfree",
+     3.63
+    ],
+    [
+     "_ZNKSt8__detail10_Synth3wayclImmEEDaRKT_RKT0_QrqXltfL0p_fL0p0_RNS_18__boolean_testableEXltfL0p0_fL0p_RNS_18__boolean_testableEE",
+     2.51
+    ],
+    [
+     "std::_Rb_tree<>::_S_left",
+     2.33
+    ],
+    [
+     "malloc",
+     2.14
+    ],
+    [
+     "std::map<>::operator[]",
+     1.4
+    ]
+   ],
+   "stack_samples": 1074,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     2.14
+    ],
+    [
+     "[libc.so.6]<-operator_new",
+     1.68
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     0.56
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.47
+    ],
+    [
+     "[libc.so.6]<-std::enable_if<>::type_std::__relocate_a_1<>",
+     0.09
+    ]
+   ]
+  },
+  "resp/peer-rx": {
+   "inclusive": [
+    [
+     "peer::{anon}::runner::receive_loop",
+     99.85
+    ],
+    [
+     "[libc.so.6]",
+     99.12
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     99.12
+    ],
+    [
+     "on_message",
+     70.19
+    ],
+    [
+     "peer::verifier::check",
+     64.9
+    ],
+    [
+     "peer::payload::check",
+     52.28
+    ],
+    [
+     "peer::payload::crc32",
+     30.98
+    ],
+    [
+     "mdp::context::receive",
+     26.87
+    ],
+    [
+     "fill_ok",
+     18.8
+    ],
+    [
+     "get64",
+     13.51
+    ],
+    [
+     "mdp::receiver_window::set_due",
+     13.07
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     12.48
+    ],
+    [
+     "std::_Rb_tree<>::find",
+     11.45
+    ],
+    [
+     "std::set<>::insert",
+     11.01
+    ]
+   ],
+   "kept_samples": 648,
+   "samples": 681,
+   "self": [
+    [
+     "peer::payload::crc32",
+     30.98
+    ],
+    [
+     "get64",
+     13.51
+    ],
+    [
+     "[libc.so.6]",
+     10.87
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     7.78
+    ],
+    [
+     "mix",
+     5.73
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     2.64
+    ],
+    [
+     "std::_Rb_tree<>::_M_get_insert_unique_pos",
+     2.64
+    ],
+    [
+     "auto_std::chrono::operator<><>",
+     2.64
+    ],
+    [
+     "std::_Rb_tree<>::_S_left",
+     2.35
+    ],
+    [
+     "__vdso_clock_gettime",
+     2.06
+    ],
+    [
+     "std::__atomic_base<>::load",
+     1.47
+    ],
+    [
+     "__gthread_mutex_unlock",
+     1.47
+    ],
+    [
+     "pthread_mutex_lock",
+     1.47
+    ],
+    [
+     "std::_Rb_tree_insert_and_rebalance",
+     1.32
+    ]
+   ],
+   "stack_samples": 681,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-operator_new",
+     4.7
+    ],
+    [
+     "[libc.so.6]<-std::enable_if<>::type_std::default_delete<>::operator_call<>",
+     2.2
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     2.06
+    ],
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     1.62
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.15
+    ],
+    [
+     "[libc.so.6]<-__isoc23_fscanf",
+     0.15
+    ]
+   ]
+  }
+ },
+ "window_rates": {
+  "record": 198436.4,
+  "stat": 240360.1
+ },
+ "window_times_s": {
+  "record": [
+   6.52,
+   8.61
+  ],
+  "stat": [
+   2.5,
+   6.52
+  ]
+ },
+ "windows": {
+  "duration_s": 10.5,
+  "record_s": 2.0,
+  "stat_s": 4.0,
+  "tail_s": 1.0,
+  "warm_s": 2.5
+ }
+}

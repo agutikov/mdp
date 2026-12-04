@@ -1,0 +1,7888 @@
+{
+ "allocations": {
+  "unavailable": "not asked (--no-allocs)"
+ },
+ "command": "python3 tools/profile/profile.py run oneway_senders16 --out runs/profiles/oneway_senders16.r3 --force --no-allocs --no-syscalls --record-seconds 2",
+ "config": {
+  "findings": [
+   "F-041",
+   "S6",
+   "W-7"
+  ],
+  "sweep": "peers_iops",
+  "value": "16",
+  "variant": "unoptimized",
+  "what": "one-way 1 KiB from 16 senders into one receiver: flat aggregate, unequal shares, kernel drops"
+ },
+ "configuration": "oneway_senders16",
+ "counters": {
+  "req1/mdp-recv-295958": {
+   "L1-dcache-load-misses": 167816,
+   "branch-misses": 126968,
+   "cache-misses": 76474,
+   "cycles": 24528051,
+   "instructions": 65461746
+  },
+  "req1/mdp-send-295959": {
+   "L1-dcache-load-misses": 419642,
+   "branch-misses": 98260,
+   "cache-misses": 103488,
+   "cycles": 18746756,
+   "instructions": 8499810
+  },
+  "req1/mdp_peer-295951": {
+   "L1-dcache-load-misses": 298225,
+   "branch-misses": 151832,
+   "cache-misses": 252931,
+   "cycles": 21575840,
+   "instructions": 38118540
+  },
+  "req1/peer-evt-295961": {
+   "L1-dcache-load-misses": 110576,
+   "branch-misses": 22551,
+   "cache-misses": 28185,
+   "cycles": 7644652,
+   "instructions": 2182398
+  },
+  "req1/peer-gen-295963": {
+   "L1-dcache-load-misses": 175888,
+   "branch-misses": 43446,
+   "cache-misses": 25242,
+   "cycles": 16411721,
+   "instructions": 18176535
+  },
+  "req1/peer-rx-295962": {
+   "L1-dcache-load-misses": 123524,
+   "branch-misses": 27912,
+   "cache-misses": 16050,
+   "cycles": 7078833,
+   "instructions": 1740968
+  },
+  "req10/mdp-recv-296025": {
+   "L1-dcache-load-misses": 2028795,
+   "branch-misses": 1414326,
+   "cache-misses": 1233369,
+   "cycles": 293635163,
+   "instructions": 539189914
+  },
+  "req10/mdp-send-296026": {
+   "L1-dcache-load-misses": 2496087,
+   "branch-misses": 528475,
+   "cache-misses": 1037961,
+   "cycles": 151148550,
+   "instructions": 194165334
+  },
+  "req10/mdp_peer-295994": {
+   "L1-dcache-load-misses": 296143,
+   "branch-misses": 147985,
+   "cache-misses": 193520,
+   "cycles": 20125183,
+   "instructions": 36922181
+  },
+  "req10/peer-evt-296028": {
+   "L1-dcache-load-misses": 613479,
+   "branch-misses": 147288,
+   "cache-misses": 225260,
+   "cycles": 68557182,
+   "instructions": 51721708
+  },
+  "req10/peer-gen-296030": {
+   "L1-dcache-load-misses": 1217830,
+   "branch-misses": 678075,
+   "cache-misses": 775877,
+   "cycles": 393190539,
+   "instructions": 892468078
+  },
+  "req10/peer-rx-296029": {
+   "L1-dcache-load-misses": 122371,
+   "branch-misses": 28584,
+   "cache-misses": 14105,
+   "cycles": 6923564,
+   "instructions": 1741883
+  },
+  "req11/mdp-recv-296033": {
+   "L1-dcache-load-misses": 2047249,
+   "branch-misses": 1389879,
+   "cache-misses": 1100105,
+   "cycles": 294964591,
+   "instructions": 534462276
+  },
+  "req11/mdp-send-296034": {
+   "L1-dcache-load-misses": 2545089,
+   "branch-misses": 514220,
+   "cache-misses": 933371,
+   "cycles": 154557406,
+   "instructions": 193215876
+  },
+  "req11/mdp_peer-295996": {
+   "L1-dcache-load-misses": 294082,
+   "branch-misses": 148527,
+   "cache-misses": 200726,
+   "cycles": 20509606,
+   "instructions": 37050777
+  },
+  "req11/peer-evt-296035": {
+   "L1-dcache-load-misses": 651943,
+   "branch-misses": 146505,
+   "cache-misses": 212650,
+   "cycles": 71456066,
+   "instructions": 51301270
+  },
+  "req11/peer-gen-296037": {
+   "L1-dcache-load-misses": 1394386,
+   "branch-misses": 632173,
+   "cache-misses": 696390,
+   "cycles": 402089878,
+   "instructions": 892473787
+  },
+  "req11/peer-rx-296036": {
+   "L1-dcache-load-misses": 127628,
+   "branch-misses": 28539,
+   "cache-misses": 16368,
+   "cycles": 7052674,
+   "instructions": 1740086
+  },
+  "req12/mdp-recv-296049": {
+   "L1-dcache-load-misses": 186879,
+   "branch-misses": 149661,
+   "cache-misses": 104834,
+   "cycles": 30442483,
+   "instructions": 78946129
+  },
+  "req12/mdp-send-296050": {
+   "L1-dcache-load-misses": 469091,
+   "branch-misses": 127966,
+   "cache-misses": 168618,
+   "cycles": 24024139,
+   "instructions": 12472726
+  },
+  "req12/mdp_peer-296003": {
+   "L1-dcache-load-misses": 300005,
+   "branch-misses": 148000,
+   "cache-misses": 248003,
+   "cycles": 21268757,
+   "instructions": 38137473
+  },
+  "req12/peer-evt-296051": {
+   "L1-dcache-load-misses": 113914,
+   "branch-misses": 23278,
+   "cache-misses": 25278,
+   "cycles": 7615645,
+   "instructions": 2269813
+  },
+  "req12/peer-gen-296053": {
+   "L1-dcache-load-misses": 189971,
+   "branch-misses": 48684,
+   "cache-misses": 35120,
+   "cycles": 17382684,
+   "instructions": 20249557
+  },
+  "req12/peer-rx-296052": {
+   "L1-dcache-load-misses": 127414,
+   "branch-misses": 29942,
+   "cache-misses": 16736,
+   "cycles": 7304125,
+   "instructions": 1740096
+  },
+  "req13/mdp-recv-296038": {
+   "L1-dcache-load-misses": 17746011,
+   "branch-misses": 9143001,
+   "cache-misses": 5025884,
+   "cycles": 2081988778,
+   "instructions": 3367307598
+  },
+  "req13/mdp-send-296039": {
+   "L1-dcache-load-misses": 14796634,
+   "branch-misses": 2339698,
+   "cache-misses": 2438911,
+   "cycles": 901990258,
+   "instructions": 1186131965
+  },
+  "req13/mdp_peer-296015": {
+   "L1-dcache-load-misses": 285297,
+   "branch-misses": 128080,
+   "cache-misses": 118726,
+   "cycles": 17859114,
+   "instructions": 34751452
+  },
+  "req13/peer-evt-296040": {
+   "L1-dcache-load-misses": 4466845,
+   "branch-misses": 1121473,
+   "cache-misses": 362963,
+   "cycles": 530909539,
+   "instructions": 371167892
+  },
+  "req13/peer-gen-296042": {
+   "L1-dcache-load-misses": 10458001,
+   "branch-misses": 4737391,
+   "cache-misses": 2282574,
+   "cycles": 2874291012,
+   "instructions": 6420913301
+  },
+  "req13/peer-rx-296041": {
+   "L1-dcache-load-misses": 119072,
+   "branch-misses": 25894,
+   "cache-misses": 13081,
+   "cycles": 6615747,
+   "instructions": 1739169
+  },
+  "req14/mdp-recv-296043": {
+   "L1-dcache-load-misses": 1694924,
+   "branch-misses": 1167301,
+   "cache-misses": 902525,
+   "cycles": 246350627,
+   "instructions": 471065774
+  },
+  "req14/mdp-send-296044": {
+   "L1-dcache-load-misses": 1961477,
+   "branch-misses": 405062,
+   "cache-misses": 738359,
+   "cycles": 116918163,
+   "instructions": 146016931
+  },
+  "req14/mdp_peer-296017": {
+   "L1-dcache-load-misses": 306929,
+   "branch-misses": 148668,
+   "cache-misses": 224972,
+   "cycles": 20633565,
+   "instructions": 37936490
+  },
+  "req14/peer-evt-296046": {
+   "L1-dcache-load-misses": 513187,
+   "branch-misses": 117818,
+   "cache-misses": 146918,
+   "cycles": 55853335,
+   "instructions": 41892059
+  },
+  "req14/peer-gen-296048": {
+   "L1-dcache-load-misses": 1020516,
+   "branch-misses": 509882,
+   "cache-misses": 526058,
+   "cycles": 313399800,
+   "instructions": 709411204
+  },
+  "req14/peer-rx-296047": {
+   "L1-dcache-load-misses": 124126,
+   "branch-misses": 27038,
+   "cache-misses": 15236,
+   "cycles": 6854175,
+   "instructions": 1740966
+  },
+  "req15/mdp-recv-296059": {
+   "L1-dcache-load-misses": 158738,
+   "branch-misses": 121208,
+   "cache-misses": 93952,
+   "cycles": 25759884,
+   "instructions": 68594455
+  },
+  "req15/mdp-send-296060": {
+   "L1-dcache-load-misses": 447277,
+   "branch-misses": 116702,
+   "cache-misses": 126869,
+   "cycles": 21574494,
+   "instructions": 10611396
+  },
+  "req15/mdp_peer-296024": {
+   "L1-dcache-load-misses": 298111,
+   "branch-misses": 153611,
+   "cache-misses": 243355,
+   "cycles": 21488352,
+   "instructions": 38152389
+  },
+  "req15/peer-evt-296061": {
+   "L1-dcache-load-misses": 108832,
+   "branch-misses": 20374,
+   "cache-misses": 20178,
+   "cycles": 6975292,
+   "instructions": 1892993
+  },
+  "req15/peer-gen-296063": {
+   "L1-dcache-load-misses": 169710,
+   "branch-misses": 38605,
+   "cache-misses": 23015,
+   "cycles": 13752276,
+   "instructions": 13242803
+  },
+  "req15/peer-rx-296062": {
+   "L1-dcache-load-misses": 124554,
+   "branch-misses": 26192,
+   "cache-misses": 15122,
+   "cycles": 6926383,
+   "instructions": 1739206
+  },
+  "req16/mdp-recv-296054": {
+   "L1-dcache-load-misses": 1692774,
+   "branch-misses": 1186875,
+   "cache-misses": 827198,
+   "cycles": 241873751,
+   "instructions": 464292221
+  },
+  "req16/mdp-send-296055": {
+   "L1-dcache-load-misses": 1989194,
+   "branch-misses": 452669,
+   "cache-misses": 776128,
+   "cycles": 119326957,
+   "instructions": 142561241
+  },
+  "req16/mdp_peer-296031": {
+   "L1-dcache-load-misses": 299674,
+   "branch-misses": 152198,
+   "cache-misses": 221658,
+   "cycles": 20889976,
+   "instructions": 37603226
+  },
+  "req16/peer-evt-296056": {
+   "L1-dcache-load-misses": 527199,
+   "branch-misses": 114667,
+   "cache-misses": 152940,
+   "cycles": 55969866,
+   "instructions": 39803433
+  },
+  "req16/peer-gen-296058": {
+   "L1-dcache-load-misses": 1043095,
+   "branch-misses": 491723,
+   "cache-misses": 532775,
+   "cycles": 305561661,
+   "instructions": 676203943
+  },
+  "req16/peer-rx-296057": {
+   "L1-dcache-load-misses": 126762,
+   "branch-misses": 28620,
+   "cache-misses": 15316,
+   "cycles": 7064773,
+   "instructions": 1737408
+  },
+  "req2/mdp-recv-295965": {
+   "L1-dcache-load-misses": 556129,
+   "branch-misses": 403797,
+   "cache-misses": 263084,
+   "cycles": 85195361,
+   "instructions": 164271724
+  },
+  "req2/mdp-send-295966": {
+   "L1-dcache-load-misses": 1101442,
+   "branch-misses": 232431,
+   "cache-misses": 395968,
+   "cycles": 64134228,
+   "instructions": 71218620
+  },
+  "req2/mdp_peer-295953": {
+   "L1-dcache-load-misses": 302520,
+   "branch-misses": 145557,
+   "cache-misses": 232323,
+   "cycles": 21110831,
+   "instructions": 38070727
+  },
+  "req2/peer-evt-295967": {
+   "L1-dcache-load-misses": 245907,
+   "branch-misses": 58670,
+   "cache-misses": 60420,
+   "cycles": 25086192,
+   "instructions": 16936057
+  },
+  "req2/peer-gen-295969": {
+   "L1-dcache-load-misses": 502796,
+   "branch-misses": 239187,
+   "cache-misses": 176191,
+   "cycles": 135449924,
+   "instructions": 296296549
+  },
+  "req2/peer-rx-295968": {
+   "L1-dcache-load-misses": 124720,
+   "branch-misses": 27555,
+   "cache-misses": 17518,
+   "cycles": 7012336,
+   "instructions": 1739163
+  },
+  "req3/mdp-recv-295971": {
+   "L1-dcache-load-misses": 358339,
+   "branch-misses": 290294,
+   "cache-misses": 239691,
+   "cycles": 57005656,
+   "instructions": 124204776
+  },
+  "req3/mdp-send-295972": {
+   "L1-dcache-load-misses": 816204,
+   "branch-misses": 211512,
+   "cache-misses": 483832,
+   "cycles": 48350003,
+   "instructions": 44204052
+  },
+  "req3/mdp_peer-295955": {
+   "L1-dcache-load-misses": 298221,
+   "branch-misses": 158922,
+   "cache-misses": 265624,
+   "cycles": 22166259,
+   "instructions": 41521921
+  },
+  "req3/peer-evt-295973": {
+   "L1-dcache-load-misses": 165267,
+   "branch-misses": 35632,
+   "cache-misses": 48855,
+   "cycles": 13960949,
+   "instructions": 8203548
+  },
+  "req3/peer-gen-295975": {
+   "L1-dcache-load-misses": 300975,
+   "branch-misses": 123798,
+   "cache-misses": 136205,
+   "cycles": 63110943,
+   "instructions": 127904657
+  },
+  "req3/peer-rx-295974": {
+   "L1-dcache-load-misses": 121907,
+   "branch-misses": 28770,
+   "cache-misses": 17059,
+   "cycles": 6808684,
+   "instructions": 1740999
+  },
+  "req4/mdp-recv-295978": {
+   "L1-dcache-load-misses": 257930,
+   "branch-misses": 194523,
+   "cache-misses": 161696,
+   "cycles": 39620054,
+   "instructions": 98539243
+  },
+  "req4/mdp-send-295979": {
+   "L1-dcache-load-misses": 522877,
+   "branch-misses": 137166,
+   "cache-misses": 222012,
+   "cycles": 26500263,
+   "instructions": 15225260
+  },
+  "req4/mdp_peer-295957": {
+   "L1-dcache-load-misses": 306258,
+   "branch-misses": 146347,
+   "cache-misses": 237532,
+   "cycles": 20798869,
+   "instructions": 38284079
+  },
+  "req4/peer-evt-295980": {
+   "L1-dcache-load-misses": 129462,
+   "branch-misses": 27293,
+   "cache-misses": 38144,
+   "cycles": 9290595,
+   "instructions": 3781302
+  },
+  "req4/peer-gen-295982": {
+   "L1-dcache-load-misses": 220679,
+   "branch-misses": 70223,
+   "cache-misses": 61787,
+   "cycles": 27619714,
+   "instructions": 45156874
+  },
+  "req4/peer-rx-295981": {
+   "L1-dcache-load-misses": 130224,
+   "branch-misses": 29668,
+   "cache-misses": 17583,
+   "cycles": 7200786,
+   "instructions": 1742791
+  },
+  "req5/mdp-recv-295986": {
+   "L1-dcache-load-misses": 235208,
+   "branch-misses": 175801,
+   "cache-misses": 161359,
+   "cycles": 36690808,
+   "instructions": 93822806
+  },
+  "req5/mdp-send-295987": {
+   "L1-dcache-load-misses": 500959,
+   "branch-misses": 140803,
+   "cache-misses": 210688,
+   "cycles": 25501430,
+   "instructions": 13930626
+  },
+  "req5/mdp_peer-295964": {
+   "L1-dcache-load-misses": 304371,
+   "branch-misses": 153148,
+   "cache-misses": 235127,
+   "cycles": 20919660,
+   "instructions": 38047475
+  },
+  "req5/peer-evt-295988": {
+   "L1-dcache-load-misses": 126584,
+   "branch-misses": 25691,
+   "cache-misses": 36702,
+   "cycles": 8797395,
+   "instructions": 3282452
+  },
+  "req5/peer-gen-295990": {
+   "L1-dcache-load-misses": 210420,
+   "branch-misses": 63269,
+   "cache-misses": 56743,
+   "cycles": 24594290,
+   "instructions": 38098161
+  },
+  "req5/peer-rx-295989": {
+   "L1-dcache-load-misses": 126192,
+   "branch-misses": 29978,
+   "cache-misses": 16485,
+   "cycles": 6959213,
+   "instructions": 1739181
+  },
+  "req6/mdp-recv-295997": {
+   "L1-dcache-load-misses": 250007,
+   "branch-misses": 215412,
+   "cache-misses": 175135,
+   "cycles": 40583718,
+   "instructions": 92858935
+  },
+  "req6/mdp-send-295998": {
+   "L1-dcache-load-misses": 568412,
+   "branch-misses": 161778,
+   "cache-misses": 280131,
+   "cycles": 32072456,
+   "instructions": 20761999
+  },
+  "req6/mdp_peer-295976": {
+   "L1-dcache-load-misses": 302495,
+   "branch-misses": 145859,
+   "cache-misses": 239202,
+   "cycles": 21268137,
+   "instructions": 38333515
+  },
+  "req6/peer-evt-296000": {
+   "L1-dcache-load-misses": 137930,
+   "branch-misses": 28829,
+   "cache-misses": 37565,
+   "cycles": 10411912,
+   "instructions": 4598689
+  },
+  "req6/peer-gen-296002": {
+   "L1-dcache-load-misses": 225199,
+   "branch-misses": 80590,
+   "cache-misses": 79858,
+   "cycles": 34260717,
+   "instructions": 60676264
+  },
+  "req6/peer-rx-296001": {
+   "L1-dcache-load-misses": 123789,
+   "branch-misses": 27739,
+   "cache-misses": 13939,
+   "cycles": 7063519,
+   "instructions": 1741881
+  },
+  "req7/mdp-recv-296019": {
+   "L1-dcache-load-misses": 325194,
+   "branch-misses": 254249,
+   "cache-misses": 192000,
+   "cycles": 48502117,
+   "instructions": 109918082
+  },
+  "req7/mdp-send-296020": {
+   "L1-dcache-load-misses": 687647,
+   "branch-misses": 182606,
+   "cache-misses": 376722,
+   "cycles": 37980890,
+   "instructions": 29512427
+  },
+  "req7/mdp_peer-295983": {
+   "L1-dcache-load-misses": 300067,
+   "branch-misses": 153333,
+   "cache-misses": 248297,
+   "cycles": 21536960,
+   "instructions": 38435707
+  },
+  "req7/peer-evt-296021": {
+   "L1-dcache-load-misses": 148176,
+   "branch-misses": 30547,
+   "cache-misses": 49183,
+   "cycles": 11769640,
+   "instructions": 5597360
+  },
+  "req7/peer-gen-296023": {
+   "L1-dcache-load-misses": 244105,
+   "branch-misses": 88751,
+   "cache-misses": 102746,
+   "cycles": 40645150,
+   "instructions": 75667346
+  },
+  "req7/peer-rx-296022": {
+   "L1-dcache-load-misses": 123976,
+   "branch-misses": 27235,
+   "cache-misses": 17191,
+   "cycles": 6985319,
+   "instructions": 1738306
+  },
+  "req8/mdp-recv-296010": {
+   "L1-dcache-load-misses": 186226,
+   "branch-misses": 148625,
+   "cache-misses": 128399,
+   "cycles": 30041488,
+   "instructions": 77308736
+  },
+  "req8/mdp-send-296011": {
+   "L1-dcache-load-misses": 476938,
+   "branch-misses": 127897,
+   "cache-misses": 190376,
+   "cycles": 24925561,
+   "instructions": 13649157
+  },
+  "req8/mdp_peer-295985": {
+   "L1-dcache-load-misses": 300719,
+   "branch-misses": 148443,
+   "cache-misses": 239185,
+   "cycles": 21318832,
+   "instructions": 38172799
+  },
+  "req8/peer-evt-296012": {
+   "L1-dcache-load-misses": 112527,
+   "branch-misses": 22637,
+   "cache-misses": 23624,
+   "cycles": 7399934,
+   "instructions": 2229226
+  },
+  "req8/peer-gen-296014": {
+   "L1-dcache-load-misses": 187202,
+   "branch-misses": 48192,
+   "cache-misses": 33140,
+   "cycles": 16664822,
+   "instructions": 19288167
+  },
+  "req8/peer-rx-296013": {
+   "L1-dcache-load-misses": 125089,
+   "branch-misses": 29758,
+   "cache-misses": 14219,
+   "cycles": 7271985,
+   "instructions": 1740089
+  },
+  "req9/mdp-recv-296005": {
+   "L1-dcache-load-misses": 196978,
+   "branch-misses": 155341,
+   "cache-misses": 122604,
+   "cycles": 31727763,
+   "instructions": 78252456
+  },
+  "req9/mdp-send-296006": {
+   "L1-dcache-load-misses": 529791,
+   "branch-misses": 143521,
+   "cache-misses": 220555,
+   "cycles": 27116518,
+   "instructions": 17204570
+  },
+  "req9/mdp_peer-295992": {
+   "L1-dcache-load-misses": 296834,
+   "branch-misses": 155855,
+   "cache-misses": 238523,
+   "cycles": 21577525,
+   "instructions": 38504143
+  },
+  "req9/peer-evt-296007": {
+   "L1-dcache-load-misses": 124743,
+   "branch-misses": 24344,
+   "cache-misses": 32736,
+   "cycles": 8666729,
+   "instructions": 3512366
+  },
+  "req9/peer-gen-296009": {
+   "L1-dcache-load-misses": 199698,
+   "branch-misses": 61934,
+   "cache-misses": 53171,
+   "cycles": 25619946,
+   "instructions": 41600633
+  },
+  "req9/peer-rx-296008": {
+   "L1-dcache-load-misses": 127407,
+   "branch-misses": 28377,
+   "cache-misses": 17201,
+   "cycles": 6912417,
+   "instructions": 1741884
+  },
+  "resp/mdp-recv-295947": {
+   "L1-dcache-load-misses": 35635379,
+   "branch-misses": 9300975,
+   "cache-misses": 30883516,
+   "cycles": 3674470140,
+   "instructions": 4556663737
+  },
+  "resp/mdp-send-295948": {
+   "L1-dcache-load-misses": 56294486,
+   "branch-misses": 89402278,
+   "cache-misses": 37323432,
+   "cycles": 9469582857,
+   "instructions": 11532771473
+  },
+  "resp/mdp_peer-295945": {
+   "L1-dcache-load-misses": 1844896,
+   "branch-misses": 265520,
+   "cache-misses": 312227,
+   "cycles": 64459235,
+   "instructions": 196097957
+  },
+  "resp/peer-evt-295949": {
+   "L1-dcache-load-misses": 103227,
+   "branch-misses": 19024,
+   "cache-misses": 11430,
+   "cycles": 6018657,
+   "instructions": 1234483
+  },
+  "resp/peer-rx-295950": {
+   "L1-dcache-load-misses": 39043239,
+   "branch-misses": 9972737,
+   "cache-misses": 28731894,
+   "cycles": 5163185414,
+   "instructions": 12392095245
+  }
+ },
+ "cpus": "0,2,4,6,8,10,12,14",
+ "owner": {
+  "295945": [
+   "resp",
+   "mdp_peer"
+  ],
+  "295947": [
+   "resp",
+   "mdp-recv"
+  ],
+  "295948": [
+   "resp",
+   "mdp-send"
+  ],
+  "295949": [
+   "resp",
+   "peer-evt"
+  ],
+  "295950": [
+   "resp",
+   "peer-rx"
+  ],
+  "295951": [
+   "req1",
+   "mdp_peer"
+  ],
+  "295953": [
+   "req2",
+   "mdp_peer"
+  ],
+  "295955": [
+   "req3",
+   "mdp_peer"
+  ],
+  "295957": [
+   "req4",
+   "mdp_peer"
+  ],
+  "295958": [
+   "req1",
+   "mdp-recv"
+  ],
+  "295959": [
+   "req1",
+   "mdp-send"
+  ],
+  "295961": [
+   "req1",
+   "peer-evt"
+  ],
+  "295962": [
+   "req1",
+   "peer-rx"
+  ],
+  "295963": [
+   "req1",
+   "peer-gen"
+  ],
+  "295964": [
+   "req5",
+   "mdp_peer"
+  ],
+  "295965": [
+   "req2",
+   "mdp-recv"
+  ],
+  "295966": [
+   "req2",
+   "mdp-send"
+  ],
+  "295967": [
+   "req2",
+   "peer-evt"
+  ],
+  "295968": [
+   "req2",
+   "peer-rx"
+  ],
+  "295969": [
+   "req2",
+   "peer-gen"
+  ],
+  "295971": [
+   "req3",
+   "mdp-recv"
+  ],
+  "295972": [
+   "req3",
+   "mdp-send"
+  ],
+  "295973": [
+   "req3",
+   "peer-evt"
+  ],
+  "295974": [
+   "req3",
+   "peer-rx"
+  ],
+  "295975": [
+   "req3",
+   "peer-gen"
+  ],
+  "295976": [
+   "req6",
+   "mdp_peer"
+  ],
+  "295978": [
+   "req4",
+   "mdp-recv"
+  ],
+  "295979": [
+   "req4",
+   "mdp-send"
+  ],
+  "295980": [
+   "req4",
+   "peer-evt"
+  ],
+  "295981": [
+   "req4",
+   "peer-rx"
+  ],
+  "295982": [
+   "req4",
+   "peer-gen"
+  ],
+  "295983": [
+   "req7",
+   "mdp_peer"
+  ],
+  "295985": [
+   "req8",
+   "mdp_peer"
+  ],
+  "295986": [
+   "req5",
+   "mdp-recv"
+  ],
+  "295987": [
+   "req5",
+   "mdp-send"
+  ],
+  "295988": [
+   "req5",
+   "peer-evt"
+  ],
+  "295989": [
+   "req5",
+   "peer-rx"
+  ],
+  "295990": [
+   "req5",
+   "peer-gen"
+  ],
+  "295992": [
+   "req9",
+   "mdp_peer"
+  ],
+  "295994": [
+   "req10",
+   "mdp_peer"
+  ],
+  "295996": [
+   "req11",
+   "mdp_peer"
+  ],
+  "295997": [
+   "req6",
+   "mdp-recv"
+  ],
+  "295998": [
+   "req6",
+   "mdp-send"
+  ],
+  "296000": [
+   "req6",
+   "peer-evt"
+  ],
+  "296001": [
+   "req6",
+   "peer-rx"
+  ],
+  "296002": [
+   "req6",
+   "peer-gen"
+  ],
+  "296003": [
+   "req12",
+   "mdp_peer"
+  ],
+  "296005": [
+   "req9",
+   "mdp-recv"
+  ],
+  "296006": [
+   "req9",
+   "mdp-send"
+  ],
+  "296007": [
+   "req9",
+   "peer-evt"
+  ],
+  "296008": [
+   "req9",
+   "peer-rx"
+  ],
+  "296009": [
+   "req9",
+   "peer-gen"
+  ],
+  "296010": [
+   "req8",
+   "mdp-recv"
+  ],
+  "296011": [
+   "req8",
+   "mdp-send"
+  ],
+  "296012": [
+   "req8",
+   "peer-evt"
+  ],
+  "296013": [
+   "req8",
+   "peer-rx"
+  ],
+  "296014": [
+   "req8",
+   "peer-gen"
+  ],
+  "296015": [
+   "req13",
+   "mdp_peer"
+  ],
+  "296017": [
+   "req14",
+   "mdp_peer"
+  ],
+  "296019": [
+   "req7",
+   "mdp-recv"
+  ],
+  "296020": [
+   "req7",
+   "mdp-send"
+  ],
+  "296021": [
+   "req7",
+   "peer-evt"
+  ],
+  "296022": [
+   "req7",
+   "peer-rx"
+  ],
+  "296023": [
+   "req7",
+   "peer-gen"
+  ],
+  "296024": [
+   "req15",
+   "mdp_peer"
+  ],
+  "296025": [
+   "req10",
+   "mdp-recv"
+  ],
+  "296026": [
+   "req10",
+   "mdp-send"
+  ],
+  "296028": [
+   "req10",
+   "peer-evt"
+  ],
+  "296029": [
+   "req10",
+   "peer-rx"
+  ],
+  "296030": [
+   "req10",
+   "peer-gen"
+  ],
+  "296031": [
+   "req16",
+   "mdp_peer"
+  ],
+  "296033": [
+   "req11",
+   "mdp-recv"
+  ],
+  "296034": [
+   "req11",
+   "mdp-send"
+  ],
+  "296035": [
+   "req11",
+   "peer-evt"
+  ],
+  "296036": [
+   "req11",
+   "peer-rx"
+  ],
+  "296037": [
+   "req11",
+   "peer-gen"
+  ],
+  "296038": [
+   "req13",
+   "mdp-recv"
+  ],
+  "296039": [
+   "req13",
+   "mdp-send"
+  ],
+  "296040": [
+   "req13",
+   "peer-evt"
+  ],
+  "296041": [
+   "req13",
+   "peer-rx"
+  ],
+  "296042": [
+   "req13",
+   "peer-gen"
+  ],
+  "296043": [
+   "req14",
+   "mdp-recv"
+  ],
+  "296044": [
+   "req14",
+   "mdp-send"
+  ],
+  "296046": [
+   "req14",
+   "peer-evt"
+  ],
+  "296047": [
+   "req14",
+   "peer-rx"
+  ],
+  "296048": [
+   "req14",
+   "peer-gen"
+  ],
+  "296049": [
+   "req12",
+   "mdp-recv"
+  ],
+  "296050": [
+   "req12",
+   "mdp-send"
+  ],
+  "296051": [
+   "req12",
+   "peer-evt"
+  ],
+  "296052": [
+   "req12",
+   "peer-rx"
+  ],
+  "296053": [
+   "req12",
+   "peer-gen"
+  ],
+  "296054": [
+   "req16",
+   "mdp-recv"
+  ],
+  "296055": [
+   "req16",
+   "mdp-send"
+  ],
+  "296056": [
+   "req16",
+   "peer-evt"
+  ],
+  "296057": [
+   "req16",
+   "peer-rx"
+  ],
+  "296058": [
+   "req16",
+   "peer-gen"
+  ],
+  "296059": [
+   "req15",
+   "mdp-recv"
+  ],
+  "296060": [
+   "req15",
+   "mdp-send"
+  ],
+  "296061": [
+   "req15",
+   "peer-evt"
+  ],
+  "296062": [
+   "req15",
+   "peer-rx"
+  ],
+  "296063": [
+   "req15",
+   "peer-gen"
+  ]
+ },
+ "peer": "/home/user/work/mdp/build/bench-release-g/src/peer/mdp_peer",
+ "perf": {
+  "hybrid": true,
+  "kernel": false,
+  "level": 2,
+  "ok": true,
+  "owner": "sudo sysctl -w kernel.perf_event_paranoid=1   # adds the kernel's share of the samples and the counters",
+  "why": null
+ },
+ "reference_msgs_per_s": null,
+ "rss_kib": [
+  [
+   0.0,
+   "resp",
+   10424
+  ],
+  [
+   0.0,
+   "req1",
+   11768
+  ],
+  [
+   0.0,
+   "req2",
+   10944
+  ],
+  [
+   0.0,
+   "req3",
+   12212
+  ],
+  [
+   0.0,
+   "req4",
+   10728
+  ],
+  [
+   0.0,
+   "req5",
+   11572
+  ],
+  [
+   0.0,
+   "req6",
+   11760
+  ],
+  [
+   0.0,
+   "req7",
+   8520
+  ],
+  [
+   0.0,
+   "req8",
+   8540
+  ],
+  [
+   0.0,
+   "req9",
+   10764
+  ],
+  [
+   0.0,
+   "req10",
+   10752
+  ],
+  [
+   0.0,
+   "req11",
+   8044
+  ],
+  [
+   0.0,
+   "req12",
+   7560
+  ],
+  [
+   0.0,
+   "req13",
+   7916
+  ],
+  [
+   0.0,
+   "req14",
+   7868
+  ],
+  [
+   0.0,
+   "req15",
+   6624
+  ],
+  [
+   0.0,
+   "req16",
+   3340
+  ],
+  [
+   0.5,
+   "resp",
+   142304
+  ],
+  [
+   0.5,
+   "req1",
+   13744
+  ],
+  [
+   0.51,
+   "req2",
+   14188
+  ],
+  [
+   0.51,
+   "req3",
+   13656
+  ],
+  [
+   0.51,
+   "req4",
+   13724
+  ],
+  [
+   0.51,
+   "req5",
+   13136
+  ],
+  [
+   0.51,
+   "req6",
+   13520
+  ],
+  [
+   0.51,
+   "req7",
+   13980
+  ],
+  [
+   0.51,
+   "req8",
+   13560
+  ],
+  [
+   0.51,
+   "req9",
+   13600
+  ],
+  [
+   0.51,
+   "req10",
+   13392
+  ],
+  [
+   0.51,
+   "req11",
+   13860
+  ],
+  [
+   0.51,
+   "req12",
+   13724
+  ],
+  [
+   0.51,
+   "req13",
+   13392
+  ],
+  [
+   0.51,
+   "req14",
+   13896
+  ],
+  [
+   0.51,
+   "req15",
+   13804
+  ],
+  [
+   0.51,
+   "req16",
+   14732
+  ],
+  [
+   1.01,
+   "resp",
+   265344
+  ],
+  [
+   1.01,
+   "req1",
+   14276
+  ],
+  [
+   1.01,
+   "req2",
+   14376
+  ],
+  [
+   1.01,
+   "req3",
+   13820
+  ],
+  [
+   1.01,
+   "req4",
+   13840
+  ],
+  [
+   1.01,
+   "req5",
+   14364
+  ],
+  [
+   1.01,
+   "req6",
+   13904
+  ],
+  [
+   1.01,
+   "req7",
+   14324
+  ],
+  [
+   1.01,
+   "req8",
+   14192
+  ],
+  [
+   1.01,
+   "req9",
+   14364
+  ],
+  [
+   1.01,
+   "req10",
+   14056
+  ],
+  [
+   1.01,
+   "req11",
+   14520
+  ],
+  [
+   1.01,
+   "req12",
+   14136
+  ],
+  [
+   1.01,
+   "req13",
+   13640
+  ],
+  [
+   1.01,
+   "req14",
+   14264
+  ],
+  [
+   1.01,
+   "req15",
+   14172
+  ],
+  [
+   1.01,
+   "req16",
+   15120
+  ],
+  [
+   1.51,
+   "resp",
+   330484
+  ],
+  [
+   1.51,
+   "req1",
+   14508
+  ],
+  [
+   1.51,
+   "req2",
+   14500
+  ],
+  [
+   1.51,
+   "req3",
+   14444
+  ],
+  [
+   1.51,
+   "req4",
+   13872
+  ],
+  [
+   1.51,
+   "req5",
+   14472
+  ],
+  [
+   1.51,
+   "req6",
+   14332
+  ],
+  [
+   1.51,
+   "req7",
+   14680
+  ],
+  [
+   1.51,
+   "req8",
+   14316
+  ],
+  [
+   1.51,
+   "req9",
+   14596
+  ],
+  [
+   1.51,
+   "req10",
+   14328
+  ],
+  [
+   1.51,
+   "req11",
+   14844
+  ],
+  [
+   1.51,
+   "req12",
+   14212
+  ],
+  [
+   1.51,
+   "req13",
+   13756
+  ],
+  [
+   1.51,
+   "req14",
+   14332
+  ],
+  [
+   1.51,
+   "req15",
+   14272
+  ],
+  [
+   1.51,
+   "req16",
+   15256
+  ],
+  [
+   2.01,
+   "resp",
+   379372
+  ],
+  [
+   2.01,
+   "req1",
+   15076
+  ],
+  [
+   2.01,
+   "req2",
+   14548
+  ],
+  [
+   2.01,
+   "req3",
+   14504
+  ],
+  [
+   2.01,
+   "req4",
+   14300
+  ],
+  [
+   2.01,
+   "req5",
+   14500
+  ],
+  [
+   2.01,
+   "req6",
+   14480
+  ],
+  [
+   2.01,
+   "req7",
+   14788
+  ],
+  [
+   2.01,
+   "req8",
+   14360
+  ],
+  [
+   2.01,
+   "req9",
+   14708
+  ],
+  [
+   2.01,
+   "req10",
+   14596
+  ],
+  [
+   2.01,
+   "req11",
+   15004
+  ],
+  [
+   2.01,
+   "req12",
+   14376
+  ],
+  [
+   2.01,
+   "req13",
+   14380
+  ],
+  [
+   2.01,
+   "req14",
+   14448
+  ],
+  [
+   2.01,
+   "req15",
+   14620
+  ],
+  [
+   2.01,
+   "req16",
+   15132
+  ],
+  [
+   2.51,
+   "resp",
+   425960
+  ],
+  [
+   2.51,
+   "req1",
+   15140
+  ],
+  [
+   2.51,
+   "req2",
+   14884
+  ],
+  [
+   2.51,
+   "req3",
+   14464
+  ],
+  [
+   2.51,
+   "req4",
+   14484
+  ],
+  [
+   2.51,
+   "req5",
+   15360
+  ],
+  [
+   2.51,
+   "req6",
+   14360
+  ],
+  [
+   2.51,
+   "req7",
+   14868
+  ],
+  [
+   2.51,
+   "req8",
+   14512
+  ],
+  [
+   2.51,
+   "req9",
+   14720
+  ],
+  [
+   2.51,
+   "req10",
+   14888
+  ],
+  [
+   2.51,
+   "req11",
+   14784
+  ],
+  [
+   2.51,
+   "req12",
+   14400
+  ],
+  [
+   2.51,
+   "req13",
+   14820
+  ],
+  [
+   2.51,
+   "req14",
+   14472
+  ],
+  [
+   2.51,
+   "req15",
+   14568
+  ],
+  [
+   2.51,
+   "req16",
+   15164
+  ],
+  [
+   3.01,
+   "resp",
+   427384
+  ],
+  [
+   3.01,
+   "req1",
+   14800
+  ],
+  [
+   3.01,
+   "req2",
+   14708
+  ],
+  [
+   3.01,
+   "req3",
+   14400
+  ],
+  [
+   3.01,
+   "req4",
+   14256
+  ],
+  [
+   3.01,
+   "req5",
+   14548
+  ],
+  [
+   3.01,
+   "req6",
+   14272
+  ],
+  [
+   3.01,
+   "req7",
+   14652
+  ],
+  [
+   3.01,
+   "req8",
+   14276
+  ],
+  [
+   3.01,
+   "req9",
+   14500
+  ],
+  [
+   3.01,
+   "req10",
+   14456
+  ],
+  [
+   3.01,
+   "req11",
+   14668
+  ],
+  [
+   3.01,
+   "req12",
+   14156
+  ],
+  [
+   3.01,
+   "req13",
+   14420
+  ],
+  [
+   3.01,
+   "req14",
+   14488
+  ],
+  [
+   3.01,
+   "req15",
+   14476
+  ],
+  [
+   3.01,
+   "req16",
+   15164
+  ],
+  [
+   3.51,
+   "resp",
+   442452
+  ],
+  [
+   3.51,
+   "req1",
+   14800
+  ],
+  [
+   3.51,
+   "req2",
+   14744
+  ],
+  [
+   3.51,
+   "req3",
+   14224
+  ],
+  [
+   3.51,
+   "req4",
+   14280
+  ],
+  [
+   3.51,
+   "req5",
+   14536
+  ],
+  [
+   3.51,
+   "req6",
+   14084
+  ],
+  [
+   3.51,
+   "req7",
+   14608
+  ],
+  [
+   3.51,
+   "req8",
+   14276
+  ],
+  [
+   3.51,
+   "req9",
+   14488
+  ],
+  [
+   3.51,
+   "req10",
+   14460
+  ],
+  [
+   3.51,
+   "req11",
+   14276
+  ],
+  [
+   3.51,
+   "req12",
+   14108
+  ],
+  [
+   3.51,
+   "req13",
+   14424
+  ],
+  [
+   3.51,
+   "req14",
+   14560
+  ],
+  [
+   3.51,
+   "req15",
+   14476
+  ],
+  [
+   3.51,
+   "req16",
+   15224
+  ],
+  [
+   4.01,
+   "resp",
+   463464
+  ],
+  [
+   4.01,
+   "req1",
+   14800
+  ],
+  [
+   4.01,
+   "req2",
+   14752
+  ],
+  [
+   4.01,
+   "req3",
+   14236
+  ],
+  [
+   4.01,
+   "req4",
+   14280
+  ],
+  [
+   4.01,
+   "req5",
+   14544
+  ],
+  [
+   4.01,
+   "req6",
+   14104
+  ],
+  [
+   4.01,
+   "req7",
+   14608
+  ],
+  [
+   4.01,
+   "req8",
+   14276
+  ],
+  [
+   4.01,
+   "req9",
+   14488
+  ],
+  [
+   4.01,
+   "req10",
+   17772
+  ],
+  [
+   4.01,
+   "req11",
+   17628
+  ],
+  [
+   4.01,
+   "req12",
+   14108
+  ],
+  [
+   4.01,
+   "req13",
+   16084
+  ],
+  [
+   4.01,
+   "req14",
+   18136
+  ],
+  [
+   4.01,
+   "req15",
+   14476
+  ],
+  [
+   4.01,
+   "req16",
+   15812
+  ],
+  [
+   4.51,
+   "resp",
+   474024
+  ],
+  [
+   4.51,
+   "req1",
+   14800
+  ],
+  [
+   4.51,
+   "req2",
+   14752
+  ],
+  [
+   4.51,
+   "req3",
+   14236
+  ],
+  [
+   4.51,
+   "req4",
+   14280
+  ],
+  [
+   4.51,
+   "req5",
+   14544
+  ],
+  [
+   4.51,
+   "req6",
+   14104
+  ],
+  [
+   4.51,
+   "req7",
+   14608
+  ],
+  [
+   4.51,
+   "req8",
+   14276
+  ],
+  [
+   4.51,
+   "req9",
+   14488
+  ],
+  [
+   4.51,
+   "req10",
+   17404
+  ],
+  [
+   4.51,
+   "req11",
+   17272
+  ],
+  [
+   4.51,
+   "req12",
+   14108
+  ],
+  [
+   4.51,
+   "req13",
+   16088
+  ],
+  [
+   4.51,
+   "req14",
+   15480
+  ],
+  [
+   4.51,
+   "req15",
+   14476
+  ],
+  [
+   4.51,
+   "req16",
+   15732
+  ],
+  [
+   5.01,
+   "resp",
+   494044
+  ],
+  [
+   5.01,
+   "req1",
+   14816
+  ],
+  [
+   5.01,
+   "req2",
+   14764
+  ],
+  [
+   5.01,
+   "req3",
+   14236
+  ],
+  [
+   5.01,
+   "req4",
+   14296
+  ],
+  [
+   5.01,
+   "req5",
+   14560
+  ],
+  [
+   5.01,
+   "req6",
+   14120
+  ],
+  [
+   5.01,
+   "req7",
+   14648
+  ],
+  [
+   5.01,
+   "req8",
+   14288
+  ],
+  [
+   5.01,
+   "req9",
+   14504
+  ],
+  [
+   5.01,
+   "req10",
+   15696
+  ],
+  [
+   5.01,
+   "req11",
+   16084
+  ],
+  [
+   5.01,
+   "req12",
+   14124
+  ],
+  [
+   5.01,
+   "req13",
+   17124
+  ],
+  [
+   5.01,
+   "req14",
+   15484
+  ],
+  [
+   5.01,
+   "req15",
+   14492
+  ],
+  [
+   5.01,
+   "req16",
+   15040
+  ],
+  [
+   5.51,
+   "resp",
+   510784
+  ],
+  [
+   5.51,
+   "req1",
+   14816
+  ],
+  [
+   5.51,
+   "req2",
+   14764
+  ],
+  [
+   5.51,
+   "req3",
+   14252
+  ],
+  [
+   5.51,
+   "req4",
+   14296
+  ],
+  [
+   5.51,
+   "req5",
+   14560
+  ],
+  [
+   5.51,
+   "req6",
+   14120
+  ],
+  [
+   5.51,
+   "req7",
+   14652
+  ],
+  [
+   5.51,
+   "req8",
+   14288
+  ],
+  [
+   5.51,
+   "req9",
+   14504
+  ],
+  [
+   5.51,
+   "req10",
+   15696
+  ],
+  [
+   5.51,
+   "req11",
+   16084
+  ],
+  [
+   5.51,
+   "req12",
+   14124
+  ],
+  [
+   5.51,
+   "req13",
+   20576
+  ],
+  [
+   5.51,
+   "req14",
+   15484
+  ],
+  [
+   5.51,
+   "req15",
+   14492
+  ],
+  [
+   5.51,
+   "req16",
+   15040
+  ],
+  [
+   6.01,
+   "resp",
+   528832
+  ],
+  [
+   6.01,
+   "req1",
+   14816
+  ],
+  [
+   6.01,
+   "req2",
+   14764
+  ],
+  [
+   6.01,
+   "req3",
+   14252
+  ],
+  [
+   6.01,
+   "req4",
+   14296
+  ],
+  [
+   6.01,
+   "req5",
+   14560
+  ],
+  [
+   6.01,
+   "req6",
+   14120
+  ],
+  [
+   6.01,
+   "req7",
+   14652
+  ],
+  [
+   6.01,
+   "req8",
+   14292
+  ],
+  [
+   6.01,
+   "req9",
+   14504
+  ],
+  [
+   6.01,
+   "req10",
+   15696
+  ],
+  [
+   6.01,
+   "req11",
+   16084
+  ],
+  [
+   6.01,
+   "req12",
+   14124
+  ],
+  [
+   6.01,
+   "req13",
+   25452
+  ],
+  [
+   6.01,
+   "req14",
+   15484
+  ],
+  [
+   6.01,
+   "req15",
+   14492
+  ],
+  [
+   6.01,
+   "req16",
+   15040
+  ],
+  [
+   6.51,
+   "resp",
+   536504
+  ],
+  [
+   6.51,
+   "req1",
+   14816
+  ],
+  [
+   6.51,
+   "req2",
+   16972
+  ],
+  [
+   6.51,
+   "req3",
+   14404
+  ],
+  [
+   6.51,
+   "req4",
+   14296
+  ],
+  [
+   6.51,
+   "req5",
+   14568
+  ],
+  [
+   6.51,
+   "req6",
+   14120
+  ],
+  [
+   6.51,
+   "req7",
+   14664
+  ],
+  [
+   6.51,
+   "req8",
+   14296
+  ],
+  [
+   6.51,
+   "req9",
+   14504
+  ],
+  [
+   6.51,
+   "req10",
+   16116
+  ],
+  [
+   6.51,
+   "req11",
+   16600
+  ],
+  [
+   6.51,
+   "req12",
+   14128
+  ],
+  [
+   6.51,
+   "req13",
+   25492
+  ],
+  [
+   6.51,
+   "req14",
+   15484
+  ],
+  [
+   6.51,
+   "req15",
+   14496
+  ],
+  [
+   6.51,
+   "req16",
+   15040
+  ],
+  [
+   7.01,
+   "resp",
+   534640
+  ],
+  [
+   7.01,
+   "req1",
+   14820
+  ],
+  [
+   7.01,
+   "req2",
+   17756
+  ],
+  [
+   7.01,
+   "req3",
+   16200
+  ],
+  [
+   7.01,
+   "req4",
+   14300
+  ],
+  [
+   7.01,
+   "req5",
+   14572
+  ],
+  [
+   7.01,
+   "req6",
+   14124
+  ],
+  [
+   7.01,
+   "req7",
+   16368
+  ],
+  [
+   7.01,
+   "req8",
+   14296
+  ],
+  [
+   7.01,
+   "req9",
+   14508
+  ],
+  [
+   7.01,
+   "req10",
+   16196
+  ],
+  [
+   7.01,
+   "req11",
+   16844
+  ],
+  [
+   7.01,
+   "req12",
+   14128
+  ],
+  [
+   7.01,
+   "req13",
+   25496
+  ],
+  [
+   7.01,
+   "req14",
+   15484
+  ],
+  [
+   7.01,
+   "req15",
+   14500
+  ],
+  [
+   7.01,
+   "req16",
+   15040
+  ],
+  [
+   7.51,
+   "resp",
+   537088
+  ],
+  [
+   7.51,
+   "req1",
+   14820
+  ],
+  [
+   7.51,
+   "req2",
+   17816
+  ],
+  [
+   7.51,
+   "req3",
+   17404
+  ],
+  [
+   7.51,
+   "req4",
+   14300
+  ],
+  [
+   7.51,
+   "req5",
+   14572
+  ],
+  [
+   7.51,
+   "req6",
+   14124
+  ],
+  [
+   7.51,
+   "req7",
+   20820
+  ],
+  [
+   7.51,
+   "req8",
+   14296
+  ],
+  [
+   7.51,
+   "req9",
+   14508
+  ],
+  [
+   7.51,
+   "req10",
+   16680
+  ],
+  [
+   7.51,
+   "req11",
+   16848
+  ],
+  [
+   7.51,
+   "req12",
+   14132
+  ],
+  [
+   7.51,
+   "req13",
+   24820
+  ],
+  [
+   7.51,
+   "req14",
+   15484
+  ],
+  [
+   7.51,
+   "req15",
+   14500
+  ],
+  [
+   7.51,
+   "req16",
+   15040
+  ],
+  [
+   8.01,
+   "resp",
+   541216
+  ],
+  [
+   8.01,
+   "req1",
+   14820
+  ],
+  [
+   8.01,
+   "req2",
+   18236
+  ],
+  [
+   8.01,
+   "req3",
+   17440
+  ],
+  [
+   8.01,
+   "req4",
+   14300
+  ],
+  [
+   8.01,
+   "req5",
+   14572
+  ],
+  [
+   8.01,
+   "req6",
+   14124
+  ],
+  [
+   8.01,
+   "req7",
+   21172
+  ],
+  [
+   8.01,
+   "req8",
+   14308
+  ],
+  [
+   8.01,
+   "req9",
+   14540
+  ],
+  [
+   8.01,
+   "req10",
+   17212
+  ],
+  [
+   8.01,
+   "req11",
+   16784
+  ],
+  [
+   8.01,
+   "req12",
+   14132
+  ],
+  [
+   8.01,
+   "req13",
+   23528
+  ],
+  [
+   8.01,
+   "req14",
+   15484
+  ],
+  [
+   8.01,
+   "req15",
+   14500
+  ],
+  [
+   8.01,
+   "req16",
+   15040
+  ],
+  [
+   8.51,
+   "resp",
+   539724
+  ],
+  [
+   8.51,
+   "req1",
+   14820
+  ],
+  [
+   8.51,
+   "req2",
+   20144
+  ],
+  [
+   8.51,
+   "req3",
+   17532
+  ],
+  [
+   8.51,
+   "req4",
+   14300
+  ],
+  [
+   8.51,
+   "req5",
+   14572
+  ],
+  [
+   8.51,
+   "req6",
+   14124
+  ],
+  [
+   8.51,
+   "req7",
+   18860
+  ],
+  [
+   8.51,
+   "req8",
+   14312
+  ],
+  [
+   8.51,
+   "req9",
+   14540
+  ],
+  [
+   8.51,
+   "req10",
+   16988
+  ],
+  [
+   8.51,
+   "req11",
+   16620
+  ],
+  [
+   8.51,
+   "req12",
+   14132
+  ],
+  [
+   8.51,
+   "req13",
+   22772
+  ],
+  [
+   8.51,
+   "req14",
+   15508
+  ],
+  [
+   8.51,
+   "req15",
+   14500
+  ],
+  [
+   8.51,
+   "req16",
+   15060
+  ],
+  [
+   9.01,
+   "resp",
+   539324
+  ],
+  [
+   9.01,
+   "req1",
+   14820
+  ],
+  [
+   9.01,
+   "req2",
+   20144
+  ],
+  [
+   9.01,
+   "req3",
+   17540
+  ],
+  [
+   9.01,
+   "req4",
+   14300
+  ],
+  [
+   9.01,
+   "req5",
+   14572
+  ],
+  [
+   9.01,
+   "req6",
+   14124
+  ],
+  [
+   9.01,
+   "req7",
+   16940
+  ],
+  [
+   9.01,
+   "req8",
+   14312
+  ],
+  [
+   9.01,
+   "req9",
+   14540
+  ],
+  [
+   9.01,
+   "req10",
+   16992
+  ],
+  [
+   9.01,
+   "req11",
+   15972
+  ],
+  [
+   9.01,
+   "req12",
+   14132
+  ],
+  [
+   9.01,
+   "req13",
+   22752
+  ],
+  [
+   9.01,
+   "req14",
+   15508
+  ],
+  [
+   9.01,
+   "req15",
+   14500
+  ],
+  [
+   9.01,
+   "req16",
+   15064
+  ],
+  [
+   9.51,
+   "resp",
+   539336
+  ],
+  [
+   9.51,
+   "req1",
+   14820
+  ],
+  [
+   9.51,
+   "req2",
+   20152
+  ],
+  [
+   9.51,
+   "req3",
+   17540
+  ],
+  [
+   9.51,
+   "req4",
+   14300
+  ],
+  [
+   9.51,
+   "req5",
+   14572
+  ],
+  [
+   9.51,
+   "req6",
+   14124
+  ],
+  [
+   9.51,
+   "req7",
+   16940
+  ],
+  [
+   9.51,
+   "req8",
+   14312
+  ],
+  [
+   9.51,
+   "req9",
+   14540
+  ],
+  [
+   9.51,
+   "req10",
+   17332
+  ],
+  [
+   9.51,
+   "req11",
+   16120
+  ],
+  [
+   9.51,
+   "req12",
+   14132
+  ],
+  [
+   9.51,
+   "req13",
+   22748
+  ],
+  [
+   9.51,
+   "req14",
+   15984
+  ],
+  [
+   9.51,
+   "req15",
+   14500
+  ],
+  [
+   9.51,
+   "req16",
+   16328
+  ],
+  [
+   10.01,
+   "resp",
+   539848
+  ],
+  [
+   10.01,
+   "req1",
+   14820
+  ],
+  [
+   10.01,
+   "req2",
+   19220
+  ],
+  [
+   10.01,
+   "req3",
+   17424
+  ],
+  [
+   10.01,
+   "req4",
+   14300
+  ],
+  [
+   10.01,
+   "req5",
+   14572
+  ],
+  [
+   10.01,
+   "req6",
+   14124
+  ],
+  [
+   10.01,
+   "req7",
+   16336
+  ],
+  [
+   10.01,
+   "req8",
+   14312
+  ],
+  [
+   10.01,
+   "req9",
+   14540
+  ],
+  [
+   10.01,
+   "req10",
+   17148
+  ],
+  [
+   10.01,
+   "req11",
+   18956
+  ],
+  [
+   10.01,
+   "req12",
+   14132
+  ],
+  [
+   10.01,
+   "req13",
+   21736
+  ],
+  [
+   10.01,
+   "req14",
+   18268
+  ],
+  [
+   10.01,
+   "req15",
+   14500
+  ],
+  [
+   10.01,
+   "req16",
+   18216
+  ],
+  [
+   10.51,
+   "resp",
+   541180
+  ],
+  [
+   10.51,
+   "req1",
+   14884
+  ],
+  [
+   10.51,
+   "req2",
+   19284
+  ],
+  [
+   10.51,
+   "req3",
+   17488
+  ],
+  [
+   10.51,
+   "req4",
+   14364
+  ],
+  [
+   10.51,
+   "req5",
+   14636
+  ],
+  [
+   10.51,
+   "req6",
+   14188
+  ],
+  [
+   10.51,
+   "req7",
+   16400
+  ],
+  [
+   10.52,
+   "req8",
+   14376
+  ],
+  [
+   10.52,
+   "req9",
+   14604
+  ],
+  [
+   10.52,
+   "req10",
+   16952
+  ],
+  [
+   10.52,
+   "req11",
+   19052
+  ],
+  [
+   10.52,
+   "req12",
+   14196
+  ],
+  [
+   10.52,
+   "req13",
+   19520
+  ],
+  [
+   10.52,
+   "req14",
+   18988
+  ],
+  [
+   10.52,
+   "req15",
+   14564
+  ],
+  [
+   10.52,
+   "req16",
+   19304
+  ],
+  [
+   11.02,
+   "resp",
+   540008
+  ],
+  [
+   11.02,
+   "req1",
+   14884
+  ],
+  [
+   11.02,
+   "req2",
+   19284
+  ],
+  [
+   11.02,
+   "req3",
+   17488
+  ],
+  [
+   11.02,
+   "req4",
+   14364
+  ],
+  [
+   11.02,
+   "req5",
+   14636
+  ],
+  [
+   11.02,
+   "req6",
+   14188
+  ],
+  [
+   11.02,
+   "req7",
+   16348
+  ],
+  [
+   11.02,
+   "req8",
+   14376
+  ],
+  [
+   11.02,
+   "req9",
+   14604
+  ],
+  [
+   11.02,
+   "req10",
+   16952
+  ],
+  [
+   11.02,
+   "req11",
+   17464
+  ],
+  [
+   11.02,
+   "req12",
+   14196
+  ],
+  [
+   11.02,
+   "req13",
+   19520
+  ],
+  [
+   11.02,
+   "req14",
+   18648
+  ],
+  [
+   11.02,
+   "req15",
+   14564
+  ],
+  [
+   11.02,
+   "req16",
+   17356
+  ],
+  [
+   11.52,
+   "resp",
+   540008
+  ],
+  [
+   11.52,
+   "req1",
+   14908
+  ],
+  [
+   11.52,
+   "req2",
+   19288
+  ],
+  [
+   11.52,
+   "req3",
+   16204
+  ],
+  [
+   11.52,
+   "req4",
+   14388
+  ],
+  [
+   11.52,
+   "req5",
+   14660
+  ],
+  [
+   11.52,
+   "req6",
+   14212
+  ],
+  [
+   11.52,
+   "req7",
+   16348
+  ],
+  [
+   11.52,
+   "req8",
+   14376
+  ],
+  [
+   11.52,
+   "req9",
+   14628
+  ],
+  [
+   11.52,
+   "req10",
+   16924
+  ],
+  [
+   11.52,
+   "req12",
+   14196
+  ],
+  [
+   11.52,
+   "req13",
+   19520
+  ],
+  [
+   11.52,
+   "req15",
+   14588
+  ],
+  [
+   12.02,
+   "resp",
+   540008
+  ],
+  [
+   12.02,
+   "req1",
+   14912
+  ],
+  [
+   12.02,
+   "req2",
+   19104
+  ],
+  [
+   12.02,
+   "req3",
+   16204
+  ],
+  [
+   12.02,
+   "req4",
+   14388
+  ],
+  [
+   12.02,
+   "req5",
+   14660
+  ],
+  [
+   12.02,
+   "req6",
+   14212
+  ],
+  [
+   12.02,
+   "req7",
+   16348
+  ],
+  [
+   12.02,
+   "req8",
+   14400
+  ],
+  [
+   12.02,
+   "req9",
+   14628
+  ],
+  [
+   12.02,
+   "req10",
+   16724
+  ],
+  [
+   12.02,
+   "req12",
+   14220
+  ],
+  [
+   12.02,
+   "req13",
+   19520
+  ],
+  [
+   12.02,
+   "req15",
+   14588
+  ],
+  [
+   12.52,
+   "resp",
+   540008
+  ],
+  [
+   12.52,
+   "req1",
+   14912
+  ],
+  [
+   12.52,
+   "req2",
+   19104
+  ],
+  [
+   12.52,
+   "req4",
+   14392
+  ],
+  [
+   12.52,
+   "req5",
+   14664
+  ],
+  [
+   12.52,
+   "req6",
+   14216
+  ],
+  [
+   12.52,
+   "req7",
+   16352
+  ],
+  [
+   12.52,
+   "req8",
+   14400
+  ],
+  [
+   12.52,
+   "req9",
+   14632
+  ],
+  [
+   12.52,
+   "req10",
+   16724
+  ],
+  [
+   12.52,
+   "req12",
+   14224
+  ],
+  [
+   12.52,
+   "req13",
+   19520
+  ],
+  [
+   12.52,
+   "req15",
+   14592
+  ],
+  [
+   13.02,
+   "resp",
+   540012
+  ],
+  [
+   13.02,
+   "req1",
+   14640
+  ],
+  [
+   13.02,
+   "req2",
+   19104
+  ],
+  [
+   13.02,
+   "req4",
+   14392
+  ],
+  [
+   13.02,
+   "req5",
+   14500
+  ],
+  [
+   13.02,
+   "req6",
+   14216
+  ],
+  [
+   13.02,
+   "req7",
+   16352
+  ],
+  [
+   13.02,
+   "req8",
+   14400
+  ],
+  [
+   13.02,
+   "req9",
+   14484
+  ],
+  [
+   13.02,
+   "req10",
+   16724
+  ],
+  [
+   13.02,
+   "req12",
+   14024
+  ],
+  [
+   13.02,
+   "req13",
+   19520
+  ],
+  [
+   13.02,
+   "req15",
+   14592
+  ],
+  [
+   13.52,
+   "resp",
+   540012
+  ],
+  [
+   13.52,
+   "req1",
+   14640
+  ],
+  [
+   13.52,
+   "req2",
+   19104
+  ],
+  [
+   13.52,
+   "req4",
+   14392
+  ],
+  [
+   13.52,
+   "req5",
+   14464
+  ],
+  [
+   13.52,
+   "req6",
+   14216
+  ],
+  [
+   13.52,
+   "req7",
+   16352
+  ],
+  [
+   13.52,
+   "req8",
+   14400
+  ],
+  [
+   13.52,
+   "req9",
+   14296
+  ],
+  [
+   13.52,
+   "req10",
+   16724
+  ],
+  [
+   13.52,
+   "req12",
+   14024
+  ],
+  [
+   13.52,
+   "req13",
+   19520
+  ],
+  [
+   13.52,
+   "req15",
+   14592
+  ],
+  [
+   14.02,
+   "resp",
+   540012
+  ],
+  [
+   14.02,
+   "req1",
+   14640
+  ],
+  [
+   14.02,
+   "req2",
+   19108
+  ],
+  [
+   14.02,
+   "req4",
+   14392
+  ],
+  [
+   14.02,
+   "req5",
+   14464
+  ],
+  [
+   14.02,
+   "req6",
+   14216
+  ],
+  [
+   14.02,
+   "req7",
+   16352
+  ],
+  [
+   14.02,
+   "req8",
+   14404
+  ],
+  [
+   14.02,
+   "req9",
+   14296
+  ],
+  [
+   14.02,
+   "req10",
+   16724
+  ],
+  [
+   14.02,
+   "req12",
+   14024
+  ],
+  [
+   14.02,
+   "req13",
+   19520
+  ],
+  [
+   14.02,
+   "req15",
+   14592
+  ],
+  [
+   14.52,
+   "resp",
+   540016
+  ],
+  [
+   14.52,
+   "req1",
+   14404
+  ],
+  [
+   14.52,
+   "req2",
+   19108
+  ],
+  [
+   14.52,
+   "req4",
+   14320
+  ],
+  [
+   14.52,
+   "req5",
+   14464
+  ],
+  [
+   14.52,
+   "req6",
+   14216
+  ],
+  [
+   14.52,
+   "req7",
+   16352
+  ],
+  [
+   14.52,
+   "req8",
+   14404
+  ],
+  [
+   14.52,
+   "req9",
+   14296
+  ],
+  [
+   14.52,
+   "req10",
+   16724
+  ],
+  [
+   14.52,
+   "req12",
+   14024
+  ],
+  [
+   14.52,
+   "req13",
+   19520
+  ],
+  [
+   14.52,
+   "req15",
+   14592
+  ],
+  [
+   15.02,
+   "resp",
+   540016
+  ],
+  [
+   15.02,
+   "req2",
+   18140
+  ],
+  [
+   15.02,
+   "req4",
+   14324
+  ],
+  [
+   15.02,
+   "req5",
+   14468
+  ],
+  [
+   15.02,
+   "req6",
+   14220
+  ],
+  [
+   15.02,
+   "req7",
+   16352
+  ],
+  [
+   15.02,
+   "req8",
+   14404
+  ],
+  [
+   15.02,
+   "req9",
+   14300
+  ],
+  [
+   15.02,
+   "req10",
+   16556
+  ],
+  [
+   15.02,
+   "req12",
+   14028
+  ],
+  [
+   15.02,
+   "req13",
+   19520
+  ],
+  [
+   15.02,
+   "req15",
+   14596
+  ],
+  [
+   15.52,
+   "resp",
+   540016
+  ],
+  [
+   15.52,
+   "req4",
+   14324
+  ],
+  [
+   15.52,
+   "req5",
+   14468
+  ],
+  [
+   15.52,
+   "req6",
+   14220
+  ],
+  [
+   15.52,
+   "req8",
+   14404
+  ],
+  [
+   15.52,
+   "req9",
+   14300
+  ],
+  [
+   15.52,
+   "req12",
+   14028
+  ],
+  [
+   15.52,
+   "req15",
+   14596
+  ],
+  [
+   16.02,
+   "resp",
+   530956
+  ],
+  [
+   16.02,
+   "req4",
+   14324
+  ],
+  [
+   16.02,
+   "req5",
+   14468
+  ],
+  [
+   16.02,
+   "req6",
+   14220
+  ],
+  [
+   16.02,
+   "req8",
+   14404
+  ],
+  [
+   16.02,
+   "req9",
+   14300
+  ],
+  [
+   16.02,
+   "req12",
+   14028
+  ],
+  [
+   16.02,
+   "req15",
+   14596
+  ]
+ ],
+ "samples": 9581,
+ "set_aside": [],
+ "state_between": {
+  "ac_online": true,
+  "governor": {
+   "powersave": 8
+  },
+  "label": "orientation only, profile=balanced, governor=powersave",
+  "load_average": [
+   4.58,
+   3.24,
+   2.91
+  ],
+  "perf_event_paranoid": 2,
+  "platform_profile": "balanced",
+  "set_aside": []
+ },
+ "state_end": {
+  "ac_online": true,
+  "governor": {
+   "powersave": 8
+  },
+  "label": "orientation only, profile=balanced, governor=powersave",
+  "load_average": [
+   4.54,
+   3.28,
+   2.93
+  ],
+  "perf_event_paranoid": 2,
+  "platform_profile": "balanced",
+  "set_aside": []
+ },
+ "state_start": {
+  "ac_online": true,
+  "busy_share_of_the_cpus_before": 0.092,
+  "governor": {
+   "powersave": 8
+  },
+  "label": "orientation only, profile=balanced, governor=powersave",
+  "load_average": [
+   2.31,
+   2.76,
+   2.75
+  ],
+  "perf_event_paranoid": 2,
+  "platform_profile": "balanced",
+  "set_aside": []
+ },
+ "summaries": {
+  "req1": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 7340.031,
+   "cpu_app_threads_s": 0.11,
+   "cpu_ns_per_msg": 48886.90317417978,
+   "cpu_recv_thread_s": 0.11,
+   "cpu_send_thread_s": 0.21,
+   "cpu_system_s": 0.302493,
+   "cpu_user_s": 0.317055,
+   "late_sends": 0,
+   "msgs_per_s": 441.1189173671101,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 1.967,
+   "recvmmsg_calls": 4570,
+   "recvmmsg_datagrams": 8990,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 34634,
+   "retransmitted_bytes_share": 0.31485710072115874,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 558.6643424003837,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 27.182,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 4052,
+   "sendmmsg_datagrams": 110141,
+   "tx_data_packets": 109995,
+   "tx_messages": 75360,
+   "tx_packets_per_s": 517.4822615578955,
+   "verification_clean": true
+  },
+  "req10": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 9437.183,
+   "cpu_app_threads_s": 0.21000000000000002,
+   "cpu_ns_per_msg": 5117.2634034074235,
+   "cpu_recv_thread_s": 0.42,
+   "cpu_send_thread_s": 0.61,
+   "cpu_system_s": 0.775671,
+   "cpu_user_s": 0.964911,
+   "late_sends": 0,
+   "msgs_per_s": 30465.46772360318,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.964,
+   "recvmmsg_calls": 9835,
+   "recvmmsg_datagrams": 29155,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 75904,
+   "retransmitted_bytes_share": 0.1912395493193818,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 2540.132246370149,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 28.619,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 13874,
+   "sendmmsg_datagrams": 397054,
+   "tx_data_packets": 396901,
+   "tx_messages": 320996,
+   "tx_packets_per_s": 36386.7561311637,
+   "verification_clean": true
+  },
+  "req11": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 7864.319,
+   "cpu_app_threads_s": 0.17,
+   "cpu_ns_per_msg": 5020.654273343731,
+   "cpu_recv_thread_s": 0.39,
+   "cpu_send_thread_s": 0.6,
+   "cpu_system_s": 0.755097,
+   "cpu_user_s": 0.939158,
+   "late_sends": 0,
+   "msgs_per_s": 31002.687975952394,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 3.071,
+   "recvmmsg_calls": 8258,
+   "recvmmsg_datagrams": 25363,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 74494,
+   "retransmitted_bytes_share": 0.18274593719757537,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 2271.241093252496,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 28.775,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 14170,
+   "sendmmsg_datagrams": 407747,
+   "tx_data_packets": 407634,
+   "tx_messages": 333139,
+   "tx_packets_per_s": 36973.72504670917,
+   "verification_clean": true
+  },
+  "req12": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 6815.743,
+   "cpu_app_threads_s": 0.14,
+   "cpu_ns_per_msg": 26705.151673640168,
+   "cpu_recv_thread_s": 0.1,
+   "cpu_send_thread_s": 0.2,
+   "cpu_system_s": 0.291881,
+   "cpu_user_s": 0.330789,
+   "late_sends": 0,
+   "msgs_per_s": 899.7678784638924,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 1.952,
+   "recvmmsg_calls": 4544,
+   "recvmmsg_datagrams": 8868,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 30156,
+   "retransmitted_bytes_share": 0.3034022956957247,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 534.7077677325302,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 26.349,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 3778,
+   "sendmmsg_datagrams": 99548,
+   "tx_data_packets": 99386,
+   "tx_messages": 69229,
+   "tx_packets_per_s": 1322.5928987566788,
+   "verification_clean": true
+  },
+  "req13": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 6815.743,
+   "cpu_app_threads_s": 0.49,
+   "cpu_ns_per_msg": 4720.941787603352,
+   "cpu_recv_thread_s": 1.08,
+   "cpu_send_thread_s": 1.41,
+   "cpu_system_s": 1.84105,
+   "cpu_user_s": 2.45538,
+   "late_sends": 0,
+   "msgs_per_s": 96842.8143228718,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 4.181,
+   "recvmmsg_calls": 16760,
+   "recvmmsg_datagrams": 70075,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 74244,
+   "retransmitted_bytes_share": 0.07801982000673313,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 6881.578917033838,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 29.727,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 32016,
+   "sendmmsg_datagrams": 951753,
+   "tx_data_packets": 951600,
+   "tx_messages": 877355,
+   "tx_packets_per_s": 102573.20848782972,
+   "verification_clean": true
+  },
+  "req14": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 7340.031,
+   "cpu_app_threads_s": 0.16,
+   "cpu_ns_per_msg": 4998.625799127682,
+   "cpu_recv_thread_s": 0.31,
+   "cpu_send_thread_s": 0.47,
+   "cpu_system_s": 0.607667,
+   "cpu_user_s": 0.756635,
+   "late_sends": 0,
+   "msgs_per_s": 23633.01548630221,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.821,
+   "recvmmsg_calls": 7280,
+   "recvmmsg_datagrams": 20534,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 50489,
+   "retransmitted_bytes_share": 0.15966262378972462,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 1687.0305354013942,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 28.716,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 11016,
+   "sendmmsg_datagrams": 316335,
+   "tx_data_packets": 316220,
+   "tx_messages": 265730,
+   "tx_packets_per_s": 26762.72771316994,
+   "verification_clean": true
+  },
+  "req15": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 6815.743,
+   "cpu_app_threads_s": 0.13,
+   "cpu_ns_per_msg": 72365.87333602259,
+   "cpu_recv_thread_s": 0.09,
+   "cpu_send_thread_s": 0.2,
+   "cpu_system_s": 0.288562,
+   "cpu_user_s": 0.327947,
+   "late_sends": 0,
+   "msgs_per_s": 291.67370500083797,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.055,
+   "recvmmsg_calls": 4226,
+   "recvmmsg_datagrams": 8683,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 29932,
+   "retransmitted_bytes_share": 0.30336796310089686,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 510.3995692995705,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 26.444,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 3737,
+   "sendmmsg_datagrams": 98823,
+   "tx_data_packets": 98661,
+   "tx_messages": 68728,
+   "tx_packets_per_s": 572.9935229342803,
+   "verification_clean": true
+  },
+  "req16": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 7340.031,
+   "cpu_app_threads_s": 0.16,
+   "cpu_ns_per_msg": 4987.344839248666,
+   "cpu_recv_thread_s": 0.3,
+   "cpu_send_thread_s": 0.47,
+   "cpu_system_s": 0.597288,
+   "cpu_user_s": 0.764112,
+   "late_sends": 0,
+   "msgs_per_s": 23311.394319681927,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 3.05,
+   "recvmmsg_calls": 6750,
+   "recvmmsg_datagrams": 20588,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 45729,
+   "retransmitted_bytes_share": 0.14576697304561337,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 1546.4850404109059,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 29.395,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 10676,
+   "sendmmsg_datagrams": 313825,
+   "tx_data_packets": 313710,
+   "tx_messages": 267980,
+   "tx_packets_per_s": 26737.308688397454,
+   "verification_clean": true
+  },
+  "req2": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 7340.031,
+   "cpu_app_threads_s": 0.19999999999999998,
+   "cpu_ns_per_msg": 5251.710339486252,
+   "cpu_recv_thread_s": 0.36,
+   "cpu_send_thread_s": 0.53,
+   "cpu_system_s": 0.666887,
+   "cpu_user_s": 0.839998,
+   "late_sends": 0,
+   "msgs_per_s": 24613.49328670959,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.624,
+   "recvmmsg_calls": 9415,
+   "recvmmsg_datagrams": 24702,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 65640,
+   "retransmitted_bytes_share": 0.19708731807155686,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 2051.0067964845375,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 28.606,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 11648,
+   "sendmmsg_datagrams": 333199,
+   "tx_data_packets": 333046,
+   "tx_messages": 267405,
+   "tx_packets_per_s": 29163.966092033777,
+   "verification_clean": true
+  },
+  "req3": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 7340.031,
+   "cpu_app_threads_s": 0.15,
+   "cpu_ns_per_msg": 5432.738383083483,
+   "cpu_recv_thread_s": 0.32,
+   "cpu_send_thread_s": 0.47,
+   "cpu_system_s": 0.582971,
+   "cpu_user_s": 0.74784,
+   "late_sends": 0,
+   "msgs_per_s": 21402.864703215222,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.531,
+   "recvmmsg_calls": 8306,
+   "recvmmsg_datagrams": 21020,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 63984,
+   "retransmitted_bytes_share": 0.21020996533878067,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 1865.1849279659073,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 28.255,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 10777,
+   "sendmmsg_datagrams": 304503,
+   "tx_data_packets": 304378,
+   "tx_messages": 240393,
+   "tx_packets_per_s": 25993.772417744996,
+   "verification_clean": true
+  },
+  "req4": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 6815.743,
+   "cpu_app_threads_s": 0.13,
+   "cpu_ns_per_msg": 14799.387630128598,
+   "cpu_recv_thread_s": 0.11,
+   "cpu_send_thread_s": 0.21,
+   "cpu_system_s": 0.315125,
+   "cpu_user_s": 0.33537,
+   "late_sends": 0,
+   "msgs_per_s": 1921.1453389930598,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 1.969,
+   "recvmmsg_calls": 4662,
+   "recvmmsg_datagrams": 9178,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 33633,
+   "retransmitted_bytes_share": 0.3113425501862404,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 627.872178457193,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 26.857,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 4028,
+   "sendmmsg_datagrams": 108181,
+   "tx_data_packets": 108019,
+   "tx_messages": 74385,
+   "tx_packets_per_s": 2225.6109934519723,
+   "verification_clean": true
+  },
+  "req5": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 7340.031,
+   "cpu_app_threads_s": 0.14,
+   "cpu_ns_per_msg": 12405.940594059406,
+   "cpu_recv_thread_s": 0.11,
+   "cpu_send_thread_s": 0.23,
+   "cpu_system_s": 0.30513,
+   "cpu_user_s": 0.354743,
+   "late_sends": 0,
+   "msgs_per_s": 2448.020832221943,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.021,
+   "recvmmsg_calls": 4564,
+   "recvmmsg_datagrams": 9226,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 35060,
+   "retransmitted_bytes_share": 0.3176367420401895,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 645.0086610708781,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 26.809,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 4123,
+   "sendmmsg_datagrams": 110535,
+   "tx_data_packets": 110373,
+   "tx_messages": 75312,
+   "tx_packets_per_s": 2848.4156650610885,
+   "verification_clean": true
+  },
+  "req6": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 6815.743,
+   "cpu_app_threads_s": 0.13,
+   "cpu_ns_per_msg": 27964.723926380368,
+   "cpu_recv_thread_s": 0.11,
+   "cpu_send_thread_s": 0.22,
+   "cpu_system_s": 0.326818,
+   "cpu_user_s": 0.32202,
+   "late_sends": 0,
+   "msgs_per_s": 843.7013679302955,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.094,
+   "recvmmsg_calls": 4284,
+   "recvmmsg_datagrams": 8972,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 37210,
+   "retransmitted_bytes_share": 0.3341935636611621,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 552.4291165366241,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 26.906,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 4144,
+   "sendmmsg_datagrams": 111500,
+   "tx_data_packets": 111338,
+   "tx_messages": 74127,
+   "tx_packets_per_s": 1311.7838753193985,
+   "verification_clean": true
+  },
+  "req7": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 6815.743,
+   "cpu_app_threads_s": 0.19,
+   "cpu_ns_per_msg": 5451.002766251729,
+   "cpu_recv_thread_s": 0.32,
+   "cpu_send_thread_s": 0.48,
+   "cpu_system_s": 0.614648,
+   "cpu_user_s": 0.779547,
+   "late_sends": 0,
+   "msgs_per_s": 20411.843722544134,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.707,
+   "recvmmsg_calls": 8464,
+   "recvmmsg_datagrams": 22916,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 65644,
+   "retransmitted_bytes_share": 0.2126925048288522,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 1800.8616394576452,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 28.506,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 10832,
+   "sendmmsg_datagrams": 308782,
+   "tx_data_packets": 308629,
+   "tx_messages": 242984,
+   "tx_packets_per_s": 24873.702850814283,
+   "verification_clean": true
+  },
+  "req8": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 6815.743,
+   "cpu_app_threads_s": 0.14,
+   "cpu_ns_per_msg": 22816.75448973008,
+   "cpu_recv_thread_s": 0.1,
+   "cpu_send_thread_s": 0.2,
+   "cpu_system_s": 0.292993,
+   "cpu_user_s": 0.323058,
+   "late_sends": 0,
+   "msgs_per_s": 1094.092141737126,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.035,
+   "recvmmsg_calls": 4390,
+   "recvmmsg_datagrams": 8934,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 32342,
+   "retransmitted_bytes_share": 0.3164775614775418,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 548.5167829635963,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 26.42,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 3874,
+   "sendmmsg_datagrams": 102351,
+   "tx_data_packets": 102189,
+   "tx_messages": 69846,
+   "tx_packets_per_s": 1657.5513595862599,
+   "verification_clean": true
+  },
+  "req9": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 6815.743,
+   "cpu_app_threads_s": 0.12000000000000001,
+   "cpu_ns_per_msg": 33581.86182067547,
+   "cpu_recv_thread_s": 0.11,
+   "cpu_send_thread_s": 0.22,
+   "cpu_system_s": 0.305627,
+   "cpu_user_s": 0.33044,
+   "late_sends": 0,
+   "msgs_per_s": 686.2059859370672,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 2.142,
+   "recvmmsg_calls": 4149,
+   "recvmmsg_datagrams": 8886,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 0,
+   "retransmissions_data": 35805,
+   "retransmitted_bytes_share": 0.33028791635505417,
+   "role": "sender",
+   "rtt_us_p50": 0,
+   "rx_messages": 0,
+   "rx_packets_per_s": 545.3884709076365,
+   "rx_queue_full": 0,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 27.133,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 4001,
+   "sendmmsg_datagrams": 108559,
+   "tx_data_packets": 108397,
+   "tx_messages": 72591,
+   "tx_packets_per_s": 1190.1844607792405,
+   "verification_clean": true
+  },
+  "resp": {
+   "blocks_dropped_limit": 0,
+   "confirm_us_p50": 0,
+   "cpu_app_threads_s": 5.91,
+   "cpu_ns_per_msg": 6292.1258938142755,
+   "cpu_recv_thread_s": 5.2,
+   "cpu_send_thread_s": 10.2,
+   "cpu_system_s": 3.504828,
+   "cpu_user_s": 17.865738,
+   "late_sends": 0,
+   "msgs_per_s": 216555.64279434353,
+   "reassembly_bytes_peak": 0,
+   "recv_batch_fill": 25.676,
+   "recvmmsg_calls": 143287,
+   "recvmmsg_datagrams": 3679034,
+   "request_recovery_ms": 0,
+   "requests_sent": 0,
+   "responses_received": 0,
+   "retransmissions_confirmation": 25451243,
+   "retransmissions_data": 0,
+   "retransmitted_bytes_share": 0,
+   "role": "receiver",
+   "rtt_us_p50": 0,
+   "rx_messages": 3395576,
+   "rx_packets_per_s": 234611.8741765873,
+   "rx_queue_full": 281160,
+   "schedule_lag_max_us": 0,
+   "send_batch_fill": 13.019,
+   "send_queue_full_retries": 0,
+   "sendmmsg_calls": 24416,
+   "sendmmsg_datagrams": 317877,
+   "tx_data_packets": 0,
+   "tx_messages": 0,
+   "tx_packets_per_s": 20272.897992936287,
+   "verification_clean": true
+  }
+ },
+ "syscalls": {
+  "unavailable": "not asked (--no-syscalls)"
+ },
+ "threads_counters_window": [
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.8,
+   "process": "req1",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295951,
+   "user": 0.0025,
+   "vol_per_s": 488.5
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 2.2,
+   "process": "req1",
+   "system": 0.0025,
+   "thread": "mdp-recv",
+   "tid": 295958,
+   "user": 0.005,
+   "vol_per_s": 281.2
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 1.2,
+   "process": "req1",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 295959,
+   "user": 0.0025,
+   "vol_per_s": 946.5
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.5,
+   "process": "req1",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 295961,
+   "user": 0.0,
+   "vol_per_s": 503.8
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.0,
+   "process": "req1",
+   "system": 0.0025,
+   "thread": "peer-rx",
+   "tid": 295962,
+   "user": 0.0,
+   "vol_per_s": 488.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.2,
+   "process": "req1",
+   "system": 0.0025,
+   "thread": "peer-gen",
+   "tid": 295963,
+   "user": 0.0025,
+   "vol_per_s": 966.2
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.2,
+   "process": "req10",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295994,
+   "user": 0.0025,
+   "vol_per_s": 489.0
+  },
+  {
+   "busy": 0.025,
+   "invol_per_s": 33.2,
+   "process": "req10",
+   "system": 0.005,
+   "thread": "mdp-recv",
+   "tid": 296025,
+   "user": 0.02,
+   "vol_per_s": 842.0
+  },
+  {
+   "busy": 0.04,
+   "invol_per_s": 20.0,
+   "process": "req10",
+   "system": 0.0325,
+   "thread": "mdp-send",
+   "tid": 296026,
+   "user": 0.0075,
+   "vol_per_s": 941.5
+  },
+  {
+   "busy": 0.01,
+   "invol_per_s": 13.8,
+   "process": "req10",
+   "system": 0.005,
+   "thread": "peer-evt",
+   "tid": 296028,
+   "user": 0.005,
+   "vol_per_s": 1189.2
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.2,
+   "process": "req10",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296029,
+   "user": 0.0,
+   "vol_per_s": 489.0
+  },
+  {
+   "busy": 0.0325,
+   "invol_per_s": 22.2,
+   "process": "req10",
+   "system": 0.0075,
+   "thread": "peer-gen",
+   "tid": 296030,
+   "user": 0.025,
+   "vol_per_s": 1599.8
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.2,
+   "process": "req11",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295996,
+   "user": 0.0025,
+   "vol_per_s": 488.0
+  },
+  {
+   "busy": 0.0225,
+   "invol_per_s": 33.5,
+   "process": "req11",
+   "system": 0.0025,
+   "thread": "mdp-recv",
+   "tid": 296033,
+   "user": 0.02,
+   "vol_per_s": 834.5
+  },
+  {
+   "busy": 0.04,
+   "invol_per_s": 16.2,
+   "process": "req11",
+   "system": 0.0325,
+   "thread": "mdp-send",
+   "tid": 296034,
+   "user": 0.0075,
+   "vol_per_s": 959.0
+  },
+  {
+   "busy": 0.01,
+   "invol_per_s": 14.8,
+   "process": "req11",
+   "system": 0.005,
+   "thread": "peer-evt",
+   "tid": 296035,
+   "user": 0.005,
+   "vol_per_s": 1195.0
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 0.8,
+   "process": "req11",
+   "system": 0.0025,
+   "thread": "peer-rx",
+   "tid": 296036,
+   "user": 0.0,
+   "vol_per_s": 488.2
+  },
+  {
+   "busy": 0.0375,
+   "invol_per_s": 21.8,
+   "process": "req11",
+   "system": 0.0075,
+   "thread": "peer-gen",
+   "tid": 296037,
+   "user": 0.03,
+   "vol_per_s": 1724.2
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.2,
+   "process": "req12",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 296003,
+   "user": 0.0025,
+   "vol_per_s": 488.2
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 5.0,
+   "process": "req12",
+   "system": 0.0025,
+   "thread": "mdp-recv",
+   "tid": 296049,
+   "user": 0.0,
+   "vol_per_s": 297.2
+  },
+  {
+   "busy": 0.01,
+   "invol_per_s": 2.0,
+   "process": "req12",
+   "system": 0.0075,
+   "thread": "mdp-send",
+   "tid": 296050,
+   "user": 0.0025,
+   "vol_per_s": 949.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.0,
+   "process": "req12",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 296051,
+   "user": 0.0025,
+   "vol_per_s": 505.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.8,
+   "process": "req12",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296052,
+   "user": 0.0,
+   "vol_per_s": 488.2
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 2.2,
+   "process": "req12",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296053,
+   "user": 0.0025,
+   "vol_per_s": 964.8
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req13",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 296015,
+   "user": 0.0025,
+   "vol_per_s": 497.0
+  },
+  {
+   "busy": 0.175,
+   "invol_per_s": 64.5,
+   "process": "req13",
+   "system": 0.0325,
+   "thread": "mdp-recv",
+   "tid": 296038,
+   "user": 0.1425,
+   "vol_per_s": 6616.8
+  },
+  {
+   "busy": 0.24,
+   "invol_per_s": 60.2,
+   "process": "req13",
+   "system": 0.19,
+   "thread": "mdp-send",
+   "tid": 296039,
+   "user": 0.05,
+   "vol_per_s": 2053.0
+  },
+  {
+   "busy": 0.075,
+   "invol_per_s": 29.5,
+   "process": "req13",
+   "system": 0.04,
+   "thread": "peer-evt",
+   "tid": 296040,
+   "user": 0.035,
+   "vol_per_s": 9445.0
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.0,
+   "process": "req13",
+   "system": 0.0025,
+   "thread": "peer-rx",
+   "tid": 296041,
+   "user": 0.0,
+   "vol_per_s": 488.0
+  },
+  {
+   "busy": 0.235,
+   "invol_per_s": 64.2,
+   "process": "req13",
+   "system": 0.0375,
+   "thread": "peer-gen",
+   "tid": 296042,
+   "user": 0.1975,
+   "vol_per_s": 12601.0
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.8,
+   "process": "req14",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 296017,
+   "user": 0.0,
+   "vol_per_s": 489.5
+  },
+  {
+   "busy": 0.0225,
+   "invol_per_s": 24.5,
+   "process": "req14",
+   "system": 0.005,
+   "thread": "mdp-recv",
+   "tid": 296043,
+   "user": 0.0175,
+   "vol_per_s": 785.2
+  },
+  {
+   "busy": 0.035,
+   "invol_per_s": 15.0,
+   "process": "req14",
+   "system": 0.0275,
+   "thread": "mdp-send",
+   "tid": 296044,
+   "user": 0.0075,
+   "vol_per_s": 980.0
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 9.8,
+   "process": "req14",
+   "system": 0.005,
+   "thread": "peer-evt",
+   "tid": 296046,
+   "user": 0.0025,
+   "vol_per_s": 1100.0
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.2,
+   "process": "req14",
+   "system": 0.0025,
+   "thread": "peer-rx",
+   "tid": 296047,
+   "user": 0.0,
+   "vol_per_s": 488.5
+  },
+  {
+   "busy": 0.025,
+   "invol_per_s": 16.5,
+   "process": "req14",
+   "system": 0.0025,
+   "thread": "peer-gen",
+   "tid": 296048,
+   "user": 0.0225,
+   "vol_per_s": 1513.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.0,
+   "process": "req15",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 296024,
+   "user": 0.0025,
+   "vol_per_s": 487.8
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 5.0,
+   "process": "req15",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 296059,
+   "user": 0.0025,
+   "vol_per_s": 268.8
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 3.8,
+   "process": "req15",
+   "system": 0.0025,
+   "thread": "mdp-send",
+   "tid": 296060,
+   "user": 0.0025,
+   "vol_per_s": 946.8
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 0.8,
+   "process": "req15",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 296061,
+   "user": 0.0,
+   "vol_per_s": 498.2
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.8,
+   "process": "req15",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296062,
+   "user": 0.0,
+   "vol_per_s": 488.0
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 2.5,
+   "process": "req15",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296063,
+   "user": 0.0025,
+   "vol_per_s": 959.8
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 0.8,
+   "process": "req16",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 296031,
+   "user": 0.0025,
+   "vol_per_s": 488.8
+  },
+  {
+   "busy": 0.0225,
+   "invol_per_s": 25.5,
+   "process": "req16",
+   "system": 0.0075,
+   "thread": "mdp-recv",
+   "tid": 296054,
+   "user": 0.015,
+   "vol_per_s": 714.0
+  },
+  {
+   "busy": 0.03,
+   "invol_per_s": 17.5,
+   "process": "req16",
+   "system": 0.025,
+   "thread": "mdp-send",
+   "tid": 296055,
+   "user": 0.005,
+   "vol_per_s": 954.8
+  },
+  {
+   "busy": 0.01,
+   "invol_per_s": 14.8,
+   "process": "req16",
+   "system": 0.005,
+   "thread": "peer-evt",
+   "tid": 296056,
+   "user": 0.005,
+   "vol_per_s": 1127.2
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.2,
+   "process": "req16",
+   "system": 0.0025,
+   "thread": "peer-rx",
+   "tid": 296057,
+   "user": 0.0,
+   "vol_per_s": 487.5
+  },
+  {
+   "busy": 0.0275,
+   "invol_per_s": 15.2,
+   "process": "req16",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296058,
+   "user": 0.0225,
+   "vol_per_s": 1560.5
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 0.5,
+   "process": "req2",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295953,
+   "user": 0.0,
+   "vol_per_s": 489.0
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 11.5,
+   "process": "req2",
+   "system": 0.0025,
+   "thread": "mdp-recv",
+   "tid": 295965,
+   "user": 0.005,
+   "vol_per_s": 408.0
+  },
+  {
+   "busy": 0.02,
+   "invol_per_s": 7.0,
+   "process": "req2",
+   "system": 0.015,
+   "thread": "mdp-send",
+   "tid": 295966,
+   "user": 0.005,
+   "vol_per_s": 948.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 5.5,
+   "process": "req2",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 295967,
+   "user": 0.0025,
+   "vol_per_s": 645.2
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.5,
+   "process": "req2",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 295968,
+   "user": 0.0,
+   "vol_per_s": 487.8
+  },
+  {
+   "busy": 0.015,
+   "invol_per_s": 5.8,
+   "process": "req2",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 295969,
+   "user": 0.01,
+   "vol_per_s": 1183.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.8,
+   "process": "req3",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295955,
+   "user": 0.0025,
+   "vol_per_s": 487.8
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 18.0,
+   "process": "req3",
+   "system": 0.0025,
+   "thread": "mdp-recv",
+   "tid": 295971,
+   "user": 0.005,
+   "vol_per_s": 350.0
+  },
+  {
+   "busy": 0.015,
+   "invol_per_s": 6.2,
+   "process": "req3",
+   "system": 0.01,
+   "thread": "mdp-send",
+   "tid": 295972,
+   "user": 0.005,
+   "vol_per_s": 944.2
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 4.0,
+   "process": "req3",
+   "system": 0.005,
+   "thread": "peer-evt",
+   "tid": 295973,
+   "user": 0.0,
+   "vol_per_s": 555.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.0,
+   "process": "req3",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 295974,
+   "user": 0.0,
+   "vol_per_s": 488.5
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 6.8,
+   "process": "req3",
+   "system": 0.0025,
+   "thread": "peer-gen",
+   "tid": 295975,
+   "user": 0.005,
+   "vol_per_s": 1024.0
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.2,
+   "process": "req4",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295957,
+   "user": 0.0,
+   "vol_per_s": 487.8
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 9.2,
+   "process": "req4",
+   "system": 0.0025,
+   "thread": "mdp-recv",
+   "tid": 295978,
+   "user": 0.0025,
+   "vol_per_s": 328.0
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 2.8,
+   "process": "req4",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 295979,
+   "user": 0.0025,
+   "vol_per_s": 949.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.2,
+   "process": "req4",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 295980,
+   "user": 0.0025,
+   "vol_per_s": 520.5
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.0,
+   "process": "req4",
+   "system": 0.0025,
+   "thread": "peer-rx",
+   "tid": 295981,
+   "user": 0.0,
+   "vol_per_s": 489.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 3.8,
+   "process": "req4",
+   "system": 0.0025,
+   "thread": "peer-gen",
+   "tid": 295982,
+   "user": 0.0025,
+   "vol_per_s": 975.2
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.2,
+   "process": "req5",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295964,
+   "user": 0.0025,
+   "vol_per_s": 488.0
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 9.0,
+   "process": "req5",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 295986,
+   "user": 0.0025,
+   "vol_per_s": 315.5
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 2.5,
+   "process": "req5",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 295987,
+   "user": 0.0025,
+   "vol_per_s": 948.0
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.2,
+   "process": "req5",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 295988,
+   "user": 0.0,
+   "vol_per_s": 514.8
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.0,
+   "process": "req5",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 295989,
+   "user": 0.0,
+   "vol_per_s": 487.8
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 2.8,
+   "process": "req5",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 295990,
+   "user": 0.0025,
+   "vol_per_s": 972.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req6",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295976,
+   "user": 0.0025,
+   "vol_per_s": 487.5
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 10.5,
+   "process": "req6",
+   "system": 0.0025,
+   "thread": "mdp-recv",
+   "tid": 295997,
+   "user": 0.005,
+   "vol_per_s": 287.8
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 3.0,
+   "process": "req6",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 295998,
+   "user": 0.0025,
+   "vol_per_s": 949.8
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 3.5,
+   "process": "req6",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 296000,
+   "user": 0.0,
+   "vol_per_s": 530.2
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 0.8,
+   "process": "req6",
+   "system": 0.0025,
+   "thread": "peer-rx",
+   "tid": 296001,
+   "user": 0.0,
+   "vol_per_s": 488.8
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 3.2,
+   "process": "req6",
+   "system": 0.0025,
+   "thread": "peer-gen",
+   "tid": 296002,
+   "user": 0.0025,
+   "vol_per_s": 984.8
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req7",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295983,
+   "user": 0.0025,
+   "vol_per_s": 488.8
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 11.2,
+   "process": "req7",
+   "system": 0.0025,
+   "thread": "mdp-recv",
+   "tid": 296019,
+   "user": 0.005,
+   "vol_per_s": 327.2
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 2.0,
+   "process": "req7",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 296020,
+   "user": 0.0025,
+   "vol_per_s": 945.2
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 2.8,
+   "process": "req7",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 296021,
+   "user": 0.0,
+   "vol_per_s": 539.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.5,
+   "process": "req7",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296022,
+   "user": 0.0,
+   "vol_per_s": 487.8
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 3.5,
+   "process": "req7",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296023,
+   "user": 0.0025,
+   "vol_per_s": 986.5
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 1.8,
+   "process": "req8",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295985,
+   "user": 0.0,
+   "vol_per_s": 487.8
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 4.5,
+   "process": "req8",
+   "system": 0.0025,
+   "thread": "mdp-recv",
+   "tid": 296010,
+   "user": 0.0025,
+   "vol_per_s": 302.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.2,
+   "process": "req8",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 296011,
+   "user": 0.0,
+   "vol_per_s": 946.8
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.2,
+   "process": "req8",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 296012,
+   "user": 0.0025,
+   "vol_per_s": 503.2
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.8,
+   "process": "req8",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296013,
+   "user": 0.0,
+   "vol_per_s": 488.2
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 3.0,
+   "process": "req8",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296014,
+   "user": 0.0,
+   "vol_per_s": 963.2
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 0.5,
+   "process": "req9",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295992,
+   "user": 0.0025,
+   "vol_per_s": 488.0
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 7.8,
+   "process": "req9",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 296005,
+   "user": 0.0025,
+   "vol_per_s": 273.8
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 4.2,
+   "process": "req9",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 296006,
+   "user": 0.0025,
+   "vol_per_s": 946.5
+  },
+  {
+   "busy": 0.0025,
+   "invol_per_s": 2.5,
+   "process": "req9",
+   "system": 0.0025,
+   "thread": "peer-evt",
+   "tid": 296007,
+   "user": 0.0,
+   "vol_per_s": 514.2
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.8,
+   "process": "req9",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296008,
+   "user": 0.0,
+   "vol_per_s": 488.8
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 2.8,
+   "process": "req9",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296009,
+   "user": 0.0025,
+   "vol_per_s": 971.5
+  },
+  {
+   "busy": 0.0075,
+   "invol_per_s": 2.8,
+   "process": "resp",
+   "system": 0.0025,
+   "thread": "mdp_peer",
+   "tid": 295945,
+   "user": 0.005,
+   "vol_per_s": 1073.8
+  },
+  {
+   "busy": 0.39,
+   "invol_per_s": 84.8,
+   "process": "resp",
+   "system": 0.1475,
+   "thread": "mdp-recv",
+   "tid": 295947,
+   "user": 0.2425,
+   "vol_per_s": 13980.8
+  },
+  {
+   "busy": 0.7025,
+   "invol_per_s": 99.8,
+   "process": "resp",
+   "system": 0.07,
+   "thread": "mdp-send",
+   "tid": 295948,
+   "user": 0.6325,
+   "vol_per_s": 8157.2
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.8,
+   "process": "resp",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 295949,
+   "user": 0.0,
+   "vol_per_s": 488.8
+  },
+  {
+   "busy": 0.4225,
+   "invol_per_s": 87.5,
+   "process": "resp",
+   "system": 0.0775,
+   "thread": "peer-rx",
+   "tid": 295950,
+   "user": 0.345,
+   "vol_per_s": 21427.2
+  }
+ ],
+ "threads_record_window": [
+  {
+   "busy": 0.0,
+   "invol_per_s": 3.5,
+   "process": "req1",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295951,
+   "user": 0.0,
+   "vol_per_s": 525.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.0,
+   "process": "req1",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 295958,
+   "user": 0.0,
+   "vol_per_s": 228.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.5,
+   "process": "req1",
+   "system": 0.0,
+   "thread": "mdp-send",
+   "tid": 295959,
+   "user": 0.0,
+   "vol_per_s": 1020.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.0,
+   "process": "req1",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 295961,
+   "user": 0.0,
+   "vol_per_s": 523.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.5,
+   "process": "req1",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 295962,
+   "user": 0.0,
+   "vol_per_s": 526.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.5,
+   "process": "req1",
+   "system": 0.0,
+   "thread": "peer-gen",
+   "tid": 295963,
+   "user": 0.0,
+   "vol_per_s": 1021.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 0.5,
+   "process": "req10",
+   "system": 0.005,
+   "thread": "mdp_peer",
+   "tid": 295994,
+   "user": 0.0,
+   "vol_per_s": 527.0
+  },
+  {
+   "busy": 0.06,
+   "invol_per_s": 104.0,
+   "process": "req10",
+   "system": 0.005,
+   "thread": "mdp-recv",
+   "tid": 296025,
+   "user": 0.055,
+   "vol_per_s": 1543.0
+  },
+  {
+   "busy": 0.09,
+   "invol_per_s": 51.0,
+   "process": "req10",
+   "system": 0.07,
+   "thread": "mdp-send",
+   "tid": 296026,
+   "user": 0.02,
+   "vol_per_s": 1014.0
+  },
+  {
+   "busy": 0.025,
+   "invol_per_s": 41.5,
+   "process": "req10",
+   "system": 0.01,
+   "thread": "peer-evt",
+   "tid": 296028,
+   "user": 0.015,
+   "vol_per_s": 2558.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.5,
+   "process": "req10",
+   "system": 0.005,
+   "thread": "peer-rx",
+   "tid": 296029,
+   "user": 0.0,
+   "vol_per_s": 525.0
+  },
+  {
+   "busy": 0.065,
+   "invol_per_s": 60.5,
+   "process": "req10",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296030,
+   "user": 0.06,
+   "vol_per_s": 2811.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.0,
+   "process": "req11",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295996,
+   "user": 0.0,
+   "vol_per_s": 527.5
+  },
+  {
+   "busy": 0.045,
+   "invol_per_s": 126.0,
+   "process": "req11",
+   "system": 0.01,
+   "thread": "mdp-recv",
+   "tid": 296033,
+   "user": 0.035,
+   "vol_per_s": 1010.0
+  },
+  {
+   "busy": 0.06,
+   "invol_per_s": 31.5,
+   "process": "req11",
+   "system": 0.05,
+   "thread": "mdp-send",
+   "tid": 296034,
+   "user": 0.01,
+   "vol_per_s": 1011.0
+  },
+  {
+   "busy": 0.015,
+   "invol_per_s": 41.5,
+   "process": "req11",
+   "system": 0.005,
+   "thread": "peer-evt",
+   "tid": 296035,
+   "user": 0.01,
+   "vol_per_s": 1679.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.5,
+   "process": "req11",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296036,
+   "user": 0.0,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.04,
+   "invol_per_s": 43.0,
+   "process": "req11",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296037,
+   "user": 0.035,
+   "vol_per_s": 2037.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.5,
+   "process": "req12",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 296003,
+   "user": 0.0,
+   "vol_per_s": 524.0
+  },
+  {
+   "busy": 0.01,
+   "invol_per_s": 9.0,
+   "process": "req12",
+   "system": 0.005,
+   "thread": "mdp-recv",
+   "tid": 296049,
+   "user": 0.005,
+   "vol_per_s": 247.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 3.0,
+   "process": "req12",
+   "system": 0.0,
+   "thread": "mdp-send",
+   "tid": 296050,
+   "user": 0.0,
+   "vol_per_s": 1015.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.5,
+   "process": "req12",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 296051,
+   "user": 0.0,
+   "vol_per_s": 533.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req12",
+   "system": 0.005,
+   "thread": "peer-rx",
+   "tid": 296052,
+   "user": 0.0,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 3.0,
+   "process": "req12",
+   "system": 0.0,
+   "thread": "peer-gen",
+   "tid": 296053,
+   "user": 0.0,
+   "vol_per_s": 1022.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.5,
+   "process": "req13",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 296015,
+   "user": 0.0,
+   "vol_per_s": 528.5
+  },
+  {
+   "busy": 0.08,
+   "invol_per_s": 132.5,
+   "process": "req13",
+   "system": 0.01,
+   "thread": "mdp-recv",
+   "tid": 296038,
+   "user": 0.07,
+   "vol_per_s": 1656.5
+  },
+  {
+   "busy": 0.1,
+   "invol_per_s": 54.0,
+   "process": "req13",
+   "system": 0.08,
+   "thread": "mdp-send",
+   "tid": 296039,
+   "user": 0.02,
+   "vol_per_s": 1062.0
+  },
+  {
+   "busy": 0.03,
+   "invol_per_s": 44.5,
+   "process": "req13",
+   "system": 0.015,
+   "thread": "peer-evt",
+   "tid": 296040,
+   "user": 0.015,
+   "vol_per_s": 2716.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.0,
+   "process": "req13",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296041,
+   "user": 0.0,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.07,
+   "invol_per_s": 54.5,
+   "process": "req13",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296042,
+   "user": 0.065,
+   "vol_per_s": 3545.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 0.5,
+   "process": "req14",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 296017,
+   "user": 0.005,
+   "vol_per_s": 526.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 8.5,
+   "process": "req14",
+   "system": 0.005,
+   "thread": "mdp-recv",
+   "tid": 296043,
+   "user": 0.0,
+   "vol_per_s": 255.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.0,
+   "process": "req14",
+   "system": 0.0,
+   "thread": "mdp-send",
+   "tid": 296044,
+   "user": 0.0,
+   "vol_per_s": 1019.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.0,
+   "process": "req14",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 296046,
+   "user": 0.0,
+   "vol_per_s": 526.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.0,
+   "process": "req14",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296047,
+   "user": 0.0,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.0,
+   "process": "req14",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296048,
+   "user": 0.0,
+   "vol_per_s": 1020.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.5,
+   "process": "req15",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 296024,
+   "user": 0.0,
+   "vol_per_s": 523.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 4.0,
+   "process": "req15",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 296059,
+   "user": 0.005,
+   "vol_per_s": 233.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req15",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 296060,
+   "user": 0.0,
+   "vol_per_s": 1018.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.5,
+   "process": "req15",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 296061,
+   "user": 0.0,
+   "vol_per_s": 526.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.5,
+   "process": "req15",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296062,
+   "user": 0.0,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.0,
+   "process": "req15",
+   "system": 0.0,
+   "thread": "peer-gen",
+   "tid": 296063,
+   "user": 0.0,
+   "vol_per_s": 1021.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.5,
+   "process": "req16",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 296031,
+   "user": 0.0,
+   "vol_per_s": 525.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 3.0,
+   "process": "req16",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 296054,
+   "user": 0.0,
+   "vol_per_s": 172.0
+  },
+  {
+   "busy": 0.01,
+   "invol_per_s": 1.0,
+   "process": "req16",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 296055,
+   "user": 0.005,
+   "vol_per_s": 1014.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 3.0,
+   "process": "req16",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 296056,
+   "user": 0.0,
+   "vol_per_s": 524.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.5,
+   "process": "req16",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296057,
+   "user": 0.0,
+   "vol_per_s": 525.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req16",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296058,
+   "user": 0.0,
+   "vol_per_s": 1019.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req2",
+   "system": 0.005,
+   "thread": "mdp_peer",
+   "tid": 295953,
+   "user": 0.0,
+   "vol_per_s": 524.0
+  },
+  {
+   "busy": 0.065,
+   "invol_per_s": 183.0,
+   "process": "req2",
+   "system": 0.005,
+   "thread": "mdp-recv",
+   "tid": 295965,
+   "user": 0.06,
+   "vol_per_s": 1649.0
+  },
+  {
+   "busy": 0.1,
+   "invol_per_s": 45.5,
+   "process": "req2",
+   "system": 0.08,
+   "thread": "mdp-send",
+   "tid": 295966,
+   "user": 0.02,
+   "vol_per_s": 1035.5
+  },
+  {
+   "busy": 0.02,
+   "invol_per_s": 36.5,
+   "process": "req2",
+   "system": 0.01,
+   "thread": "peer-evt",
+   "tid": 295967,
+   "user": 0.01,
+   "vol_per_s": 2564.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.0,
+   "process": "req2",
+   "system": 0.005,
+   "thread": "peer-rx",
+   "tid": 295968,
+   "user": 0.0,
+   "vol_per_s": 523.0
+  },
+  {
+   "busy": 0.08,
+   "invol_per_s": 75.5,
+   "process": "req2",
+   "system": 0.01,
+   "thread": "peer-gen",
+   "tid": 295969,
+   "user": 0.07,
+   "vol_per_s": 2818.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.5,
+   "process": "req3",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295955,
+   "user": 0.0,
+   "vol_per_s": 527.5
+  },
+  {
+   "busy": 0.055,
+   "invol_per_s": 128.5,
+   "process": "req3",
+   "system": 0.01,
+   "thread": "mdp-recv",
+   "tid": 295971,
+   "user": 0.045,
+   "vol_per_s": 1313.0
+  },
+  {
+   "busy": 0.09,
+   "invol_per_s": 51.5,
+   "process": "req3",
+   "system": 0.075,
+   "thread": "mdp-send",
+   "tid": 295972,
+   "user": 0.015,
+   "vol_per_s": 984.5
+  },
+  {
+   "busy": 0.02,
+   "invol_per_s": 47.0,
+   "process": "req3",
+   "system": 0.005,
+   "thread": "peer-evt",
+   "tid": 295973,
+   "user": 0.015,
+   "vol_per_s": 2233.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.0,
+   "process": "req3",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 295974,
+   "user": 0.0,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.07,
+   "invol_per_s": 75.0,
+   "process": "req3",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 295975,
+   "user": 0.065,
+   "vol_per_s": 2549.5
+  },
+  {
+   "busy": 0.01,
+   "invol_per_s": 3.0,
+   "process": "req4",
+   "system": 0.005,
+   "thread": "mdp_peer",
+   "tid": 295957,
+   "user": 0.005,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 6.5,
+   "process": "req4",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 295978,
+   "user": 0.005,
+   "vol_per_s": 250.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req4",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 295979,
+   "user": 0.0,
+   "vol_per_s": 1018.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.5,
+   "process": "req4",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 295980,
+   "user": 0.0,
+   "vol_per_s": 530.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.5,
+   "process": "req4",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 295981,
+   "user": 0.0,
+   "vol_per_s": 525.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 3.5,
+   "process": "req4",
+   "system": 0.0,
+   "thread": "peer-gen",
+   "tid": 295982,
+   "user": 0.0,
+   "vol_per_s": 1019.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 4.5,
+   "process": "req5",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295964,
+   "user": 0.005,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.01,
+   "invol_per_s": 5.0,
+   "process": "req5",
+   "system": 0.005,
+   "thread": "mdp-recv",
+   "tid": 295986,
+   "user": 0.005,
+   "vol_per_s": 256.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.5,
+   "process": "req5",
+   "system": 0.0,
+   "thread": "mdp-send",
+   "tid": 295987,
+   "user": 0.0,
+   "vol_per_s": 1014.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.0,
+   "process": "req5",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 295988,
+   "user": 0.005,
+   "vol_per_s": 528.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req5",
+   "system": 0.005,
+   "thread": "peer-rx",
+   "tid": 295989,
+   "user": 0.0,
+   "vol_per_s": 525.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.0,
+   "process": "req5",
+   "system": 0.0,
+   "thread": "peer-gen",
+   "tid": 295990,
+   "user": 0.005,
+   "vol_per_s": 1021.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 0.5,
+   "process": "req6",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295976,
+   "user": 0.0,
+   "vol_per_s": 524.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 9.0,
+   "process": "req6",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 295997,
+   "user": 0.0,
+   "vol_per_s": 236.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.0,
+   "process": "req6",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 295998,
+   "user": 0.0,
+   "vol_per_s": 1016.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.0,
+   "process": "req6",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 296000,
+   "user": 0.0,
+   "vol_per_s": 527.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 3.5,
+   "process": "req6",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296001,
+   "user": 0.0,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.01,
+   "invol_per_s": 0.5,
+   "process": "req6",
+   "system": 0.005,
+   "thread": "peer-gen",
+   "tid": 296002,
+   "user": 0.005,
+   "vol_per_s": 1022.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.5,
+   "process": "req7",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295983,
+   "user": 0.0,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.06,
+   "invol_per_s": 147.5,
+   "process": "req7",
+   "system": 0.01,
+   "thread": "mdp-recv",
+   "tid": 296019,
+   "user": 0.05,
+   "vol_per_s": 1537.0
+  },
+  {
+   "busy": 0.1,
+   "invol_per_s": 58.5,
+   "process": "req7",
+   "system": 0.08,
+   "thread": "mdp-send",
+   "tid": 296020,
+   "user": 0.02,
+   "vol_per_s": 1106.0
+  },
+  {
+   "busy": 0.02,
+   "invol_per_s": 40.0,
+   "process": "req7",
+   "system": 0.005,
+   "thread": "peer-evt",
+   "tid": 296021,
+   "user": 0.015,
+   "vol_per_s": 2414.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req7",
+   "system": 0.005,
+   "thread": "peer-rx",
+   "tid": 296022,
+   "user": 0.0,
+   "vol_per_s": 523.5
+  },
+  {
+   "busy": 0.08,
+   "invol_per_s": 64.5,
+   "process": "req7",
+   "system": 0.01,
+   "thread": "peer-gen",
+   "tid": 296023,
+   "user": 0.07,
+   "vol_per_s": 3114.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req8",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295985,
+   "user": 0.005,
+   "vol_per_s": 524.0
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 17.0,
+   "process": "req8",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 296010,
+   "user": 0.0,
+   "vol_per_s": 253.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 4.5,
+   "process": "req8",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 296011,
+   "user": 0.0,
+   "vol_per_s": 1017.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 2.5,
+   "process": "req8",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 296012,
+   "user": 0.0,
+   "vol_per_s": 537.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.0,
+   "process": "req8",
+   "system": 0.005,
+   "thread": "peer-rx",
+   "tid": 296013,
+   "user": 0.0,
+   "vol_per_s": 524.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.0,
+   "process": "req8",
+   "system": 0.0,
+   "thread": "peer-gen",
+   "tid": 296014,
+   "user": 0.005,
+   "vol_per_s": 1022.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 1.0,
+   "process": "req9",
+   "system": 0.0,
+   "thread": "mdp_peer",
+   "tid": 295992,
+   "user": 0.0,
+   "vol_per_s": 524.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 6.0,
+   "process": "req9",
+   "system": 0.0,
+   "thread": "mdp-recv",
+   "tid": 296005,
+   "user": 0.005,
+   "vol_per_s": 245.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 2.0,
+   "process": "req9",
+   "system": 0.005,
+   "thread": "mdp-send",
+   "tid": 296006,
+   "user": 0.0,
+   "vol_per_s": 1017.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 3.5,
+   "process": "req9",
+   "system": 0.0,
+   "thread": "peer-evt",
+   "tid": 296007,
+   "user": 0.0,
+   "vol_per_s": 539.5
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 1.5,
+   "process": "req9",
+   "system": 0.0,
+   "thread": "peer-rx",
+   "tid": 296008,
+   "user": 0.005,
+   "vol_per_s": 525.5
+  },
+  {
+   "busy": 0.0,
+   "invol_per_s": 3.0,
+   "process": "req9",
+   "system": 0.0,
+   "thread": "peer-gen",
+   "tid": 296009,
+   "user": 0.0,
+   "vol_per_s": 1024.0
+  },
+  {
+   "busy": 0.015,
+   "invol_per_s": 3.5,
+   "process": "resp",
+   "system": 0.005,
+   "thread": "mdp_peer",
+   "tid": 295945,
+   "user": 0.01,
+   "vol_per_s": 1715.0
+  },
+  {
+   "busy": 0.475,
+   "invol_per_s": 154.0,
+   "process": "resp",
+   "system": 0.165,
+   "thread": "mdp-recv",
+   "tid": 295947,
+   "user": 0.31,
+   "vol_per_s": 10489.0
+  },
+  {
+   "busy": 0.94,
+   "invol_per_s": 181.5,
+   "process": "resp",
+   "system": 0.09,
+   "thread": "mdp-send",
+   "tid": 295948,
+   "user": 0.85,
+   "vol_per_s": 5815.0
+  },
+  {
+   "busy": 0.005,
+   "invol_per_s": 0.0,
+   "process": "resp",
+   "system": 0.005,
+   "thread": "peer-evt",
+   "tid": 295949,
+   "user": 0.0,
+   "vol_per_s": 526.5
+  },
+  {
+   "busy": 0.56,
+   "invol_per_s": 162.0,
+   "process": "resp",
+   "system": 0.055,
+   "thread": "peer-rx",
+   "tid": 295950,
+   "user": 0.505,
+   "vol_per_s": 21363.0
+  }
+ ],
+ "threads_top": {
+  "req/mdp-recv": {
+   "inclusive": [
+    [
+     "[libc.so.6]",
+     99.49
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     99.1
+    ],
+    [
+     "receiver_thread_task",
+     99.1
+    ],
+    [
+     "receiver_thread_loop",
+     99.1
+    ],
+    [
+     "handle_rcvd_msgs",
+     98.65
+    ],
+    [
+     "handle_datagram",
+     98.46
+    ],
+    [
+     "handle_confirm_msg",
+     90.39
+    ],
+    [
+     "mdp_peer::on_entries",
+     64.45
+    ],
+    [
+     "mdp::sender_window::on_entries",
+     63.36
+    ],
+    [
+     "mdp::sender_window::settle",
+     36.07
+    ],
+    [
+     "std::_Rb_tree<>::_M_erase_aux",
+     29.02
+    ],
+    [
+     "std::map<>::erase[abi:cxx11]",
+     20.82
+    ],
+    [
+     "std::_Rb_tree<>::erase[abi:cxx11]",
+     20.82
+    ],
+    [
+     "std::_Rb_tree<>::_M_drop_node",
+     19.28
+    ]
+   ],
+   "kept_samples": 1481,
+   "samples": 1561,
+   "self": [
+    [
+     "[libc.so.6]",
+     22.36
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     9.61
+    ],
+    [
+     "std::_Rb_tree_rebalance_for_erase",
+     9.22
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     5.19
+    ],
+    [
+     "cfree",
+     4.36
+    ],
+    [
+     "auto_std::chrono::operator<><>",
+     3.97
+    ],
+    [
+     "mdp::wire::get_u64",
+     3.84
+    ],
+    [
+     "mdp::wire::parse_entry_word",
+     3.14
+    ],
+    [
+     "pthread_cond_broadcast",
+     3.07
+    ],
+    [
+     "std::__atomic_base<>::load",
+     2.37
+    ],
+    [
+     "malloc",
+     2.31
+    ],
+    [
+     "pthread_mutex_lock",
+     2.05
+    ],
+    [
+     "_ZNKSt8__detail10_Synth3wayclImmEEDaRKT_RKT0_QrqXltfL0p_fL0p0_RNS_18__boolean_testableEXltfL0p0_fL0p_RNS_18__boolean_testableEE",
+     1.92
+    ],
+    [
+     "mdp::context::impl::publish_events",
+     1.79
+    ]
+   ],
+   "stack_samples": 1561,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     8.14
+    ],
+    [
+     "[libc.so.6]<-std::_Sp_counted_base<>::_M_release",
+     6.79
+    ],
+    [
+     "[libc.so.6]<-operator_new",
+     3.84
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     2.18
+    ],
+    [
+     "[libc.so.6]<-std::enable_if<>::type_std::__relocate_a_1<>",
+     0.7
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.38
+    ],
+    [
+     "[libc.so.6]<-handle_rcvd_msgs",
+     0.13
+    ]
+   ]
+  },
+  "req/mdp-send": {
+   "inclusive": [
+    [
+     "[libc.so.6]",
+     99.94
+    ],
+    [
+     "sender_thread_loop",
+     99.58
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     99.46
+    ],
+    [
+     "sender_thread_task",
+     99.46
+    ],
+    [
+     "sender_prepare_data_messages",
+     68.1
+    ],
+    [
+     "mdp_peer::collect_tx",
+     49.16
+    ],
+    [
+     "mdp::sender_window::on_sent",
+     25.63
+    ],
+    [
+     "sender_send_messages",
+     22.1
+    ],
+    [
+     "std::pair<>_std::_Rb_tree<>::_M_insert_unique<>",
+     14.28
+    ],
+    [
+     "std::set<>::insert",
+     14.28
+    ],
+    [
+     "operator_new",
+     14.04
+    ],
+    [
+     "std::allocator<>::allocate",
+     13.98
+    ],
+    [
+     "std::__new_allocator<>::allocate",
+     13.98
+    ],
+    [
+     "std::allocator_traits<>::allocate",
+     13.98
+    ]
+   ],
+   "kept_samples": 1598,
+   "samples": 1674,
+   "self": [
+    [
+     "[libc.so.6]",
+     21.33
+    ],
+    [
+     "std::__atomic_base<>::fetch_add",
+     9.5
+    ],
+    [
+     "__gnu_cxx::__exchange_and_add_dispatch",
+     9.32
+    ],
+    [
+     "sstate_prepare_data_msg",
+     9.08
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     3.7
+    ],
+    [
+     "sender_send_messages",
+     2.69
+    ],
+    [
+     "std::_Rb_tree_insert_and_rebalance",
+     2.69
+    ],
+    [
+     "auto_std::chrono::operator<><>",
+     2.57
+    ],
+    [
+     "count_tx",
+     2.45
+    ],
+    [
+     "count_decided",
+     2.27
+    ],
+    [
+     "std::_Sp_counted_base<>::_M_release",
+     1.79
+    ],
+    [
+     "clock_nanosleep",
+     1.73
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     1.55
+    ],
+    [
+     "cfree",
+     1.43
+    ]
+   ],
+   "stack_samples": 1674,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-operator_new",
+     12.13
+    ],
+    [
+     "[libc.so.6]<-sender_prepare_data_messages",
+     6.75
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     1.25
+    ],
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     0.54
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.24
+    ],
+    [
+     "[libc.so.6]<-clock_nanosleep",
+     0.18
+    ],
+    [
+     "[libc.so.6]<-__sendmmsg",
+     0.12
+    ],
+    [
+     "[libc.so.6]<-[[unknown]]",
+     0.06
+    ]
+   ]
+  },
+  "req/mdp_peer": {
+   "inclusive": [
+    [
+     "peer::{anon}::runner::tick",
+     76.71
+    ],
+    [
+     "peer::{anon}::runner::run",
+     73.29
+    ],
+    [
+     "mdp::context::stats_snapshot",
+     59.93
+    ],
+    [
+     "peer::run",
+     39.38
+    ],
+    [
+     "mdp::concurrent_histogram::snapshot",
+     33.22
+    ],
+    [
+     "mdp_peer::stats_snapshot",
+     29.11
+    ],
+    [
+     "mdp::recovery_set::summary",
+     25.0
+    ],
+    [
+     "mdp::latency_set::summary",
+     22.95
+    ],
+    [
+     "mdp::histogram::quantile",
+     14.04
+    ],
+    [
+     "mdp::stats_csv_writer::write",
+     11.3
+    ],
+    [
+     "peer::{anon}::runner::sample_series",
+     11.3
+    ],
+    [
+     "[libc.so.6]",
+     9.93
+    ],
+    [
+     "mdp::{anon}::csv_counters",
+     8.9
+    ],
+    [
+     "void_std::this_thread::sleep_for<>",
+     7.88
+    ]
+   ],
+   "kept_samples": 238,
+   "samples": 292,
+   "self": [
+    [
+     "mdp::concurrent_histogram::snapshot",
+     30.82
+    ],
+    [
+     "mdp::histogram::quantile",
+     11.99
+    ],
+    [
+     "[libc.so.6]",
+     9.59
+    ],
+    [
+     "clock_nanosleep",
+     5.82
+    ],
+    [
+     "pthread_mutex_lock",
+     3.77
+    ],
+    [
+     "peer::{anon}::runner::tick",
+     3.08
+    ],
+    [
+     "__vdso_clock_gettime",
+     2.4
+    ],
+    [
+     "std::__cxx11::basic_string<>::basic_string",
+     2.4
+    ],
+    [
+     "mdp::histogram_layout::upper_bound",
+     2.05
+    ],
+    [
+     "asio::system_category",
+     2.05
+    ],
+    [
+     "std::__atomic_base<>::load",
+     2.05
+    ],
+    [
+     "__nanosleep",
+     1.37
+    ],
+    [
+     "peer::{anon}::runner::run",
+     1.03
+    ],
+    [
+     "mdp::context::failed",
+     1.03
+    ]
+   ],
+   "stack_samples": 292,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     2.05
+    ],
+    [
+     "[libc.so.6]<-mdp::context::stats_snapshot",
+     1.37
+    ],
+    [
+     "[libc.so.6]<-mdp::concurrent_histogram::snapshot",
+     1.37
+    ],
+    [
+     "[libc.so.6]<-std::char_traits<>::copy",
+     1.03
+    ],
+    [
+     "[libc.so.6]<-clock_nanosleep",
+     0.68
+    ],
+    [
+     "[libc.so.6]<-operator_new",
+     0.68
+    ],
+    [
+     "[libc.so.6]<-__isoc23_fscanf",
+     0.68
+    ],
+    [
+     "[libc.so.6]<-std::char_traits<>::length",
+     0.34
+    ]
+   ]
+  },
+  "req/peer-evt": {
+   "inclusive": [
+    [
+     "[libc.so.6]",
+     99.54
+    ],
+    [
+     "__invoke_impl<>",
+     99.39
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     99.39
+    ],
+    [
+     "_M_invoke<>",
+     99.39
+    ],
+    [
+     "std::thread::_State_impl<>::_M_run",
+     99.39
+    ],
+    [
+     "__invoke<>",
+     99.39
+    ],
+    [
+     "operator_call",
+     99.39
+    ],
+    [
+     "event_loop",
+     99.39
+    ],
+    [
+     "on_event",
+     81.35
+    ],
+    [
+     "erase",
+     30.58
+    ],
+    [
+     "_M_erase",
+     27.98
+    ],
+    [
+     "_M_deallocate_node_ptr",
+     25.84
+    ],
+    [
+     "_M_deallocate_node",
+     25.84
+    ],
+    [
+     "deallocate",
+     25.84
+    ]
+   ],
+   "kept_samples": 629,
+   "samples": 654,
+   "self": [
+    [
+     "[libc.so.6]",
+     33.79
+    ],
+    [
+     "std::equal_to<>::operator_call",
+     6.42
+    ],
+    [
+     "__vdso_clock_gettime",
+     5.81
+    ],
+    [
+     "_M_find_before_node_tr<>",
+     5.35
+    ],
+    [
+     "pthread_mutex_lock",
+     4.74
+    ],
+    [
+     "on_event",
+     4.43
+    ],
+    [
+     "complete_one",
+     3.98
+    ],
+    [
+     "std::__atomic_base<>::operator+=",
+     3.67
+    ],
+    [
+     "peer::{anon}::runner::handle_terminal",
+     3.67
+    ],
+    [
+     "pthread_cond_signal",
+     2.91
+    ],
+    [
+     "cfree",
+     2.6
+    ],
+    [
+     "__lll_lock_wait_private",
+     1.99
+    ],
+    [
+     "std::vector<>::push_back",
+     1.83
+    ],
+    [
+     "_M_bucket_index",
+     1.83
+    ]
+   ],
+   "stack_samples": 654,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-deallocate",
+     20.49
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     4.74
+    ],
+    [
+     "[libc.so.6]<-pthread_cond_clockwait",
+     4.43
+    ],
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     3.06
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.76
+    ],
+    [
+     "[libc.so.6]<-now_ns",
+     0.15
+    ]
+   ]
+  },
+  "req/peer-gen": {
+   "inclusive": [
+    [
+     "peer::{anon}::runner::generate",
+     99.4
+    ],
+    [
+     "[libc.so.6]",
+     99.03
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     98.96
+    ],
+    [
+     "send_one",
+     88.23
+    ],
+    [
+     "peer::payload::build",
+     57.75
+    ],
+    [
+     "peer::payload::crc32",
+     33.53
+    ],
+    [
+     "write_fill",
+     23.85
+    ],
+    [
+     "mdp::context::send",
+     19.23
+    ],
+    [
+     "queue_one",
+     18.78
+    ],
+    [
+     "fill_word",
+     12.22
+    ],
+    [
+     "mix",
+     12.0
+    ],
+    [
+     "operator_new",
+     11.85
+    ],
+    [
+     "put64",
+     11.48
+    ],
+    [
+     "peer::{anon}::runner::track",
+     8.64
+    ]
+   ],
+   "kept_samples": 1301,
+   "samples": 1342,
+   "self": [
+    [
+     "peer::payload::crc32",
+     33.53
+    ],
+    [
+     "[libc.so.6]",
+     17.81
+    ],
+    [
+     "mix",
+     12.0
+    ],
+    [
+     "put64",
+     11.48
+    ],
+    [
+     "__vdso_clock_gettime",
+     5.29
+    ],
+    [
+     "std::_Sp_counted_base<>::_S_chk",
+     3.58
+    ],
+    [
+     "__gnu_cxx::__exchange_and_add_dispatch",
+     1.94
+    ],
+    [
+     "peer::{anon}::runner::generate",
+     1.42
+    ],
+    [
+     "pthread_mutex_lock",
+     1.34
+    ],
+    [
+     "std::chrono::_V2::steady_clock::now",
+     1.12
+    ],
+    [
+     "std::equal_to<>::operator_call",
+     1.04
+    ],
+    [
+     "send_one",
+     0.97
+    ],
+    [
+     "clock_gettime",
+     0.82
+    ],
+    [
+     "_M_find_before_node_tr<>",
+     0.75
+    ]
+   ],
+   "stack_samples": 1342,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-operator_new",
+     11.25
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     3.13
+    ],
+    [
+     "[libc.so.6]<-pthread_cond_clockwait",
+     2.68
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.3
+    ],
+    [
+     "[libc.so.6]<-std::byte*_std::__copy_move_a2<>",
+     0.3
+    ],
+    [
+     "[libc.so.6]<-__isoc23_fscanf",
+     0.07
+    ]
+   ]
+  },
+  "req/peer-rx": {
+   "inclusive": [
+    [
+     "peer::{anon}::runner::receive_loop",
+     100.0
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     100.0
+    ],
+    [
+     "[libc.so.6]",
+     100.0
+    ],
+    [
+     "mdp::context::receive",
+     80.0
+    ],
+    [
+     "wait_for<>",
+     63.08
+    ],
+    [
+     "wait_until<>",
+     61.54
+    ],
+    [
+     "std::cv_status_std::condition_variable::wait_until<>",
+     60.0
+    ],
+    [
+     "std::cv_status_std::condition_variable::__wait_until_impl<>",
+     60.0
+    ],
+    [
+     "std::chrono::_V2::steady_clock::now",
+     36.92
+    ],
+    [
+     "pthread_cond_clockwait",
+     30.77
+    ],
+    [
+     "std::__condvar::wait_until",
+     30.77
+    ],
+    [
+     "clock_gettime",
+     27.69
+    ],
+    [
+     "__vdso_clock_gettime",
+     16.92
+    ],
+    [
+     "flush_jobs",
+     9.23
+    ]
+   ],
+   "kept_samples": 56,
+   "samples": 65,
+   "self": [
+    [
+     "[libc.so.6]",
+     35.38
+    ],
+    [
+     "__vdso_clock_gettime",
+     16.92
+    ],
+    [
+     "clock_gettime",
+     10.77
+    ],
+    [
+     "std::chrono::_V2::steady_clock::now",
+     9.23
+    ],
+    [
+     "pthread_mutex_lock",
+     4.62
+    ],
+    [
+     "__gnu_cxx::__normal_iterator<>::__normal_iterator",
+     4.62
+    ],
+    [
+     "mdp::context::receive",
+     3.08
+    ],
+    [
+     "flush_jobs",
+     3.08
+    ],
+    [
+     "pthread_cond_clockwait",
+     3.08
+    ],
+    [
+     "peer::{anon}::runner::receive_loop",
+     3.08
+    ],
+    [
+     "std::__atomic_base<>::load",
+     1.54
+    ],
+    [
+     "__gthread_mutex_unlock",
+     1.54
+    ],
+    [
+     "std::cv_status_std::condition_variable::__wait_until_impl<>",
+     1.54
+    ],
+    [
+     "__gthread_mutex_lock",
+     1.54
+    ]
+   ],
+   "stack_samples": 65,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-pthread_cond_clockwait",
+     27.69
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     4.62
+    ],
+    [
+     "[libc.so.6]<-std::__condvar::wait_until",
+     3.08
+    ]
+   ]
+  },
+  "resp/mdp-recv": {
+   "inclusive": [
+    [
+     "[libc.so.6]",
+     99.78
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     99.34
+    ],
+    [
+     "receiver_thread_task",
+     99.34
+    ],
+    [
+     "receiver_thread_loop",
+     99.34
+    ],
+    [
+     "handle_rcvd_msgs",
+     98.79
+    ],
+    [
+     "handle_datagram",
+     98.02
+    ],
+    [
+     "handle_data_msg",
+     72.34
+    ],
+    [
+     "mdp::receiver_window::set_due",
+     32.49
+    ],
+    [
+     "operator_new",
+     25.8
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     24.15
+    ],
+    [
+     "std::_Rb_tree<>::find",
+     22.83
+    ],
+    [
+     "std::allocator<>::allocate",
+     19.87
+    ],
+    [
+     "std::__new_allocator<>::allocate",
+     19.87
+    ],
+    [
+     "std::allocator_traits<>::allocate",
+     19.87
+    ]
+   ],
+   "kept_samples": 855,
+   "samples": 911,
+   "self": [
+    [
+     "[libc.so.6]",
+     32.93
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     14.6
+    ],
+    [
+     "pthread_mutex_lock",
+     8.23
+    ],
+    [
+     "auto_std::chrono::operator<><>",
+     6.26
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     4.83
+    ],
+    [
+     "std::__atomic_base<>::fetch_add",
+     4.39
+    ],
+    [
+     "std::_Rb_tree_rebalance_for_erase",
+     3.73
+    ],
+    [
+     "__vdso_clock_gettime",
+     2.85
+    ],
+    [
+     "__gnu_cxx::__exchange_and_add_dispatch",
+     2.85
+    ],
+    [
+     "std::_Rb_tree_insert_and_rebalance",
+     2.2
+    ],
+    [
+     "std::_Rb_tree<>::_M_get_insert_unique_pos",
+     1.98
+    ],
+    [
+     "std::_Rb_tree<>::_S_left",
+     1.21
+    ],
+    [
+     "malloc",
+     1.1
+    ],
+    [
+     "mdp::wire::parse",
+     1.1
+    ]
+   ],
+   "stack_samples": 911,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-operator_new",
+     24.04
+    ],
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     4.39
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     2.52
+    ],
+    [
+     "[libc.so.6]<-std::byte*_std::__copy_move_a2<>",
+     1.21
+    ],
+    [
+     "[libc.so.6]<-handle_rcvd_msgs",
+     0.33
+    ],
+    [
+     "[libc.so.6]<-recvmmsg",
+     0.11
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.11
+    ]
+   ]
+  },
+  "resp/mdp-send": {
+   "inclusive": [
+    [
+     "sender_thread_loop",
+     99.89
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     99.89
+    ],
+    [
+     "sender_thread_task",
+     99.89
+    ],
+    [
+     "[libc.so.6]",
+     99.89
+    ],
+    [
+     "sender_prepare_service_messages",
+     99.46
+    ],
+    [
+     "mdp::receiver_window::poll",
+     96.3
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     34.94
+    ],
+    [
+     "std::set<>::insert",
+     28.02
+    ],
+    [
+     "std::pair<>_std::_Rb_tree<>::_M_insert_unique<>",
+     27.91
+    ],
+    [
+     "std::_Rb_tree<>::_M_erase_unique",
+     26.84
+    ],
+    [
+     "std::map<>::operator[]",
+     23.99
+    ],
+    [
+     "auto_std::__tuple_cmp<>",
+     23.03
+    ],
+    [
+     "_ZStssIJNSt6chrono10time_pointINS0_3_V212steady_clockENS0_8durationIlSt5ratioILl1ELl1000000000EEEEEEhmEJS8_hmEQaaeqsZT_sZT0_fraarqTDTclL_ZNSt8__detail11__synth3wayEEcl7declvalIRT_EEcl7declvalIRT0_EEEEEENSt26common_comparison_categoryIJDpSE_EE4typeERKSt5tupleIJDpSA_EERKSJ_IJDpSC_EE",
+     23.03
+    ],
+    [
+     "std::less<>::operator_call",
+     23.03
+    ]
+   ],
+   "kept_samples": 1818,
+   "samples": 1863,
+   "self": [
+    [
+     "auto_std::chrono::operator<><>",
+     15.19
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     14.81
+    ],
+    [
+     "local_Rb_tree_increment",
+     12.67
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     11.27
+    ],
+    [
+     "std::_Rb_tree_rebalance_for_erase",
+     7.14
+    ],
+    [
+     "_ZNKSt8__detail10_Synth3wayclIhhEEDaRKT_RKT0_QrqXltfL0p_fL0p0_RNS_18__boolean_testableEXltfL0p0_fL0p_RNS_18__boolean_testableEE",
+     5.9
+    ],
+    [
+     "std::_Rb_tree_insert_and_rebalance",
+     5.37
+    ],
+    [
+     "[libc.so.6]",
+     4.35
+    ],
+    [
+     "std::_Rb_tree<>::_M_get_insert_unique_pos",
+     3.27
+    ],
+    [
+     "std::_Rb_tree<>::_S_left",
+     2.36
+    ],
+    [
+     "_ZNKSt8__detail10_Synth3wayclImmEEDaRKT_RKT0_QrqXltfL0p_fL0p0_RNS_18__boolean_testableEXltfL0p0_fL0p_RNS_18__boolean_testableEE",
+     1.93
+    ],
+    [
+     "cfree",
+     1.77
+    ],
+    [
+     "malloc",
+     1.77
+    ],
+    [
+     "std::vector<>::size",
+     1.5
+    ]
+   ],
+   "stack_samples": 1863,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     3.7
+    ],
+    [
+     "[libc.so.6]<-operator_new",
+     0.43
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     0.11
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.05
+    ],
+    [
+     "[libc.so.6]<-std::enable_if<>::type_std::__relocate_a_1<>",
+     0.05
+    ]
+   ]
+  },
+  "resp/mdp_peer": {
+   "inclusive": [
+    [
+     "peer::{anon}::runner::tick",
+     86.67
+    ],
+    [
+     "mdp::context::stats_snapshot",
+     75.0
+    ],
+    [
+     "mdp_peer::stats_snapshot",
+     71.67
+    ],
+    [
+     "mdp::concurrent_histogram::snapshot",
+     50.0
+    ],
+    [
+     "mdp::recovery_set::summary",
+     48.33
+    ],
+    [
+     "peer::{anon}::runner::run",
+     31.67
+    ],
+    [
+     "peer::run",
+     23.33
+    ],
+    [
+     "mdp::latency_set::summary",
+     20.0
+    ],
+    [
+     "mdp::histogram::quantile",
+     15.0
+    ],
+    [
+     "mdp::stats_csv_writer::write",
+     11.67
+    ],
+    [
+     "mdp::{anon}::csv_counters",
+     10.0
+    ],
+    [
+     "peer::verifier::complete",
+     8.33
+    ],
+    [
+     "std::__atomic_base<>::load",
+     6.67
+    ],
+    [
+     "[libc.so.6]",
+     6.67
+    ]
+   ],
+   "kept_samples": 44,
+   "samples": 60,
+   "self": [
+    [
+     "mdp::concurrent_histogram::snapshot",
+     40.0
+    ],
+    [
+     "mdp::histogram::quantile",
+     15.0
+    ],
+    [
+     "std::__atomic_base<>::load",
+     6.67
+    ],
+    [
+     "[libc.so.6]",
+     6.67
+    ],
+    [
+     "mdp::recovery_set::summary",
+     3.33
+    ],
+    [
+     "std::__cxx11::basic_string<>::_M_check_length",
+     3.33
+    ],
+    [
+     "std::__cxx11::basic_string<>::append",
+     3.33
+    ],
+    [
+     "local_Rb_tree_increment",
+     3.33
+    ],
+    [
+     "std::_Rb_tree_increment",
+     3.33
+    ],
+    [
+     "pthread_mutex_lock",
+     3.33
+    ],
+    [
+     "std::__cxx11::basic_string<>::_M_data",
+     3.33
+    ],
+    [
+     "__gnu_cxx::__exchange_and_add_dispatch",
+     1.67
+    ],
+    [
+     "std::chrono::_V2::steady_clock::now",
+     1.67
+    ],
+    [
+     "std::__cxx11::to_string",
+     1.67
+    ]
+   ],
+   "stack_samples": 60,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-mdp::concurrent_histogram::snapshot",
+     3.33
+    ],
+    [
+     "[libc.so.6]<-clock_nanosleep",
+     1.67
+    ],
+    [
+     "[libc.so.6]<-std::char_traits<>::length",
+     1.67
+    ]
+   ]
+  },
+  "resp/peer-rx": {
+   "inclusive": [
+    [
+     "peer::{anon}::runner::receive_loop",
+     97.41
+    ],
+    [
+     "[libc.so.6]",
+     97.32
+    ],
+    [
+     "[libstdc++.so.6.0.36]",
+     97.23
+    ],
+    [
+     "on_message",
+     69.32
+    ],
+    [
+     "peer::verifier::check",
+     64.04
+    ],
+    [
+     "peer::payload::check",
+     50.04
+    ],
+    [
+     "peer::payload::crc32",
+     28.78
+    ],
+    [
+     "mdp::context::receive",
+     26.02
+    ],
+    [
+     "get64",
+     16.25
+    ],
+    [
+     "mdp::receiver_window::set_due",
+     15.9
+    ],
+    [
+     "fill_ok",
+     14.87
+    ],
+    [
+     "std::pair<>_std::_Rb_tree<>::_M_insert_unique<>",
+     13.57
+    ],
+    [
+     "std::set<>::insert",
+     13.57
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     12.53
+    ]
+   ],
+   "kept_samples": 1111,
+   "samples": 1157,
+   "self": [
+    [
+     "peer::payload::crc32",
+     28.78
+    ],
+    [
+     "get64",
+     16.25
+    ],
+    [
+     "[libc.so.6]",
+     13.31
+    ],
+    [
+     "std::_Rb_tree<>::_S_right",
+     8.82
+    ],
+    [
+     "mix",
+     4.24
+    ],
+    [
+     "auto_std::chrono::operator<><>",
+     3.72
+    ],
+    [
+     "std::_Rb_tree<>::_M_lower_bound",
+     2.51
+    ],
+    [
+     "std::_Rb_tree<>::_M_get_insert_unique_pos",
+     2.33
+    ],
+    [
+     "mdp::concurrent_histogram::snapshot",
+     1.9
+    ],
+    [
+     "std::_Rb_tree_insert_and_rebalance",
+     1.56
+    ],
+    [
+     "__vdso_clock_gettime",
+     1.47
+    ],
+    [
+     "std::__atomic_base<>::load",
+     1.12
+    ],
+    [
+     "std::_Rb_tree_rebalance_for_erase",
+     0.86
+    ],
+    [
+     "pthread_mutex_lock",
+     0.86
+    ]
+   ],
+   "stack_samples": 1157,
+   "unresolved_by_caller": [
+    [
+     "[libc.so.6]<-operator_new",
+     8.82
+    ],
+    [
+     "[libc.so.6]<-std::enable_if<>::type_std::default_delete<>::operator_call<>",
+     1.9
+    ],
+    [
+     "[libc.so.6]<-std::__new_allocator<>::deallocate",
+     1.3
+    ],
+    [
+     "[libc.so.6]<-__gthread_mutex_unlock",
+     0.69
+    ],
+    [
+     "[libc.so.6]<-pthread_mutex_lock",
+     0.43
+    ],
+    [
+     "[libc.so.6]<-mdp::concurrent_histogram::snapshot",
+     0.09
+    ],
+    [
+     "[libc.so.6]<-__isoc23_fscanf",
+     0.09
+    ]
+   ]
+  }
+ },
+ "window_rates": {
+  "record": 331778.1,
+  "stat": 287351.7
+ },
+ "window_times_s": {
+  "record": [
+   6.53,
+   8.7
+  ],
+  "stat": [
+   2.5,
+   6.53
+  ]
+ },
+ "windows": {
+  "duration_s": 10.5,
+  "record_s": 2.0,
+  "stat_s": 4.0,
+  "tail_s": 1.0,
+  "warm_s": 2.5
+ }
+}

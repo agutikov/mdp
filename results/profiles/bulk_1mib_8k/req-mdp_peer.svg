@@ -1,0 +1,52 @@
+<!-- mdp-flamegraph source=req-mdp_peer.folded sha256=0bd5b7239fe68f43059b633ca5f1a5aea62cf086fd62c10d4b8e50ebba8babfe tool=flamegraph.py 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="144" font-family="monospace" font-size="11">
+<text id="title" x="4" y="12">bulk_1mib_8k req mdp_peer (orientation only, profile=balanced, governor=powersave) (11 samples)</text>
+<g><title>all (11 samples, 100.00%)</title><rect x="0.0" y="128" width="1400.0" height="15" fill="hsl(47,76%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="140">all</text>
+</g>
+<g><title>peer::{anon}::runner::run (6 samples, 54.55%)</title><rect x="0.0" y="112" width="763.6" height="15" fill="hsl(31,91%,53%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="124">peer::{anon}::runner::run</text>
+</g>
+<g><title>peer::{anon}::runner::tick (6 samples, 54.55%)</title><rect x="0.0" y="96" width="763.6" height="15" fill="hsl(31,91%,58%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="108">peer::{anon}::runner::tick</text>
+</g>
+<g><title>mdp::context::stats_snapshot (6 samples, 54.55%)</title><rect x="0.0" y="80" width="763.6" height="15" fill="hsl(29,92%,57%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="92">mdp::context::stats_snapshot</text>
+</g>
+<g><title>mdp::latency_set::summary (6 samples, 54.55%)</title><rect x="0.0" y="64" width="763.6" height="15" fill="hsl(26,79%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="76">mdp::latency_set::summary</text>
+</g>
+<g><title>mdp::concurrent_histogram::snapshot (6 samples, 54.55%)</title><rect x="0.0" y="48" width="763.6" height="15" fill="hsl(44,91%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="60">mdp::concurrent_histogram::snapshot</text>
+</g>
+<g><title>peer::{anon}::runner::tick (5 samples, 45.45%)</title><rect x="763.6" y="112" width="636.4" height="15" fill="hsl(31,91%,58%)" stroke="white" stroke-width="0.3"/>
+<text x="765.6" y="124">peer::{anon}::runner::tick</text>
+</g>
+<g><title>mdp::context::stats_snapshot (3 samples, 27.27%)</title><rect x="763.6" y="96" width="381.8" height="15" fill="hsl(29,92%,57%)" stroke="white" stroke-width="0.3"/>
+<text x="765.6" y="108">mdp::context::stats_snapshot</text>
+</g>
+<g><title>mdp_peer::stats_snapshot (3 samples, 27.27%)</title><rect x="763.6" y="80" width="381.8" height="15" fill="hsl(29,71%,61%)" stroke="white" stroke-width="0.3"/>
+<text x="765.6" y="92">mdp_peer::stats_snapshot</text>
+</g>
+<g><title>mdp::recovery_set::summary (3 samples, 27.27%)</title><rect x="763.6" y="64" width="381.8" height="15" fill="hsl(11,78%,58%)" stroke="white" stroke-width="0.3"/>
+<text x="765.6" y="76">mdp::recovery_set::summary</text>
+</g>
+<g><title>mdp::concurrent_histogram::snapshot (3 samples, 27.27%)</title><rect x="763.6" y="48" width="381.8" height="15" fill="hsl(44,91%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="765.6" y="60">mdp::concurrent_histogram::snapshot</text>
+</g>
+<g><title>peer::{anon}::runner::sample_series (2 samples, 18.18%)</title><rect x="1145.5" y="96" width="254.5" height="15" fill="hsl(23,87%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="1147.5" y="108">peer::{anon}::runner::sample_series</text>
+</g>
+<g><title>mdp::context::stats_snapshot (2 samples, 18.18%)</title><rect x="1145.5" y="80" width="254.5" height="15" fill="hsl(29,92%,57%)" stroke="white" stroke-width="0.3"/>
+<text x="1147.5" y="92">mdp::context::stats_snapshot</text>
+</g>
+<g><title>mdp::latency_set::summary (2 samples, 18.18%)</title><rect x="1145.5" y="64" width="254.5" height="15" fill="hsl(26,79%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="1147.5" y="76">mdp::latency_set::summary</text>
+</g>
+<g><title>mdp::concurrent_histogram::snapshot (2 samples, 18.18%)</title><rect x="1145.5" y="48" width="254.5" height="15" fill="hsl(44,91%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="1147.5" y="60">mdp::concurrent_histogram::snapshot</text>
+</g>
+<g><title>[libc.so.6] (2 samples, 18.18%)</title><rect x="1145.5" y="32" width="254.5" height="15" fill="hsl(27,89%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="1147.5" y="44">[libc.so.6]</text>
+</g>
+</svg>

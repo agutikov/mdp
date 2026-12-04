@@ -1,0 +1,174 @@
+profile reqresp_open64: 4 KiB request/response, 64 open: the primary workload's plateau (28.7 thousand requests/s in S3)
+label: orientation only, profile=balanced, governor=powersave
+build: /home/user/work/mdp/build/bench-release-g/src/peer/mdp_peer; CPUs 2,4,6,8; perf: ok (user space only)
+
+threads over the counter window (no sampling running; a role with several processes: the mean and the largest of its threads):
+busy share of one CPU, user + system, context switches per second
+role     thread            n    busy     max   user system     vol/s   invol/s
+req      mdp-recv          1   0.147   0.147  0.087  0.060      3329        36
+req      mdp-send          1   0.180   0.180  0.095  0.085      1244        65
+req      mdp_peer          1   0.007   0.007  0.003  0.005       500         1
+req      peer-evt          1   0.025   0.025  0.013  0.013      1540         6
+req      peer-gen          1   0.210   0.210  0.185  0.025      5536        70
+req      peer-rx           1   0.205   0.205  0.175  0.030      3511        69
+resp     mdp-recv          1   0.133   0.133  0.080  0.052      2836        68
+resp     mdp-send          1   0.190   0.190  0.102  0.087       893        25
+resp     mdp_peer          1   0.007   0.007  0.003  0.005       501         0
+resp     peer-evt          1   0.022   0.022  0.010  0.013      1904         8
+resp     peer-rx           1   0.340   0.340  0.318  0.022      3080        50
+
+hardware counters per thread (user space), over the same window: IPC, branch misses and cache misses per 1000 instructions
+  req      mdp-recv       IPC 1.21  branch-miss 4.85  LLC-miss 0.234  L1d-miss 12.05 /1000 ins
+  req      mdp-send       IPC 1.05  branch-miss 9.79  LLC-miss 1.660  L1d-miss 8.66 /1000 ins
+  req      mdp_peer       IPC 2.13  branch-miss 3.92  LLC-miss 0.585  L1d-miss 9.64 /1000 ins
+  req      peer-evt       IPC 0.93  branch-miss 1.59  LLC-miss 0.164  L1d-miss 11.08 /1000 ins
+  req      peer-gen       IPC 2.38  branch-miss 0.19  LLC-miss 0.019  L1d-miss 1.25 /1000 ins
+  req      peer-rx        IPC 2.93  branch-miss 0.38  LLC-miss 0.019  L1d-miss 1.15 /1000 ins
+  resp     mdp-recv       IPC 1.23  branch-miss 4.53  LLC-miss 0.274  L1d-miss 13.22 /1000 ins
+  resp     mdp-send       IPC 1.05  branch-miss 9.46  LLC-miss 1.813  L1d-miss 8.47 /1000 ins
+  resp     mdp_peer       IPC 1.99  branch-miss 4.12  LLC-miss 1.020  L1d-miss 10.52 /1000 ins
+  resp     peer-evt       IPC 1.02  branch-miss 2.69  LLC-miss 0.170  L1d-miss 10.17 /1000 ins
+  resp     peer-rx        IPC 2.85  branch-miss 0.30  LLC-miss 0.016  L1d-miss 0.65 /1000 ins
+
+own summaries of the processes (key figures)
+  req: cpu_app_threads_s=3.24, cpu_ns_per_msg=1.154e+04, cpu_recv_thread_s=2.12, cpu_send_thread_s=2.66, cpu_system_s=2.921, cpu_user_s=8.106, msgs_per_s=3.305e+04, recv_batch_fill=14.86, recvmmsg_calls=33971, recvmmsg_datagrams=504910, requests_sent=484575, responses_received=484575, retransmissions_confirmation=2110523, role=both, rx_messages=484575, rx_packets_per_s=3.446e+04, send_batch_fill=10.59, sendmmsg_calls=48268, sendmmsg_datagrams=510969, tx_data_packets=484576, tx_messages=484575, tx_packets_per_s=3.484e+04, verification_clean=True
+  resp: cpu_app_threads_s=5.17, cpu_ns_per_msg=1.024e+04, cpu_recv_thread_s=1.94, cpu_send_thread_s=2.77, cpu_system_s=2.354, cpu_user_s=7.578, msgs_per_s=3.342e+04, recv_batch_fill=9.459, recvmmsg_calls=54020, recvmmsg_datagrams=510969, retransmissions_confirmation=2110616, role=receiver, rx_messages=484576, rx_packets_per_s=3.524e+04, send_batch_fill=17.55, sendmmsg_calls=28770, sendmmsg_datagrams=504911, tx_data_packets=484575, tx_packets_per_s=3.482e+04, verification_clean=True
+
+data datagrams a second sent by all processes (series; the job's clock against the processes': an offset of a fraction of a second): 64780 over the counter window, 65646 over the sampling window (+1%)
+
+resident size (MiB) at the start, the middle and the end of the run, the largest of the role's processes
+  req        18.6     37.9     38.3   (the run: 15.0 s)
+  resp       18.6     37.9     38.3   (the run: 15.0 s)
+
+allocations (counting operator new, a separate run of the same plan; per message sent or received)
+  req    1 process(es): 21.09 allocations and 11019 bytes requested per message (213115 messages)
+  resp   1 process(es): 19.92 allocations and 10999 bytes requested per message (213116 messages)
+
+system calls per message (strace of a separate run of the same plan: it slows the processes, so the batches are not those of an untraced run)
+  req    total 1.61, futex 1.42, sendmmsg 0.0761, recvmmsg 0.0607, clock_nanosleep 0.0351, madvise 0.0128, read 0.00207, write 0.00035
+  resp   total 0.912, futex 0.721, sendmmsg 0.0807, recvmmsg 0.0674, clock_nanosleep 0.0363, madvise 0.00505, read 0.00111, write 0.00035
+
+samples of req/mdp-recv (938, user-space cycles): self % of the leading frames
+   33.58  [libc.so.6]
+    9.06  pthread_mutex_lock
+    5.44  std::_Rb_tree_rebalance_for_erase
+    4.90  auto_std::chrono::operator<><>
+    2.99  std::__atomic_base<>::fetch_add
+    2.45  cfree
+    2.03  std::_Rb_tree<>::_M_lower_bound
+    1.92  __vdso_clock_gettime
+  unresolved leaves by caller: [libc.so.6]<-operator_new 14.0%, [libc.so.6]<-std::__new_allocator<>::deallocate 5.3%, [libc.so.6]<-std::_Sp_counted_base<>::_M_release 5.1%, [libc.so.6]<-__gthread_mutex_unlock 4.7%
+
+samples of req/mdp-send (1354, user-space cycles): self % of the leading frames
+   14.03  auto_std::chrono::operator<><>
+    9.60  [libc.so.6]
+    7.90  std::_Rb_tree<>::_S_right
+    7.75  std::_Rb_tree<>::_M_lower_bound
+    7.31  sstate_prepare_data_msg
+    5.83  std::_Rb_tree_insert_and_rebalance
+    5.61  std::_Rb_tree_rebalance_for_erase
+    5.39  local_Rb_tree_increment
+  unresolved leaves by caller: [libc.so.6]<-operator_new 4.0%, [libc.so.6]<-std::__new_allocator<>::deallocate 2.8%, [libc.so.6]<-sender_prepare_data_messages 1.8%, [libc.so.6]<-__gthread_mutex_unlock 0.7%
+
+samples of req/mdp_peer (32, user-space cycles): self % of the leading frames
+   21.88  mdp::concurrent_histogram::snapshot
+   12.50  mdp::histogram::quantile
+    9.38  pthread_mutex_lock
+    9.38  std::char_traits<>::copy
+    9.38  [libc.so.6]
+    6.25  peer::{anon}::runner::tick
+    3.12  peer::{anon}::runner::sample_series
+    3.12  __nanosleep
+  unresolved leaves by caller: [libc.so.6]<-mdp::concurrent_histogram::snapshot 6.2%, [libc.so.6]<-std::char_traits<>::length 3.1%
+
+samples of req/peer-evt (166, user-space cycles): self % of the leading frames
+   28.92  [libc.so.6]
+   10.84  std::equal_to<>::operator_call
+   10.24  pthread_mutex_lock
+    6.63  std::__atomic_base<>::operator+=
+    6.63  __vdso_clock_gettime
+    4.22  on_event
+    3.61  pthread_cond_clockwait
+    3.01  std::chrono::_V2::steady_clock::now
+  unresolved leaves by caller: [libc.so.6]<-deallocate 12.1%, [libc.so.6]<-__gthread_mutex_unlock 8.4%, [libc.so.6]<-pthread_cond_clockwait 4.8%, [libc.so.6]<-std::__new_allocator<>::deallocate 3.0%
+
+samples of req/peer-gen (1288, user-space cycles): self % of the leading frames
+   43.25  peer::payload::crc32
+   17.00  put64
+   15.14  mix
+   10.48  [libc.so.6]
+    3.26  std::_Sp_counted_base<>::_S_chk
+    1.71  pthread_mutex_lock
+    1.32  __vdso_clock_gettime
+    1.16  __gnu_cxx::__exchange_and_add_dispatch
+  unresolved leaves by caller: [libc.so.6]<-operator_new 6.2%, [libc.so.6]<-std::byte*_std::__copy_move_a2<> 1.7%, [libc.so.6]<-__gthread_mutex_unlock 1.6%, [libc.so.6]<-pthread_mutex_lock 0.6%
+
+samples of req/peer-rx (1246, user-space cycles): self % of the leading frames
+   47.43  peer::payload::crc32
+   17.01  get64
+    9.79  mix
+    6.74  [libc.so.6]
+    2.65  pthread_mutex_lock
+    1.52  auto_std::chrono::operator<><>
+    1.28  std::_Rb_tree<>::_S_right
+    1.20  std::__atomic_base<>::load
+  unresolved leaves by caller: [libc.so.6]<-std::__new_allocator<>::deallocate 2.2%, [libc.so.6]<-operator_new 2.1%, [libc.so.6]<-__gthread_mutex_unlock 1.0%, [libc.so.6]<-std::enable_if<>::type_std::default_delete<>::operator_call<> 0.9%
+
+samples of resp/mdp-recv (874, user-space cycles): self % of the leading frames
+   30.21  [libc.so.6]
+    8.24  pthread_mutex_lock
+    7.89  std::_Rb_tree_rebalance_for_erase
+    5.03  auto_std::chrono::operator<><>
+    2.86  __vdso_clock_gettime
+    2.75  std::__atomic_base<>::load
+    2.52  cfree
+    2.40  std::_Rb_tree<>::_M_lower_bound
+  unresolved leaves by caller: [libc.so.6]<-operator_new 9.4%, [libc.so.6]<-std::__new_allocator<>::deallocate 6.3%, [libc.so.6]<-std::_Sp_counted_base<>::_M_release 5.0%, [libc.so.6]<-__gthread_mutex_unlock 4.7%
+
+samples of resp/mdp-send (1383, user-space cycles): self % of the leading frames
+   13.30  auto_std::chrono::operator<><>
+    9.33  std::_Rb_tree<>::_S_right
+    9.18  [libc.so.6]
+    8.68  std::_Rb_tree<>::_M_lower_bound
+    7.38  sstate_prepare_data_msg
+    7.16  std::_Rb_tree_rebalance_for_erase
+    5.35  local_Rb_tree_increment
+    4.48  std::_Rb_tree_insert_and_rebalance
+  unresolved leaves by caller: [libc.so.6]<-sender_prepare_data_messages 3.3%, [libc.so.6]<-operator_new 3.2%, [libc.so.6]<-std::__new_allocator<>::deallocate 2.1%, [libc.so.6]<-__gthread_mutex_unlock 0.3%
+
+samples of resp/mdp_peer (35, user-space cycles): self % of the leading frames
+   20.00  mdp::concurrent_histogram::snapshot
+   17.14  mdp::histogram::quantile
+   14.29  [libc.so.6]
+    5.71  std::char_traits<>::copy
+    5.71  std::__cxx11::to_string
+    2.86  clock_nanosleep
+    2.86  mdp::to_string[abi:cxx11]
+    2.86  atomic_counters::load
+  unresolved leaves by caller: [libc.so.6]<-mdp::concurrent_histogram::snapshot 5.7%, [libc.so.6]<-std::char_traits<>::copy 2.9%, [libc.so.6]<-operator_new 2.9%, [libc.so.6]<-mdp_peer::stats_snapshot 2.9%
+
+samples of resp/peer-evt (135, user-space cycles): self % of the leading frames
+   45.19  [libc.so.6]
+   10.37  pthread_mutex_lock
+    8.15  on_event
+    5.19  cfree
+    4.44  std::vector<>::push_back
+    4.44  pthread_cond_clockwait
+    2.22  std::__detail::_Mod_range_hashing::operator_call
+    1.48  peer::{anon}::runner::handle_terminal
+  unresolved leaves by caller: [libc.so.6]<-deallocate 24.4%, [libc.so.6]<-__gthread_mutex_unlock 8.9%, [libc.so.6]<-std::__new_allocator<>::deallocate 5.2%, [libc.so.6]<-pthread_cond_clockwait 3.0%
+
+samples of resp/peer-rx (2149, user-space cycles): self % of the leading frames
+   49.42  peer::payload::crc32
+   14.29  mix
+    9.40  get64
+    8.10  put64
+    5.21  [libc.so.6]
+    2.93  std::_Sp_counted_base<>::_S_chk
+    1.16  std::_Rb_tree<>::_S_right
+    1.02  auto_std::chrono::operator<><>
+  unresolved leaves by caller: [libc.so.6]<-operator_new 3.7%, [libc.so.6]<-__gthread_mutex_unlock 0.7%, [libc.so.6]<-pthread_mutex_lock 0.3%, [libc.so.6]<-std::byte*_std::__copy_move_a2<> 0.2%
+
+not run (needs root; for the owner): sudo sysctl -w kernel.perf_event_paranoid=1   # adds the kernel's share of the samples and the counters
+
+not run (needs root or eBPF; for the owner): `sudo perf lock record -p PID -- sleep 5 && perf lock report` (lock contention), `sudo bpftrace -e 'tracepoint:syscalls:sys_enter_* /pid == PID/ { @[probe] = count(); }'` (syscall counts)

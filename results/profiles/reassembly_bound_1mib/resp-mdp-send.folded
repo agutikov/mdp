@@ -1,0 +1,5 @@
+[libc.so.6];[libstdc++.so.6.0.36];sender_thread_loop;sender_thread_task 2
+[libc.so.6];[libstdc++.so.6.0.36];sender_thread_loop;sender_thread_task;sender_prepare_data_messages;mdp_peer::collect_tx;mdp::sender_window::take 2
+[libc.so.6];[libstdc++.so.6.0.36];sender_thread_loop;sender_thread_task;sender_prepare_service_messages;std::lock_guard<>::lock_guard;std::mutex::lock;__gthread_mutex_lock;pthread_mutex_lock 2
+[libc.so.6];[libstdc++.so.6.0.36];sender_thread_loop;sender_thread_task;sender_prepare_service_messages;std::lock_guard<>::~lock_guard;std::mutex::unlock;__gthread_mutex_unlock;[libc.so.6] 2
+[libc.so.6];[libstdc++.so.6.0.36];sender_thread_loop;sender_thread_task;sender_send_messages;void_std::this_thread::sleep_for<>;__nanosleep;clock_nanosleep 2

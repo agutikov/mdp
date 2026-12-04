@@ -1,0 +1,67 @@
+<!-- mdp-flamegraph source=resp-mdp-send.folded sha256=b47ca0410ff066cf163683ef17c72b38b3e911a131f33047a4960cc62c3757c8 tool=flamegraph.py 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="192" font-family="monospace" font-size="11">
+<text id="title" x="4" y="12">reassembly_bound_1mib resp mdp-send (orientation only, profile=balanced, governor=powersave) (10 samples)</text>
+<g><title>all (10 samples, 100.00%)</title><rect x="0.0" y="176" width="1400.0" height="15" fill="hsl(47,76%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="188">all</text>
+</g>
+<g><title>[libc.so.6] (10 samples, 100.00%)</title><rect x="0.0" y="160" width="1400.0" height="15" fill="hsl(27,89%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="172">[libc.so.6]</text>
+</g>
+<g><title>[libstdc++.so.6.0.36] (10 samples, 100.00%)</title><rect x="0.0" y="144" width="1400.0" height="15" fill="hsl(25,86%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="156">[libstdc++.so.6.0.36]</text>
+</g>
+<g><title>sender_thread_loop (10 samples, 100.00%)</title><rect x="0.0" y="128" width="1400.0" height="15" fill="hsl(13,82%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="140">sender_thread_loop</text>
+</g>
+<g><title>sender_thread_task (10 samples, 100.00%)</title><rect x="0.0" y="112" width="1400.0" height="15" fill="hsl(10,77%,54%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="124">sender_thread_task</text>
+</g>
+<g><title>sender_prepare_data_messages (2 samples, 20.00%)</title><rect x="0.0" y="96" width="280.0" height="15" fill="hsl(21,92%,59%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="108">sender_prepare_data_messages</text>
+</g>
+<g><title>mdp_peer::collect_tx (2 samples, 20.00%)</title><rect x="0.0" y="80" width="280.0" height="15" fill="hsl(47,94%,64%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="92">mdp_peer::collect_tx</text>
+</g>
+<g><title>mdp::sender_window::take (2 samples, 20.00%)</title><rect x="0.0" y="64" width="280.0" height="15" fill="hsl(34,82%,64%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="76">mdp::sender_window::take</text>
+</g>
+<g><title>sender_prepare_service_messages (4 samples, 40.00%)</title><rect x="280.0" y="96" width="560.0" height="15" fill="hsl(33,82%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="282.0" y="108">sender_prepare_service_messages</text>
+</g>
+<g><title>std::lock_guard&lt;&gt;::lock_guard (2 samples, 20.00%)</title><rect x="280.0" y="80" width="280.0" height="15" fill="hsl(18,72%,53%)" stroke="white" stroke-width="0.3"/>
+<text x="282.0" y="92">std::lock_guard&lt;&gt;::lock_guard</text>
+</g>
+<g><title>std::mutex::lock (2 samples, 20.00%)</title><rect x="280.0" y="64" width="280.0" height="15" fill="hsl(10,70%,58%)" stroke="white" stroke-width="0.3"/>
+<text x="282.0" y="76">std::mutex::lock</text>
+</g>
+<g><title>__gthread_mutex_lock (2 samples, 20.00%)</title><rect x="280.0" y="48" width="280.0" height="15" fill="hsl(44,94%,55%)" stroke="white" stroke-width="0.3"/>
+<text x="282.0" y="60">__gthread_mutex_lock</text>
+</g>
+<g><title>pthread_mutex_lock (2 samples, 20.00%)</title><rect x="280.0" y="32" width="280.0" height="15" fill="hsl(42,88%,52%)" stroke="white" stroke-width="0.3"/>
+<text x="282.0" y="44">pthread_mutex_lock</text>
+</g>
+<g><title>std::lock_guard&lt;&gt;::~lock_guard (2 samples, 20.00%)</title><rect x="560.0" y="80" width="280.0" height="15" fill="hsl(24,90%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="562.0" y="92">std::lock_guard&lt;&gt;::~lock_guard</text>
+</g>
+<g><title>std::mutex::unlock (2 samples, 20.00%)</title><rect x="560.0" y="64" width="280.0" height="15" fill="hsl(20,91%,54%)" stroke="white" stroke-width="0.3"/>
+<text x="562.0" y="76">std::mutex::unlock</text>
+</g>
+<g><title>__gthread_mutex_unlock (2 samples, 20.00%)</title><rect x="560.0" y="48" width="280.0" height="15" fill="hsl(44,90%,64%)" stroke="white" stroke-width="0.3"/>
+<text x="562.0" y="60">__gthread_mutex_unlock</text>
+</g>
+<g><title>[libc.so.6] (2 samples, 20.00%)</title><rect x="560.0" y="32" width="280.0" height="15" fill="hsl(27,89%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="562.0" y="44">[libc.so.6]</text>
+</g>
+<g><title>sender_send_messages (2 samples, 20.00%)</title><rect x="840.0" y="96" width="280.0" height="15" fill="hsl(26,87%,62%)" stroke="white" stroke-width="0.3"/>
+<text x="842.0" y="108">sender_send_messages</text>
+</g>
+<g><title>void_std::this_thread::sleep_for&lt;&gt; (2 samples, 20.00%)</title><rect x="840.0" y="80" width="280.0" height="15" fill="hsl(30,72%,53%)" stroke="white" stroke-width="0.3"/>
+<text x="842.0" y="92">void_std::this_thread::sleep_for&lt;&gt;</text>
+</g>
+<g><title>__nanosleep (2 samples, 20.00%)</title><rect x="840.0" y="64" width="280.0" height="15" fill="hsl(24,75%,54%)" stroke="white" stroke-width="0.3"/>
+<text x="842.0" y="76">__nanosleep</text>
+</g>
+<g><title>clock_nanosleep (2 samples, 20.00%)</title><rect x="840.0" y="48" width="280.0" height="15" fill="hsl(24,81%,61%)" stroke="white" stroke-width="0.3"/>
+<text x="842.0" y="60">clock_nanosleep</text>
+</g>
+</svg>

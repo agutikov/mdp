@@ -1,0 +1,48 @@
+{
+ "state_start": {
+  "ac_online": true,
+  "platform_profile": "balanced",
+  "governor": {
+   "powersave": 8
+  },
+  "label": "orientation only, profile=balanced, governor=powersave",
+  "set_aside": [],
+  "load_average": [
+   1.77,
+   2.48,
+   2.63
+  ],
+  "perf_event_paranoid": 2,
+  "busy_share_of_the_cpus_before": 0.063
+ },
+ "state_between": {
+  "ac_online": true,
+  "platform_profile": "balanced",
+  "governor": {
+   "powersave": 8
+  },
+  "label": "orientation only, profile=balanced, governor=powersave",
+  "set_aside": [],
+  "load_average": [
+   2.34,
+   2.57,
+   2.66
+  ],
+  "perf_event_paranoid": 2
+ },
+ "state_end": {
+  "ac_online": true,
+  "platform_profile": "balanced",
+  "governor": {
+   "powersave": 8
+  },
+  "label": "orientation only, profile=balanced, governor=powersave",
+  "set_aside": [],
+  "load_average": [
+   2.03,
+   2.49,
+   2.63
+  ],
+  "perf_event_paranoid": 2
+ }
+}

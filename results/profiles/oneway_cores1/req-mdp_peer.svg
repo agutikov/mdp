@@ -1,0 +1,31 @@
+<!-- mdp-flamegraph source=req-mdp_peer.folded sha256=c131a9dc804df557894e49b925c29c73099350474b61ff2507736bbc9db86ff5 tool=flamegraph.py 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="144" font-family="monospace" font-size="11">
+<text id="title" x="4" y="12">oneway_cores1 req mdp_peer (orientation only, profile=balanced, governor=powersave) (7 samples)</text>
+<g><title>all (7 samples, 100.00%)</title><rect x="0.0" y="128" width="1400.0" height="15" fill="hsl(47,76%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="140">all</text>
+</g>
+<g><title>peer::{anon}::runner::run (7 samples, 100.00%)</title><rect x="0.0" y="112" width="1400.0" height="15" fill="hsl(31,91%,53%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="124">peer::{anon}::runner::run</text>
+</g>
+<g><title>peer::{anon}::runner::tick (7 samples, 100.00%)</title><rect x="0.0" y="96" width="1400.0" height="15" fill="hsl(31,91%,58%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="108">peer::{anon}::runner::tick</text>
+</g>
+<g><title>mdp::context::stats_snapshot (7 samples, 100.00%)</title><rect x="0.0" y="80" width="1400.0" height="15" fill="hsl(29,92%,57%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="92">mdp::context::stats_snapshot</text>
+</g>
+<g><title>mdp::latency_set::summary (5 samples, 71.43%)</title><rect x="0.0" y="64" width="1000.0" height="15" fill="hsl(26,79%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="76">mdp::latency_set::summary</text>
+</g>
+<g><title>mdp::histogram::quantile (5 samples, 71.43%)</title><rect x="0.0" y="48" width="1000.0" height="15" fill="hsl(43,93%,65%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="60">mdp::histogram::quantile</text>
+</g>
+<g><title>mdp::histogram_layout::upper_bound (2 samples, 28.57%)</title><rect x="0.0" y="32" width="400.0" height="15" fill="hsl(48,81%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="44">mdp::histogram_layout::upper_bound</text>
+</g>
+<g><title>mdp::recovery_set::summary (2 samples, 28.57%)</title><rect x="1000.0" y="64" width="400.0" height="15" fill="hsl(11,78%,58%)" stroke="white" stroke-width="0.3"/>
+<text x="1002.0" y="76">mdp::recovery_set::summary</text>
+</g>
+<g><title>mdp::concurrent_histogram::snapshot (2 samples, 28.57%)</title><rect x="1000.0" y="48" width="400.0" height="15" fill="hsl(44,91%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="1002.0" y="60">mdp::concurrent_histogram::snapshot</text>
+</g>
+</svg>

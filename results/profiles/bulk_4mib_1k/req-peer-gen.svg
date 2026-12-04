@@ -1,0 +1,82 @@
+<!-- mdp-flamegraph source=req-peer-gen.folded sha256=8a7e534ca5fb50686c256a5eca8882bd58e8023d6a8f497885e75eab08340673 tool=flamegraph.py 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="352" font-family="monospace" font-size="11">
+<text id="title" x="4" y="12">bulk_4mib_1k req peer-gen (orientation only, profile=balanced, governor=powersave) (5931 samples)</text>
+<g><title>all (5931 samples, 100.00%)</title><rect x="0.0" y="336" width="1400.0" height="15" fill="hsl(47,76%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="348">all</text>
+</g>
+<g><title>[libc.so.6] (5931 samples, 100.00%)</title><rect x="0.0" y="320" width="1400.0" height="15" fill="hsl(27,89%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="332">[libc.so.6]</text>
+</g>
+<g><title>[libstdc++.so.6.0.36] (5931 samples, 100.00%)</title><rect x="0.0" y="304" width="1400.0" height="15" fill="hsl(25,86%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="316">[libstdc++.so.6.0.36]</text>
+</g>
+<g><title>peer::{anon}::runner::generate (5931 samples, 100.00%)</title><rect x="0.0" y="288" width="1400.0" height="15" fill="hsl(24,85%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="300">peer::{anon}::runner::generate</text>
+</g>
+<g><title>send_one (5931 samples, 100.00%)</title><rect x="0.0" y="272" width="1400.0" height="15" fill="hsl(18,81%,52%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="284">send_one</text>
+</g>
+<g><title>mdp::context::send (528 samples, 8.90%)</title><rect x="0.0" y="256" width="124.6" height="15" fill="hsl(34,88%,61%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="268">mdp::context::send</text>
+</g>
+<g><title>queue_one (528 samples, 8.90%)</title><rect x="0.0" y="240" width="124.6" height="15" fill="hsl(48,94%,59%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="252">queue_one</text>
+</g>
+<g><title>std::shared_ptr&lt;&gt;_std::make_shared&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="224" width="124.6" height="15" fill="hsl(39,75%,53%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="236">std::shared_ptr&lt;&gt;_</text>
+</g>
+<g><title>std::shared_ptr&lt;&gt;::shared_ptr&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="208" width="124.6" height="15" fill="hsl(44,83%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="220">std::shared_ptr&lt;&gt;:</text>
+</g>
+<g><title>std::__shared_ptr&lt;&gt;::__shared_ptr&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="192" width="124.6" height="15" fill="hsl(25,84%,64%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="204">std::__shared_ptr&lt;</text>
+</g>
+<g><title>std::__shared_count&lt;&gt;::__shared_count&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="176" width="124.6" height="15" fill="hsl(43,80%,58%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="188">std::__shared_coun</text>
+</g>
+<g><title>std::_Sp_counted_ptr_inplace&lt;&gt;::_Sp_counted_ptr_inplace&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="160" width="124.6" height="15" fill="hsl(31,73%,52%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="172">std::_Sp_counted_p</text>
+</g>
+<g><title>void_std::allocator_traits&lt;&gt;::construct&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="144" width="124.6" height="15" fill="hsl(14,91%,58%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="156">void_std::allocato</text>
+</g>
+<g><title>void_std::_Construct&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="128" width="124.6" height="15" fill="hsl(35,82%,58%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="140">void_std::_Constru</text>
+</g>
+<g><title>mdp::buffer::buffer (528 samples, 8.90%)</title><rect x="0.0" y="112" width="124.6" height="15" fill="hsl(48,94%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="124">mdp::buffer::buffe</text>
+</g>
+<g><title>std::byte*_std::copy&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="96" width="124.6" height="15" fill="hsl(17,80%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="108">std::byte*_std::co</text>
+</g>
+<g><title>std::byte*_std::__copy_move_a&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="80" width="124.6" height="15" fill="hsl(26,72%,54%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="92">std::byte*_std::__</text>
+</g>
+<g><title>std::byte*_std::__copy_move_a1&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="64" width="124.6" height="15" fill="hsl(49,75%,52%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="76">std::byte*_std::__</text>
+</g>
+<g><title>std::byte*_std::__copy_move_a2&lt;&gt; (528 samples, 8.90%)</title><rect x="0.0" y="48" width="124.6" height="15" fill="hsl(16,90%,62%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="60">std::byte*_std::__</text>
+</g>
+<g><title>[libc.so.6] (528 samples, 8.90%)</title><rect x="0.0" y="32" width="124.6" height="15" fill="hsl(27,89%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="44">[libc.so.6]</text>
+</g>
+<g><title>peer::payload::build (5403 samples, 91.10%)</title><rect x="124.6" y="256" width="1275.4" height="15" fill="hsl(32,89%,61%)" stroke="white" stroke-width="0.3"/>
+<text x="126.6" y="268">peer::payload::build</text>
+</g>
+<g><title>peer::payload::crc32 (3076 samples, 51.86%)</title><rect x="124.6" y="240" width="726.1" height="15" fill="hsl(29,91%,52%)" stroke="white" stroke-width="0.3"/>
+<text x="126.6" y="252">peer::payload::crc32</text>
+</g>
+<g><title>write_fill (2324 samples, 39.18%)</title><rect x="851.4" y="240" width="548.6" height="15" fill="hsl(17,72%,52%)" stroke="white" stroke-width="0.3"/>
+<text x="853.4" y="252">write_fill</text>
+</g>
+<g><title>fill_word (1141 samples, 19.24%)</title><rect x="851.4" y="224" width="269.3" height="15" fill="hsl(25,82%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="853.4" y="236">fill_word</text>
+</g>
+<g><title>mix (1141 samples, 19.24%)</title><rect x="851.4" y="208" width="269.3" height="15" fill="hsl(27,73%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="853.4" y="220">mix</text>
+</g>
+<g><title>put64 (1169 samples, 19.71%)</title><rect x="1120.8" y="224" width="275.9" height="15" fill="hsl(26,83%,53%)" stroke="white" stroke-width="0.3"/>
+<text x="1122.8" y="236">put64</text>
+</g>
+</svg>

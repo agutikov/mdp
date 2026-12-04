@@ -1,0 +1,40 @@
+<!-- mdp-flamegraph source=resp-peer-rx.folded sha256=3adba70193a2616906e1180f66d4aed5fc72fbe8be5c96d0a72242fd167eaa82 tool=flamegraph.py 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="192" font-family="monospace" font-size="11">
+<text id="title" x="4" y="12">bulk_1mib_8k resp peer-rx (orientation only, profile=balanced, governor=powersave) (5357 samples)</text>
+<g><title>all (5357 samples, 100.00%)</title><rect x="0.0" y="176" width="1400.0" height="15" fill="hsl(47,76%,60%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="188">all</text>
+</g>
+<g><title>[libc.so.6] (5357 samples, 100.00%)</title><rect x="0.0" y="160" width="1400.0" height="15" fill="hsl(27,89%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="172">[libc.so.6]</text>
+</g>
+<g><title>[libstdc++.so.6.0.36] (5357 samples, 100.00%)</title><rect x="0.0" y="144" width="1400.0" height="15" fill="hsl(25,86%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="156">[libstdc++.so.6.0.36]</text>
+</g>
+<g><title>peer::{anon}::runner::receive_loop (5357 samples, 100.00%)</title><rect x="0.0" y="128" width="1400.0" height="15" fill="hsl(34,86%,57%)" stroke="white" stroke-width="0.3"/>
+<text x="2.0" y="140">peer::{anon}::runner::receive_loop</text>
+</g>
+<g><title>on_message (5352 samples, 99.91%)</title><rect x="0.8" y="112" width="1398.7" height="15" fill="hsl(24,80%,62%)" stroke="white" stroke-width="0.3"/>
+<text x="2.8" y="124">on_message</text>
+</g>
+<g><title>peer::verifier::check (5352 samples, 99.91%)</title><rect x="0.8" y="96" width="1398.7" height="15" fill="hsl(20,94%,55%)" stroke="white" stroke-width="0.3"/>
+<text x="2.8" y="108">peer::verifier::check</text>
+</g>
+<g><title>peer::payload::check (5352 samples, 99.91%)</title><rect x="0.8" y="80" width="1398.7" height="15" fill="hsl(24,74%,57%)" stroke="white" stroke-width="0.3"/>
+<text x="2.8" y="92">peer::payload::check</text>
+</g>
+<g><title>fill_ok (2010 samples, 37.52%)</title><rect x="0.8" y="64" width="525.3" height="15" fill="hsl(19,78%,54%)" stroke="white" stroke-width="0.3"/>
+<text x="2.8" y="76">fill_ok</text>
+</g>
+<g><title>fill_word (881 samples, 16.45%)</title><rect x="0.8" y="48" width="230.2" height="15" fill="hsl(25,82%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="2.8" y="60">fill_word</text>
+</g>
+<g><title>mix (881 samples, 16.45%)</title><rect x="0.8" y="32" width="230.2" height="15" fill="hsl(27,73%,63%)" stroke="white" stroke-width="0.3"/>
+<text x="2.8" y="44">mix</text>
+</g>
+<g><title>get64 (904 samples, 16.88%)</title><rect x="231.0" y="48" width="236.3" height="15" fill="hsl(23,72%,56%)" stroke="white" stroke-width="0.3"/>
+<text x="233.0" y="60">get64</text>
+</g>
+<g><title>peer::payload::crc32 (3342 samples, 62.39%)</title><rect x="526.1" y="64" width="873.4" height="15" fill="hsl(29,91%,52%)" stroke="white" stroke-width="0.3"/>
+<text x="528.1" y="76">peer::payload::crc32</text>
+</g>
+</svg>
