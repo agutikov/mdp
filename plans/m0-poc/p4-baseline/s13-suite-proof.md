@@ -29,3 +29,13 @@ way P4 is retaken.
 ## Sweeps after the last edit
 
 The proof run is the sweep; the gate if tooling changed.
+
+## Amendment (the owner runs the full suite)
+
+The owner said "finish S13 and S14, then I will run the suite", and takes the one full run of the suite by hand (O-120). The stage therefore closed without it. What moved to the owner's run: work item 2 (the
+one unattended run), item 3 (`compare` of its data with the committed `results/`, point by point, with the BL checklist) and the exit criterion "the suite's report is committed in `results/`" (it is kept in `results/suite/<name>/`,
+never among the manual baseline's files). What the stage did instead is [suite-proof.md](suite-proof.md): the state of the host (item 1), the smoke profile from nothing to the report in a new data directory with the idempotence items
+(item 5: `report --check`, a second `run` that does nothing, a resume after a kill that takes only the missing items), the coverage without the long run (item 4: `check` on a partial directory, the manifest against every sweep
+and every BL row, the not-run list), and the owner's procedure. Tooling defects found on the way: [F-049](../findings/F-049-suite-run-in-results.md), [F-050](../findings/F-050-suite-report-links.md), both fixed. Smoke numbers are
+`SMOKE: not results` and are never compared with the manual baseline.
+

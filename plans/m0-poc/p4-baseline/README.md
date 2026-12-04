@@ -27,7 +27,7 @@ describe, they do not fix (R-9).
 | [S10 Suite design](s10-suite-design.md) | R-27: inventory of everything S1-S9 measured; one entry point `./run_benchmarks.sh` (`preflight`, `plan`, `run`, `report`, `check`, `compare`); manifest, data layout, resume, generated versus curated report. | [Design](suite-design.md), [inventory](suite-inventory.md), `tools/bench/suite.toml` |
 | [S11 Suite collection](s11-suite-collection.md) | `tools/bench/suite.py run`: every item sequentially, data in files, profile jobs scripted, coverage against the sweep table in the gate. | Collection phase |
 | [S12 Suite processing](s12-suite-processing.md) | `report`: eligibility, noise, tables, plots, crossovers, hypotheses evidence, bottleneck ranking, anomaly flags, annotations; deterministic. | The generated P4 report |
-| [S13 Suite proof](s13-suite-proof.md) | One unattended run of everything on the frozen baseline build; agreement with the manual results inside the noise bound. | Proof page, report in `results/` |
+| [S13 Suite proof](s13-suite-proof.md) | The suite proved without its long run (smoke end to end, resume, coverage) and the owner's procedure for the full run; the full run and its agreement with the manual results are the owner's (O-120). | [Proof page](suite-proof.md) |
 | [S14 Suite close](s14-suite-close.md) | Guide, gate, hand-off to P5 and P6. | `tools/bench/README.md` |
 
 S10-S14 (R-27, the owner's word: "after p4 we have a complete benchmark suite with single start point ... the

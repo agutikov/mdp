@@ -4,7 +4,7 @@
 
 `tools/bench/suite_inventory.py --check` (a generator of the gate) walks every file of `results/` outside `results/profiles/` and wants a producer for it: the table of a
 sweep or an `[[artifact]]` of the manifest. A suite run is kept in `results/` as a folder of its own (the report of a data directory, its `suite.json` and `preflight.txt`: the
-owner's step after a full run, `suite-proof.md` of the baseline phase); every file of it, some 65 for a smoke run and more for a full one, is reported as "no producer", so the
+owner's step after a full run, [suite-proof.md](../p4-baseline/suite-proof.md)); every file of it, some 65 for a smoke run and more for a full one, is reported as "no producer", so the
 first commit of a suite run to `results/` turns the gate red. No number is wrong; the check read a folder of runs as the manual baseline's report.
 
 ```
