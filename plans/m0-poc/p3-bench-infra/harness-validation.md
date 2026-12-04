@@ -29,14 +29,14 @@ stand-in peer (an escaped process is reported by the observer and flagged `place
 | 4 warm-up | removal changes the number only when the system is not in steady state | **pass** (the ramp seen without warm-up, 6406 against a known 6422 req/s) | below |
 | 5 repro | two invocations agree within the stated spread: an iops sweep and a loss row; noise floor | **agree in the take below (8 of 8 points by `run.py --compare`); one point failed in an earlier take (16.9 % against 10 %) and its nine repeats range 21 %** (F-022: the system's noise, not the harness's); the `unoptimized` iops rows are left out of the report by F-021 | below |
 
-**Found on the way** (filed first, each with a witness in `tools/witnesses/`): [F-019](findings/F-019-shim-duration-unit.md) every
+**Found on the way** (filed first, each with a witness in `tools/witnesses/`): [F-019](../findings/F-019-shim-duration-unit.md) every
 sweep with the loss shim failed at the start of each run (the plan passed `--duration 34s`, the shim reads seconds): **fixed**, the
-plans' shim command lines are now read by the shim's own parser in the gate; [F-020](findings/F-020-shim-overrun-raw-udp.md) the raw
+plans' shim command lines are now read by the shim's own parser in the gate; [F-020](../findings/F-020-shim-overrun-raw-udp.md) the raw
 UDP rows of `loss_wide_shim` fail by timeout (an unpaced sender overruns the Python shim): open, owner (O-090);
-[F-021](findings/F-021-oneway-flood-memory.md) the receiver of a one-way 64 B flood failed `bounded_memory` after about 4 s, so the
+[F-021](../findings/F-021-oneway-flood-memory.md) the receiver of a one-way 64 B flood failed `bounded_memory` after about 4 s, so the
 `unoptimized` rows of the iops sweeps were complete but left out of every median: **fixed** afterwards (the verdict's bound did not
 know the library's confirmation entries, O-092, O-094); the tables below were taken before the fix;
-[F-022](findings/F-022-oneway-library-noise.md) the noisy point: open, understood in part (O-093).
+[F-022](../findings/F-022-oneway-library-noise.md) the noisy point: open, understood in part (O-093).
 
 ## 1. Calibration with a responder of known cost
 

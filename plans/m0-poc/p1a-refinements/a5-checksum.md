@@ -47,7 +47,7 @@ matches; F-009 disposition updated.
 Done. Analysis and measurements: [../open_questions/checksum.md](../open_questions/checksum.md);
 microbenchmark `tools/bench_checksum/` (output `result.txt`, governor `powersave`
 stated beside the numbers). Default applied and recorded as
-[Q-009](../../../decisions/Q-009-checksum.md), **pending owner review**: CRC-32C
+[Q-009](../../decisions/Q-009-checksum.md), **pending owner review**: CRC-32C
 (instruction where present, portable fallback with the same result), header
 field, off by default, coverage header-without-field plus payload; `checksum=crc32`
 is replaced by `crc32c`. Wire change in `../p1-refactor/wire-changes.md`; F-009
