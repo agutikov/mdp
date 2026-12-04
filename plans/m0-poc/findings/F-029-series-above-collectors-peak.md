@@ -26,3 +26,5 @@ of 2 % and a page was chosen for processes of tens of megabytes at rest. Not cha
 may assume about the collectors' last look (ledger).
 
 **Seen again in P4-S3:** one repeat of the stage's sweeps (`msgsize_iops`, library, 256 B, repeat 5: the series reads 13295616 bytes resident, the collectors' peak is 13025280, 2.1 %) ended `failed` with the same message; the runner took it again when invoked again and the second take completed.
+
+**Seen again in P4-S6:** `peers_iops`, the library, 64 senders (65 processes, each with its own series and collector): 5 of 5 repeats of the first take ended `failed` with this message (the series 2 to 22 % above the peak in one or two of the senders) and 2 of 5 of the retake; at 32 senders 1 of 5; none at 16 and below. The chance that one of the processes is read above its peak grows with their number. The point's median rests on the repeats that completed.

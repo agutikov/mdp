@@ -1,0 +1,1 @@
+32 senders: sources: 32; jain index below 0.8: yes; kernel drops above a tenth of the messages sent: yes
