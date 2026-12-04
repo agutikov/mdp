@@ -27,3 +27,6 @@ ECONNREFUSED/EAGAIN are not reachable on this socket: sending to a closed
 loopback port reports nothing (unconnected UDP socket without error queue), so
 the sender simply keeps sending at full rate. The unbounded retry stays a
 reading of the code. Kind: performance.
+
+**P4-S8.** The sleep is the only one in the library's threads (`sender.cc`). It is the round trip floor of the request/response loop: 782 requests/s at 1 open with every library thread 0.03 busy, and with the sleep set to 20 microseconds in a scratch copy 6540 requests/s at 1 open and 2.4 times at 64 open (33.9 to 81.8 thousand); none one-way, -9 % at 1024 open
+(orientation only, profile `balanced`; [bottlenecks.md](../p4-baseline/bottlenecks.md) B-1, `results/profiles/reqresp_open1/`).

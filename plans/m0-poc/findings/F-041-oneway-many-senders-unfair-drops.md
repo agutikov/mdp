@@ -13,3 +13,5 @@ $ tools/witnesses/F-041/run.sh
 ```
 
 **What is not known.** Why the receiver's two threads, below 0.7 busy, do not take more; whether it is a lock, the wake-ups or the socket buffer (4 MiB granted of 16 MiB asked); the closed loop has no flow control (protocol-goals W-7). Not examined here.
+
+**P4-S8.** With 16 senders the receiver's send thread (`mdp-send`) is the busiest library thread (0.68) and 95.7 % of its samples are `std::set`/`std::map` operations in `receiver_window::poll`: 3.14 microseconds of CPU per message against 1.93 with one sender, 7.6 confirmation entries again per message (F-046); `rx_queue_full` 0.34 million of 4.4 million messages. The unequal shares are not examined. [bottlenecks.md](../p4-baseline/bottlenecks.md) B-4, `results/profiles/oneway_senders16/`.

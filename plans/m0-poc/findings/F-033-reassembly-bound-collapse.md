@@ -26,5 +26,8 @@ goodput of the 4 KiB point below a tenth of the 8 KiB point: yes
 per message window) and whether the retransmission storm is one mechanism (bound reached, blocks dropped, timers) or two; P4-S8.
 Related to W-14 (memory bounds for large messages) and W-7 (no flow control); not a requirement here.
 
+**P4-S8.** One mechanism: with the bound full of incomplete messages and the sender's window full of unconfirmed ones, the sender resends their blocks on the doubling timer and 87 % of the datagrams the receiver gets are dropped at the bound (`reassembly_bound_1mib`: 103 messages/s against 1.25 thousand with the 7 MiB bound,
+87 % of the sender's bytes resent, its `mdp-recv` idle, the generator waiting on the full window). The point is bistable (the 2 MiB point ran fast in the take of this stage). [bottlenecks.md](../p4-baseline/bottlenecks.md) B-5. Why 8 KiB blocks stay under the bound is not examined.
+
 **Consequence for P4.** The block-size sweeps pin `max_message_size` at 7 MiB (the most a 1 KiB block allows is 7.8 MiB). A
 configuration with a bound close to the working set is a way to a collapse that the library does not warn of.

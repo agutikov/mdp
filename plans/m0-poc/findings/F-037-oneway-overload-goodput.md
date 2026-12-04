@@ -19,3 +19,6 @@ over a tenth of the data datagrams sent again at overload: yes (at 100 %: no)
 **What is not known.** Whether the loss is the generator's busy retry taking CPU from the library's own threads (the generator is the peer's, `src/peer/`; the application of a real
 user waits on a full queue differently), or the library's: the retransmissions of messages whose confirmations were late (starved threads) are the likely second half. Nothing here tells which; the profile of the point
 (P4-S8) does. The request/response workload does not meet this: the open requests are capped (64), the queue never fills and the goodput at overload is 0.94 of the closed-loop rate.
+
+**P4-S8.** It is not the generator taking CPU from the library: on 8 CPUs the goodput is the same (`oneway_overload.cpus8`: 115 thousand messages/s against 129 on 4; 100 %: 268 thousand, nothing resent), and the library's threads are at most 0.29 busy. The generator spends 12 % of its samples in `sched_yield` and 25 % in the queue's mutex; 18 % of the bytes are resent. Whether the retries contend with the library's send thread
+for the peer's mutex is not tested (`perf lock`, root). [bottlenecks.md](../p4-baseline/bottlenecks.md) B-7.

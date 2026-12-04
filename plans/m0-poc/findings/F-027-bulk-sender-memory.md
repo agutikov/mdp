@@ -22,5 +22,8 @@ growth could be that queue, the allocator not returning freed blocks, or both. N
 P4-S8's. The bound of the verdict for `udp_mmsg` (which has no queue) says the verdict's allowance for a 4 MiB message deserves a
 look as well.
 
+**P4-S8.** The growth is the queue the generator fills, not a leak: `bulk_4mib_1k` holds 14.5 GiB at the requester (the harness's closed loop keeps 4096 messages open; the library bounds its queue by a count of messages) and `bulk_4mib_1k_window4` (`--outstanding 4`) holds 32 MiB at the same 133 messages/s
+(orientation only, profile `balanced`; [bottlenecks.md](../p4-baseline/bottlenecks.md) B-6, `results/profiles/bulk_4mib_1k/`). The allocator's share is not separated. The verdict's allowance for a 4 MiB message is not examined.
+
 **Consequence for P4.** No library number exists for 4 MiB messages in `msgsize_bulk` (every row ineligible, listed); the bulk
 class's noise bound (`results/noise.json`) rests on the 1 MiB points of the library and on the baselines.
