@@ -131,6 +131,10 @@ step "benchmark suite collection (tools/bench/suite.py, run_benchmarks.sh): the 
 bash -n run_benchmarks.sh
 python3 tests/bench/test_suite.py
 
+step "benchmark suite processing (tools/bench/suite.py report and compare, lib/suite_report*.py, the annotations): the report of a made-up data directory equals the committed golden and is the same in another place, --check fails on an edited table, page or extra file; the detectors on seeded defects (a bimodal point, an ineligible run, a flagged run, a point of another build, a drift between the reference points), the crossover with its interval, the label on every file, a directory with no label refused; stale notes (a moved number, a row gone, a section missing, a closed finding, none for a sweep that did not run, none for another build) and a number with no source row fail check; the ranking over made-up profile folders; compare (inside, outside, states, results folder, not a result set); then the annotations carry every interpretive paragraph of the stage pages that still exist"
+python3 tests/bench/test_suite_report.py
+python3 tools/bench/annotations_coverage.py --check >/dev/null
+
 step "release voice"
 tools/release_voice.sh
 

@@ -1,0 +1,5 @@
+sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,noise_bound_source,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
+cores_iops,cores,1,tcp_framed,unoptimized,1.4663059,no,4,class iops,0.0134796648,0.0159307271,range_over_median,5,5,orientation only
+cores_iops,cores,4,tcp_framed,unoptimized,1.50986397,no,4,class iops,0.027118775,0.0321212157,range_over_median,5,5,orientation only
+cores_iops,cores,1,udp_mmsg,unoptimized,2.20874594,no,4,class iops,0.0236534969,0.0159307271,range_over_median,5,5,orientation only
+cores_iops,cores,4,udp_mmsg,unoptimized,2.29418682,no,4,class iops,0.0172459061,0.0321212157,range_over_median,5,5,orientation only

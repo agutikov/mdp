@@ -9,7 +9,7 @@ the [inventory](suite-inventory.md) with the checks that hold the manifest again
 ([tools/selftest_suite_design.py](../../../tools/selftest_suite_design.py)). No measurement was taken and no runner code changed. S11 added the collection phase
 (`preflight`, `plan`, `run`, `check`: [tools/bench/suite.py](../../../tools/bench/suite.py), `tools/bench/lib/suite_host.py`, `suite_data.py`, `suite_select.py`; the entry
 [run_benchmarks.sh](../../../run_benchmarks.sh); the self-test [tests/bench/test_suite.py](../../../tests/bench/test_suite.py), a gate step), the runner's `--smoke` and `--read-back`
-and `profile.py --configs`; `report` and `compare` print that they are not written yet (exit 2) until S12.
+and `profile.py --configs`. S12 added the processing phase (`report`, `compare`, `all`: `tools/bench/lib/suite_report*.py`, the annotations `tools/bench/annotations/`, the self-test [tests/bench/test_suite_report.py](../../../tests/bench/test_suite_report.py), a gate step).
 
 ## 1. What the suite is
 
@@ -25,7 +25,7 @@ The suite never runs a root command and never changes the host (it prints the co
 
 ## 2. Entry point, subcommands, exit statuses
 
-`./run_benchmarks.sh [SUBCOMMAND] ...` is a one-line wrapper of `python3 tools/bench/suite.py` (like `./run_tests.sh`). With no subcommand: `preflight`, `run`, `report`, in that order, on a new data directory.
+`./run_benchmarks.sh [SUBCOMMAND] ...` is a one-line wrapper of `python3 tools/bench/suite.py` (like `./run_tests.sh`). With no subcommand: the usage (exit 2); `all` is `preflight`, `run`, `report`, in that order, on a new data directory.
 
 | Subcommand | Does | Reads | Writes | Exit status |
 | --- | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ larger point bound `noise.json` lists); the output names both labels, and a poin
 | `[[item]]` | the collection items, **in run order**. `kind`: `build`, `env` (read-only captures, each a shell command and a name), `validate` (one check of `validate.py`), `sweep` and `drift` (`runs`: sweep, runner `--only` tokens, `dir`, `tag`), `probe` (a tool whose output is a file), `profile` (`job`, `takes`, optional `name`, `cpus`, `short`). Common: `id`, `group` (`env`, `baseline`, `mdp-size`, `mdp-loss`, `mdp-load`, `mdp-scale`, `mdp-recovery`, `profile`), `stages`, `needs`, `sections`, `smoke`, `skip`, `note` |
 | `[[root_step]]` | what the owner runs as root, the ledger rows, what it enables; `needs` of an item names one |
 | `[[out]]` | what is not in the suite, why, the command by hand |
-| `[[derive]]` | the report phase: a reader or maker, its arguments (`{D}` `<DATA>/runs`, `{P}` `<DATA>/profiles`, `{N}` `<DATA>/noise`, `{R}` `<DATA>/report`), the sweeps it reads, the section it feeds, `new` for a reader S12 writes |
+| `[[derive]]` | the report phase: a reader or maker, its arguments (`{D}` `<DATA>/runs`, `{P}` `<DATA>/profiles`, `{N}` `<DATA>/noise`, `{R}` `<DATA>/report`), the sweeps it reads, the section it feeds, `new` for a reader not written yet |
 | `[[artifact]]` | files of `results/` that are not a sweep's table and what produces them |
 | `[[probe_pair]]` | a base job and its probe, the metric, the bottleneck id: the report ranks pairs by the measured ratio |
 | `[[hypothesis]]`, `[[section]]`, `[[bl]]`, `[rule.profile_selection]` | what the hypothesis tables and the report's sections read; the numbers of the baseline report whose command names no sweep; the profile rule |
@@ -112,7 +112,7 @@ The host of the examples is canned state (mains power, profile `balanced`, gover
 
 <!-- generated:begin plan-example -->
 ```
-suite p4-baseline  manifest c4c1a810086d  profile full
+suite p4-baseline  manifest e81e0201b2a8  profile full
 label: orientation only, profile=balanced, governor=powersave
 
 no  item                           group     count     would                                            leaves (under <DATA>)
@@ -138,7 +138,7 @@ root commands that would turn the skipped items on (the suite never runs them):
 
 <!-- generated:begin plan-smoke-example -->
 ```
-suite p4-baseline  manifest c4c1a810086d  profile smoke
+suite p4-baseline  manifest e81e0201b2a8  profile smoke
 label: orientation only, profile=balanced, governor=powersave
 
 no   item                group     count        would                 leaves (under <DATA>)
@@ -172,7 +172,7 @@ no   item                group     count        would                 leaves (un
 
 <!-- generated:begin check-example -->
 ```
-check runs/suite-unoptimized-5ad1091fd181-1  manifest c4c1a810086d (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
+check runs/suite-unoptimized-5ad1091fd181-1  manifest e81e0201b2a8 (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
 
 item                           outcome                                          runs
 reqresp_loss                   ran                                              20

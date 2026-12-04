@@ -1,0 +1,91 @@
+{
+ "class": "iops",
+ "kind": "throughput",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     1.0,
+     295552.083,
+     294707.453,
+     298691.396,
+     "1"
+    ],
+    [
+     4.0,
+     601186.558,
+     594682.106,
+     610985.549,
+     "4"
+    ]
+   ]
+  },
+  {
+   "color": "#f2a600",
+   "dash": "solid",
+   "label": "udp_mmsg",
+   "marker": "v",
+   "points": [
+    [
+     1.0,
+     445200.05,
+     441073.685,
+     451604.223,
+     "1"
+    ],
+    [
+     4.0,
+     913482.475,
+     900557.692,
+     916311.525,
+     "4"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     1.0,
+     201562.363,
+     199792.787,
+     203003.822,
+     "1"
+    ],
+    [
+     4.0,
+     398172.663,
+     392361.007,
+     405150.797,
+     "4"
+    ]
+   ]
+  }
+ ],
+ "sweep": "cores_iops",
+ "title": "throughput vs cores",
+ "xlabel": "CPUs",
+ "xscale": "linear",
+ "xticks": [
+  [
+   1.0,
+   "1"
+  ],
+  [
+   4.0,
+   "4"
+  ]
+ ],
+ "ylabel": "messages per second",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

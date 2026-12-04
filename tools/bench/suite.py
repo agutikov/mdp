@@ -10,7 +10,12 @@
   run --resume DATA     go on in a directory: finished items are skipped, failed ones retried, `not run (environment not confirmed)` ones
                         read again; refused (exit 2) when the commit, the manifest, the profile or the variants differ from the directory's
   check DATA            every item has data or an explicit outcome: no silent gap (exit 0 ok, 1 a problem, 2 not a data directory)
-  report, compare       the processing phase and the comparison of two result sets: not written yet
+  report DATA [--out DIR] [--check]
+                        the processing phase: `check` first (its verdict heads the report), the noise bound, the tables and plots, the readers, the annotations;
+                        writes <DATA>/report/ from the directory only; --check makes it again and compares byte for byte (exit 1 when different)
+  compare A B [--out FILE] [--across-states]
+                        two result sets (a data directory with a report, or a committed results/ folder) point by point against the noise bound
+  all                   preflight, run and report, in that order, in one new data directory (the options of run)
 
 run options: --profile full|smoke (smoke: the items that have a `smoke` entry, the runner's --smoke override, never results), --variants A,B,
 --group G,.., --item ID,.., --label NAME (the build under test; default unoptimized), --peer/--bench-dir/--build-dir/--original-peer (the
@@ -33,13 +38,13 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lib import hostenv, runner, store, suite_data, suite_host, suite_manifest as sm, suite_select  # noqa: E402
+from lib import suite_report_build as rb, suite_report_compare as rc_  # noqa: E402
 import run as run_tool  # noqa: E402
 
 ROOT = sm.ROOT
 PY = sys.executable
 SET_ASIDE_FLAGS = ("noisy_neighbour", "dirty_tree", "environment_changed")
 CAPTURE_TIMEOUT = 120
-NOT_WRITTEN = "%s: not written yet (the report phase is a later stage); the collected data is in the data directory"
 
 
 # ----------------------------------------------------------------------------------------------------------------------- arguments
@@ -84,9 +89,26 @@ def parser():
     p.add_argument("--complete", action="store_true")
     p.add_argument("--group")
     p.add_argument("--manifest", default=sm.MANIFEST, help=argparse.SUPPRESS)
-    for name in ("report", "compare"):
-        p = sub.add_parser(name)
-        p.add_argument("rest", nargs="*")
+    p.add_argument("--annotations", help="a directory of annotations instead of tools/bench/annotations")
+    p = sub.add_parser("report")
+    p.add_argument("data")
+    p.add_argument("--out", help="where the report goes (default <DATA>/report)")
+    p.add_argument("--check", action="store_true", help="write nothing: make the report again and compare it, byte for byte, with what is there")
+    p.add_argument("--annotations", help="a directory of annotations instead of tools/bench/annotations (another build has its own notes)")
+    p.add_argument("--noise", metavar="FILE", help="a noise bound to use as given, for a directory that has no takes B and C (the report says it was not derived)")
+    p.add_argument("--manifest", default=sm.MANIFEST, help=argparse.SUPPRESS)
+    p = sub.add_parser("compare")
+    p.add_argument("a")
+    p.add_argument("b")
+    p.add_argument("--out", metavar="FILE", help="write the comparison here (default: standard output)")
+    p.add_argument("--across-states", action="store_true", help="also compare points taken in different power states (marked), instead of leaving them out")
+    p = sub.add_parser("all")
+    add_host_args(p)
+    p.add_argument("--allow-dirty", action="store_true")
+    p.add_argument("--redo")
+    p.add_argument("--include-skipped")
+    p.add_argument("--reference")
+    p.add_argument("--resume", metavar="DATA", help=argparse.SUPPRESS)
     return ap
 
 
@@ -647,6 +669,7 @@ def cmd_run(a):
             return 2
         data = suite_data.Data(suite_data.next_dir(a.out_root, a.label, git["commit"], bool(git["dirty"]), a.profile == "smoke"))
         tools, extra = tools_of(a), runner_args_of(a)
+    a.data_path = data.path
     selected = [i for i in sm.select(m, csv(a.group), csv(a.item)) if a.profile != "smoke" or "smoke" in i]
     runs_dir = data.p("runs")
     state, details, info = host_state(m, selected, a, runs_dir, extra, tools, git)
@@ -719,6 +742,7 @@ def cmd_check(a):
                 extra.append("MANIFEST manifest.toml of the directory is not the manifest its state file names")
     files = suite_data.files_for_check(eff, doc, data.path)
     groups = csv(a.group)
+    extra += annotation_problems(data, m, a.annotations)
     if a.complete:
         for i in (sm.select(eff, groups) if groups else eff.items):
             st = doc["items"].get(i["id"], {})
@@ -729,16 +753,90 @@ def cmd_check(a):
     return rc
 
 
+def annotation_problems(data, m, ann_dir=None):
+    """The `ANNOTATION` and `SOURCE` problems of a directory: a stale note, a number of the report with no source row (the annotations are read as the report reads them;
+    the noise bound they default to is derived from the directory's takes in a scratch folder)."""
+    import shutil
+    b = rb.Build(data.path, m, ann_dir)
+    tmp = rb.tempfile.mkdtemp(prefix="suite-check-")
+    try:
+        b._rep = tmp
+        b.make_noise(tmp)
+        b.make_notes()
+        out = list(b.ann_problems)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if os.path.isdir(data.p("report")):
+        out += rb.source_problems(data.p("report"))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------------------ report
+
+def cmd_report(a):
+    import shutil
+    data = suite_data.Data(a.data)
+    try:
+        data.load()
+    except suite_data.NotAData as e:
+        print("suite: %s" % e, file=sys.stderr)
+        return 2
+    m = load_manifest(a.manifest)
+    if m is None:
+        return 2
+    if not data.doc.get("label"):
+        print("suite: %s records no label (the host state its numbers are taken in: `orientation only, profile=..., governor=...` or `results`): no number can be labelled, "
+              "so there is no report; take the directory again" % data.p("suite.json"), file=sys.stderr)
+        return 2
+    if a.noise and not os.path.isfile(a.noise):
+        print("suite: --noise %s is not a file" % a.noise, file=sys.stderr)
+        return 2
+    out = os.path.abspath(a.out) if a.out else data.p("report")
+    b, tmp = rb.build_into(data.path, m, a.annotations, a.noise)
+    try:
+        if a.check:
+            bad = rb.compare_report(b, out, tmp)
+            for line in bad:
+                print("report: %s" % line, file=sys.stderr)
+            print("report: %s (%d files)" % ("differs" if bad else "ok", len(b.files)))
+            return 1 if bad else 0
+        rb.write_report(b, out)
+        text, rc = b.check_text()
+        print("report: wrote %d files under %s" % (len(b.files), out))
+        print("check of the data directory: %s%s" % ("FAIL" if rc else "ok", "" if not rc else " (the report says why: report.md, section state)"))
+        for kind, why in b.problems:
+            print("report: %s: %s" % (kind, why), file=sys.stderr)
+        return 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def cmd_compare(a):
+    return rc_.main(a.a, a.b, a.out, a.across_states)
+
+
+def cmd_all(a):
+    """preflight, run and report in one new data directory."""
+    a.data = None
+    rc = cmd_preflight(a)
+    if rc != 0:
+        return rc
+    rc = cmd_run(a)
+    data = getattr(a, "data_path", None)
+    if rc in (0, 1) and data:
+        ra = argparse.Namespace(data=data, out=None, check=False, annotations=None, noise=None, manifest=a.manifest)
+        rr = cmd_report(ra)
+        return rc or rr
+    return rc
+
+
 def main(argv=None):
     ap = parser()
     a = ap.parse_args(argv)
     if a.cmd is None:
         ap.print_usage(sys.stderr)
         return 2
-    if a.cmd in ("report", "compare"):
-        print(NOT_WRITTEN % a.cmd, file=sys.stderr)
-        return 2
-    return {"preflight": cmd_preflight, "plan": cmd_plan, "run": cmd_run, "check": cmd_check}[a.cmd](a)
+    return {"preflight": cmd_preflight, "plan": cmd_plan, "run": cmd_run, "check": cmd_check, "report": cmd_report, "compare": cmd_compare, "all": cmd_all}[a.cmd](a)
 
 
 if __name__ == "__main__":

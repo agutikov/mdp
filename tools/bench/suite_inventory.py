@@ -324,7 +324,7 @@ def inventory_text(m):
     lines += ["", "## Out of the suite", ""]
     lines += md_table(("id", "stage", "why", "command by hand"), [("`%s`" % o["id"], ", ".join(o.get("stages", [])) or "-", o["reason"], "`%s`" % o["command"] if o["command"] not in ("none", "not tested") else o["command"]) for o in m.outs])
     lines += ["", "## Derived tables and readers (report phase)", "",
-              "`{D}` is `<DATA>/runs`, `{P}` `<DATA>/profiles`, `{N}` `<DATA>/noise`, `{R}` `<DATA>/report`. A reader marked *new* is written by the processing stage.", ""]
+              "`{D}` is `<DATA>/runs`, `{P}` `<DATA>/profiles`, `{N}` `<DATA>/noise`, `{R}` `<DATA>/report`. A reader that is not written yet is marked *new*.", ""]
     lines += md_table(("id", "stage", "reader and arguments", "sweeps", "report sections"),
                       [("`%s`" % d["id"], ", ".join(d.get("stages", [])) or "-", "`%s %s`%s" % (d["reader"], " ".join(d["args"]), " (*new*)" if d.get("new") else ""),
                         ", ".join(d["sweeps"]) or "-", ", ".join(d.get("sections", []))) for d in m.derives])

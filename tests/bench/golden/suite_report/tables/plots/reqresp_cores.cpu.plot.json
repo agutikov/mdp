@@ -1,0 +1,91 @@
+{
+ "class": "reqresp",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     1.0,
+     12115.13742555322,
+     11773.914516521794,
+     12232.763012431078,
+     "1"
+    ],
+    [
+     4.0,
+     11974.668394187078,
+     11894.119961137503,
+     12234.260517319466,
+     "4"
+    ]
+   ]
+  },
+  {
+   "color": "#f2a600",
+   "dash": "solid",
+   "label": "udp_mmsg",
+   "marker": "v",
+   "points": [
+    [
+     1.0,
+     11990.149502921757,
+     11858.0987779935,
+     12192.149208414661,
+     "1"
+    ],
+    [
+     4.0,
+     12135.503798004838,
+     11989.455922200616,
+     12144.39651648954,
+     "4"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     1.0,
+     11837.491826268624,
+     11772.983270525012,
+     12229.67958896156,
+     "1"
+    ],
+    [
+     4.0,
+     12094.175821242268,
+     11867.05943554274,
+     12133.947625213525,
+     "4"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_cores",
+ "title": "CPU per request vs cores",
+ "xlabel": "CPUs",
+ "xscale": "linear",
+ "xticks": [
+  [
+   1.0,
+   "1"
+  ],
+  [
+   4.0,
+   "4"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per request",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

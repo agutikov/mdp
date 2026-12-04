@@ -1,0 +1,43 @@
+# Notes of the suite fixture (tests/bench/make_suite_fixture.py): made-up words held to made-up numbers.
+
+reference = "5ad1091fd181949ea313d01b187d5c60195a03c4"
+
+[[note]]
+id = "reading"
+section = "primary"
+text = '''
+The library is behind framed TCP at 1 to 64 open requests and ahead of it at 256. This paragraph is a stand-in for the curated reading of a page.
+'''
+
+[[note]]
+id = "udp-at-16"
+row = "reqresp_outstanding_mtu9000/udp_mmsg/16"
+metric = "primary_median"
+written_against = 86750.094
+text = "The datagram baseline reaches 87 thousand requests per second at 16 open."
+
+[[note]]
+id = "tcp-ratio-at-256"
+row = "reqresp_outstanding_mtu9000/tcp_framed/256"
+metric = "ratio"
+written_against = 0.72546503
+text = "Framed TCP is at 0.73 of the library with 256 open."
+
+[[note]]
+id = "cores-reading"
+section = "scale"
+sweeps = ["reqresp_cores"]
+text = "One responder with 4 CPUs: the library is at 143 thousand requests per second."
+
+[[note]]
+id = "loss-reading"
+section = "loss"
+sweeps = ["reqresp_loss"]
+text = "This note depends on a sweep that did not run in the fixture: it is neither shown nor checked."
+
+[[note]]
+id = "loss-row"
+row = "reqresp_loss/unoptimized/1"
+metric = "primary_median"
+written_against = 1.0
+text = "A row of a sweep that did not run: neither shown nor checked."

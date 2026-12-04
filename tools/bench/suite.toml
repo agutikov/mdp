@@ -1180,7 +1180,7 @@ note = "the committed tables of results/ (a page, csv, runs csv and compare csv 
 [[derive]]
 id = "noise-bound"
 reader = "tools/bench/noise.py"
-args = ["{D}", "--sweeps", "msgsize_iops,msgsize_bulk,cores_iops,reqresp_cores", "{N}/take-b", "--confirm", "{N}/take-c", "--out", "{R}/noise.json"]
+args = ["{D}", "{N}/take-b", "--sweeps", "msgsize_iops,msgsize_bulk,cores_iops,reqresp_cores", "--confirm", "{N}/take-c", "--out", "{R}/noise.json"]
 sweeps = ["msgsize_iops", "msgsize_bulk", "cores_iops", "reqresp_cores"]
 stages = ["S1"]
 sections = ["noise"]
@@ -1374,7 +1374,6 @@ sections = ["profiles"]
 [[derive]]
 id = "bottleneck-ranking"
 reader = "tools/bench/lib/suite_report.py"
-new = "S12"
 args = ["ranking", "{P}"]
 sweeps = []
 stages = ["S8"]
@@ -1384,7 +1383,6 @@ note = "the ranking rule of the bottleneck list as code: each probe pair's measu
 [[derive]]
 id = "drift-guard"
 reader = "tools/bench/lib/suite_report.py"
-new = "S12"
 args = ["drift", "{DATA}/drift/start", "{DATA}/drift/end"]
 sweeps = ["msgsize_iops"]
 stages = []
@@ -1394,7 +1392,6 @@ note = "median of each reference point at the end against the start, in the nois
 [[derive]]
 id = "anomaly-flags"
 reader = "tools/bench/lib/suite_report.py"
-new = "S12"
 args = ["flags", "{D}"]
 sweeps = []
 stages = []
@@ -1404,7 +1401,6 @@ note = "bimodal points, spread above the bound, ineligible or failed runs, point
 [[derive]]
 id = "hypotheses"
 reader = "tools/bench/lib/suite_report.py"
-new = "S12"
 args = ["hypotheses", "{D}"]
 sweeps = []
 stages = ["S9"]
@@ -1413,7 +1409,6 @@ sections = ["hypotheses"]
 [[derive]]
 id = "crossovers"
 reader = "tools/bench/lib/suite_report.py"
-new = "S12"
 args = ["crossovers", "{D}"]
 sweeps = ["msgsize_iops", "reqresp_outstanding_mtu9000", "reqresp_size", "reqresp_incast", "msgsize_bulk", "msgsize_bulk_8k"]
 stages = ["S2", "S3", "S6"]

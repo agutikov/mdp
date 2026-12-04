@@ -1,0 +1,9 @@
+sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,noise_bound_source,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
+reqresp_outstanding_mtu9000,outstanding,1,tcp_framed,unoptimized,5.19769806,no,4,class reqresp,0.0274514814,0.0317714998,range_over_median,5,5,orientation only
+reqresp_outstanding_mtu9000,outstanding,16,tcp_framed,unoptimized,2.0475693,no,4,class reqresp,0.410366511,0.0193086893,range_over_median,6,4,orientation only
+reqresp_outstanding_mtu9000,outstanding,64,tcp_framed,unoptimized,1.06024163,no,4,class reqresp,0.0310502853,0.0268670977,range_over_median,5,5,orientation only
+reqresp_outstanding_mtu9000,outstanding,256,tcp_framed,unoptimized,0.72546503,no,4,class reqresp,0.0379393738,0.0237327232,range_over_median,5,5,orientation only
+reqresp_outstanding_mtu9000,outstanding,1,udp_mmsg,unoptimized,5.49515546,no,4,class reqresp,0.0303922835,0.0317714998,range_over_median,5,5,orientation only
+reqresp_outstanding_mtu9000,outstanding,16,udp_mmsg,unoptimized,2.56541396,no,4,class reqresp,0.0324087949,0.0193086893,range_over_median,5,4,orientation only
+reqresp_outstanding_mtu9000,outstanding,64,udp_mmsg,unoptimized,1.42184551,no,4,class reqresp,0.0299730762,0.0268670977,range_over_median,4,5,orientation only
+reqresp_outstanding_mtu9000,outstanding,256,udp_mmsg,unoptimized,0.962321219,yes,4,class reqresp,0.036153059,0.0237327232,range_over_median,5,5,orientation only

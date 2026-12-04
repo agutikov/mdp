@@ -1,0 +1,91 @@
+{
+ "class": "iops",
+ "kind": "throughput",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     480916.694,
+     471544.342,
+     483463.679,
+     "1KiB"
+    ],
+    [
+     1.0,
+     595403.564,
+     591462.122,
+     611430.123,
+     "64B"
+    ]
+   ]
+  },
+  {
+   "color": "#f2a600",
+   "dash": "solid",
+   "label": "udp_mmsg",
+   "marker": "v",
+   "points": [
+    [
+     0.0,
+     717641.937,
+     706729.169,
+     733829.036,
+     "1KiB"
+    ],
+    [
+     1.0,
+     900907.074,
+     890787.474,
+     910597.661,
+     "64B"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     319033.846,
+     314494.149,
+     321631.145,
+     "1KiB"
+    ],
+    [
+     1.0,
+     397181.324,
+     392599.931,
+     402414.952,
+     "64B"
+    ]
+   ]
+  }
+ ],
+ "sweep": "msgsize_iops",
+ "title": "throughput vs size",
+ "xlabel": "message size",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "1KiB"
+  ],
+  [
+   1.0,
+   "64B"
+  ]
+ ],
+ "ylabel": "messages per second",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

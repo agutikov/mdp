@@ -1,0 +1,66 @@
+{
+ "class": "bulk",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     0.011374202415963347,
+     0.011283229797923608,
+     0.011615513378043502,
+     "1MiB"
+    ]
+   ]
+  },
+  {
+   "color": "#f2a600",
+   "dash": "solid",
+   "label": "udp_mmsg",
+   "marker": "v",
+   "points": [
+    [
+     0.0,
+     0.011336479873401285,
+     0.011261879754911401,
+     0.01166982702060296,
+     "1MiB"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     0.011289692285314352,
+     0.011239330805698135,
+     0.011505594164387447,
+     "1MiB"
+    ]
+   ]
+  }
+ ],
+ "sweep": "msgsize_bulk",
+ "title": "CPU per byte vs size",
+ "xlabel": "message size",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "1MiB"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per payload byte",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

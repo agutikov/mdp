@@ -1,0 +1,16 @@
+sweep,run_id,variant,parameter,value,repeat,state,kind,orientation_only,commit,reasons,messages_per_s,payload_gbytes_per_s,rtt_p50_us,rtt_p99_us,rtt_p999_us,cpu_ns_per_unit,cpu_ns_per_byte
+msgsize_bulk,tcp_framed.size=1MiB.r1.f70f875530,tcp_framed,size,1MiB,1,complete,used,yes,0123456789ab,,1764.017,1.84970589,,,,11832.5397,0.0112843892
+msgsize_bulk,tcp_framed.size=1MiB.r2.3201b3e318,tcp_framed,size,1MiB,2,complete,used,yes,0123456789ab,,1771.305,1.85734791,,,,11934.5114,0.011381637
+msgsize_bulk,tcp_framed.size=1MiB.r3.6ef18a82f1,tcp_framed,size,1MiB,3,complete,used,yes,0123456789ab,,1765.836,1.85161325,,,,12179.7486,0.0116155134
+msgsize_bulk,tcp_framed.size=1MiB.r4.e8274db24a,tcp_framed,size,1MiB,4,complete,used,yes,0123456789ab,,1808.213,1.89604875,,,,11831.324,0.0112832298
+msgsize_bulk,tcp_framed.size=1MiB.r5.703b043143,tcp_framed,size,1MiB,5,complete,used,yes,0123456789ab,,1782.163,1.86873335,,,,11926.7157,0.0113742024
+msgsize_bulk,udp_mmsg.size=1MiB.r1.630cb4eaca,udp_mmsg,size,1MiB,1,complete,used,yes,0123456789ab,,656.414,0.688299966,,,,11819.0128,0.0112714889
+msgsize_bulk,udp_mmsg.size=1MiB.r2.29827b28a1,udp_mmsg,size,1MiB,2,complete,used,yes,0123456789ab,,669.212,0.701719642,,,,12236.7005,0.011669827
+msgsize_bulk,udp_mmsg.size=1MiB.r3.bdd198f705,udp_mmsg,size,1MiB,3,complete,used,yes,0123456789ab,,659.102,0.691118539,,,,11992.1105,0.0114365677
+msgsize_bulk,udp_mmsg.size=1MiB.r4.71936b3fed,udp_mmsg,size,1MiB,4,complete,used,yes,0123456789ab,,649.067,0.680596079,,,,11808.9368,0.0112618798
+msgsize_bulk,udp_mmsg.size=1MiB.r5.8e1b75f35c,udp_mmsg,size,1MiB,5,complete,used,yes,0123456789ab,,655.846,0.687704375,,,,11887.1607,0.0113364799
+msgsize_bulk,unoptimized.size=1MiB.r1.4782823fa8,unoptimized,size,1MiB,1,complete,used,yes,0123456789ab,,746.771,0.783046148,,,,11951.52,0.0113978577
+msgsize_bulk,unoptimized.size=1MiB.r2.c1096d48c5,unoptimized,size,1MiB,2,complete,used,yes,0123456789ab,,738.106,0.773960237,,,,12064.4899,0.0115055942
+msgsize_bulk,unoptimized.size=1MiB.r3.a68387ed92,unoptimized,size,1MiB,3,complete,used,yes,0123456789ab,,736.867,0.772661051,,,,11792.3453,0.0112460568
+msgsize_bulk,unoptimized.size=1MiB.r4.c8f8d4339d,unoptimized,size,1MiB,4,complete,used,yes,fedcba987654,,741.263,0.777270591,,,,11838.1004,0.0112896923
+msgsize_bulk,unoptimized.size=1MiB.r5.1552158ad9,unoptimized,size,1MiB,5,complete,used,yes,fedcba987654,,745.202,0.781400932,,,,11785.2925,0.0112393308

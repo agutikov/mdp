@@ -1,0 +1,51 @@
+{
+ "classes": {
+  "bulk": {
+   "bound_percent": 4.0,
+   "cv_max_percent": 1.65,
+   "cv_median_percent": 1.07,
+   "drift_max_percent": 1.98,
+   "drift_p95_percent": 1.98,
+   "drifts": 3,
+   "points": 6,
+   "spread_max_percent": 3.07,
+   "spread_median_percent": 2.68,
+   "spread_p95_percent": 3.07
+  },
+  "iops": {
+   "bound_percent": 4.0,
+   "cv_max_percent": 1.78,
+   "cv_median_percent": 1.08,
+   "drift_max_percent": 2.18,
+   "drift_p95_percent": 2.18,
+   "drifts": 12,
+   "points": 24,
+   "spread_max_percent": 3.78,
+   "spread_median_percent": 2.23,
+   "spread_p95_percent": 3.42
+  },
+  "reqresp": {
+   "bound_percent": 4.0,
+   "cv_max_percent": 1.79,
+   "cv_median_percent": 1.32,
+   "drift_max_percent": 2.43,
+   "drift_p95_percent": 2.43,
+   "drifts": 6,
+   "points": 12,
+   "spread_max_percent": 3.65,
+   "spread_median_percent": 2.85,
+   "spread_p95_percent": 3.65
+  }
+ },
+ "confirmation": {
+  "exceeding": [],
+  "pairs": 21,
+  "takes": 1,
+  "within_bound": 21
+ },
+ "method": "Spread of a point = (largest - smallest) / median of its repeats in one take (at least 3 counted repeats); drift of a point = the absolute difference of its median in a later take from its median in the first, over the first. Class bound = the larger of the nearest-rank 95th percentiles of the class's spreads (every take) and drifts, rounded up to a whole percent; a point whose spread or drift is above it is listed with its own bound (the largest of them, rounded up). Two medians of one point differ by less than the bound unless the point is listed: that is the smallest difference the reports call a difference. The confirmation compares the medians of takes that did not enter the bound with the first take's. See tools/bench/noise.py.",
+ "points": [],
+ "schema": 1,
+ "source": "python3 tools/bench/suite.py report <DATA>",
+ "state": "orientation only, profile=balanced, governor=powersave"
+}

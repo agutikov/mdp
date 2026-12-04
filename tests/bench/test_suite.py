@@ -5,7 +5,7 @@ reads a clock or the speed of the machine.
   * the smoke profile, whole, on the fixtures: the committed manifest's items that have a `smoke` entry, through the real runner (tools/bench/run.py
     --smoke) with the stand-in peer of tests/bench/fake_peer.py as every program and fake environment scripts, a stand-in for the harness validation
     and for the profile jobs; the directory it leaves is accepted by `check`, every run in it is flagged `smoke_override` and not eligible, every file
-    carries the label, a second `run --resume` does nothing
+    carries the label, a second `run --resume` does nothing, `report` over the directory writes its report under the label, `all` is the three phases in one directory
   * with a stand-in runner (tests/bench/fake_runner.py: the runner's own planning, run folders of the same names, no process) and the committed manifest:
     a suite killed (SIGKILL) halfway and resumed, one stopped with SIGTERM (exit 130, state saved) and resumed, an item that fails (run twice, recorded, the suite goes on, retried by a resume), a flagged run set
     aside and taken again once (a neighbour, a change of the power state; not a dirty tree that was asked for), an item that stays flagged, an item that
@@ -111,6 +111,17 @@ class Fix:
             os.environ.update(old)
         return rc, out.getvalue(), err.getvalue()
 
+    def go_report(self, data):
+        old = dict(os.environ)
+        out, err = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = suite.main(["report", data])
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        return rc, out.getvalue(), err.getvalue()
+
     def check_cmd(self, data, *more):
         old = dict(os.environ)
         out = io.StringIO()
@@ -196,7 +207,13 @@ def test_smoke(tmp):
           "--redo moves the item's run to aside/ and takes it again (exit %d)" % rc4)
     check(fx.state(d)["items"]["msgsize_iops"]["runs"] == 1 and len(before) == 1, "the item has its run again")
     with contextlib.redirect_stderr(io.StringIO()):
-        check(suite.main(["report", "x"]) == 2 and suite.main(["compare", "a", "b"]) == 2, "report and compare are not written yet: exit 2")
+        check(suite.main(["report", "x"]) == 2 and suite.main(["compare", "a", "b"]) == 2, "report and compare of what is not a data directory or a result set: exit 2")
+    # the report phase over the smoke directory: written, every file carries the label, nothing is eligible, and the report says it was no measurement
+    rc5 = fx.go_report(d)
+    check(rc5[0] == 0 and os.path.isfile(os.path.join(d, "report", "report.md")), "report over the smoke directory writes report.md (exit %d): %s" % (rc5[0], (rc5[1] + rc5[2])[-600:]))
+    with open(os.path.join(d, "report", "report.md")) as f:
+        first = f.read().split("\n", 6)
+    check(any("SMOKE: not results" in l for l in first), "the report carries the label of the smoke run: %s" % first[:3])
 
 
 # ---------------------------------------------------------------------------------------------------- a stand-in runner, the rest
@@ -225,6 +242,17 @@ def test_kill_resume(tmp):
     check(rc == 0, "check accepts the finished directory: " + text[-300:])
     m = sm.load()
     check(fx.state(d)["items"]["cores_iops"]["runs"] == sm.run_count(m, m.item("cores_iops")), "the runs of an item are counted from its folders")
+
+
+def test_all(tmp):
+    """`all` is preflight, run and report in one new directory: with the stand-in runner (no run folders) the report says no sweep ran."""
+    fx = Fix(tmp, "all")
+    rc, out, err = fx.go("all", *items_arg(*SOME))
+    d = fx.data()
+    check(rc == 0 and d is not None and os.path.isfile(os.path.join(d, "report", "report.md")), "all ends with the report in the new directory (exit %d): %s" % (rc, (out + err)[-400:]))
+    check(out.index("start (") < out.index("report: wrote") if "start (" in out else "report: wrote" in out, "the report comes after the run")
+    rc2, text = fx.check_cmd(d)
+    check(rc2 == 0, "check accepts the directory all left: " + text[-200:])
 
 
 def test_interrupt(tmp):
@@ -483,7 +511,7 @@ def main():
         return 0
     base = os.environ.get("TMPDIR")
     with tempfile.TemporaryDirectory(prefix="bench_suite_test_", dir=base) as tmp:
-        for t in (test_smoke, test_kill_resume, test_interrupt, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
+        for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
                   test_check_texts):
             t(tmp)
     if failures:

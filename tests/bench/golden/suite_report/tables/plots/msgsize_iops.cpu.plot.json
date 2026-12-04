@@ -1,0 +1,91 @@
+{
+ "class": "iops",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     11938.751988689512,
+     11790.139911993056,
+     12041.068224693743,
+     "1KiB"
+    ],
+    [
+     1.0,
+     11899.012032799039,
+     11782.360076810088,
+     12151.740122454772,
+     "64B"
+    ]
+   ]
+  },
+  {
+   "color": "#f2a600",
+   "dash": "solid",
+   "label": "udp_mmsg",
+   "marker": "v",
+   "points": [
+    [
+     0.0,
+     12035.051832028714,
+     11816.672003968228,
+     12123.428133167812,
+     "1KiB"
+    ],
+    [
+     1.0,
+     12035.724124521743,
+     11898.211965736684,
+     12180.064090966103,
+     "64B"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     11950.407944997134,
+     11803.544168237178,
+     12214.899616361727,
+     "1KiB"
+    ],
+    [
+     1.0,
+     11935.532027657304,
+     11794.76803667061,
+     12003.568084628248,
+     "64B"
+    ]
+   ]
+  }
+ ],
+ "sweep": "msgsize_iops",
+ "title": "CPU per message vs size",
+ "xlabel": "message size",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "1KiB"
+  ],
+  [
+   1.0,
+   "64B"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per message",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

@@ -1,0 +1,522 @@
+[
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "tcp_framed",
+  "value": "1",
+  "column": "primary_median",
+  "text": "295552"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "tcp_framed",
+  "value": "1",
+  "column": "ratio",
+  "text": "1.466"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "tcp_framed",
+  "value": "4",
+  "column": "primary_median",
+  "text": "601187"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "tcp_framed",
+  "value": "4",
+  "column": "ratio",
+  "text": "1.510"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "udp_mmsg",
+  "value": "1",
+  "column": "primary_median",
+  "text": "445200"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "udp_mmsg",
+  "value": "1",
+  "column": "ratio",
+  "text": "2.209"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "udp_mmsg",
+  "value": "4",
+  "column": "primary_median",
+  "text": "913482"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "udp_mmsg",
+  "value": "4",
+  "column": "ratio",
+  "text": "2.294"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "unoptimized",
+  "value": "1",
+  "column": "primary_median",
+  "text": "201562"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "cores_iops",
+  "variant": "unoptimized",
+  "value": "4",
+  "column": "primary_median",
+  "text": "398173"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_bulk",
+  "variant": "tcp_framed",
+  "value": "1MiB",
+  "column": "primary_median",
+  "text": "1.85735"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_bulk",
+  "variant": "tcp_framed",
+  "value": "1MiB",
+  "column": "ratio",
+  "text": "2.390"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_bulk",
+  "variant": "udp_mmsg",
+  "value": "1MiB",
+  "column": "primary_median",
+  "text": "0.6883"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_bulk",
+  "variant": "udp_mmsg",
+  "value": "1MiB",
+  "column": "ratio",
+  "text": "0.886"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_bulk",
+  "variant": "unoptimized",
+  "value": "1MiB",
+  "column": "primary_median",
+  "text": "0.777271"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "tcp_framed",
+  "value": "1KiB",
+  "column": "primary_median",
+  "text": "480917"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "tcp_framed",
+  "value": "1KiB",
+  "column": "ratio",
+  "text": "1.507"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "tcp_framed",
+  "value": "64B",
+  "column": "primary_median",
+  "text": "595404"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "tcp_framed",
+  "value": "64B",
+  "column": "ratio",
+  "text": "1.499"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "udp_mmsg",
+  "value": "1KiB",
+  "column": "primary_median",
+  "text": "717642"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "udp_mmsg",
+  "value": "1KiB",
+  "column": "ratio",
+  "text": "2.249"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "udp_mmsg",
+  "value": "64B",
+  "column": "primary_median",
+  "text": "900907"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "udp_mmsg",
+  "value": "64B",
+  "column": "ratio",
+  "text": "2.268"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "unoptimized",
+  "value": "1KiB",
+  "column": "primary_median",
+  "text": "319034"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "msgsize_iops",
+  "variant": "unoptimized",
+  "value": "64B",
+  "column": "primary_median",
+  "text": "397181"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "tcp_framed",
+  "value": "1",
+  "column": "primary_median",
+  "text": "28855.1"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "tcp_framed",
+  "value": "1",
+  "column": "ratio",
+  "text": "0.600"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "tcp_framed",
+  "value": "4",
+  "column": "primary_median",
+  "text": "86994.6"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "tcp_framed",
+  "value": "4",
+  "column": "ratio",
+  "text": "0.608"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "udp_mmsg",
+  "value": "1",
+  "column": "primary_median",
+  "text": "39193.5"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "udp_mmsg",
+  "value": "1",
+  "column": "ratio",
+  "text": "0.816"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "udp_mmsg",
+  "value": "4",
+  "column": "primary_median",
+  "text": "116216"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "udp_mmsg",
+  "value": "4",
+  "column": "ratio",
+  "text": "0.813"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "unoptimized",
+  "value": "1",
+  "column": "primary_median",
+  "text": "48054.3"
+ },
+ {
+  "section": "ceilings",
+  "sweep": "reqresp_cores",
+  "variant": "unoptimized",
+  "value": "4",
+  "column": "primary_median",
+  "text": "143019"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "tcp_framed",
+  "value": "1",
+  "column": "primary_median",
+  "text": "13634.9"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "tcp_framed",
+  "value": "1",
+  "column": "ratio",
+  "text": "5.198"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "tcp_framed",
+  "value": "16",
+  "column": "primary_median",
+  "text": "69239.1"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "tcp_framed",
+  "value": "16",
+  "column": "ratio",
+  "text": "2.048"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "tcp_framed",
+  "value": "256",
+  "column": "primary_median",
+  "text": "94012.2"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "tcp_framed",
+  "value": "256",
+  "column": "ratio",
+  "text": "0.725"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "tcp_framed",
+  "value": "64",
+  "column": "primary_median",
+  "text": "86734.4"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "tcp_framed",
+  "value": "64",
+  "column": "ratio",
+  "text": "1.060"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "udp_mmsg",
+  "value": "1",
+  "column": "primary_median",
+  "text": "14415.2"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "udp_mmsg",
+  "value": "1",
+  "column": "ratio",
+  "text": "5.495"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "udp_mmsg",
+  "value": "16",
+  "column": "primary_median",
+  "text": "86750.1"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "udp_mmsg",
+  "value": "16",
+  "column": "ratio",
+  "text": "2.565"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "udp_mmsg",
+  "value": "256",
+  "column": "primary_median",
+  "text": "124706"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "udp_mmsg",
+  "value": "256",
+  "column": "ratio",
+  "text": "0.962"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "udp_mmsg",
+  "value": "64",
+  "column": "primary_median",
+  "text": "116316"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "udp_mmsg",
+  "value": "64",
+  "column": "ratio",
+  "text": "1.422"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "unoptimized",
+  "value": "1",
+  "column": "primary_median",
+  "text": "2623.26"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "unoptimized",
+  "value": "16",
+  "column": "primary_median",
+  "text": "33815.2"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "unoptimized",
+  "value": "256",
+  "column": "primary_median",
+  "text": "129589"
+ },
+ {
+  "section": "primary",
+  "sweep": "reqresp_outstanding_mtu9000",
+  "variant": "unoptimized",
+  "value": "64",
+  "column": "primary_median",
+  "text": "81806.2"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "tcp_framed",
+  "value": "1",
+  "column": "primary_median",
+  "text": "295552"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "tcp_framed",
+  "value": "1",
+  "column": "ratio",
+  "text": "1.466"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "tcp_framed",
+  "value": "4",
+  "column": "primary_median",
+  "text": "601187"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "tcp_framed",
+  "value": "4",
+  "column": "ratio",
+  "text": "1.510"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "udp_mmsg",
+  "value": "1",
+  "column": "primary_median",
+  "text": "445200"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "udp_mmsg",
+  "value": "1",
+  "column": "ratio",
+  "text": "2.209"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "udp_mmsg",
+  "value": "4",
+  "column": "primary_median",
+  "text": "913482"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "udp_mmsg",
+  "value": "4",
+  "column": "ratio",
+  "text": "2.294"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "unoptimized",
+  "value": "1",
+  "column": "primary_median",
+  "text": "201562"
+ },
+ {
+  "section": "sizes",
+  "sweep": "cores_iops",
+  "variant": "unoptimized",
+  "value": "4",
+  "column": "primary_median",
+  "text": "398173"
+ }
+]

@@ -142,12 +142,12 @@ Everything the baseline stages S1 to S9 measured or derived, one row per item of
 
 ## Derived tables and readers (report phase)
 
-`{D}` is `<DATA>/runs`, `{P}` `<DATA>/profiles`, `{N}` `<DATA>/noise`, `{R}` `<DATA>/report`. A reader marked *new* is written by the processing stage.
+`{D}` is `<DATA>/runs`, `{P}` `<DATA>/profiles`, `{N}` `<DATA>/noise`, `{R}` `<DATA>/report`. A reader that is not written yet is marked *new*.
 
 | id | stage | reader and arguments | sweeps | report sections |
 | --- | --- | --- | --- | --- |
 | `report-tables` | S1, S2, S3, S4, S5, S6, S7, S9 | `tools/bench/report.py {D} --out {R}/tables` | - | state, ceilings, primary, sizes, loss, load, scale, recovery |
-| `noise-bound` | S1 | `tools/bench/noise.py {D} --sweeps msgsize_iops,msgsize_bulk,cores_iops,reqresp_cores {N}/take-b --confirm {N}/take-c --out {R}/noise.json` | msgsize_iops, msgsize_bulk, cores_iops, reqresp_cores | noise |
+| `noise-bound` | S1 | `tools/bench/noise.py {D} {N}/take-b --sweeps msgsize_iops,msgsize_bulk,cores_iops,reqresp_cores --confirm {N}/take-c --out {R}/noise.json` | msgsize_iops, msgsize_bulk, cores_iops, reqresp_cores | noise |
 | `ceilings-iops` | S1, S2 | `tools/bench/ceilings.py {D} msgsize_iops --variants tcp_framed,udp_mmsg,udp_raw,iperf_tcp,iperf_udp` | msgsize_iops | ceilings |
 | `ceilings-bulk` | S1, S2 | `tools/bench/ceilings.py {D} msgsize_bulk msgsize_bulk_large --variants tcp_framed,udp_mmsg,iperf_tcp` | msgsize_bulk, msgsize_bulk_large | ceilings |
 | `ceilings-tcp-buffer` | S2 | `tools/bench/ceilings.py {D} tcp_buffer_iops --variants tcp_framed` | tcp_buffer_iops | ceilings |
@@ -171,11 +171,11 @@ Everything the baseline stages S1 to S9 measured or derived, one row per item of
 | `recovery` | S7 | `tools/bench/recovery.py {D} reqresp_recovery_burst reqresp_outage reqresp_hold_message reqresp_duplication reqresp_reordering reqresp_peer_restart peer_restart_oneway` | reqresp_recovery_burst, reqresp_outage, reqresp_hold_message, reqresp_duplication, reqresp_reordering, reqresp_peer_restart, peer_restart_oneway | recovery |
 | `profile-rates` | S8 | `tools/profile/profile.py rates {P}/*` | - | profiles |
 | `profile-pictures` | S8 | `tools/profile/flamegraph.py --check {P}` | - | profiles |
-| `bottleneck-ranking` | S8 | `tools/bench/lib/suite_report.py ranking {P}` (*new*) | - | profiles |
-| `drift-guard` | - | `tools/bench/lib/suite_report.py drift {DATA}/drift/start {DATA}/drift/end` (*new*) | msgsize_iops | drift |
-| `anomaly-flags` | - | `tools/bench/lib/suite_report.py flags {D}` (*new*) | - | drift, limits |
-| `hypotheses` | S9 | `tools/bench/lib/suite_report.py hypotheses {D}` (*new*) | - | hypotheses |
-| `crossovers` | S2, S3, S6 | `tools/bench/lib/suite_report.py crossovers {D}` (*new*) | msgsize_iops, reqresp_outstanding_mtu9000, reqresp_size, reqresp_incast, msgsize_bulk, msgsize_bulk_8k | ceilings, primary, sizes, scale |
+| `bottleneck-ranking` | S8 | `tools/bench/lib/suite_report.py ranking {P}` | - | profiles |
+| `drift-guard` | - | `tools/bench/lib/suite_report.py drift {DATA}/drift/start {DATA}/drift/end` | msgsize_iops | drift |
+| `anomaly-flags` | - | `tools/bench/lib/suite_report.py flags {D}` | - | drift, limits |
+| `hypotheses` | S9 | `tools/bench/lib/suite_report.py hypotheses {D}` | - | hypotheses |
+| `crossovers` | S2, S3, S6 | `tools/bench/lib/suite_report.py crossovers {D}` | msgsize_iops, reqresp_outstanding_mtu9000, reqresp_size, reqresp_incast, msgsize_bulk, msgsize_bulk_8k | ceilings, primary, sizes, scale |
 
 ## Profile jobs
 
