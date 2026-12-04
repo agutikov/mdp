@@ -362,18 +362,28 @@ def impairment_table(pts, param):
 
 
 def restart_table(pts, param):
-    """The responder is killed and started again on its port: what the requester's loop did, run by run (a restart run fails verdicts by construction)."""
-    head = [param, "variant", "state", "run", "responder killed / started again (s)", "loop's last response before the kill (ms)", "back at a tenth of the baseline after (ms)",
-            "observed after the start (ms)", "requests sent / answered / ended by the restart", "peers restarted (requester / responder)", "stale incarnation datagrams", "exit status (requester / responder)", "failed verdicts"]
+    """The responder is killed and started again on its port: what the requester's loop did, per point over the repeats (a restart run fails some verdicts by
+    construction and is read with them listed)."""
+    head = [param, "variant", "state", "runs", "responder killed / started again (s, median)", "back at a tenth of the baseline after (ms, median [range])", "runs not back within the run",
+            "observed after the start (ms, median)", "requests sent / answered / ended by the restart (median)", "peers restarted (requester / responder)", "stale incarnation datagrams (median)",
+            "exit status (requester / responder)", "failed verdicts (runs)"]
     out = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
     for key in sorted(pts, key=lambda k: (k[1], k[2], k[0])):
         p = pts[key]
-        for i, x in enumerate(p["figs"], 1):
-            cells = [ag.value_text(param, p["value"]), p["variant"], p["state"], str(i), "%s / %s" % (fmt(x["killed_s"], 5), fmt(x["up_s"], 5)), fmt(x["last_before_ms"], 6),
-                     "not within the run" if x["resume_ms"] is None else fmt(x["resume_ms"], 5), fmt(x["observed_ms"], 5),
-                     "%s / %s / %s" % (x["sent"], x["received"], x["peer_restarted"]), "%s / %s" % (x["restarted"].get("req"), x["restarted"].get("resp")), str(x["stale_incarnation"]),
-                     "%s / %s" % (x["exit"].get("req"), x["exit"].get("resp")), ", ".join(x["failed_verdicts"]) or "none"]
-            out.append("| " + " | ".join(cells) + " |")
+        f = p["figs"]
+        failed = {}
+        for x in f:
+            for v in x["failed_verdicts"]:
+                failed[v] = failed.get(v, 0) + 1
+        exits = sorted({"%s / %s" % (x["exit"].get("req"), x["exit"].get("resp")) for x in f})
+        restarted = sorted({"%s / %s" % (x["restarted"].get("req"), x["restarted"].get("resp")) for x in f})
+        cells = [ag.value_text(param, p["value"]), p["variant"], p["state"], str(len(f)),
+                 "%s / %s" % (fmt(med([x["killed_s"] for x in f]), 5), fmt(med([x["up_s"] for x in f]), 5)),
+                 spanned([x["resume_ms"] for x in f], 4) if any(x["resume_ms"] is not None for x in f) else "not within the run",
+                 str(sum(1 for x in f if x["resume_ms"] is None)), fmt(med([x["observed_ms"] for x in f]), 5),
+                 "%s / %s / %s" % tuple(fmt(med([x[k] for x in f]), 7) for k in ("sent", "received", "peer_restarted")), ", ".join(restarted),
+                 fmt(med([x["stale_incarnation"] for x in f]), 3), ", ".join(exits), ", ".join("%s (%d)" % kv for kv in sorted(failed.items())) or "none"]
+        out.append("| " + " | ".join(cells) + " |")
     out.append("")
     return out
 
