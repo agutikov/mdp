@@ -109,6 +109,9 @@ python3 tests/bench/test_loss_tools.py
 step "overload tools (tools/bench/overload.py): the jain index of known shares, the offered rate, the corrected and send-time percentiles, the peaks of the verdict series and the failed verdicts of synthetic records by hand; the fairness sweep's plan"
 python3 tests/bench/test_overload_tools.py
 
+step "scaling tools (tools/bench/scaling.py): the utilization of a thread and of the budget, the first saturated resource, the jain index and the smallest and largest source, the peer table and confirmation state of the responders, runs under two profiles kept apart, of synthetic records by hand"
+python3 tests/bench/test_scaling_tools.py
+
 step "harness validation (tools/bench/validate): the deterministic part, structure only: the binomial bound a read-back loss is judged by, the shim's seeded drop counts, the netem read-back's dry run and verdicts, the stub of known cost, the recovered-cost arithmetic, the /proc observer against the collectors, core placement through the runner; the validation runs that read the clock are by name (validate.py), never here"
 python3 tests/bench/test_validate.py
 

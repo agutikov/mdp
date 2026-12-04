@@ -321,6 +321,20 @@ take) and of the drifts of their medians between takes, rounded up to a whole pe
 a confirming take that is not in the bound is held to it. `ceilings.py` reads runs the report leaves out (iperf2's flags) and none with
 another flag or a failed verdict.
 
+# Scalability readings
+
+`tools/bench/scaling.py` reads the scalability sweeps' runs (`peers_iops`, `reqresp_incast`, `reqresp_topology`, `topology_iops`, `cores_iops`, `reqresp_cores`): per point the achieved rate, the sources' sharing (jain index),
+the CPU per message, the utilization of every thread of every process (collectors' per-thread CPU over the observation) and of the CPU budget, and the first saturated resource (the highest of them at or above 0.85, else "none" with the
+highest named); `--state` gives the peer table and confirmation state of the responders. A point is a variant at a value **in one power state**: runs under different profiles are separate rows, never pooled.
+`tools/bench/eviction_probe.py` counts what a responder's peer table does when its peers fall silent (a probe, not a measurement; the key is shortened). The method is in the first lines of each program.
+
+```
+python3 tools/bench/scaling.py runs reqresp_incast                      # the scaling curve and the first saturated resource per point
+python3 tools/bench/scaling.py runs reqresp_incast --state              # peer table and confirmation state
+python3 tools/bench/eviction_probe.py --peers 1,8,64                    # evictions after the sources end (about a minute)
+python3 tests/bench/test_scaling_tools.py                               # the gate step: synthetic records worked out by hand
+```
+
 # Validation of the harness
 
 Known-answer checks that the harness measures what it claims, in `tools/bench/validate/` (the report with the commands and their
