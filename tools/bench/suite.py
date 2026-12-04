@@ -56,6 +56,7 @@ import run as run_tool  # noqa: E402
 ROOT = sm.ROOT
 PY = sys.executable
 SET_ASIDE_FLAGS = ("noisy_neighbour", "dirty_tree", "environment_changed")
+INTERRUPTED_STATUS = (130, -signal.SIGINT, -signal.SIGTERM)   # how a command ends that was stopped by an interrupt: the runner's own 130, or killed by the signal (Ctrl-C reaches the whole group)
 CAPTURE_TIMEOUT = 120
 
 
@@ -478,6 +479,8 @@ class Collection:
             for h in header:
                 target.write(h + "\n")
             target.flush()
+        if self.stop is not None and self.stop.is_set():  # the suite is being interrupted: no command is started
+            raise KeyboardInterrupt
         try:
             p = subprocess.Popen(argv, cwd=ROOT, stdout=target or log, stderr=subprocess.STDOUT if target else log)
             try:
@@ -497,6 +500,10 @@ class Collection:
                 target.close()
         log.write("exit %d\n" % code)
         log.flush()
+        if code in INTERRUPTED_STATUS:  # Ctrl-C ends the command too (it is sent to the whole foreground group): the item is stopped, never failed, never run again here
+            log.write("(interrupted)\n")
+            log.flush()
+            raise KeyboardInterrupt
         return code
 
     def folder_state(self, sweep_dir, rid):
@@ -567,8 +574,6 @@ class Collection:
         worst = 0
         for argv in argvs:
             code = self.run_command(self.pinned(argv, lane), log)
-            if code == 130:
-                raise KeyboardInterrupt
             worst = max(worst, code)
         return worst
 
@@ -581,8 +586,6 @@ class Collection:
             code, tolerated = 0, []
             for argv, out, header in steps:
                 c = self.run_command(argv, log, out, header, CAPTURE_TIMEOUT if item["kind"] == "env" else None)
-                if c == 130:
-                    raise KeyboardInterrupt
                 if c != 0 and item["kind"] == "env":
                     tolerated.append(out and os.path.basename(out)[:-4] or "?")  # a capture of the host that fails is recorded in its file, not a failed item
                 elif c != 0:
@@ -941,6 +944,9 @@ def cmd_run(a):
     try:
         col.loop()
     except KeyboardInterrupt:
+        for ident, st in list(data.doc["items"].items()):   # every item that was taken and not ended (the threads of --jobs have ended): stopped by the interrupt, to be taken again
+            if st.get("outcome") == "running":
+                data.record(ident, outcome=sm.INTERRUPTED, text="interrupted: taken again by run --resume", ended=suite_data.now())
         print("\nsuite: interrupted: the state is saved; go on with: run --resume %s" % data.path)
         return 130
     finally:

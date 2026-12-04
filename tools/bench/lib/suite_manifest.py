@@ -33,8 +33,8 @@ STAGES = tuple("S%d" % i for i in range(1, 10))
 FINDING = re.compile(r"^F-\d+$")
 
 # The outcomes an item can carry in the state file, and which of them `check` accepts without a finding of its own.
-RAN, FAILED, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_SELECTED, PENDING = (
-    "ran", "failed", "not run (environment not confirmed)", "not run (finding)", "not selected", "pending")
+RAN, FAILED, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_SELECTED, PENDING, INTERRUPTED = (
+    "ran", "failed", "not run (environment not confirmed)", "not run (finding)", "not selected", "pending", "interrupted")
 ACCEPTED = (RAN, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_SELECTED)
 
 LABEL_RESULTS = "results"
@@ -614,6 +614,9 @@ def check_state(m, suite, files=None, items=None):
             rows.append((i["id"], st.get("text", outcome), "", retake_command(i, suite.get("scale", "full"))))
         elif outcome == NOT_SELECTED:
             rows.append((i["id"], "not selected", "", ""))
+        elif outcome == INTERRUPTED:
+            problems.append("GAP %s: interrupted while it ran (run --resume takes it again)" % i["id"])
+            rows.append((i["id"], INTERRUPTED, "", ""))
         else:
             problems.append("GAP %s: outcome %r is not one of ran, failed, not run, not selected" % (i["id"], outcome))
             rows.append((i["id"], outcome, "", ""))

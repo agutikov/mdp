@@ -7,7 +7,7 @@ reads a clock or the speed of the machine.
     and for the profile jobs; the directory it leaves is accepted by `check`, every run in it is flagged `smoke_override` and not eligible, every file
     carries the label, a second `run --resume` does nothing, `report` over the directory writes its report under the label, `all` is the three phases in one directory
   * with a stand-in runner (tests/bench/fake_runner.py: the runner's own planning, run folders of the same names, no process) and the committed manifest:
-    a suite killed (SIGKILL) halfway and resumed, one stopped with SIGTERM (exit 130, state saved) and resumed, an item that fails (run twice, recorded, the suite goes on, retried by a resume), a flagged run set
+    a suite killed (SIGKILL) halfway and resumed, one stopped with SIGTERM (exit 130, state saved) and resumed, a command ended by SIGINT (as Ctrl-C ends it: the item `interrupted`, exit 130, not retried, not `failed`; alone, to the group, in lanes), an item that fails (run twice, recorded, the suite goes on, retried by a resume), a flagged run set
     aside and taken again once (a neighbour, a change of the power state; not a dirty tree that was asked for), an item that stays flagged, an item that
     needs an environment the read-back does not confirm (not run, then taken once it is), an item a finding skips (and `--include-skipped`), the dirty
     tree, the manifest hash, the commit, the profile and the variants of a directory that is resumed, `--redo`, the variants filter, a group
@@ -277,9 +277,78 @@ def test_interrupt(tmp):
     check(p.returncode == 130 and "run --resume" in out, "SIGTERM saves the state and exits 130 with the way on (exit %s): %s" % (p.returncode, out[-300:]))
     d = fx.data()
     st = fx.state(d)["items"]
-    check(st["msgsize_iops"]["outcome"] == sm.RAN and st["msgsize_bulk"]["outcome"] == "running", "the interrupted item is `running`, the finished one `ran`: %s" % {k: v["outcome"] for k, v in st.items()})
+    check(st["msgsize_iops"]["outcome"] == sm.RAN and st["msgsize_bulk"]["outcome"] == sm.INTERRUPTED, "the interrupted item is `interrupted`, the finished one `ran`: %s" % {k: v["outcome"] for k, v in st.items()})
     p = subprocess.run([sys.executable, SUITE_PY, "run", "--resume", d] + items_arg(*SOME) + fx.common(), env=fx.env(), capture_output=True, text=True, timeout=300)
     check(p.returncode == 0 and fx.check_cmd(d)[0] == 0, "the resume finishes it (exit %d)" % p.returncode)
+
+
+def default_sigint():
+    """For a child that must end by Ctrl-C: a process started from a job of a non-interactive shell inherits SIGINT ignored, and Python then never raises KeyboardInterrupt."""
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
+def wait_for(path, p, bound=1200):
+    """A bound on the wait, not a verdict: the stand-in check says when it is waiting (it writes the file `path()` names) or the suite has ended."""
+    for _ in range(bound):
+        if os.path.exists(path()) or p.poll() is not None:
+            break
+        time.sleep(0.05)
+    return os.path.exists(path())
+
+
+def test_interrupt_command(tmp):
+    """A Ctrl-C reaches the commands of the items as well as the suite (the whole foreground group gets it) and ends them by the signal (exit status -2): the item is stopped
+    (`interrupted`, exit 130, state saved, not retried, nothing started after it), never `failed`; `check` names it and `run --resume` takes it again. The stand-in validation
+    check waits for the signal in its first invocation only."""
+    pick = ("validate-placement", "validate-netem")
+    # the signal reaches the command alone (the waiting thread of a lane sees nothing else first)
+    fx = Fix(tmp, "int-command")
+    p = subprocess.Popen([sys.executable, SUITE_PY, "run"] + items_arg(*pick) + fx.common(), env=fx.env(FAKE_VALIDATE_HANG="placement"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         preexec_fn=default_sigint)
+    pidfile = lambda: os.path.join(fx.data() or "", "validate", "hung.pid")
+    check(wait_for(pidfile, p), "the stand-in check waits")
+    with open(pidfile()) as f:
+        os.kill(int(f.read()), signal.SIGINT)
+    out, _ = p.communicate(timeout=120)
+    d = fx.data()
+    st = fx.state(d)["items"]
+    check(p.returncode == 130 and "run --resume" in out, "a command ended by SIGINT stops the suite: exit 130 with the way on (exit %s): %s" % (p.returncode, out[-300:]))
+    check(st["validate-placement"]["outcome"] == sm.INTERRUPTED and "validate-netem" not in st, "the item is `interrupted`, the next one not taken: %s" % {k: v["outcome"] for k, v in st.items()})
+    check(not os.path.exists(os.path.join(d, "items", "validate-placement", "attempts.json")), "no attempt is recorded for it (it was not run again)")
+    with open(os.path.join(d, "items", "validate-placement", "log.txt")) as f:
+        log = f.read()
+    check(log.count("$ ") == 1 and "exit -2" in log and log.rstrip().endswith("(interrupted)"), "the log shows one command, its end by the signal and the interruption: %s" % log[-200:])
+    rc, text = fx.check_cmd(d)
+    check(rc == 1 and "GAP validate-placement: interrupted" in text and "failed" not in text.lower().replace("failed once", ""), "check names the interrupted item and does not call it failed: " + text[-400:])
+    p2 = subprocess.run([sys.executable, SUITE_PY, "run", "--resume", d] + items_arg(*pick) + fx.common(), env=fx.env(FAKE_VALIDATE_HANG="placement"), capture_output=True, text=True, timeout=300)
+    st2 = fx.state(d)["items"]
+    check(p2.returncode == 0 and st2["validate-placement"]["outcome"] == sm.RAN and st2["validate-netem"]["outcome"] == sm.RAN and fx.check_cmd(d)[0] == 0,
+          "a resume takes the interrupted item again and the rest (exit %d): %s" % (p2.returncode, (p2.stdout + p2.stderr)[-300:]))
+    # the signal reaches the whole group, as Ctrl-C does: the suite and the command
+    fx = Fix(tmp, "int-group")
+    p = subprocess.Popen([sys.executable, SUITE_PY, "run"] + items_arg(*pick) + fx.common(), env=fx.env(FAKE_VALIDATE_HANG="placement"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         start_new_session=True, preexec_fn=default_sigint)
+    pidfile = lambda: os.path.join(fx.data() or "", "validate", "hung.pid")
+    check(wait_for(pidfile, p), "the stand-in check waits (group)")
+    os.killpg(p.pid, signal.SIGINT)
+    out, _ = p.communicate(timeout=120)
+    st = fx.state()["items"]
+    check(p.returncode == 130 and st["validate-placement"]["outcome"] == sm.INTERRUPTED and "validate-netem" not in st,
+          "SIGINT to the group: exit 130, the item `interrupted` (exit %s): %s" % (p.returncode, {k: v["outcome"] for k, v in st.items()}))
+    # in lanes the waiting thread is not the main thread, and the group's signal reaches the commands of the items running beside it
+    if len(os.sched_getaffinity(0)) < 12:
+        print("SKIPPED (the interrupt in lanes): two lanes of 5 cores and the core of CPU 0 need 12 CPUs, this host has %d" % len(os.sched_getaffinity(0)))
+        return
+    fx = Fix(tmp, "int-lanes")
+    p = subprocess.Popen([sys.executable, SUITE_PY, "run", "--scale", "quick", "--jobs", "2"] + items_arg("validate-placement", "msgsize_iops") + fx.common(),
+                         env=fx.env(FAKE_VALIDATE_HANG="placement"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, preexec_fn=default_sigint)
+    pidfile = lambda: os.path.join(fx.data() or "", "validate", "hung.pid")
+    check(wait_for(pidfile, p), "the stand-in check waits (lanes)")
+    os.killpg(p.pid, signal.SIGINT)
+    out, _ = p.communicate(timeout=120)
+    st = fx.state()["items"]
+    check(p.returncode == 130 and st["validate-placement"]["outcome"] == sm.INTERRUPTED and "msgsize_iops" not in st,
+          "SIGINT to the group of a parallel run: exit 130, the item `interrupted`, nothing after it taken (exit %s): %s" % (p.returncode, {k: v["outcome"] for k, v in st.items()}))
 
 
 def test_failure(tmp):
@@ -912,7 +981,7 @@ def test_parallel_run(tmp):
 
 
 def test_parallel_interrupt(tmp):
-    """A parallel run stopped by SIGTERM (exit 130, the state saved, the item that was running is `running`) goes on with --resume and the directory's lanes."""
+    """A parallel run stopped by SIGTERM (exit 130, the state saved, the item that was running is `interrupted`) goes on with --resume and the directory's lanes."""
     if len(os.sched_getaffinity(0)) < 12:
         print("SKIPPED (the parallel interrupt): two lanes of 5 cores and the core of CPU 0 need 12 CPUs, this host has %d" % len(os.sched_getaffinity(0)))
         return
@@ -938,7 +1007,7 @@ def test_parallel_interrupt(tmp):
     d = fx.data()
     st = fx.state(d)
     its = {k: v["outcome"] for k, v in st["items"].items()}
-    check(its["msgsize_bulk"] == "running" and its["msgsize_iops"] == sm.RAN, "the interrupted item is `running`, the finished one `ran`: %s" % its)
+    check(its["msgsize_bulk"] == sm.INTERRUPTED and its["msgsize_iops"] == sm.RAN, "the interrupted item is `interrupted`, the finished one `ran`: %s" % its)
     check(fx.check_cmd(d)[0] == 1, "check does not accept an interrupted directory")
     lanes = st["lanes"]
     p = subprocess.run([sys.executable, SUITE_PY, "run", "--resume", d] + items_arg(*pick) + fx.common(), env=fx.env(), capture_output=True, text=True, timeout=300)
@@ -954,7 +1023,7 @@ def main():
         return 0
     base = os.environ.get("TMPDIR")
     with tempfile.TemporaryDirectory(prefix="bench_suite_test_", dir=base) as tmp:
-        for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
+        for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_interrupt_command, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
                   test_check_texts, test_build_item, test_quick_scale, test_schedule_pure, test_data_lock, test_jobs_refusals_and_plan, test_parallel_run,
                   test_parallel_interrupt):
             t(tmp)
