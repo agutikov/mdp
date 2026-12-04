@@ -35,7 +35,7 @@ What it never does: run a root command or change the host (it reads the state an
 (`tests/bench/test_suite.py`) and these commands (`tests/bench/test_suite_guide.py`); no verdict of either reads a clock.
 
 The commands below are run from the repository root. Blocks marked `guide-test` are extracted and run by `python3 tests/bench/test_suite_guide.py` (a gate step) on
-the fixtures of the suite's tests, with `plan`, `--profile smoke` and (with a stand-in runner, since the quick override still runs seconds a point) `--scale quick`; in them `DATA` is the directory the last `run` or `all` made (`runs/suite-<build>-<commit12>[-smoke|-quick]-<n>/`:
+the fixtures of the suite's tests, with `plan`, `--profile smoke` and (with a stand-in runner, since the quick override still runs seconds a point) `--scale quick`, also with `--jobs`; in them `DATA` is the directory the last `run` or `all` made (`runs/suite-<build>-<commit12>[-smoke|-quick][-par<N>]-<n>/`:
 its name is printed) and `FIRST` the first one of the block. Blocks marked `guide-owner` are not run (they take the full profile or a root step);
 the test parses each of their commands with the suite's own argument parser, so a misspelled subcommand or option fails the gate. Blocks marked `guide-root` must be
 the commands of the manifest's `[[root_step]]` table, verbatim.
@@ -65,15 +65,15 @@ over the sweeps the items take; the items are the manifest `tools/bench/suite.to
 | Command | Does | Exit status |
 | --- | --- | --- |
 | `preflight [DATA]` | the state, the label, the root commands; with `DATA` also writes `preflight.json` and `.txt` there | 0 read; 2 something that must be readable is not |
-| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--scale full\|quick] [--variants V,..]` | the ordered items, their run counts, what each does here | 0; 2 the manifest is invalid |
-| `run [options]` | the collection phase into a new `runs/suite-<label>-<commit12>[-smoke|-quick]-<n>/` | 0 no item failed; 1 an item failed after its retries; 2 refused to start; 130 interrupted (state saved) |
+| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--scale full\|quick] [--jobs N] [--variants V,..]` | the ordered items, their run counts, what each does here; with `--jobs` the lanes and per item its lane and what it waits for | 0; 2 the manifest is invalid, or `--jobs` is refused |
+| `run [options]` | the collection phase into a new `runs/suite-<label>-<commit12>[-smoke|-quick][-par<N>]-<n>/` | 0 no item failed; 1 an item failed after its retries; 2 refused to start; 130 interrupted (state saved) |
 | `run --resume DATA` | go on in that directory: finished items are skipped, failed ones tried again, `not run (environment not confirmed)` ones read again | as `run` |
 | `report DATA [--check]` | the processing phase: `DATA/report/` from the directory alone; `--check` writes nothing and compares byte for byte | 0 written or identical; 1 differs; 2 not a data directory |
 | `check DATA` | every item has data or an explicit outcome, every annotation shown is current | 0 ok; 1 a problem (`FAILED`, `GAP`, `DATA`, `MANIFEST`, `ANNOTATION`); 2 not a data directory |
-| `compare A B [--out FILE] [--across-states] [--across-scales]` | two result sets point by point against the noise bound; a quick-scale set only with a full-scale one under `--across-scales` | 0 every common point inside the bound; 1 at least one outside; 2 not a result set, or the scales differ |
+| `compare A B [--out FILE] [--across-states] [--across-scales]` | two result sets point by point against the noise bound; a quick-scale or parallel set only with a set taken another way under `--across-scales` | 0 every common point inside the bound; 1 at least one outside; 2 not a result set, or one set is quick or parallel and the other is not |
 | `all [run options]` | `preflight`, `run`, `report` in one new directory | the exit status of `run` |
 
-`./run_benchmarks.sh COMMAND --help` lists the options. `run` takes: `--profile full|smoke`, `--scale full|quick`, `--group`, `--item`, `--variants`, `--label NAME`, `--peer`/`--bench-dir`/`--build-dir`/`--original-peer`
+`./run_benchmarks.sh COMMAND --help` lists the options. `run` takes: `--profile full|smoke`, `--scale full|quick`, `--jobs N` (quick or smoke only), `--group`, `--item`, `--variants`, `--label NAME`, `--peer`/`--bench-dir`/`--build-dir`/`--original-peer`
 (the programs, as the runner takes them), `--no-build`, `--reference COMMIT`, `--allow-dirty` (development: every run is flagged `dirty_tree`, the report leaves them out),
 `--redo ITEM,..` (the item's data goes to `aside/` and it is taken again), `--include-skipped ITEM,..` (attempt an item that a finding makes fail).
 
@@ -107,7 +107,7 @@ lines `failed` of the table at the end: an item is run twice, recorded, and the 
 ./run_benchmarks.sh check runs/suite-unoptimized-<commit12>-1
 ```
 
-A resume refuses (exit 2) a directory whose commit, dirty flag, manifest, profile or scale differs from the present tree and the options: it will not mix two builds, or two scales, in one directory. `--redo ITEM` takes one item again.
+A resume refuses (exit 2) a directory whose commit, dirty flag, manifest, profile, scale or jobs differs from the present tree and the options: it will not mix two builds, two scales or two numbers of jobs in one directory. `--redo ITEM` takes one item again.
 
 The owner's exact procedure for the first full run (the state, the plan to expect, `--reference`, how to read `check`, the comparison with `results/`, keeping the run) is
 [suite-proof.md](../../plans/m0-poc/p4-baseline/suite-proof.md) section 6; the short form is section 8 below. The full run has not been taken by an agent: it is yours (the ledger row O-120).
@@ -139,11 +139,46 @@ can be given with `report DATA --noise FILE`. The notes written against full num
 is given, and then marks the comparison. `--profile smoke` and `--scale quick` are exclusive (two shortenings of the same runs); `--group`, `--item` and `--variants` combine with the scale. A resume of a directory
 at another scale is refused.
 
+### Parallel quick passes: `--jobs N`
+
+When even `--scale quick` is not quick enough: `--jobs N` takes **independent items at the same time**, each pinned to CPUs of its own (a lane), instead of one after the other. It is for finding out
+whether the suite and its report work on a build, never for a measurement, so **it is refused (exit 2) with the full scale**: items that run at the same time share the caches, the loopback, the memory
+bandwidth and the power budget of the host, and every number taken beside another would be invalid. It goes with `--scale quick` or `--profile smoke`; `plan` shows what it would do, first:
+
+```sh guide-test
+./run_benchmarks.sh plan --scale quick --jobs 4     # the lanes (CPUs), and per item: alone or the lane, and what it waits for
+./run_benchmarks.sh run --scale quick --jobs 2 --item build,drift-start,msgsize_iops,msgsize_bulk,reqresp_loss,drift-end   # two items at a time where nothing makes one wait
+./run_benchmarks.sh check DATA                      # the head of its text names the jobs
+./run_benchmarks.sh run --resume DATA --item build,drift-start,msgsize_iops,msgsize_bulk,reqresp_loss,drift-end   # takes the directory's jobs and lanes; does nothing here: every item `ran before`
+```
+
+```sh guide-owner
+./run_benchmarks.sh all --scale quick --jobs 4 2>&1 | tee logs/suite-quick-par.txt   # preflight, every item (the build first), report: runs/suite-unoptimized-<commit12>-quick-par4-<n>/
+./run_benchmarks.sh run --resume runs/suite-unoptimized-<commit12>-quick-par4-1       # after an interruption: the same lanes
+./run_benchmarks.sh run --scale quick --jobs 4 --no-build --peer build/bench-release/src/peer/mdp_peer --bench-dir build/bench-release/tools/bench --item reqresp_loss,blocksize_iops   # programs already built
+```
+
+What it does, in short (the design and a worked `plan` are [suite-design.md](../../plans/m0-poc/p4-baseline/suite-design.md) section 11):
+
+* **Lanes.** The host's physical cores (the hardware threads of a core together; the core of CPU 0, where interrupts land, in none) are dealt round robin into `N` lanes. An item runs under `taskset -c LANE`, and the
+  runner (and the profile tool) choose their CPUs among the lane's, so nothing else changes. An item needs its CPU budget and one more core (the runner's own); `N` is capped to what the smallest item that can
+  run in a lane needs, and `plan` says so; fewer than two lanes is refused.
+* **Alone.** The build, the captures, the validation checks, the eviction probe and the drift guard's two ends (they look at the whole host), an item that needs a root step (shared host state), an item that
+  needs more cores than a lane has (the `cores` sweeps), and an item that would build the original run alone: they wait for everything before them and hold back everything after them.
+* **Order only where it matters.** An item of the same sweep (a noise take after its reference take) waits for the earlier one, a profile job for every sweep before it (the selection rule reads their data),
+  everything for the last alone item before it. A failed item does not stop the others; the exit status and `check` are as for a sequential run.
+* **The builds.** The runners of the lanes build nothing, so the programs are built before: the item `build` is part of the run (`all` has it; with `--item` name it first), or give `--no-build` with the programs.
+* **Label and data.** The label of every number is `QUICK SCALE: not results; PARALLEL xN: not results; ...` (`SMOKE: not results; ...` with the smoke profile); the directory ends `-par<N>-<n>`; `suite.json` records
+  `jobs`, `lanes` and per item its `lane` and `cpus`; every run taken in a lane is flagged `parallel_override` (never eligible); the report names the jobs, shows no note and derives no noise bound.
+* **The neighbour flag.** In a lane `noisy_neighbour` does not set a run aside (a retake would meet the same neighbours); the run keeps the flag, the item lists it as still flagged and the report leaves it out.
+  An item that runs alone keeps the whole rule.
+* **Resume and compare.** A directory keeps its jobs: `run --resume DATA` takes them (another `--jobs` is refused, exit 2). `compare` refuses a parallel set against a set taken another way unless `--across-scales`.
+
 ## 5. The data
 
 ```
-runs/suite-<label>-<commit12>[-dirty|-smoke|-quick]-<n>/        git-ignored; <label> the build under test (default unoptimized); <n> the next free number
-  suite.json            the state, written after every item: profile, scale, variants, label, build, preflight, per item outcome, attempts, runs
+runs/suite-<label>-<commit12>[-dirty|-smoke|-quick][-par<N>]-<n>/        git-ignored; <label> the build under test (default unoptimized); <n> the next free number
+  suite.json            the state, written after every item: profile, scale, jobs and lanes, variants, label, build, preflight, per item outcome, attempts, runs (and lane and CPUs when parallel)
   manifest.toml         the manifest as the run read it
   preflight.json, preflight.txt, env/, validate/          the host and the harness's known-answer checks
   runs/<sweep>/<run>/   the runner's raw runs; noise/take-b, take-c and drift/start, drift/end likewise
@@ -432,7 +467,7 @@ python3 tests/bench/test_runner.py [MDP_PEER TCP_FRAMED UDP_MMSG]     # held by 
 `--quick` shortens the sweep to 3 s of load, 1 s of warm-up and 3 repeats; the override is in every run (`bench.quick`), a flag
 `quick_override` makes the run ineligible, and the run ids differ from the full run's. `--smoke` shortens further (1 s, 0.5 s of
 warm-up, 1 repeat) for the tests: every run carries the flag `smoke_override`, is never eligible, and no report counts it, not
-even in orientation mode. Nothing is started by `--dry-run`; with `--read-back` it also runs the read-only `check` commands of
+even in orientation mode. `--parallel N` (N above 1, only with `--quick` or `--smoke`, otherwise exit 2) says that the invocation runs beside N-1 other items, started by the suite under `taskset -c LANE`; the runner chooses its CPUs from the mask it was started with, so it stays in the lane. Nothing is started by `--dry-run`; with `--read-back` it also runs the read-only `check` commands of
 `tools/env` and prints `would be REFUSED: <why>` for each run the runner would refuse (never an `up` or a `down`).
 
 ## What happens to a run
@@ -482,7 +517,7 @@ Flags (always recorded in `bench.flags`; a run is `eligible` when no flag of a c
 is set): `verdict_failed` (verdicts), `collector_missing` (collectors), `power_state` (governor), `dirty_tree`,
 `git_state_unknown` (clean_tree), `build_not_release`, `build_sanitizer`, `build_unknown`, `placement`, `environment_changed`,
 `noisy_neighbour` (the other work on the run's CPUs in the half second before the start is above `--noise-limit`, 20 %; the load
-average is recorded for information), `quick_override` (environment), `smoke_override` (smoke). A dirty tree is flagged in the fingerprint
+average is recorded for information), `quick_override` (environment), `parallel_override` (environment: the invocation was told, by `--parallel N`, that other items of the suite ran beside it on CPUs of their own; the suite's `--jobs` does it, and only with `--quick` or `--smoke`), `smoke_override` (smoke). A dirty tree is flagged in the fingerprint
 (`fingerprint.git.dirty`) and in the flags.
 
 The original (`result.json`, packets per second, no record) and iperf2 (the pair driver `iperf.py` writes the record) are run too;

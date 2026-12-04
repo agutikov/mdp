@@ -35,17 +35,23 @@ def state_of(row):
 
 
 class ResultSet:
+    def mode(self):
+        """How the set was taken: `of the full scale`, `of the quick scale`, with ` in parallel (xN)` when items ran at the same time."""
+        return "of the %s scale%s" % (self.scale, " in parallel (x%d)" % self.jobs if self.jobs > 1 else "")
+
     def __init__(self, path):
         self.path = path
         suite = os.path.join(path, "suite.json")
         self.label = None
         self.scale = "full"
+        self.jobs = 1
         if os.path.isfile(suite):
             try:
                 with open(suite) as f:
                     doc = json.load(f)
                     self.label = doc["label"]
                     self.scale = doc.get("scale", "full")
+                    self.jobs = doc.get("jobs", 1)
             except (OSError, ValueError, KeyError):
                 raise NotAResultSet("%s: suite.json is not readable" % path)
             tables, noise = os.path.join(path, "report", "tables"), os.path.join(path, "report", "noise.json")
@@ -139,13 +145,13 @@ def main(a_path, b_path, out=None, across_states=False, across_scales=False):
     except NotAResultSet as e:
         print("suite: compare: %s" % e, file=sys.stderr)
         return 2
-    if a.scale != b.scale and not across_scales:
-        print("suite: compare: A is of the %s scale and B of the %s scale: quick numbers are shortened runs, never results, and are not compared with full ones "
-              "(`--across-scales` compares them, marked)" % (a.scale, b.scale), file=sys.stderr)
+    if a.mode() != b.mode() and not across_scales:
+        print("suite: compare: A is %s and B is %s: quick numbers are shortened runs and parallel numbers were taken beside other items, never results, and are not compared with "
+              "numbers taken another way (`--across-scales` compares them, marked)" % (a.mode(), b.mode()), file=sys.stderr)
         return 2
     lines, outside, compared = compare(a, b, across_states)
-    if a.scale != b.scale:
-        lines[2:2] = ["**Scales differ: A %s, B %s. The numbers of a quick scale are shortened runs, never results.**" % (a.scale, b.scale), ""]
+    if a.mode() != b.mode():
+        lines[2:2] = ["**Taken differently: A is %s, B is %s. Quick numbers are shortened runs and parallel numbers were taken beside other items: never results.**" % (a.mode(), b.mode()), ""]
     text = "\n".join(lines) + "\n"
     if out:
         with open(out, "w") as f:

@@ -12,7 +12,8 @@ The guide marks its fenced blocks:
                       subcommand or option that does not exist fails here.
   ```sh guide-root    the commands the owner may run as root or to change the profile: they must be the `[[root_step]]` commands of the manifest, no more, no fewer.
 
-The block that shows `--scale quick` runs `run` with the stand-in runner (the real runner at its quick override takes seconds a point).
+The block that shows `--scale quick` runs `run` with the stand-in runner (the real runner at its quick override takes seconds a point). The block that shows `--jobs` needs two lanes of
+five cores and the core of CPU 0 (12 CPUs): on a smaller host only its `plan` line is run.
 
 Also held: every fenced block of the guide that has a `./run_benchmarks.sh` line is marked (none is left untested by accident), a `guide-test` line is a
 `./run_benchmarks.sh` command, every subcommand of the suite is exercised by a `guide-test` block, and the guide shows the one-line wrapper's name only.
@@ -82,6 +83,9 @@ def run_block(tmp, n, cmds):
     made = []
     subs = []
     quick_block = any(c.split().count("--scale") and "quick" in c.split() for c in cmds)
+    if any("--jobs" in c.split() for c in cmds) and len(os.sched_getaffinity(0)) < 12:
+        print("SKIPPED (the guide's parallel block, but its plan): two lanes of 5 cores and the core of CPU 0 need 12 CPUs, this host has %d" % len(os.sched_getaffinity(0)))
+        cmds = [c for c in cmds if (wrapper_args(c) or [""])[0] == "plan"]
     os.makedirs(fx.out, exist_ok=True)
 
     def listing():

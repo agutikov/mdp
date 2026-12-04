@@ -214,6 +214,8 @@ def scope_of(doc, notes_meta):
     refs = notes_meta.get("references", [])
     if doc.get("scale") == "quick":
         return False, "QUICK SCALE: the numbers of this directory are shortened runs, not the numbers the notes were written against"
+    if doc.get("jobs", 1) > 1:
+        return False, "PARALLEL x%d: the numbers of this directory were taken beside other items, not the numbers the notes were written against" % doc["jobs"]
     if not refs:
         return True, ""
     ref = (doc.get("build") or {}).get("reference")

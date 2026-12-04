@@ -10,7 +10,7 @@
   * the notes: a note whose number moved, whose row is gone, whose section does not exist, a finding that is closed or has no witness is STALE and `check` fails
     with ANNOTATION; a note of a sweep that did not run is neither shown nor checked; another build shows no notes; a number with no source row fails `check`
   * the quick scale: a directory taken at it carries `QUICK SCALE: not results; ...` on every page, derives no noise bound from its takes, shows no notes, is not compared with a
-    full-scale set unless `--across-scales`
+    full-scale set unless `--across-scales`; a directory taken with `--jobs` names the jobs in its label, pages and state section, shows no note, and is compared only with a set taken the same way
   * `compare`: the same set is inside its bound; a scaled sweep is outside; sets in different states are left out (and compared with --across-states); an input that
     is not a result set exits 2; a committed results folder is one side
 
@@ -470,11 +470,50 @@ def test_quick_scale(tmp, d):
     rc, _o, err = main_("compare", q, d)
     check(rc == 2 and "--across-scales" in err, "the other way round too (exit %d)" % rc)
     rc, out, _e = main_("compare", d, q, "--across-scales")
-    check(rc in (0, 1) and "Scales differ: A full, B quick" in out, "--across-scales compares them and marks the comparison (exit %d)" % rc)
+    check(rc in (0, 1) and "Taken differently: A is of the full scale, B is of the quick scale" in out, "--across-scales compares them and marks the comparison (exit %d)" % rc)
     rc, out, _e = main_("compare", q, q)
     check(rc == 0 and "0 outside" in out, "two quick sets are compared as any (exit %d)" % rc)
     rc, _o, err = main_("compare", os.path.join(HERE, "fixtures", "results"), q)
     check(rc == 2 and "--across-scales" in err, "a committed results folder is a full-scale set (exit %d)" % rc)
+
+
+def test_parallel(tmp, d):
+    """A directory taken with `--jobs 3` (a quick one): the label names the jobs next to the scale on every page, the state section says how the items ran, the notes are not
+    shown, the report is the same bytes again, `check` names the jobs, and it is never compared with a set taken another way unless `--across-scales` says so."""
+    q, p = os.path.join(tmp, "quick-seq"), os.path.join(tmp, "quick-par")
+    for dst in (q, p):
+        shutil.copytree(d, dst)
+        shutil.rmtree(os.path.join(dst, "report"))
+    label = "QUICK SCALE: not results; orientation only, profile=balanced, governor=powersave"
+    plabel = "QUICK SCALE: not results; PARALLEL x3: not results; orientation only, profile=balanced, governor=powersave"
+    for dst, lab, extra in ((q, label, {}), (p, plabel, {"jobs": 3, "jobs_requested": 3, "lanes": [[2, 3], [4, 5], [6, 7]], "lane_cores": 2})):
+        with open(os.path.join(dst, "suite.json")) as f:
+            doc = json.load(f)
+        doc["scale"], doc["label"] = "quick", lab
+        doc.update(extra)
+        with open(os.path.join(dst, "suite.json"), "w") as f:
+            json.dump(doc, f)
+    rc, out, err = main_("report", p, "--annotations", ANN)
+    check(rc == 0, "report of a directory taken in parallel (exit %d): %s" % (rc, (out + err)[-300:]))
+    files = tree(os.path.join(p, "report"))
+    unlabelled = [k for k, v in files.items() if k.endswith(".md") and plabel.encode() not in v and not k.startswith("tables/")]
+    check(unlabelled == [], "every page, derived file and the report carry the label with the jobs: %s" % unlabelled)
+    state = read(os.path.join(p, "report", "sections", "state.md"))
+    check("jobs 3" in read(os.path.join(p, "report", "report.md")) and "| jobs | 3: items taken at the same time" in state and "2,3; 4,5; 6,7" in state,
+          "the report and its state section say the jobs and the lanes")
+    check("Note `" not in read(os.path.join(p, "report", "report.md")), "the notes written against full numbers are not shown")
+    rc, out, err = main_("report", p, "--annotations", ANN, "--check")
+    check(rc == 0 and "report: ok" in out, "--check accepts the parallel report (exit %d): %s" % (rc, err[-200:]))
+    rc, text = check_text(p)
+    head = text.split("\n")[0]
+    check("jobs 3" in head and "PARALLEL x3: not results" in head, "check names the jobs and carries the label: %s" % head[:200])
+    main_("report", q, "--annotations", ANN)
+    rc, _o, err = main_("compare", q, p)
+    check(rc == 2 and "in parallel (x3)" in err and "--across-scales" in err, "a sequential quick set against a parallel one is refused (exit %d): %s" % (rc, err[:200]))
+    rc, out, _e = main_("compare", p, q, "--across-scales")
+    check(rc in (0, 1) and "Taken differently: A is of the quick scale in parallel (x3), B is of the quick scale" in out, "--across-scales compares them and marks it (exit %d)" % rc)
+    rc, out, _e = main_("compare", p, p)
+    check(rc == 0 and "0 outside" in out, "two parallel sets are compared as any (exit %d)" % rc)
 
 
 def check_text(data):
@@ -494,6 +533,7 @@ def main():
         test_refusals(tmp, d)
         test_compare(tmp, d)
         test_quick_scale(tmp, d)
+        test_parallel(tmp, d)
         test_ranking(tmp)
     if failures:
         print("test_suite_report: %d of %d checks FAILED" % (len(failures), checks[0]))
