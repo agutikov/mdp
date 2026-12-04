@@ -330,9 +330,12 @@ def coverage_problems(m, root=ROOT):
 PLACEHOLDER_DATA = "<DATA>"
 
 
-def run_count(m, item, variants=None, root=ROOT, smoke=False):
+SCALES = ("full", "quick")
+
+
+def run_count(m, item, variants=None, root=ROOT, smoke=False, scale="full"):
     """Runs a sweep or drift item would start (sweep runs: points x variants x repeats of the selection; under the smoke profile
-    the item's smoke selection)."""
+    the item's smoke selection; at the quick scale the runner's quick override keeps at most its own count of repeats of each point)."""
     n = 0
     for r in item.get("runs", []):
         if smoke and item.get("smoke", {}).get("only") is not None:
@@ -340,11 +343,26 @@ def run_count(m, item, variants=None, root=ROOT, smoke=False):
         got = selected_runs(r, root) or []
         if variants:
             got = [x for x in got if x["variant"] in variants]
+        if scale == "quick":
+            got = [x for x in got if x["repeat"] <= runner.QUICK["repeats"]]
         n += len(got)
     return n
 
 
-def command_lines(item, data=PLACEHOLDER_DATA, smoke=False):
+def quick_form(item):
+    """How an item is shortened at the quick scale, as (key, text): `quick` the runner's quick override (sweeps and drift guards), `windows` the profile
+    tool's short windows (profile jobs), `none` an item with no short form, which runs as the full profile runs it (validation checks, the probe),
+    `-` an item with nothing to shorten (the build, the environment captures)."""
+    kind = item["kind"]
+    if kind in ("sweep", "drift"):
+        return "quick", "quick (%g s, %g s warm-up, at most %d repeats)" % (runner.QUICK["duration_s"], runner.QUICK["warmup_s"], runner.QUICK["repeats"])
+    if kind == "profile":
+        return "windows", "short windows (profile.py --smoke: 1 s)"
+    if kind in ("validate", "probe"):
+        return "none", "not shortened (no short form)"
+    return "-", ""
+
+def command_lines(item, data=PLACEHOLDER_DATA, smoke=False, scale="full"):
     kind = item["kind"]
     if kind == "build":
         return list(item["commands"])
@@ -364,6 +382,8 @@ def command_lines(item, data=PLACEHOLDER_DATA, smoke=False):
             line += " --runs-dir %s/%s" % (data, r.get("dir", "runs"))
             if r.get("tag"):
                 line += " --tag %s" % r["tag"]
+            if scale == "quick":
+                line += " --quick"
             out.append(line)
         return out
     if kind == "probe":
@@ -376,14 +396,14 @@ def command_lines(item, data=PLACEHOLDER_DATA, smoke=False):
         lines = []
         for t in range(1, item["takes"] + 1):
             suffix = "" if t == 1 else ".r%d" % t
-            lines.append("%s --out %s/profiles/%s%s --force%s%s" % (base, data, name, suffix, short if (t > 1 or item.get("short")) else "", cpus))
+            lines.append("%s --out %s/profiles/%s%s --force%s%s%s" % (base, data, name, suffix, short if (t > 1 or item.get("short")) else "", cpus, " --smoke" if scale == "quick" else ""))
         return lines
     return []
 
 
-def retake_command(item):
+def retake_command(item, scale="full"):
     """The command that takes a not-run item once its need is met (what `check` and the report print)."""
-    return command_lines(item)[0] if item["kind"] in ("sweep", "drift", "profile") else ""
+    return command_lines(item, scale=scale)[0] if item["kind"] in ("sweep", "drift", "profile") else ""
 
 
 def leaves(item):
@@ -405,10 +425,10 @@ def leaves(item):
     return ""
 
 
-def count_text(m, item, variants=None, smoke=False):
+def count_text(m, item, variants=None, smoke=False, scale="full"):
     kind = item["kind"]
     if kind in ("sweep", "drift"):
-        return "runs %d" % run_count(m, item, variants, smoke=smoke)
+        return "runs %d" % run_count(m, item, variants, smoke=smoke, scale=scale)
     if kind == "profile":
         return "takes %d" % item["takes"]
     if kind == "env":
@@ -429,6 +449,16 @@ def label_of(state):
     if not state["ac"]:
         bits.append("on battery")
     return "orientation only, " + ", ".join(bits)
+
+
+LABEL_QUICK = "QUICK SCALE: not results"
+
+
+def label_for_scale(base, scale):
+    """The label of every number of a run at the quick scale: `QUICK SCALE: not results; <the host's label>` (just the first words when the host would give results)."""
+    if scale != "quick":
+        return base
+    return LABEL_QUICK + ("" if base == LABEL_RESULTS else "; " + base)
 
 
 def item_status(m, item, state, profile="full", variants=None):
@@ -479,8 +509,9 @@ def root_commands_for(m, items, state):
     return out
 
 
-def format_plan(m, state, groups=None, ids=None, profile="full", variants=None):
-    """The text of `plan`: the ordered items with their run counts and what each would leave; no times."""
+def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, scale="full"):
+    """The text of `plan`: the ordered items with their run counts and what each would leave; no times. At the quick scale `would` says how each item is
+    shortened (or that it has no short form and runs as the full profile runs it)."""
     items = select(m, groups, ids)
     rows = []
     totals = {RAN: 0, NOT_RUN_ENV: 0, NOT_RUN_FINDING: 0, NOT_SELECTED: 0}
@@ -490,13 +521,21 @@ def format_plan(m, state, groups=None, ids=None, profile="full", variants=None):
         totals[cls] += 1
         smoke = profile == "smoke"
         if cls == RAN and i["kind"] in ("sweep", "drift"):
-            runs_total += run_count(m, i, variants, smoke=smoke)
-        rows.append((m.items.index(i) + 1, i["id"], i["group"], count_text(m, i, variants, smoke=smoke), text, leaves(i)))
-    head = ["suite %s  manifest %s  profile %s%s" % (m.name, m.hash[:12], profile, "  variants %s" % ",".join(variants) if variants else ""),
-            "label: %s" % label_of(state), ""]
+            runs_total += run_count(m, i, variants, smoke=smoke, scale=scale)
+        if cls == RAN and scale == "quick":
+            form = quick_form(i)
+            text = "run, " + (form[0] if form[0] in ("quick", "windows") else "not shortened" if form[0] == "none" else "nothing to shorten")
+        rows.append((m.items.index(i) + 1, i["id"], i["group"], count_text(m, i, variants, smoke=smoke, scale=scale), text, leaves(i)))
+    head = ["suite %s  manifest %s  profile %s%s%s" % (m.name, m.hash[:12], profile, "  scale quick" if scale == "quick" else "", "  variants %s" % ",".join(variants) if variants else ""),
+            "label: %s" % label_for_scale(label_of(state), scale), ""]
     body = _table([tuple(str(c) for c in r) for r in rows], ("no", "item", "group", "count", "would", "leaves (under <DATA>)"))
     foot = ["", "%d items: %d to run (%d sweep runs), %d not run (environment not confirmed), %d not run (finding), %d not selected" % (
         len(items), totals[RAN], runs_total, totals[NOT_RUN_ENV], totals[NOT_RUN_FINDING], totals[NOT_SELECTED])]
+    if scale == "quick":
+        foot += ["quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override "
+                 "(%g s, %g s warm-up, at most %d repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; "
+                 "nothing to shorten = no window (build, captures)." % (runner.QUICK["duration_s"], runner.QUICK["warmup_s"], runner.QUICK["repeats"]),
+                 "the noise bound is not derived from quick takes (the report says so)"]
     rc = root_commands_for(m, [i for i in items if item_status(m, i, state, profile, variants)[0] == NOT_RUN_ENV], state)
     if rc:
         foot.append("root commands that would turn the skipped items on (the suite never runs them):")
@@ -537,7 +576,7 @@ def check_state(m, suite, files=None, items=None):
                 problems.append("DATA %s: ran, but %s is missing" % (i["id"], p[0]))
             rows.append((i["id"], "ran", str(st.get("runs", "")) if st.get("runs") is not None else "", ""))
         elif outcome in (NOT_RUN_ENV, NOT_RUN_FINDING):
-            rows.append((i["id"], st.get("text", outcome), "", retake_command(i)))
+            rows.append((i["id"], st.get("text", outcome), "", retake_command(i, suite.get("scale", "full"))))
         elif outcome == NOT_SELECTED:
             rows.append((i["id"], "not selected", "", ""))
         else:
@@ -560,8 +599,9 @@ def _category(outcome):
 def format_check(m, suite, label, data_name, files=None, annotation_problems=(), groups=None):
     rows, problems = check_state(m, suite, files, select(m, groups) if groups else None)
     problems = list(problems) + list(annotation_problems)
-    head = ["check %s  manifest %s%s  profile %s  label: %s" % (
-        data_name, m.hash[:12], " (matches)" if suite.get("manifest_hash") == m.hash else " (DIFFERS)", suite.get("profile", "full"), label), ""]
+    head = ["check %s  manifest %s%s  profile %s%s  label: %s" % (
+        data_name, m.hash[:12], " (matches)" if suite.get("manifest_hash") == m.hash else " (DIFFERS)", suite.get("profile", "full"),
+        "  scale quick" if suite.get("scale") == "quick" else "", label), ""]
     body = _table([(r[0], r[1], r[2]) for r in rows], ("item", "outcome", "runs"))
     counts = {}
     for r in rows:

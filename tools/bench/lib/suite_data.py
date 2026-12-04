@@ -30,16 +30,16 @@ def slug(text):
     return re.sub(r"[^A-Za-z0-9_.=+-]+", "_", str(text))
 
 
-def dir_name(label, commit, dirty, smoke, n):
-    return "suite-%s-%s%s-%d" % (slug(label), commit[:12], "-smoke" if smoke else ("-dirty" if dirty else ""), n)
+def dir_name(label, commit, dirty, smoke, n, scale="full"):
+    return "suite-%s-%s%s-%d" % (slug(label), commit[:12], "-smoke" if smoke else "-quick" if scale == "quick" else ("-dirty" if dirty else ""), n)
 
 
-def next_dir(root, label, commit, dirty, smoke):
-    """The path of the next free `<root>/suite-<label>-<commit12>[-dirty|-smoke]-<n>`."""
+def next_dir(root, label, commit, dirty, smoke, scale="full"):
+    """The path of the next free `<root>/suite-<label>-<commit12>[-dirty|-smoke|-quick]-<n>`."""
     n = 1
-    while os.path.exists(os.path.join(root, dir_name(label, commit, dirty, smoke, n))):
+    while os.path.exists(os.path.join(root, dir_name(label, commit, dirty, smoke, n, scale))):
         n += 1
-    return os.path.join(root, dir_name(label, commit, dirty, smoke, n))
+    return os.path.join(root, dir_name(label, commit, dirty, smoke, n, scale))
 
 
 class NotAData(Exception):
@@ -77,8 +77,8 @@ class Data:
             os.fsync(f.fileno())
         os.replace(tmp, self.p(SUITE))
 
-    def new(self, manifest_hash, profile, variants, label, label_name, build, preflight, runner_args, tools, include_skipped):
-        self.doc = {"schema": SCHEMA, "manifest_hash": manifest_hash, "profile": profile, "variants": variants, "label": label, "build_label": label_name,
+    def new(self, manifest_hash, profile, variants, label, label_name, build, preflight, runner_args, tools, include_skipped, scale="full"):
+        self.doc = {"schema": SCHEMA, "manifest_hash": manifest_hash, "profile": profile, "scale": scale, "variants": variants, "label": label, "build_label": label_name,
                     "build": build, "preflight": preflight, "runner_args": runner_args, "tools": tools, "include_skipped": include_skipped,
                     "started": now(), "finished": None, "items": {}, "auto_items": None}
         self.save()

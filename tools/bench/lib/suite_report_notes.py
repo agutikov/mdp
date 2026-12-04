@@ -212,6 +212,8 @@ def evaluate(notes, facts, scope_ok, scope_why=""):
 def scope_of(doc, notes_meta):
     """(shown?, why not): notes are shown for a directory of the build they were written for."""
     refs = notes_meta.get("references", [])
+    if doc.get("scale") == "quick":
+        return False, "QUICK SCALE: the numbers of this directory are shortened runs, not the numbers the notes were written against"
     if not refs:
         return True, ""
     ref = (doc.get("build") or {}).get("reference")

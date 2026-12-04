@@ -12,6 +12,8 @@ The guide marks its fenced blocks:
                       subcommand or option that does not exist fails here.
   ```sh guide-root    the commands the owner may run as root or to change the profile: they must be the `[[root_step]]` commands of the manifest, no more, no fewer.
 
+The block that shows `--scale quick` runs `run` with the stand-in runner (the real runner at its quick override takes seconds a point).
+
 Also held: every fenced block of the guide that has a `./run_benchmarks.sh` line is marked (none is left untested by accident), a `guide-test` line is a
 `./run_benchmarks.sh` command, every subcommand of the suite is exercised by a `guide-test` block, and the guide shows the one-line wrapper's name only.
 
@@ -79,6 +81,7 @@ def run_block(tmp, n, cmds):
     fx = ts.Fix(tmp, "guide%d" % n)
     made = []
     subs = []
+    quick_block = any(c.split().count("--scale") and "quick" in c.split() for c in cmds)
     os.makedirs(fx.out, exist_ok=True)
 
     def listing():
@@ -99,7 +102,10 @@ def run_block(tmp, n, cmds):
             check(suite.main(["report", fake]) == 0, "report of the made-up directory, the one `%s` is run on" % cmd)
             argv = [fake if a == subst["DATA"] else a for a in argv]
         before = listing()
-        if sub in ("run", "all"):
+        if sub in ("run", "all") and quick_block:
+            # the quick override is seconds a run: the stand-in runner plans as the runner does and takes no time (the real runner's --quick is held by tests/bench/test_runner.py)
+            rc, out, err = fx.go(*argv)
+        elif sub in ("run", "all"):
             extra = ["--runner-arg=--no-record", "--runner-arg=--noise-seconds", "--runner-arg=0.05"]
             rc, out, err = fx.go(*(argv + extra), fake_runner=False, env=fx.env(fake_proc=False))
         elif sub in ("plan", "preflight"):

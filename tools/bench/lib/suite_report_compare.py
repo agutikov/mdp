@@ -7,9 +7,10 @@ Per point (sweep, variant, value) that both sets have with a counted median of t
 class (the larger of the bounds of the two sets; a point either `noise.json` lists as noisier uses its own: the larger of them), `inside` or `outside`. A point that has
 no median on one side, or is in one set only, is counted and named in the summary, not compared. The state of a point is its fingerprint's power profile and governor
 and its label (`orientation only` or `result`): points whose states differ between the two sets are not compared (a different governor is a reason, not a finding)
-unless `--across-states`, and then they are compared and marked `state differs`.
+unless `--across-states`, and then they are compared and marked `state differs`. A set taken at the quick scale (never results) is not compared with one taken at the full
+scale (the manual baseline, a full data directory) unless `--across-scales` says so; two quick sets, or two full ones, are compared as any.
 
-Exit status: 0 every compared point is inside the bound, 1 at least one is outside, 2 an input is not a result set.
+Exit status: 0 every compared point is inside the bound, 1 at least one is outside, 2 an input is not a result set or the two scales differ.
 """
 import csv
 import json
@@ -38,10 +39,13 @@ class ResultSet:
         self.path = path
         suite = os.path.join(path, "suite.json")
         self.label = None
+        self.scale = "full"
         if os.path.isfile(suite):
             try:
                 with open(suite) as f:
-                    self.label = json.load(f)["label"]
+                    doc = json.load(f)
+                    self.label = doc["label"]
+                    self.scale = doc.get("scale", "full")
             except (OSError, ValueError, KeyError):
                 raise NotAResultSet("%s: suite.json is not readable" % path)
             tables, noise = os.path.join(path, "report", "tables"), os.path.join(path, "report", "noise.json")
@@ -129,13 +133,19 @@ def compare(a, b, across_states=False):
     return lines, len(outside), len(cmp_rows)
 
 
-def main(a_path, b_path, out=None, across_states=False):
+def main(a_path, b_path, out=None, across_states=False, across_scales=False):
     try:
         a, b = ResultSet(a_path), ResultSet(b_path)
     except NotAResultSet as e:
         print("suite: compare: %s" % e, file=sys.stderr)
         return 2
+    if a.scale != b.scale and not across_scales:
+        print("suite: compare: A is of the %s scale and B of the %s scale: quick numbers are shortened runs, never results, and are not compared with full ones "
+              "(`--across-scales` compares them, marked)" % (a.scale, b.scale), file=sys.stderr)
+        return 2
     lines, outside, compared = compare(a, b, across_states)
+    if a.scale != b.scale:
+        lines[2:2] = ["**Scales differ: A %s, B %s. The numbers of a quick scale are shortened runs, never results.**" % (a.scale, b.scale), ""]
     text = "\n".join(lines) + "\n"
     if out:
         with open(out, "w") as f:

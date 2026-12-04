@@ -9,6 +9,8 @@
     two reference points; the crossover and its interval; every file carries the label that the data records; a directory with no label is refused
   * the notes: a note whose number moved, whose row is gone, whose section does not exist, a finding that is closed or has no witness is STALE and `check` fails
     with ANNOTATION; a note of a sweep that did not run is neither shown nor checked; another build shows no notes; a number with no source row fails `check`
+  * the quick scale: a directory taken at it carries `QUICK SCALE: not results; ...` on every page, derives no noise bound from its takes, shows no notes, is not compared with a
+    full-scale set unless `--across-scales`
   * `compare`: the same set is inside its bound; a scaled sweep is outside; sets in different states are left out (and compared with --across-states); an input that
     is not a result set exits 2; a committed results folder is one side
 
@@ -431,6 +433,58 @@ def test_ranking(tmp):
     check("nothing to rank" in empty, "no profile job: nothing to rank")
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------- the quick scale
+
+def test_quick_scale(tmp, d):
+    """A directory taken at the quick scale: its label says so on every page, the noise bound is not derived from its takes, the notes written against full numbers
+    are not shown, the report is the same bytes again, `check` works, and it is never compared with a full-scale set unless `--across-scales` says so."""
+    q = os.path.join(tmp, "quick")
+    shutil.copytree(d, q)
+    shutil.rmtree(os.path.join(q, "report"))
+    with open(os.path.join(q, "suite.json")) as f:
+        doc = json.load(f)
+    label = "QUICK SCALE: not results; orientation only, profile=balanced, governor=powersave"
+    doc["scale"], doc["label"] = "quick", label
+    with open(os.path.join(q, "suite.json"), "w") as f:
+        json.dump(doc, f)
+    rc, out, err = main_("report", q, "--annotations", ANN)
+    check(rc == 0 and os.path.isfile(os.path.join(q, "report", "report.md")), "report of a quick-scale directory (exit %d): %s" % (rc, (out + err)[-300:]))
+    files = tree(os.path.join(q, "report"))
+    unlabelled = [k for k, v in files.items() if k.endswith(".md") and label.encode() not in v and not k.startswith("tables/")]
+    check(unlabelled == [], "every page, derived file and the report carry the quick label: %s" % unlabelled)
+    report = read(os.path.join(q, "report", "report.md"))
+    check("scale quick" in report and "| scale of the suite | quick" in read(os.path.join(q, "report", "sections", "state.md")), "the report and its state section name the scale")
+    check(not os.path.exists(os.path.join(q, "report", "noise.json")) and "QUICK SCALE" in read(os.path.join(q, "report", "derived", "noise-bound.md")),
+          "no noise bound is derived from quick takes, and the report says why")
+    check("Note `" not in report and "STALE" not in report, "the notes written against full numbers are not shown at the quick scale")
+    rc, out, err = main_("report", q, "--annotations", ANN, "--check")
+    check(rc == 0 and "report: ok" in out, "--check accepts the quick report (exit %d): %s" % (rc, err[-200:]))
+    rc, out, err = main_("report", q, "--annotations", ANN, "--noise", os.path.join(d, "report", "noise.json"))
+    check(rc == 0 and os.path.isfile(os.path.join(q, "report", "noise.json")) and "given" in read(os.path.join(q, "report", "derived", "noise-bound.md")),
+          "a bound taken from a full directory can be given with --noise (exit %d)" % rc)
+    rc, text = check_text(q)
+    check("scale quick" in text.split("\n")[0] and QUICK_LABEL in text.split("\n")[0], "check names the scale and carries the label: %s" % text.split("\n")[0][:200])
+    # never compared with a full-scale set, unless asked
+    rc, _o, err = main_("compare", d, q)
+    check(rc == 2 and "--across-scales" in err, "a full-scale set against a quick one is refused (exit %d): %s" % (rc, err[:160]))
+    rc, _o, err = main_("compare", q, d)
+    check(rc == 2 and "--across-scales" in err, "the other way round too (exit %d)" % rc)
+    rc, out, _e = main_("compare", d, q, "--across-scales")
+    check(rc in (0, 1) and "Scales differ: A full, B quick" in out, "--across-scales compares them and marks the comparison (exit %d)" % rc)
+    rc, out, _e = main_("compare", q, q)
+    check(rc == 0 and "0 outside" in out, "two quick sets are compared as any (exit %d)" % rc)
+    rc, _o, err = main_("compare", os.path.join(HERE, "fixtures", "results"), q)
+    check(rc == 2 and "--across-scales" in err, "a committed results folder is a full-scale set (exit %d)" % rc)
+
+
+def check_text(data):
+    rc, out, _e = main_("check", data, "--annotations", ANN)
+    return rc, out
+
+
+QUICK_LABEL = "QUICK SCALE: not results"
+
+
 def main():
     update = "--update-golden" in sys.argv
     with tempfile.TemporaryDirectory(prefix="suite-report-test-") as tmp:
@@ -439,6 +493,7 @@ def main():
         test_annotations(tmp, d)
         test_refusals(tmp, d)
         test_compare(tmp, d)
+        test_quick_scale(tmp, d)
         test_ranking(tmp)
     if failures:
         print("test_suite_report: %d of %d checks FAILED" % (len(failures), checks[0]))

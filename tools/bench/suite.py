@@ -6,18 +6,22 @@
                         commands that would turn skipped items on (given, never run). With DATA: also <DATA>/preflight.json and .txt
   plan                  the ordered items with their run counts and what each would do on this host
   run                   the collection phase: every item of tools/bench/suite.toml, one at a time, in manifest order, into a new data directory
-                        runs/suite-<label>-<commit12>[-dirty|-smoke]-<n>/ (the state is <DATA>/suite.json, written after every item)
+                        runs/suite-<label>-<commit12>[-dirty|-smoke|-quick]-<n>/ (the state is <DATA>/suite.json, written after every item)
   run --resume DATA     go on in a directory: finished items are skipped, failed ones retried, `not run (environment not confirmed)` ones
-                        read again; refused (exit 2) when the commit, the manifest, the profile or the variants differ from the directory's
+                        read again; refused (exit 2) when the commit, the manifest, the profile, the scale or the variants differ from the directory's
   check DATA            every item has data or an explicit outcome: no silent gap (exit 0 ok, 1 a problem, 2 not a data directory)
   report DATA [--out DIR] [--check]
                         the processing phase: `check` first (its verdict heads the report), the noise bound, the tables and plots, the readers, the annotations;
                         writes <DATA>/report/ from the directory only; --check makes it again and compares byte for byte (exit 1 when different)
-  compare A B [--out FILE] [--across-states]
-                        two result sets (a data directory with a report, or a committed results/ folder) point by point against the noise bound
+  compare A B [--out FILE] [--across-states] [--across-scales]
+                        two result sets (a data directory with a report, or a committed results/ folder) point by point against the noise bound; a quick-scale set
+                        is compared with a full-scale one only under --across-scales
   all                   preflight, run and report, in that order, in one new data directory (the options of run)
 
-run options: --profile full|smoke (smoke: the items that have a `smoke` entry, the runner's --smoke override, never results), --variants A,B,
+run options: --profile full|smoke (smoke: the items that have a `smoke` entry, the runner's --smoke override, never results), --scale full|quick
+(quick: every item the full profile runs, in the same order, each shortened: the sweeps and drift guards by the runner's --quick override (3 s, 1 s warm-up, at most 3
+repeats), the profile jobs by the profile tool's short windows; the validation checks and the probe have no short form and run as at the full scale; the label of
+every number is `QUICK SCALE: not results; ...`, the noise bound is not derived from quick takes; exclusive with --profile smoke; plan shows it), --variants A,B,
 --group G,.., --item ID,.., --label NAME (the build under test; default unoptimized), --peer/--bench-dir/--build-dir/--original-peer (the
 programs, as the runner takes them), --no-build, --allow-dirty (development: every run is flagged `dirty_tree`), --redo ITEM,.. (the item's data
 goes to aside/ and it is taken again), --include-skipped ITEM,.. (attempt an item a finding makes fail), --reference COMMIT (recorded).
@@ -57,6 +61,7 @@ def add_host_args(p):
     p.add_argument("--no-build", action="store_true", help="build nothing: the programs are given")
     p.add_argument("--label", help="the build under test (names the data directory; default unoptimized)")
     p.add_argument("--profile", choices=("full", "smoke"), help="default full")
+    p.add_argument("--scale", choices=sm.SCALES, help="default full; quick: every item the full profile runs, each shortened (never results)")
     p.add_argument("--variants", help="A,B: only these variants of the sweeps")
     p.add_argument("--group", help="G,..: only the items of these groups")
     p.add_argument("--item", help="ID,..: only these items")
@@ -102,6 +107,7 @@ def parser():
     p.add_argument("b")
     p.add_argument("--out", metavar="FILE", help="write the comparison here (default: standard output)")
     p.add_argument("--across-states", action="store_true", help="also compare points taken in different power states (marked), instead of leaving them out")
+    p.add_argument("--across-scales", action="store_true", help="compare a quick-scale set with a full-scale one (refused otherwise; the comparison is marked)")
     p = sub.add_parser("all")
     add_host_args(p)
     p.add_argument("--allow-dirty", action="store_true")
@@ -115,6 +121,16 @@ def parser():
 def defaults(a):
     a.profile = a.profile or "full"
     a.label = a.label or "unoptimized"
+    a.scale = a.scale or "full"
+
+
+def exclusive(a):
+    """True (and says so) when the smoke profile and the quick scale are asked for together: two different shortenings of the same runs."""
+    if a.profile == "smoke" and a.scale == "quick":
+        print("suite: --profile smoke and --scale quick are exclusive (the smoke profile is the nine items that have a smoke entry at the runner's smoke override; the quick scale is all the "
+              "items of the full profile at its quick override)", file=sys.stderr)
+        return True
+    return False
 
 
 def args_from(extra, a):
@@ -163,8 +179,10 @@ def tool_path(tools, rel):
 
 # ------------------------------------------------------------------------------------------------------------------------- the host
 
-def label_for(profile, state):
+def label_for(profile, state, scale="full"):
     base = sm.label_of(state)
+    if scale == "quick":
+        return sm.label_for_scale(base, scale)
     if profile != "smoke":
         return base
     return "SMOKE: not results" + ("" if base == sm.LABEL_RESULTS else "; " + base)
@@ -179,18 +197,23 @@ def host_state(m, items, a, runs_dir, extra, tools, git):
     return state, details, info
 
 
-def preflight_text(m, state, details, items, profile):
+def preflight_text(m, state, details, items, profile, scale="full"):
     text = sm.format_preflight(m, state, items)
     text += "\n" + suite_host.programs_text(details["programs"]) + "\n"
     for need, why in sorted(details["not_ready"].items()):
         text += "not confirmed: %s: %s\n" % (need, why)
     if profile == "smoke":
         text += "\nSMOKE: not results (the runner's smoke override shortens every run)\n"
+    if scale == "quick":
+        text += "\nQUICK SCALE: not results (every item of the full profile is run, each shortened: the runner's quick override for the sweeps, short windows for the profile jobs; "\
+                "the validation checks and the probe have no short form and run as they do at the full scale)\n"
     return text
 
 
 def cmd_preflight(a):
     defaults(a)
+    if exclusive(a):
+        return 2
     m = load_manifest(a.manifest)
     if m is None:
         return 2
@@ -200,20 +223,22 @@ def cmd_preflight(a):
     git = runner.git_state(a.repo or ROOT)
     tools, extra = tools_of(a), runner_args_of(a)
     state, details, info = host_state(m, m.items, a, os.path.join(a.out_root, "preflight"), extra, tools, git)
-    text = preflight_text(m, state, details, m.items, a.profile)
+    text = preflight_text(m, state, details, m.items, a.profile, a.scale)
     print(text, end="")
     if a.data:
         os.makedirs(a.data, exist_ok=True)
         with open(os.path.join(a.data, "preflight.txt"), "w") as f:
-            f.write("label: %s\n\n%s" % (label_for(a.profile, state), text))
+            f.write("label: %s\n\n%s" % (label_for(a.profile, state, a.scale), text))
         with open(os.path.join(a.data, "preflight.json"), "w") as f:
-            json.dump({"label": label_for(a.profile, state), "state": state, "details": details}, f, indent=1)
+            json.dump({"label": label_for(a.profile, state, a.scale), "state": state, "details": details}, f, indent=1)
             f.write("\n")
     return 0
 
 
 def cmd_plan(a):
     defaults(a)
+    if exclusive(a):
+        return 2
     m = load_manifest(a.manifest)
     if m is None:
         return 2
@@ -224,7 +249,7 @@ def cmd_plan(a):
     tools, extra = tools_of(a), runner_args_of(a)
     items = sm.select(m, csv(a.group), csv(a.item))
     state, details, info = host_state(m, items, a, os.path.join(a.out_root, "plan"), extra, tools, git)
-    print(sm.format_plan(m, state, csv(a.group), csv(a.item), a.profile, csv(a.variants)), end="")
+    print(sm.format_plan(m, state, csv(a.group), csv(a.item), a.profile, csv(a.variants), a.scale), end="")
     return 0
 
 
@@ -241,6 +266,7 @@ class Collection:
         self.a, self.m, self.data, self.state, self.details, self.git, self.build = a, m, data, state, details, git, build
         doc = data.doc
         self.profile = doc["profile"]
+        self.scale = doc.get("scale", "full")
         self.variants = doc["variants"]
         self.runner_args = doc["runner_args"]
         self.tools = {k: v for k, v in doc["tools"].items()}
@@ -275,6 +301,8 @@ class Collection:
             argv += ["--tag", entry["tag"]]
         if self.profile == "smoke":
             argv.append("--smoke")
+        if self.scale == "quick":
+            argv.append("--quick")
         if self.variants:
             argv = self.restrict_variants(argv, entry)
         return argv + self.runner_args if argv else None
@@ -337,7 +365,7 @@ class Collection:
                 argv[1] = self.tool(argv[1])
                 if item.get("auto"):
                     argv += ["--configs", d.p("profiles", "auto.toml")]
-                if self.profile == "smoke":
+                if self.profile == "smoke" or self.scale == "quick":  # the profile tool has one short form: its short windows
                     argv.append("--smoke")
                 out.append((argv, None, []))
             return out
@@ -512,6 +540,8 @@ class Collection:
     def take(self, item, k, n):
         ident = item["id"]
         self.data.record(ident, outcome="running", text="", attempts=0, exit=None, started=suite_data.now(), ended=None, load_seen=self.load_seen(item))
+        if self.scale == "quick":
+            self.data.record(ident, shortened=sm.quick_form(item)[0])  # quick, windows, none (no short form: run as at the full scale) or - (nothing to shorten)
         log = self.log_open(item)
         with open(self.data.p("items", ident, "command.txt"), "w") as f:
             if item["kind"] in ("sweep", "drift"):
@@ -615,7 +645,10 @@ class Collection:
                 self.data.record(ident, outcome=cls, text=text)
                 print("[%d/%d] %-34s %s" % (k, len(seq), ident, text))
                 continue
-            what = ("runs %d" % sm.run_count(self.m, item, self.variants, smoke=self.profile == "smoke")) if item["kind"] in ("sweep", "drift") else item["kind"]
+            what = ("runs %d" % sm.run_count(self.m, item, self.variants, smoke=self.profile == "smoke", scale=self.scale)) if item["kind"] in ("sweep", "drift") else item["kind"]
+            if self.scale == "quick":
+                form = sm.quick_form(item)[0]
+                what += ", " + {"quick": "quick", "windows": "short windows", "none": "not shortened", "-": "nothing to shorten"}[form]
             print("[%d/%d] %-34s start (%s)" % (k, len(seq), ident, what), flush=True)
             outcome, text = self.take(item, k, len(seq))
             print("[%d/%d] %-34s %s%s" % (k, len(seq), ident, outcome, (": " + text) if text else ""), flush=True)
@@ -624,6 +657,8 @@ class Collection:
 def check_mismatch(doc, m, a, git):
     """Why a directory cannot be resumed here, or None."""
     diffs = []
+    if a.scale and doc.get("scale", "full") != a.scale:
+        diffs.append("scale %s, now %s (a directory is never taken at two scales)" % (doc.get("scale", "full"), a.scale))
     if doc["manifest_hash"] != m.hash:
         diffs.append("manifest %s, now %s" % (doc["manifest_hash"][:12], m.hash[:12]))
     if a.profile and doc["profile"] != a.profile:
@@ -658,30 +693,33 @@ def cmd_run(a):
             print("suite: refused to resume %s: %s" % (data.path, why), file=sys.stderr)
             return 2
         a.label, a.profile, a.variants = data.doc["build_label"], data.doc["profile"], ",".join(data.doc["variants"])
+        a.scale = data.doc.get("scale", "full")
         tools, extra = data.doc["tools"], data.doc["runner_args"]
         args_from(extra, a)  # the arguments of the runner the directory was started with stand
         data.doc["include_skipped"] = sorted(set(data.doc["include_skipped"]) | set(csv(a.include_skipped)))
     else:
         defaults(a)
+        if exclusive(a):
+            return 2
         if git["dirty"] is not False and not a.allow_dirty:
             print("suite: the tree is %s: commit first (every run of a dirty tree is flagged and left out of the report); --allow-dirty is for development"
                   % ("dirty" if git["dirty"] else "not readable as a git tree"), file=sys.stderr)
             return 2
-        data = suite_data.Data(suite_data.next_dir(a.out_root, a.label, git["commit"], bool(git["dirty"]), a.profile == "smoke"))
+        data = suite_data.Data(suite_data.next_dir(a.out_root, a.label, git["commit"], bool(git["dirty"]), a.profile == "smoke", a.scale))
         tools, extra = tools_of(a), runner_args_of(a)
     a.data_path = data.path
     selected = [i for i in sm.select(m, csv(a.group), csv(a.item)) if a.profile != "smoke" or "smoke" in i]
     runs_dir = data.p("runs")
     state, details, info = host_state(m, selected, a, runs_dir, extra, tools, git)
-    label = label_for(a.profile, state)
-    text = preflight_text(m, state, details, selected, a.profile)
+    label = label_for(a.profile, state, a.scale)
+    text = preflight_text(m, state, details, selected, a.profile, a.scale)
     if not a.resume:
         os.makedirs(data.path, exist_ok=True)
         build = {"commit": git["commit"], "dirty": bool(git["dirty"]), "address": git["address"], "label": a.label, "reference": None}
         if a.reference:
             same = subprocess.run(["git", "-C", a.repo or ROOT, "diff", "--quiet", a.reference, "HEAD", "--", "src", "include"]).returncode == 0
             build["reference"] = {"commit": a.reference, "library_tree_same": same}
-        data.new(m.hash, a.profile, csv(a.variants), label, a.label, build, {"state": state, "details": details}, extra, tools, csv(a.include_skipped))
+        data.new(m.hash, a.profile, csv(a.variants), label, a.label, build, {"state": state, "details": details}, extra, tools, csv(a.include_skipped), a.scale)
         with open(a.manifest, "rb") as src, open(data.p("manifest.toml"), "wb") as dst:
             dst.write(src.read())
     else:
@@ -812,7 +850,7 @@ def cmd_report(a):
 
 
 def cmd_compare(a):
-    return rc_.main(a.a, a.b, a.out, a.across_states)
+    return rc_.main(a.a, a.b, a.out, a.across_states, a.across_scales)
 
 
 def cmd_all(a):

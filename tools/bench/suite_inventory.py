@@ -419,8 +419,9 @@ def blocks(m):
     files = {"reqresp_burst_loss": [("runs/reqresp_burst_loss/", False)]}
     check, _ = sm.format_check(m, suite, sm.label_of(st), sm.EXAMPLE_NAME, files, groups=["mdp-loss"])
     smoke = sm.format_plan(m, st, groups=["env", "baseline"], profile="smoke")
+    quick = sm.format_plan(m, st, groups=["env"], scale="quick")
     pre = sm.format_preflight(m, st)
-    return {"plan-example": plan, "plan-smoke-example": smoke, "check-example": check, "preflight-example": pre}
+    return {"plan-example": plan, "plan-smoke-example": smoke, "plan-quick-example": quick, "check-example": check, "preflight-example": pre}
 
 
 def apply_blocks(text, blks):

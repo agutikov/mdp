@@ -35,7 +35,7 @@ What it never does: run a root command or change the host (it reads the state an
 (`tests/bench/test_suite.py`) and these commands (`tests/bench/test_suite_guide.py`); no verdict of either reads a clock.
 
 The commands below are run from the repository root. Blocks marked `guide-test` are extracted and run by `python3 tests/bench/test_suite_guide.py` (a gate step) on
-the fixtures of the suite's tests, with `plan` and `--profile smoke`; in them `DATA` is the directory the last `run` or `all` made (`runs/suite-<build>-<commit12>[-smoke]-<n>/`:
+the fixtures of the suite's tests, with `plan`, `--profile smoke` and (with a stand-in runner, since the quick override still runs seconds a point) `--scale quick`; in them `DATA` is the directory the last `run` or `all` made (`runs/suite-<build>-<commit12>[-smoke|-quick]-<n>/`:
 its name is printed) and `FIRST` the first one of the block. Blocks marked `guide-owner` are not run (they take the full profile or a root step);
 the test parses each of their commands with the suite's own argument parser, so a misspelled subcommand or option fails the gate. Blocks marked `guide-root` must be
 the commands of the manifest's `[[root_step]]` table, verbatim.
@@ -48,6 +48,7 @@ the commands of the manifest's `[[root_step]]` table, verbatim.
 ./run_benchmarks.sh plan --group mdp-loss           # a part of it (groups: env, baseline, mdp-size, mdp-loss, mdp-load, mdp-scale, mdp-recovery, profile)
 ./run_benchmarks.sh plan --item reqresp_loss,msgsize_iops
 ./run_benchmarks.sh plan --profile smoke            # what the smoke profile takes
+./run_benchmarks.sh plan --scale quick              # every item, and how the quick scale shortens each (section 4)
 ```
 
 `preflight` prints mains power, platform profile, governor of the pinned CPUs, turbo, load, free disk under `runs/`, `kernel.perf_event_paranoid`, the programs, the
@@ -64,15 +65,15 @@ over the sweeps the items take; the items are the manifest `tools/bench/suite.to
 | Command | Does | Exit status |
 | --- | --- | --- |
 | `preflight [DATA]` | the state, the label, the root commands; with `DATA` also writes `preflight.json` and `.txt` there | 0 read; 2 something that must be readable is not |
-| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--variants V,..]` | the ordered items, their run counts, what each does here | 0; 2 the manifest is invalid |
-| `run [options]` | the collection phase into a new `runs/suite-<label>-<commit12>[-smoke]-<n>/` | 0 no item failed; 1 an item failed after its retries; 2 refused to start; 130 interrupted (state saved) |
+| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--scale full\|quick] [--variants V,..]` | the ordered items, their run counts, what each does here | 0; 2 the manifest is invalid |
+| `run [options]` | the collection phase into a new `runs/suite-<label>-<commit12>[-smoke|-quick]-<n>/` | 0 no item failed; 1 an item failed after its retries; 2 refused to start; 130 interrupted (state saved) |
 | `run --resume DATA` | go on in that directory: finished items are skipped, failed ones tried again, `not run (environment not confirmed)` ones read again | as `run` |
 | `report DATA [--check]` | the processing phase: `DATA/report/` from the directory alone; `--check` writes nothing and compares byte for byte | 0 written or identical; 1 differs; 2 not a data directory |
 | `check DATA` | every item has data or an explicit outcome, every annotation shown is current | 0 ok; 1 a problem (`FAILED`, `GAP`, `DATA`, `MANIFEST`, `ANNOTATION`); 2 not a data directory |
-| `compare A B [--out FILE] [--across-states]` | two result sets point by point against the noise bound | 0 every common point inside the bound; 1 at least one outside; 2 not a result set |
+| `compare A B [--out FILE] [--across-states] [--across-scales]` | two result sets point by point against the noise bound; a quick-scale set only with a full-scale one under `--across-scales` | 0 every common point inside the bound; 1 at least one outside; 2 not a result set, or the scales differ |
 | `all [run options]` | `preflight`, `run`, `report` in one new directory | the exit status of `run` |
 
-`./run_benchmarks.sh COMMAND --help` lists the options. `run` takes: `--profile full|smoke`, `--group`, `--item`, `--variants`, `--label NAME`, `--peer`/`--bench-dir`/`--build-dir`/`--original-peer`
+`./run_benchmarks.sh COMMAND --help` lists the options. `run` takes: `--profile full|smoke`, `--scale full|quick`, `--group`, `--item`, `--variants`, `--label NAME`, `--peer`/`--bench-dir`/`--build-dir`/`--original-peer`
 (the programs, as the runner takes them), `--no-build`, `--reference COMMIT`, `--allow-dirty` (development: every run is flagged `dirty_tree`, the report leaves them out),
 `--redo ITEM,..` (the item's data goes to `aside/` and it is taken again), `--include-skipped ITEM,..` (attempt an item that a finding makes fail).
 
@@ -106,16 +107,43 @@ lines `failed` of the table at the end: an item is run twice, recorded, and the 
 ./run_benchmarks.sh check runs/suite-unoptimized-<commit12>-1
 ```
 
-A resume refuses (exit 2) a directory whose commit, dirty flag, manifest or profile differs from the present tree: it will not mix two builds in one directory. `--redo ITEM` takes one item again.
+A resume refuses (exit 2) a directory whose commit, dirty flag, manifest, profile or scale differs from the present tree and the options: it will not mix two builds, or two scales, in one directory. `--redo ITEM` takes one item again.
 
 The owner's exact procedure for the first full run (the state, the plan to expect, `--reference`, how to read `check`, the comparison with `results/`, keeping the run) is
 [suite-proof.md](../../plans/m0-poc/p4-baseline/suite-proof.md) section 6; the short form is section 8 below. The full run has not been taken by an agent: it is yours (the ledger row O-120).
 
+### The quick scale: every item, each shortened
+
+`--scale quick` runs **every item the full profile runs, in the same order**, each shortened as far as its kind has a short form: the sweeps and the drift guard's two ends by the runner's `--quick` (3 s of load, 1 s of
+warm-up, at most 3 repeats a point; every run is flagged `quick_override` and never eligible), the profile jobs by the profile tool's short windows (`--smoke`: 1 s), and the build and the environment captures
+as they are (nothing to shorten). The validation checks and the eviction probe have **no short form** and run as they do at the full scale; `plan --scale quick` says so in its `would` column (`run, quick`,
+`run, windows`, `run, not shortened`, `run, nothing to shorten`) and prints the quick run counts. It is for finding out whether the whole suite and its report work on a build, in a fraction of the full time; it is not a measurement.
+
+```sh guide-test
+./run_benchmarks.sh plan --scale quick              # the items of the full plan, each with how it is shortened
+./run_benchmarks.sh run --scale quick --item msgsize_iops,drift-start,validate-loss,profile-reqresp_open1   # a part of it
+./run_benchmarks.sh check DATA                      # the head of its text names the scale
+./run_benchmarks.sh run --resume DATA --item msgsize_iops,drift-start,validate-loss,profile-reqresp_open1   # does nothing: every item `ran before` (--scale full on this directory is refused, exit 2)
+```
+
+```sh guide-owner
+./run_benchmarks.sh all --scale quick 2>&1 | tee logs/suite-quick.txt   # preflight, every item shortened, report: runs/suite-unoptimized-<commit12>-quick-<n>/
+./run_benchmarks.sh run --resume runs/suite-unoptimized-<commit12>-quick-1                  # after an interruption
+```
+
+What the scale changes in the data and the report: the label of every number is `QUICK SCALE: not results; orientation only, profile=<p>, governor=<g>` (just `QUICK SCALE: not results` where the host would give
+results) in `suite.json`, `preflight.txt`, the captures and every page of the report; the directory name ends `-quick-<n>`; each item records in `suite.json` how it was shortened. The tables of a quick directory
+hold the runs as orientation numbers (the runner's own marking on every table and plot: `ORIENTATION ONLY ... --quick override`). **No noise bound is derived** from a quick directory (its takes B and C are
+runs of 3 repeats of 3 s and say nothing of the noise of full runs): the report says `not derived: QUICK SCALE`, the tables use the sweeps' own spread limits, and a bound taken from a full directory
+can be given with `report DATA --noise FILE`. The notes written against full numbers are not shown. `compare` refuses a quick set against a full one (and against the committed `results/`) unless `--across-scales`
+is given, and then marks the comparison. `--profile smoke` and `--scale quick` are exclusive (two shortenings of the same runs); `--group`, `--item` and `--variants` combine with the scale. A resume of a directory
+at another scale is refused.
+
 ## 5. The data
 
 ```
-runs/suite-<label>-<commit12>[-dirty|-smoke]-<n>/        git-ignored; <label> the build under test (default unoptimized); <n> the next free number
-  suite.json            the state, written after every item: profile, variants, label, build, preflight, per item outcome, attempts, runs
+runs/suite-<label>-<commit12>[-dirty|-smoke|-quick]-<n>/        git-ignored; <label> the build under test (default unoptimized); <n> the next free number
+  suite.json            the state, written after every item: profile, scale, variants, label, build, preflight, per item outcome, attempts, runs
   manifest.toml         the manifest as the run read it
   preflight.json, preflight.txt, env/, validate/          the host and the harness's known-answer checks
   runs/<sweep>/<run>/   the runner's raw runs; noise/take-b, take-c and drift/start, drift/end likewise

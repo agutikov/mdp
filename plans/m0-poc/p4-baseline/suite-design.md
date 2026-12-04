@@ -30,13 +30,13 @@ The suite never runs a root command and never changes the host (it prints the co
 | Subcommand | Does | Reads | Writes | Exit status |
 | --- | --- | --- | --- | --- |
 | `preflight` | reads (never changes) the state: mains power, platform profile, governor of the pinned CPUs, turbo, load, free disk under `runs/`, `kernel.perf_event_paranoid`, the programs (`perf`, `strace`, `iperf`, `taskset`, `setpriv`, `ip`, `tc`, `ethtool`), the build, the tree; for each item that `needs` a root step, the same read-back the runner makes (`run.py SWEEP --dry-run --read-back` on one run of the item's selection: it runs the read-only `check` commands of `tools/env` and prints "would be REFUSED" with the failing check; a need is met when no item that needs it would be refused; `perf` is the program and `kernel.perf_event_paranoid` at 2 or below, `perf-kernel` the sysctl at 1 or below); prints it, the label every number will carry (`results` or `orientation only, profile=<p>, governor=<g>`) and the root commands that would turn skipped items on | host | stdout (`<DATA>/preflight.json` and `.txt` when a directory is given) | 0 state read, whatever it is; 2 something that must be readable is not (no `/sys`) |
-| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--variants V,..]` | the ordered items with their run counts (from the sweep files), what each would do on this host (`run`, `not run (environment not confirmed: <need>)`, `not run (finding F-nnn)`, `not selected`), what each leaves; the totals; no times | manifest, sweep files, preflight | stdout | 0; 2 the manifest is invalid |
-| `run [--resume DATA] [--profile full\|smoke] [--variants V,..] [--group G,..] [--item ID,..] [--label NAME] [--peer P] [--bench-dir D] [--build-dir D] [--allow-dirty] [--redo ITEM,..] [--include-skipped ITEM,..]` | the collection phase | manifest, host | `<DATA>/` (section 4) | 0 no item failed (not-run items are outcomes, listed at the end); 1 at least one item failed after its retries; 2 refused to start (invalid manifest, dirty tree without `--allow-dirty`, a resume whose directory does not match, a build that failed); 130 interrupted (the state is saved; resume) |
+| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--scale full\|quick] [--variants V,..]` | the ordered items with their run counts (from the sweep files), what each would do on this host (`run`, `not run (environment not confirmed: <need>)`, `not run (finding F-nnn)`, `not selected`), what each leaves; the totals; no times | manifest, sweep files, preflight | stdout | 0; 2 the manifest is invalid |
+| `run [--resume DATA] [--profile full\|smoke] [--scale full\|quick] [--variants V,..] [--group G,..] [--item ID,..] [--label NAME] [--peer P] [--bench-dir D] [--build-dir D] [--allow-dirty] [--redo ITEM,..] [--include-skipped ITEM,..]` | the collection phase | manifest, host | `<DATA>/` (section 4) | 0 no item failed (not-run items are outcomes, listed at the end); 1 at least one item failed after its retries; 2 refused to start (invalid manifest, dirty tree without `--allow-dirty`, a resume whose directory does not match, a build that failed); 130 interrupted (the state is saved; resume) |
 | `report DATA [--out DIR] [--check]` | the processing phase: runs `check` first and prints its verdict at the top of the report, then the readers and the report scripts of the `[[derive]]` entries | `<DATA>/` only | `<DATA>/report/`; with `--check` nothing: it makes the report in memory and compares byte for byte | 0 written (or identical); 1 `--check` differs; 2 not a data directory |
 | `check DATA [--complete] [--group G,..]` | every item has data or an explicit outcome; no silent gap (section 5; example below) | `<DATA>/`, manifest, annotations | stdout | 0 every item is `ran`, `not run (...)` with its command, or `not selected`, and every annotation shown is current; 1 a problem (`FAILED`, `GAP`, `DATA`, `MANIFEST`, `ANNOTATION`); 2 not a data directory. `--complete` also fails on `not run` items |
 | `compare A B [--out FILE] [--across-states]` | two result sets side by side: the deltas against the noise bound (what P5 and P6 re-use; S13 compares the suite with the manual baseline with it) | A, B | stdout or `FILE` | 0 every common point is inside the bound; 1 at least one is outside; 2 an input is not a result set |
 
-Every file the suite writes carries the label of the run (`results` or `orientation only, ...`, and `SMOKE: not results` for the smoke profile).
+Every file the suite writes carries the label of the run (`results` or `orientation only, ...`, `SMOKE: not results` for the smoke profile, `QUICK SCALE: not results` for the quick scale).
 
 **Result sets for `compare`.** A and B are each a suite data directory (its `report/tables/`, the output of `tools/bench/report.py`) or a committed results folder
 (`results/`). Both have per sweep a `<sweep>.csv` (one row per point: variant, value, `primary_median`, `spread_range_over_median`, repeats, commit, status) and a `noise.json`. The manual
@@ -77,7 +77,7 @@ An item with `skip = "F-nnn"` is a row a finding makes fail by itself (raw UDP t
 
 ## 4. Data layout and guarantees
 
-One directory per suite run, `runs/suite-<label>-<commit12>[-dirty|-smoke]-<n>/` (git-ignored; `<label>` the build under test, default `unoptimized`; `<n>` the next free number):
+One directory per suite run, `runs/suite-<label>-<commit12>[-dirty|-smoke|-quick]-<n>/` (git-ignored; `<label>` the build under test, default `unoptimized`; `<n>` the next free number):
 
 ```
 suite.json                 state file: written after every item (write, then rename), schema below
@@ -95,7 +95,7 @@ aside/<sweep>/<run-id>/    runs set aside (flagged) and what replaced them
 report/                    processing phase (section 6)
 ```
 
-`suite.json`: `schema`, `manifest_hash`, `profile` (`full` or `smoke`), `variants`, `label`, `build_label`, `runner_args` (the programs and options the directory was started with: a resume takes them from here), `build` (`commit`, `dirty`, `compiler`, `flags`, the `mdp_peer` and baseline paths, `reference` commit when the tree is the frozen baseline), `preflight` (the state read and the label), `started` and `finished`
+`suite.json`: `schema`, `manifest_hash`, `profile` (`full` or `smoke`), `scale` (`full` or `quick`; each item of a quick directory also records `shortened`), `variants`, `label`, `build_label`, `runner_args` (the programs and options the directory was started with: a resume takes them from here), `build` (`commit`, `dirty`, `compiler`, `flags`, the `mdp_peer` and baseline paths, `reference` commit when the tree is the frozen baseline), `preflight` (the state read and the label), `started` and `finished`
 (clock readings: recorded, never decided on), and per item `outcome` (`ran`, `failed`, `not run (environment not confirmed)`, `not run (finding)`, `not selected`), `text`, `attempts`, `exit`, `started`, `ended`, `runs` (count), `run_folders`, `load_seen` (the load average and the busy share of the pinned CPUs at the start of the item: recorded, the runner flags a neighbour per run), `aside` (the runs set aside and why), `flagged` (runs still flagged after the retake: the report leaves them out). An item that was running when the suite died is `running` in the file: `check` calls it a problem and a resume takes it again. The env captures of the host that exit non-zero (a program the host lacks) are recorded in their files and in the item's `text`; they do not fail the item.
 
 Guarantees: **sequential** (one item at a time); **resumable** (`run --resume DATA` skips `ran`, retries `failed` and re-reads the state of `not run (environment...)` items; a second `run` over a finished directory does nothing, exit 0);
@@ -269,6 +269,36 @@ The report prints a note beside the generated numbers of its row (under the swee
 `--variants unoptimized,tcp_framed,...` filters each sweep item's runs to the variants named; an item with none left is `not selected (variants)`. The sweep files list the library as `unoptimized`, which stands for the tree under test: P5 and P6 run `./run_benchmarks.sh run --variants unoptimized --label <name> --peer <path>` (or `--build-dir`)
 on their build and `compare` the two directories (the baselines' rows are not taken again; `compare` reads them from the baseline). When the tag `mdp-optimized` exists (O-071) the files list `optimized` and `--variants optimized` selects it. `--profile full` is the sweeps' own repeats, duration and warm-up (results, or orientation-only numbers by the label);
 `--profile smoke` is the same code path with the runner's smoke override (`run.py --smoke`: about a second per run, one repeat, every run flagged `smoke_override` and never eligible; `profile.py --smoke` exists) over the items that have a `smoke` entry; every file it writes is labelled `SMOKE: not results`.
+
+`--scale quick` (the owner's ruling R-29) is the other shortening: **every item the full profile runs, in the same order**, each at its kind's short form. The sweeps and the drift guard's ends take the runner's `--quick` (3 s of load, 1 s of warm-up, at most 3 repeats a point, so the run counts of `plan` fall; every run flagged `quick_override`, never eligible), the profile jobs take `profile.py --smoke` (1 s windows; the first take and the two short takes keep their structure), the build and the captures have no window. The validation checks and the eviction probe have **no short form** (`validate.py` has no scale; its bounds are judged at their own windows, and a bound judged on shortened runs would be another check): they run as at the full scale, and the plan says `run, not shortened` (default O-122; the alternative, a short form of each check, is the owner's to ask for). The label of every number is `QUICK SCALE: not results; <the host's label>`; the directory ends `-quick-<n>`; `suite.json` records `scale`. Two decisions keep the report whole and honest: the noise bound is **not derived** from the takes of a quick directory (the report says `not derived: QUICK SCALE`; a bound from a full directory can be given with `report --noise FILE`), and the notes written against full numbers are not shown. `compare` refuses a quick set against a full one unless `--across-scales`. It is exclusive with `--profile smoke`; `run --resume` refuses a directory of another scale.
+
+`plan --group env --scale quick`:
+
+<!-- generated:begin plan-quick-example -->
+```
+suite p4-baseline  manifest 1dd08d6bd141  profile full  scale quick
+label: QUICK SCALE: not results; orientation only, profile=balanced, governor=powersave
+
+no   item                group  count        would                    leaves (under <DATA>)
+1    build               env    builds 3     run, nothing to shorten  build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
+2    env-capture         env    captures 12  run, nothing to shorten  env/*.txt (12 captures)
+3    validate-placement  env    -            run, not shortened       validate/placement.txt, validate/runs/
+4    validate-netem      env    -            run, not shortened       validate/netem.txt, validate/runs/
+5    validate-loss       env    -            run, not shortened       validate/loss.txt, validate/runs/
+6    validate-calibrate  env    -            run, not shortened       validate/calibrate.txt, validate/runs/
+7    validate-warmup     env    -            run, not shortened       validate/warmup.txt, validate/runs/
+8    validate-repro      env    -            run, not shortened       validate/repro.txt, validate/runs/
+9    validate-noise      env    -            run, not shortened       validate/noise.txt, validate/runs/
+10   drift-start         env    runs 6       run, quick               drift/start/<sweep>/<run>/
+15   noise-take-b        env    runs 84      run, quick               noise/take-b/<sweep>/<run>/
+16   noise-take-c        env    runs 63      run, quick               noise/take-c/<sweep>/<run>/
+102  drift-end           env    runs 6       run, quick               drift/end/<sweep>/<run>/
+
+13 items: 13 to run (159 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 0 not selected
+quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override (3 s, 1 s warm-up, at most 3 repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
+the noise bound is not derived from quick takes (the report says so)
+```
+<!-- generated:end plan-quick-example -->
 
 ## 8. Out of the suite
 

@@ -14,6 +14,8 @@ reads a clock or the speed of the machine.
   * the profile selection over synthetic runs (the point with the least headroom, a point a fixed job already profiles, a sweep without runs) and the
     auto job's execution; the profile items' takes
   * the real commands of the `build` item: each is a script that sets its own directory up, the counting build is made in a scratch directory twice
+  * `--scale quick` (the sweeps with the runner's quick override, the profile jobs with their short windows, the validation checks as they are; the label, the name and the
+    state file; the resume refusals; exclusive with the smoke profile; the plan's text)
   * `check` over a directory with data missing, an item the suite did not reach, and a directory that is none
 
 Counts, names and exit statuses only.
@@ -532,6 +534,76 @@ def test_build_item(tmp):
               "`%s` in a tree without build/alloc, call %d: exit %d, library %s: %s" % (alloc, n, r.returncode, lib, r.stderr[-300:]))
 
 
+def test_quick_scale(tmp):
+    """`--scale quick`: every item the full profile runs, each shortened as its kind allows, in a directory named for the scale, labelled on every file it makes; the runs of
+    the sweeps take the runner's quick override, the profile jobs their short windows, the validation checks (no short form) run as at the full scale; a directory is never
+    resumed at another scale; the smoke profile and the quick scale are exclusive."""
+    fx = Fix(tmp, "quick")
+    m = sm.load()
+    pick = ("msgsize_iops", "drift-start", "validate-loss", "profile-reqresp_open1", "build", "env-capture")
+    # plan: the scale in the head, the label, how each item is shortened, the quick run counts
+    rc, out, err = fx.go("plan", "--scale", "quick")
+    lines = out.splitlines()
+    check(rc == 0 and "scale quick" in lines[0] and lines[1].startswith("label: QUICK SCALE: not results"), "plan names the scale and carries the label: %s" % lines[:2])
+    row = {l.split()[1]: l for l in lines if l.split() and l.split()[0].isdigit()}
+    check("run, quick" in row["msgsize_iops"] and "run, windows" in row["profile-reqresp_open1"] and "run, not shortened" in row["validate-loss"]
+          and "run, nothing to shorten" in row["build"], "plan says how each kind of item is shortened")
+    check("quick scale, not results" in out and "no short form" in out, "plan explains the scale and the items with no short form")
+    rc, full, _e = fx.go("plan")
+    check(rc == 0 and "scale" not in full.splitlines()[0] and "run, quick" not in full, "the full plan is as before")
+    check(len(row) == len([l for l in full.splitlines() if l.split() and l.split()[0].isdigit()]), "the quick plan has the full plan's items, in the same order: %d" % len(row))
+    for cmd in ("plan", "run", "preflight"):
+        rc, _o, err = fx.go(cmd, "--profile", "smoke", "--scale", "quick")
+        check(rc == 2 and "exclusive" in err, "`%s --profile smoke --scale quick` is refused as exclusive (exit %d)" % (cmd, rc))
+    check(fx.data() is None, "a refused run makes no directory")
+    rc, _o, err = fx.go("plan", "--scale", "fast")
+    check(rc == 2, "an unknown scale is refused by the parser (exit %d)" % rc)
+    # run a subset
+    rc, out, err = fx.go("run", "--scale", "quick", *items_arg(*pick))
+    check(rc == 0, "the quick scale runs a subset to the end (exit %d): %s" % (rc, (out + err)[-600:]))
+    d = fx.data()
+    check(d is not None and d.endswith("-quick-1"), "the directory is named for the scale: %s" % d)
+    st = fx.state(d)
+    check(st["scale"] == "quick" and st["profile"] == "full" and st["label"].startswith("QUICK SCALE: not results"), "suite.json records the scale and the label: %s %s" % (st["scale"], st["label"]))
+    form = {k: v.get("shortened") for k, v in st["items"].items() if v["outcome"] == sm.RAN}
+    check(form == {"build": "-", "env-capture": "-", "msgsize_iops": "quick", "drift-start": "quick", "validate-loss": "none", "profile-reqresp_open1": "windows"}, "each item records how it was shortened: %s" % form)
+    for k in ("msgsize_iops", "drift-start"):
+        cmds = open(os.path.join(d, "items", k, "command.txt")).read().splitlines()
+        check(cmds and all("--quick" in c.split() and "--smoke" not in c.split() for c in cmds), "%s runs the runner with --quick: %s" % (k, cmds))
+        check(st["items"][k]["runs"] == sm.run_count(m, m.item(k), scale="quick"), "%s took its quick run count: %s" % (k, st["items"][k]["runs"]))
+    with open(os.path.join(d, "items", "validate-loss", "command.txt")) as f:
+        vc = f.read()
+    check("--quick" not in vc and "--smoke" not in vc, "a validation check has no short form and is run as it is: %s" % vc.strip())
+    with open(fx.plog) as f:
+        takes = f.read().splitlines()
+    ready = st["preflight"]["state"]["ready"]["perf"]
+    check((len(takes) == 3) == ready and all(t.endswith("--smoke") for t in takes), "the profile job's takes ran with the short windows: %s" % takes)
+    for name in ("preflight.txt",):
+        with open(os.path.join(d, name)) as f:
+            check(f.readline().startswith("label: QUICK SCALE: not results"), "%s carries the label" % name)
+    with open(os.path.join(d, "env", "power-state.txt")) as f:
+        check(f.readline().startswith("# label: QUICK SCALE: not results"), "a capture of the host carries the label")
+    rc, text = fx.check_cmd(d, "--group", "env,baseline")
+    check("scale quick" in text.splitlines()[0] and "QUICK SCALE: not results" in text.splitlines()[0], "check names the scale and carries the label: %s" % text.splitlines()[0][:160])
+    # the retake command of an item that did not run keeps the scale
+    check(sm.retake_command(m.item("msgsize_iops"), "quick").split().count("--quick") == 1 and "--quick" not in sm.retake_command(m.item("msgsize_iops")), "the retake command of a quick directory is quick")
+    # resume: the same scale (named or not) goes on, another one is refused
+    n_runs = len(fx.invocations())
+    rc, out, err = fx.go("run", "--resume", d, "--scale", "quick", *items_arg(*pick))
+    check(rc == 0 and " start (" not in out and len(fx.invocations()) == n_runs, "a resume at the same scale starts nothing (exit %d)" % rc)
+    rc, out, err = fx.go("run", "--resume", d, *items_arg(*pick))
+    check(rc == 0 and " start (" not in out, "a resume that names no scale takes the directory's (exit %d)" % rc)
+    rc, out, err = fx.go("run", "--resume", d, "--scale", "full")
+    check(rc == 2 and "scale quick, now full" in err, "a resume at the full scale of a quick directory is refused (exit %d): %s" % (rc, err[:200]))
+    rc, out, err = fx.go("run", *items_arg("msgsize_iops"))
+    full = fx.data(0)
+    check(rc == 0 and full != d and not full.endswith("-quick-1") and fx.state(full)["scale"] == "full", "a run that names no scale is a full-scale directory: %s" % full)
+    rc, out, err = fx.go("run", "--resume", full, "--scale", "quick")
+    check(rc == 2 and "scale full, now quick" in err, "a resume at the quick scale of a full directory is refused (exit %d): %s" % (rc, err[:200]))
+    rc, _o, err = fx.go("run", "--resume", d, "--profile", "smoke")
+    check(rc == 2, "a resume under the smoke profile of a quick directory is refused (exit %d)" % rc)
+
+
 def main():
     if not shutil.which("setpriv"):
         print("SKIPPED: setpriv (util-linux) is not installed")
@@ -539,7 +611,7 @@ def main():
     base = os.environ.get("TMPDIR")
     with tempfile.TemporaryDirectory(prefix="bench_suite_test_", dir=base) as tmp:
         for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
-                  test_check_texts, test_build_item):
+                  test_check_texts, test_build_item, test_quick_scale):
             t(tmp)
     if failures:
         print("%d of %d checks failed" % (len(failures), checks[0]))
