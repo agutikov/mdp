@@ -1,0 +1,106 @@
+{
+ "class": "iops",
+ "kind": "throughput",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     333133.7406306135,
+     331010.9208883899,
+     333821.6692730989,
+     "1:1"
+    ],
+    [
+     2.0,
+     1276667.092121087,
+     1268872.8070803052,
+     1281013.3884900964,
+     "N:1"
+    ]
+   ]
+  },
+  {
+   "color": "#f2a600",
+   "dash": "solid",
+   "label": "udp_mmsg",
+   "marker": "v",
+   "points": [
+    [
+     0.0,
+     487351.62760243757,
+     480512.90588695585,
+     491757.4225566669,
+     "1:1"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     246432.19762835154,
+     239506.70206972043,
+     259090.8455652822,
+     "1:1"
+    ],
+    [
+     1.0,
+     442785.38148417027,
+     435125.84622730344,
+     444987.3884608685,
+     "1:N"
+    ],
+    [
+     2.0,
+     254765.3444475928,
+     180023.4822234286,
+     311630.02453712584,
+     "N:1"
+    ],
+    [
+     3.0,
+     894012.4961492191,
+     884624.7992722301,
+     907036.3444870652,
+     "N:N"
+    ]
+   ]
+  }
+ ],
+ "sweep": "topology_iops",
+ "title": "throughput vs topology",
+ "xlabel": "topology",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "1:1"
+  ],
+  [
+   1.0,
+   "1:N"
+  ],
+  [
+   2.0,
+   "N:1"
+  ],
+  [
+   3.0,
+   "N:N"
+  ]
+ ],
+ "ylabel": "messages per second",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

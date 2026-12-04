@@ -1,0 +1,10 @@
+sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,noise_bound_source,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
+peers_iops,peers,1,tcp_framed,unoptimized,1.32117897,no,6,class iops,0.0494080102,0.0437051197,range_over_median,5,4,orientation only
+peers_iops,peers,2,tcp_framed,unoptimized,3.40920037,no,6,class iops,0.51623156,0.0701342846,range_over_median,5,4,orientation only
+peers_iops,peers,4,tcp_framed,unoptimized,4.26812601,no,6,class iops,0.0226788012,0.340662015,range_over_median,5,5,orientation only
+peers_iops,peers,8,tcp_framed,unoptimized,3.92555798,no,6,class iops,0.0159623253,0.116625725,range_over_median,5,5,orientation only
+peers_iops,peers,16,tcp_framed,unoptimized,4.36833887,no,6,class iops,0.00663477041,0.134724506,range_over_median,5,5,orientation only
+peers_iops,peers,32,tcp_framed,unoptimized,5.17946808,no,6,class iops,0.0147352796,0.135549252,range_over_median,5,5,orientation only
+peers_iops,peers,64,tcp_framed,unoptimized,5.43030978,no,6,class iops,0.118019192,,range_over_median,3,1,orientation only
+peers_iops,peers,1,udp_mmsg,unoptimized,1.99269387,no,6,class iops,0.0213573363,0.0437051197,range_over_median,5,4,orientation only
+peers_iops,peers,2,udp_mmsg,unoptimized,4.16381142,no,6,class iops,0.0193260366,0.0701342846,range_over_median,4,4,orientation only

@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | orientation only: profile=balanced, ac=True, governor=powersave |
-| commit | 76411468b837, 7c9e522b2f33 |
-| runs | 145 |
+| commit | 484319daabbc, 76411468b837, 7c9e522b2f33 |
+| runs | 241 |
 
 | field | value |
 | --- | --- |
@@ -65,6 +65,20 @@ Parameter `peers`; median of `messages_per_s` with the spread (range / median) i
 | 4 | 113860 (0.9%)* | 38521 (1.1%)* |
 | 8 | 113250 (0.6%)* | 73371 (0.8%)* |
 | 16 | 113932 (0.8%)* | 119076 (0.9%)* |
+
+## reqresp_incast
+
+Parameter `peers`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_incast.md](reqresp_incast.md).
+
+| peers | tcp_framed | unoptimized |
+| --- | --- | --- |
+| 1 | 88535 (0.3%)* | 10251 (2.6%)* |
+| 2 | 114168 (1.5%)* | 20907 (3.0%)* |
+| 4 | 113773 (0.6%)* | 40340 (0.8%)* |
+| 8 | 113554 (2.9%)* | 74696 (0.9%)* |
+| 16 | 114191 (4.1%)* | 117796 (0.5%)* |
+| 32 | 117416 (2.9%)* | 133539 (1.3%)* |
+| 64 | 150543 (2.3%)* | 182402 (21.1%)* |
 
 ## reqresp_loss
 
@@ -200,6 +214,17 @@ Parameter `size`; median of `messages_per_s` with the spread (range / median) in
 | --- | --- | --- |
 | 4KiB | 138621 (6.0%)* | 28759 (1.3%)* |
 | 4160B | 138315 (3.7%)* | 30165 (3.3%)* |
+
+## reqresp_topology
+
+Parameter `topology`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_topology.md](reqresp_topology.md).
+
+| topology | tcp_framed | unoptimized |
+| --- | --- | --- |
+| 1:1 | 88159 (3.7%)* | 10434 (5.0%)* |
+| 1:N | - | 12476 (0.9%)* |
+| N:1 | 114026 (0.8%)* | 40388 (1.7%)* |
+| N:N | - | 48233 (1.5%)* |
 
 ## reqresp_write_outstanding
 

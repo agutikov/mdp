@@ -1,0 +1,4 @@
+sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,noise_bound_source,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
+topology_iops,topology,1:1,tcp_framed,unoptimized,1.35182717,no,6,class iops,0.00843729722,0.0794707172,range_over_median,5,5,orientation only
+topology_iops,topology,N:1,tcp_framed,unoptimized,5.01114896,no,6,class iops,0.00950959062,0.516579453,range_over_median,5,5,orientation only
+topology_iops,topology,1:1,udp_mmsg,unoptimized,1.97762968,no,6,class iops,0.0230726975,0.0794707172,range_over_median,5,5,orientation only

@@ -1,0 +1,106 @@
+{
+ "class": "iops",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#008a17",
+   "dash": "solid",
+   "label": "tcp_framed",
+   "marker": "^",
+   "points": [
+    [
+     0.0,
+     4516.2044459734925,
+     4510.12123763254,
+     4542.2612315124925,
+     "1:1"
+    ],
+    [
+     2.0,
+     1966.3904822571405,
+     1961.8076379104016,
+     1968.915289744698,
+     "N:1"
+    ]
+   ]
+  },
+  {
+   "color": "#f2a600",
+   "dash": "solid",
+   "label": "udp_mmsg",
+   "marker": "v",
+   "points": [
+    [
+     0.0,
+     2973.6030890238135,
+     2945.1820932333294,
+     2996.6006703160915,
+     "1:1"
+    ]
+   ]
+  },
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     10197.583165733544,
+     10090.572338382728,
+     10407.533935863428,
+     "1:1"
+    ],
+    [
+     1.0,
+     10561.93764296833,
+     10538.44033201108,
+     10669.877744777139,
+     "1:N"
+    ],
+    [
+     2.0,
+     11019.603430263094,
+     10433.193702329623,
+     11553.296345550028,
+     "N:1"
+    ],
+    [
+     3.0,
+     7942.320412916817,
+     7853.601373322691,
+     8003.819182346674,
+     "N:N"
+    ]
+   ]
+  }
+ ],
+ "sweep": "topology_iops",
+ "title": "CPU per message vs topology",
+ "xlabel": "topology",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "1:1"
+  ],
+  [
+   1.0,
+   "1:N"
+  ],
+  [
+   2.0,
+   "N:1"
+  ],
+  [
+   3.0,
+   "N:N"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per message",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

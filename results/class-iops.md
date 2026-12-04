@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | orientation only: profile=balanced, ac=True, governor=powersave |
-| commit | 7c9e522b2f33 |
-| runs | 103 |
+| commit | 484319daabbc, 7c9e522b2f33 |
+| runs | 208 |
 
 | field | value |
 | --- | --- |
@@ -112,6 +112,20 @@ Parameter `offered_load`; median of `messages_per_s` with the spread (range / me
 | 100 | - | 330418 (1.6%)* | 488270 (0.8%)* | 238702 (0.0%)* |
 | overload | - | 331081 (1.4%)* | 491535 (0.8%)* | 142959 (17.6%)* |
 
+## peers_iops
+
+Parameter `peers`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [peers_iops.md](peers_iops.md).
+
+| peers | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- |
+| 1 | 326887 (4.9%)* | 493033 (2.1%)* | 247421 (4.4%)* |
+| 2 | 794979 (51.6%)* | 970944 (1.9%)* | 233186 (7.0%)* |
+| 4 | 1278652 (2.3%)* | - | 299582 (34.1%)* |
+| 8 | 1259483 (1.6%)* | - | 320842 (11.7%)* |
+| 16 | 1266169 (0.7%)* | - | 289851 (13.5%)* |
+| 32 | 1309724 (1.5%)* | - | 252868 (13.6%)* |
+| 64 | 1627764 (11.8%)* | - | 299755 (-)* |
+
 ## tcp_buffer_iops
 
 Parameter `tcp_buffer`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [tcp_buffer_iops.md](tcp_buffer_iops.md).
@@ -123,3 +137,14 @@ Parameter `tcp_buffer`; median of `messages_per_s` with the spread (range / medi
 | 4KiB | 474187 (4.2%)* |
 | 32KiB | 483890 (1.8%)* |
 | 128KiB | 484266 (1.7%)* |
+
+## topology_iops
+
+Parameter `topology`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [topology_iops.md](topology_iops.md).
+
+| topology | tcp_framed | udp_mmsg | unoptimized |
+| --- | --- | --- | --- |
+| 1:1 | 333134 (0.8%)* | 487352 (2.3%)* | 246432 (7.9%)* |
+| 1:N | - | - | 442785 (2.2%)* |
+| N:1 | 1276667 (1.0%)* | - | 254765 (51.7%)* |
+| N:N | - | - | 894012 (2.5%)* |
