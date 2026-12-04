@@ -123,7 +123,8 @@ def test_pieces():
     argv = ["x", "--duration", "10s", "--warmup", "2s"]
     check(prof.with_duration(argv, 12.5) == ["x", "--duration", "12.5s", "--warmup", "2s"], "--duration is replaced")
     check(prof.with_duration(["x"], 3) == ["x"], "a command line with no --duration is kept")
-    check(prof.with_config(["x", "--config", "a=1;b=2"], "b=3") == ["x", "--config", "a=1;b=2;b=3"], "a configuration key is added to the end of --config")
+    check(prof.with_config(["x", "--config", "a=1;b=2"], "b=3") == ["x", "--config", "a=1;b=3"], "a key --config already has takes the new value (a key given twice is refused)")
+    check(prof.with_config(["x", "--config", "a=1"], "b=3;c=4") == ["x", "--config", "a=1;b=3;c=4"], "new keys go to the end of --config")
     check(prof.with_config(["x"], "b=3") == ["x", "--config", "b=3"], "a command line with no --config gets one")
     check(prof.with_flags(["x", "--outstanding", "4096", "--size", "1"], [("--outstanding", "16"), ("--rate", "max")])
           == ["x", "--outstanding", "16", "--size", "1", "--rate", "max"], "a flag is replaced where present and added where not")

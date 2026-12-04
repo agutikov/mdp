@@ -400,13 +400,17 @@ def tops(stacks, limit=14):
 # ----------------------------------------------------------------------------------------------------------------- the run
 
 def with_config(argv, extra):
-    """The same command line with `extra` (key=value pairs separated by `;`) added to the end of the `--config` text: the later key wins."""
+    """The same command line with the `--config` keys of `extra` (key=value pairs separated by `;`) set: a key the line already has
+    takes the new value in its place (the sweeps pin some keys; a key given twice is refused), a new key is added at the end."""
+    new = [kv for kv in extra.split(";") if kv]
+    keys = {kv.partition("=")[0] for kv in new}
     out = list(argv)
     for i, a in enumerate(out[:-1]):
         if a == "--config":
-            out[i + 1] = out[i + 1] + ";" + extra
+            kept = [kv for kv in out[i + 1].split(";") if kv and kv.partition("=")[0] not in keys]
+            out[i + 1] = ";".join(kept + new)
             return out
-    return out + ["--config", extra]
+    return out + ["--config", ";".join(new)]
 
 
 def with_flags(argv, flags):
@@ -754,8 +758,11 @@ def alloc_pass(run, procs_plan, ctx, raw, lib, a, reference=None):
     if not lib:
         return {"unavailable": "no -Dcount_allocs=true build (build/alloc: `meson setup build/alloc -Dcount_allocs=true && ninja -C build/alloc`)"}
     work = os.path.join(raw, "allocs")
-    plan, sums = counted_pass(run, procs_plan, ctx, work, a.alloc_seconds, reference,
-                              env=lambda name: allocs.preload_env(lib, os.path.join(work, name + ".allocs")))
+    try:
+        plan, sums = counted_pass(run, procs_plan, ctx, work, a.alloc_seconds, reference,
+                                  env=lambda name: allocs.preload_env(lib, os.path.join(work, name + ".allocs")))
+    except (execute.RunError, procs.StartError) as e:
+        return {"unavailable": "the counted run failed: %s" % e}
     out = {}
     for pr in plan:
         c = allocs.read_counts(os.path.join(work, pr["name"] + ".allocs"))
