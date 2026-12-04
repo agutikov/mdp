@@ -104,7 +104,7 @@ id = "report-20"
 section = "notrun"
 source = "report.md"
 text = '''
-After the cycle (O-067) the first table of this section is run on top. The suite (S11 to S14) does all of this from one command (`./run_benchmarks.sh`); this report's list is what it must cover.
+After the cycle (O-067) the first table of this section is run on top. The suite does all of this from one command (`./run_benchmarks.sh all`; `./run_benchmarks.sh preflight` prints the commands that turn the skipped items on, and `./run_benchmarks.sh run --resume <directory>` takes them afterwards); this report's list is what it covers (`python3 tools/bench/suite_inventory.py --check`).
 '''
 
 [[note]]

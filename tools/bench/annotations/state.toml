@@ -32,7 +32,7 @@ section = "state"
 source = "report.md"
 text = '''
 What MDP as P1 left it (`unoptimized`) does against framed TCP, raw UDP and iperf2 on this host, where it is limited, and how every number is re-taken.
-This is the **manual baseline**: the automated suite of R-27 (S10 to S14) re-creates it, and S13 compares the suite's output with the rows named here (section 4).
+This is the **manual baseline**: the automated suite of R-27 (S10 to S14) re-creates it, and the owner's comparison of the suite's output with the rows named here (section 4) is the check of the suite (O-120). **The command that regenerates all of it is `./run_benchmarks.sh all --reference 5ad1091fd181949ea313d01b187d5c60195a03c4`** (a new data directory under `runs/`, git-ignored, whose `report/report.md` is the suite's generated report; `./run_benchmarks.sh report <directory>` writes it again; the guide: [../../../tools/bench/README.md](../../../tools/bench/README.md), "The benchmark suite"); this page itself is written by hand and stays as the baseline's account.
 The report maps and decides nothing: the tables are in [../../../results/](../../../results/README.md), the analysis of each stage is on its page, and every row below
 carries the command that re-takes it. **Status: written; the owner accepts or revises it** (exit criterion of S9; nothing here is claimed accepted).
 '''
