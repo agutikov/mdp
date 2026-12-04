@@ -261,53 +261,55 @@ Ideas: packet duplication, reordering, burst losses, temporary network outages, 
 
 The class of a file is the class of its result: `reqresp` (the primary workload, 4 KiB request/response), `iops` (one-way, 64 B to 1 KiB, messages per second) or `bulk` (one-way, 1 MiB and up, goodput). Reports and plots never share an axis across classes.
 
-| File | Class | Status | Varies | Values | Variants | Environment |
-| --- | --- | --- | --- | --- | --- | --- |
-| `reqresp_burst_loss` | reqresp | ready | burst_loss | 4 | unoptimized | loopback |
-| `reqresp_cores` | reqresp | ready | cores | 5 | unoptimized, tcp_framed, udp_mmsg | loopback |
-| `reqresp_duplication` | reqresp | ready | duplication | 5 | unoptimized | loopback |
-| `reqresp_fairness_overload` | reqresp | ready | peers | 4 | unoptimized, tcp_framed | loopback |
-| `reqresp_heterogeneous` | reqresp | needs owner hardware | heterogeneous | 4 | unoptimized, tcp_framed | netns |
-| `reqresp_hold_message` | reqresp | ready | hold | 4 | unoptimized | loopback |
-| `reqresp_incast` | reqresp | ready | peers | 7 | unoptimized, tcp_framed | loopback |
-| `reqresp_loss` | reqresp | ready | loss | 4 | unoptimized | loopback |
-| `reqresp_loss_netns` | reqresp | needs owner hardware | loss | 4 | unoptimized, tcp_framed | netns |
-| `reqresp_mixed_loss` | reqresp | ready | loss | 3 | unoptimized | loopback |
-| `reqresp_mixed_transfer_256mib` | reqresp | ready | transfer | 2 | unoptimized | loopback |
-| `reqresp_mixed_transfer_64mib` | reqresp | ready | transfer | 2 | unoptimized | loopback |
-| `reqresp_offered_load` | reqresp | ready | offered_load | 7 | unoptimized, tcp_framed, udp_mmsg | loopback |
-| `reqresp_offload` | reqresp | needs owner hardware | offload | 2 | unoptimized, tcp_framed, udp_mmsg | netns |
-| `reqresp_outage` | reqresp | ready | outage | 4 | unoptimized | loopback |
-| `reqresp_outstanding_mtu1500` | reqresp | ready | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | loopback |
-| `reqresp_outstanding_mtu9000` | reqresp | ready | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | loopback |
-| `reqresp_outstanding_netns` | reqresp | needs owner hardware | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | netns |
-| `reqresp_outstanding_physical` | reqresp | needs owner hardware | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | physical |
-| `reqresp_peer_restart` | reqresp | ready | peer_restart | 3 | unoptimized | loopback |
-| `reqresp_read_outstanding` | reqresp | ready | outstanding | 13 | unoptimized | loopback |
-| `reqresp_recovery_burst` | reqresp | ready | burst_drop | 5 | unoptimized | loopback |
-| `reqresp_reordering` | reqresp | ready | reorder | 5 | unoptimized | loopback |
-| `reqresp_rtt` | reqresp | needs owner hardware | rtt | 7 | unoptimized, tcp_framed | netns |
-| `reqresp_size` | reqresp | ready | size | 6 | unoptimized, tcp_framed, udp_mmsg | loopback |
-| `reqresp_size_boundary` | reqresp | ready | size | 2 | unoptimized, tcp_framed | loopback |
-| `reqresp_sockbuf` | reqresp | needs owner hardware | sockbuf | 4 | unoptimized, udp_mmsg | loopback |
-| `reqresp_topology` | reqresp | ready | topology | 4 | unoptimized, tcp_framed | loopback |
-| `reqresp_write_outstanding` | reqresp | ready | outstanding | 13 | unoptimized | loopback |
-| `blocksize_iops` | iops | ready | block_size | 3 | unoptimized | loopback |
-| `cores_iops` | iops | ready | cores | 5 | original, unoptimized, tcp_framed, udp_mmsg, iperf_tcp | loopback |
-| `loss_wide` | iops | ready | loss | 12 | unoptimized | loopback |
-| `loss_wide_netns` | iops | needs owner hardware | loss | 12 | unoptimized, tcp_framed, udp_mmsg | netns |
-| `loss_wide_shim` | iops | ready | loss | 12 | unoptimized, udp_mmsg, udp_raw | loopback |
-| `msgsize_iops` | iops | ready | size | 5 | unoptimized, tcp_framed, udp_mmsg, udp_raw, iperf_tcp, iperf_udp | loopback |
-| `mtu_netns` | iops | needs owner hardware | mtu | 2 | unoptimized, tcp_framed, udp_mmsg | netns |
-| `offered_load_iops` | iops | ready | offered_load | 7 | unoptimized, tcp_framed, udp_mmsg, iperf_udp | loopback |
-| `offload_iops` | iops | needs owner hardware | offload | 2 | unoptimized, tcp_framed, udp_mmsg | netns |
-| `pattern_oneway` | iops | ready | pattern | 2 | unoptimized | loopback |
-| `peer_restart_oneway` | iops | ready | peer_restart | 3 | unoptimized | loopback |
-| `peers_iops` | iops | ready | peers | 7 | unoptimized, tcp_framed, udp_mmsg | loopback |
-| `sockbuf_iops` | iops | needs owner hardware | sockbuf | 4 | unoptimized, udp_mmsg, iperf_udp | loopback |
-| `tcp_buffer_iops` | iops | ready | tcp_buffer | 5 | tcp_framed | loopback |
-| `topology_iops` | iops | ready | topology | 4 | unoptimized, tcp_framed, udp_mmsg | loopback |
-| `blocksize_bulk` | bulk | ready | block_size | 3 | unoptimized | loopback |
-| `msgsize_bulk` | bulk | ready | size | 2 | unoptimized, tcp_framed, udp_mmsg, iperf_tcp | loopback |
-| `msgsize_bulk_8k` | bulk | ready | size | 4 | unoptimized, tcp_framed | loopback |
-| `msgsize_bulk_large` | bulk | ready | size | 3 | unoptimized, tcp_framed, iperf_tcp | loopback |
+The last column is what `./run_benchmarks.sh` does with the file: the items of `tools/bench/suite.toml` that run it (every `ready` file has one), and for an item that is not run on a host that has not confirmed the owner's environment, what it needs (`needs`, the root steps `preflight` prints) or the finding that makes it fail by itself. `-` is a file the suite does not run.
+
+| File | Class | Status | Varies | Values | Variants | Environment | Suite items |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `reqresp_burst_loss` | reqresp | ready | burst_loss | 4 | unoptimized | loopback | `reqresp_burst_loss` |
+| `reqresp_cores` | reqresp | ready | cores | 5 | unoptimized, tcp_framed, udp_mmsg | loopback | `reqresp_cores`, `noise-take-b`, `noise-take-c` |
+| `reqresp_duplication` | reqresp | ready | duplication | 5 | unoptimized | loopback | `reqresp_duplication` |
+| `reqresp_fairness_overload` | reqresp | ready | peers | 4 | unoptimized, tcp_framed | loopback | `reqresp_fairness_overload` |
+| `reqresp_heterogeneous` | reqresp | needs owner hardware | heterogeneous | 4 | unoptimized, tcp_framed | netns | `reqresp_heterogeneous` (needs netns-1500) |
+| `reqresp_hold_message` | reqresp | ready | hold | 4 | unoptimized | loopback | `reqresp_hold_message` |
+| `reqresp_incast` | reqresp | ready | peers | 7 | unoptimized, tcp_framed | loopback | `reqresp_incast` |
+| `reqresp_loss` | reqresp | ready | loss | 4 | unoptimized | loopback | `reqresp_loss` |
+| `reqresp_loss_netns` | reqresp | needs owner hardware | loss | 4 | unoptimized, tcp_framed | netns | `reqresp_loss_netns` (needs netns-1500) |
+| `reqresp_mixed_loss` | reqresp | ready | loss | 3 | unoptimized | loopback | `reqresp_mixed_loss` |
+| `reqresp_mixed_transfer_256mib` | reqresp | ready | transfer | 2 | unoptimized | loopback | `reqresp_mixed_transfer_256mib` |
+| `reqresp_mixed_transfer_64mib` | reqresp | ready | transfer | 2 | unoptimized | loopback | `reqresp_mixed_transfer_64mib` |
+| `reqresp_offered_load` | reqresp | ready | offered_load | 7 | unoptimized, tcp_framed, udp_mmsg | loopback | `reqresp_offered_load` |
+| `reqresp_offload` | reqresp | needs owner hardware | offload | 2 | unoptimized, tcp_framed, udp_mmsg | netns | `reqresp_offload` (needs offload) |
+| `reqresp_outage` | reqresp | ready | outage | 4 | unoptimized | loopback | `reqresp_outage` |
+| `reqresp_outstanding_mtu1500` | reqresp | ready | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | loopback | `reqresp_outstanding_mtu1500` |
+| `reqresp_outstanding_mtu9000` | reqresp | ready | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | loopback | `reqresp_outstanding_mtu9000` |
+| `reqresp_outstanding_netns` | reqresp | needs owner hardware | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | netns | `reqresp_outstanding_netns` (needs netns-9000) |
+| `reqresp_outstanding_physical` | reqresp | needs owner hardware | outstanding | 13 | unoptimized, tcp_framed, udp_mmsg | physical | `reqresp_outstanding_physical` (needs second-host) |
+| `reqresp_peer_restart` | reqresp | ready | peer_restart | 3 | unoptimized | loopback | `reqresp_peer_restart` |
+| `reqresp_read_outstanding` | reqresp | ready | outstanding | 13 | unoptimized | loopback | `reqresp_read_outstanding` |
+| `reqresp_recovery_burst` | reqresp | ready | burst_drop | 5 | unoptimized | loopback | `reqresp_recovery_burst` |
+| `reqresp_reordering` | reqresp | ready | reorder | 5 | unoptimized | loopback | `reqresp_reordering` |
+| `reqresp_rtt` | reqresp | needs owner hardware | rtt | 7 | unoptimized, tcp_framed | netns | `reqresp_rtt` (needs netns-1500) |
+| `reqresp_size` | reqresp | ready | size | 6 | unoptimized, tcp_framed, udp_mmsg | loopback | `reqresp_size` |
+| `reqresp_size_boundary` | reqresp | ready | size | 2 | unoptimized, tcp_framed | loopback | `reqresp_size_boundary` |
+| `reqresp_sockbuf` | reqresp | needs owner hardware | sockbuf | 4 | unoptimized, udp_mmsg | loopback | `reqresp_sockbuf` (needs buffers) |
+| `reqresp_topology` | reqresp | ready | topology | 4 | unoptimized, tcp_framed | loopback | `reqresp_topology`, `reqresp_topology-tcp_framed`, `reqresp_topology-tcp_framed-fanout` (finding F-039) |
+| `reqresp_write_outstanding` | reqresp | ready | outstanding | 13 | unoptimized | loopback | `reqresp_write_outstanding` |
+| `blocksize_iops` | iops | ready | block_size | 3 | unoptimized | loopback | `blocksize_iops` |
+| `cores_iops` | iops | ready | cores | 5 | original, unoptimized, tcp_framed, udp_mmsg, iperf_tcp | loopback | `cores_iops`, `noise-take-b`, `noise-take-c`, `cores_iops-original` |
+| `loss_wide` | iops | ready | loss | 12 | unoptimized | loopback | `loss_wide` |
+| `loss_wide_netns` | iops | needs owner hardware | loss | 12 | unoptimized, tcp_framed, udp_mmsg | netns | `loss_wide_netns` (needs netns-1500) |
+| `loss_wide_shim` | iops | ready | loss | 12 | unoptimized, udp_mmsg, udp_raw | loopback | `loss_wide_shim`, `loss_wide_shim-raw-udp` (finding F-020) |
+| `msgsize_iops` | iops | ready | size | 5 | unoptimized, tcp_framed, udp_mmsg, udp_raw, iperf_tcp, iperf_udp | loopback | `drift-start`, `msgsize_iops`, `noise-take-b`, `noise-take-c`, `drift-end` |
+| `mtu_netns` | iops | needs owner hardware | mtu | 2 | unoptimized, tcp_framed, udp_mmsg | netns | `mtu_netns` (needs netns-9000) |
+| `offered_load_iops` | iops | ready | offered_load | 7 | unoptimized, tcp_framed, udp_mmsg, iperf_udp | loopback | `offered_load_iops` |
+| `offload_iops` | iops | needs owner hardware | offload | 2 | unoptimized, tcp_framed, udp_mmsg | netns | `offload_iops` (needs offload) |
+| `pattern_oneway` | iops | ready | pattern | 2 | unoptimized | loopback | `pattern_oneway` |
+| `peer_restart_oneway` | iops | ready | peer_restart | 3 | unoptimized | loopback | `peer_restart_oneway` |
+| `peers_iops` | iops | ready | peers | 7 | unoptimized, tcp_framed, udp_mmsg | loopback | `peers_iops`, `peers_iops-udp_mmsg`, `peers_iops-udp_mmsg-many` (finding F-040) |
+| `sockbuf_iops` | iops | needs owner hardware | sockbuf | 4 | unoptimized, udp_mmsg, iperf_udp | loopback | `sockbuf_iops` (needs buffers) |
+| `tcp_buffer_iops` | iops | ready | tcp_buffer | 5 | tcp_framed | loopback | `tcp_buffer_iops` |
+| `topology_iops` | iops | ready | topology | 4 | unoptimized, tcp_framed, udp_mmsg | loopback | `topology_iops`, `topology_iops-baselines`, `topology_iops-baselines-fanout` (finding F-039) |
+| `blocksize_bulk` | bulk | ready | block_size | 3 | unoptimized | loopback | `blocksize_bulk` |
+| `msgsize_bulk` | bulk | ready | size | 2 | unoptimized, tcp_framed, udp_mmsg, iperf_tcp | loopback | `msgsize_bulk`, `noise-take-b`, `noise-take-c` |
+| `msgsize_bulk_8k` | bulk | ready | size | 4 | unoptimized, tcp_framed | loopback | `msgsize_bulk_8k` |
+| `msgsize_bulk_large` | bulk | ready | size | 3 | unoptimized, tcp_framed, iperf_tcp | loopback | `msgsize_bulk_large` |

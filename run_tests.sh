@@ -135,6 +135,9 @@ step "benchmark suite processing (tools/bench/suite.py report and compare, lib/s
 python3 tests/bench/test_suite_report.py
 python3 tools/bench/annotations_coverage.py --check >/dev/null
 
+step "benchmark suite guide (tools/bench/README.md, tests/bench/test_suite_guide.py): the guide's commands marked for the test are run (preflight, plan, the smoke profile, check, report, resume, compare, a second build under another label) on the suite tests' fixtures and exit 0; the owner's commands are accepted by the suite's own argument parser; the root commands are the manifest's; no block with a run_benchmarks.sh line is left unmarked"
+python3 tests/bench/test_suite_guide.py
+
 step "release voice"
 tools/release_voice.sh
 

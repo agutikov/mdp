@@ -1,6 +1,7 @@
 # Guide: from nothing to a sweep's table
 
-The pieces below (baselines, sweeps, runner, report, validation) in the order one uses them. Everything is run from the
+The whole baseline in one command, and any later build the same way, is "The benchmark suite" below (`./run_benchmarks.sh`); the pieces after it (baselines, sweeps,
+runner, report, validation) are what the suite calls, in the order one uses them by hand. Everything is run from the
 repository root; nothing here needs root. What needs root is the owner's environment (`tools/env/README.md`, "The owner's
 cycle"): a sweep that needs it is refused by the runner with the reason.
 
@@ -20,6 +21,216 @@ labels every run `orientation only` when they are not so, and never changes them
 other work on the host (a run records the load of its CPUs and flags a neighbour). A sweep name or a path to its `.toml` is the same
 to `run.py`. `--only variant=A,B value=V,W repeat=N` runs a part. A run with an uncommitted change in the tree is flagged
 `dirty_tree` and the report leaves it out. How to read a result page: "Report" below; what a run is worth: "Runner".
+
+# The benchmark suite
+
+`./run_benchmarks.sh` is the one start point for everything the baseline measured (the owner's word, R-27): it runs every benchmark one after another,
+keeps all data in files of one directory, then runs scripts over that directory only and writes the report. It is a wrapper of `tools/bench/suite.py`;
+it calls the tools below (`run.py`, `validate.py`, `profile.py`, `report.py` and the readers) and rewrites none of them. The design, the manifest and the
+inventory of what each item takes are in [suite-design.md](../../plans/m0-poc/p4-baseline/suite-design.md), [suite-inventory.md](../../plans/m0-poc/p4-baseline/suite-inventory.md);
+what was proved without the long run, and the owner's procedure for it, [suite-proof.md](../../plans/m0-poc/p4-baseline/suite-proof.md).
+
+What it never does: run a root command or change the host (it reads the state and prints the commands you may run), read or write a drive, change `src/` or
+`include/` (it measures the tree you are on, committed: a dirty tree is refused). It is not a gate step: the gate runs its `smoke` profile on fixtures
+(`tests/bench/test_suite.py`) and these commands (`tests/bench/test_suite_guide.py`); no verdict of either reads a clock.
+
+The commands below are run from the repository root. Blocks marked `guide-test` are extracted and run by `python3 tests/bench/test_suite_guide.py` (a gate step) on
+the fixtures of the suite's tests, with `plan` and `--profile smoke`; in them `DATA` is the directory the last `run` or `all` made (`runs/suite-<build>-<commit12>[-smoke]-<n>/`:
+its name is printed) and `FIRST` the first one of the block. Blocks marked `guide-owner` are not run (they take the full profile or a root step);
+the test parses each of their commands with the suite's own argument parser, so a misspelled subcommand or option fails the gate. Blocks marked `guide-root` must be
+the commands of the manifest's `[[root_step]]` table, verbatim.
+
+## 1. Look first, change nothing
+
+```sh guide-test
+./run_benchmarks.sh preflight                       # the state of the host, read only; the label every number will carry; the root commands you may run
+./run_benchmarks.sh plan                            # every item, its number of sweep runs, what it would do on this host
+./run_benchmarks.sh plan --group mdp-loss           # a part of it (groups: env, baseline, mdp-size, mdp-loss, mdp-load, mdp-scale, mdp-recovery, profile)
+./run_benchmarks.sh plan --item reqresp_loss,msgsize_iops
+./run_benchmarks.sh plan --profile smoke            # what the smoke profile takes
+```
+
+`preflight` prints mains power, platform profile, governor of the pinned CPUs, turbo, load, free disk under `runs/`, `kernel.perf_event_paranoid`, the programs, the
+build and the tree, then the label of every number of the run: **`results`** only on mains power with the platform profile and the governor `performance`, otherwise
+**`orientation only, profile=<p>, governor=<g>`** in every file the suite writes. Decide the state before you start; it cannot change during a run (a run that
+sees it change is set aside and taken once more). Exit 0 whatever the state is.
+
+`plan` ends with a line of totals. On the host of the stage that closed P4 it read `102 items: 87 to run (2272 sweep runs), 11 not run (environment not confirmed), 4 not run (finding), 0 not selected`;
+re-take it with `./run_benchmarks.sh plan` (the numbers follow the host: the 11 become runs once the namespace steps of section 7 are done). The 2272 runs are `python3 tools/bench/plan.py --all --summary`
+over the sweeps the items take; the items are the manifest `tools/bench/suite.toml`, in run order.
+
+## 2. The subcommands
+
+| Command | Does | Exit status |
+| --- | --- | --- |
+| `preflight [DATA]` | the state, the label, the root commands; with `DATA` also writes `preflight.json` and `.txt` there | 0 read; 2 something that must be readable is not |
+| `plan [--group G,..] [--item ID,..] [--profile full\|smoke] [--variants V,..]` | the ordered items, their run counts, what each does here | 0; 2 the manifest is invalid |
+| `run [options]` | the collection phase into a new `runs/suite-<label>-<commit12>[-smoke]-<n>/` | 0 no item failed; 1 an item failed after its retries; 2 refused to start; 130 interrupted (state saved) |
+| `run --resume DATA` | go on in that directory: finished items are skipped, failed ones tried again, `not run (environment not confirmed)` ones read again | as `run` |
+| `report DATA [--check]` | the processing phase: `DATA/report/` from the directory alone; `--check` writes nothing and compares byte for byte | 0 written or identical; 1 differs; 2 not a data directory |
+| `check DATA` | every item has data or an explicit outcome, every annotation shown is current | 0 ok; 1 a problem (`FAILED`, `GAP`, `DATA`, `MANIFEST`, `ANNOTATION`); 2 not a data directory |
+| `compare A B [--out FILE] [--across-states]` | two result sets point by point against the noise bound | 0 every common point inside the bound; 1 at least one outside; 2 not a result set |
+| `all [run options]` | `preflight`, `run`, `report` in one new directory | the exit status of `run` |
+
+`./run_benchmarks.sh COMMAND --help` lists the options. `run` takes: `--profile full|smoke`, `--group`, `--item`, `--variants`, `--label NAME`, `--peer`/`--bench-dir`/`--build-dir`/`--original-peer`
+(the programs, as the runner takes them), `--no-build`, `--reference COMMIT`, `--allow-dirty` (development: every run is flagged `dirty_tree`, the report leaves them out),
+`--redo ITEM,..` (the item's data goes to `aside/` and it is taken again), `--include-skipped ITEM,..` (attempt an item that a finding makes fail).
+
+## 3. See that it works: the smoke profile
+
+`--profile smoke` is the same code path over the nine items that have a `smoke` entry, with the runner's smoke override (one repeat of about a second per run, every run flagged `smoke_override` and never eligible).
+Its numbers mean nothing and every file it writes says `SMOKE: not results`; it shows that preflight, collection, check, report, resume and compare work on this host.
+
+```sh guide-test
+./run_benchmarks.sh all --profile smoke             # preflight, run, report; prints the directory it made (DATA below)
+./run_benchmarks.sh check DATA                      # ends with `check: ok, exit 0`
+./run_benchmarks.sh report DATA --check             # the report is the same bytes as the directory gives; nothing written
+./run_benchmarks.sh run --resume DATA --profile smoke   # does nothing: every item `ran before`
+./run_benchmarks.sh compare DATA DATA               # a data directory against itself (smoke has no medians: `no median on a side`)
+./run_benchmarks.sh compare DATA results            # against the committed baseline: the points that exist on one side only are counted
+```
+
+## 4. The full run
+
+```sh guide-owner
+./run_benchmarks.sh all 2>&1 | tee logs/suite-all.txt
+```
+
+Everything the baseline took (S1 to S9) in one directory: the raw baselines, the reference sweeps, the size, loss, load, scale and recovery sweeps, the noise takes, the drift guard at the start and the end,
+and the profile jobs. Nothing else heavy may run on the host meanwhile: the runner flags a neighbour and the suite sets that run aside and takes it again once. Exit 0: no item failed; 1: at least one failed (read the
+lines `failed` of the table at the end: an item is run twice, recorded, and the suite goes on); 130: interrupted. **Interrupt or crash: `run --resume`**, never a new `run`:
+
+```sh guide-owner
+./run_benchmarks.sh run --resume runs/suite-unoptimized-<commit12>-1       # the directory records its own arguments (profile, variants, label, --reference)
+./run_benchmarks.sh report runs/suite-unoptimized-<commit12>-1
+./run_benchmarks.sh check runs/suite-unoptimized-<commit12>-1
+```
+
+A resume refuses (exit 2) a directory whose commit, dirty flag, manifest or profile differs from the present tree: it will not mix two builds in one directory. `--redo ITEM` takes one item again.
+
+The owner's exact procedure for the first full run (the state, the plan to expect, `--reference`, how to read `check`, the comparison with `results/`, keeping the run) is
+[suite-proof.md](../../plans/m0-poc/p4-baseline/suite-proof.md) section 6; the short form is section 8 below. The full run has not been taken by an agent: it is yours (the ledger row O-120).
+
+## 5. The data
+
+```
+runs/suite-<label>-<commit12>[-dirty|-smoke]-<n>/        git-ignored; <label> the build under test (default unoptimized); <n> the next free number
+  suite.json            the state, written after every item: profile, variants, label, build, preflight, per item outcome, attempts, runs
+  manifest.toml         the manifest as the run read it
+  preflight.json, preflight.txt, env/, validate/          the host and the harness's known-answer checks
+  runs/<sweep>/<run>/   the runner's raw runs; noise/take-b, take-c and drift/start, drift/end likewise
+  profiles/<job>/       the profile jobs (perf, /proc, allocations, system calls); the flame graphs are made in the report
+  probes/, items/<id>/  the probe's file; per item the command, the log of every attempt
+  aside/                runs set aside (flagged) and what replaced them
+  report/               written by `report`
+```
+
+An item's outcome is one of `ran`, `failed`, `not run (environment not confirmed: <need>)`, `not run (finding F-nnn)`, `not selected`: **no item is silently missing**. `check DATA` prints the table and the
+command that takes each `not run` item; a problem line says what is wrong (`FAILED` an item that failed twice, `GAP` an item the run never reached, `DATA` a folder is gone, `ANNOTATION` words of the stage pages that no longer match the number).
+The full layout and the guarantees (sequential, resumable, failed item recorded, flagged run set aside once) are [suite-design.md](../../plans/m0-poc/p4-baseline/suite-design.md) section 4.
+
+## 6. Reading the report
+
+`DATA/report/report.md` is the page to open; `./run_benchmarks.sh report DATA` writes it again, byte for byte, from the directory alone. In reading order:
+
+* **The label and the check verdict at the top.** Every number says whether it is a result or orientation only, and why; a `check` problem is printed before any table.
+* **One section per stage page** (`sections/`: state, environment, noise bound, raw baselines, primary workload, sizes, loss, load, scalability, recovery, profiles and bottleneck ranking, drift and anomaly flags, hypotheses, limitations, not run and the commands).
+  Every number is a row of `tables/<sweep>.csv` (`sources.json` ties them); the rule that made each statement is printed with it. "Within noise" is the ratio of medians against the noise bound of the row's class, the bound derived from the suite's own three takes
+  of the reference sweeps; a crossover is the interpolated point where a library curve crosses a baseline's, with the interval the two points' bounds allow.
+* **Flags, not verdicts.** `derived/anomaly-flags.md` lists a bimodal point, a spread above the bound, an ineligible or failed run, a run of another build; `derived/drift-guard.md` says whether the machine drifted between the start and the end. Whether a flag
+  is a finding is yours (the findings register, `plans/m0-poc/findings/`).
+* **Words of the stage pages, beside the rows they were written for.** These curated notes (`tools/bench/annotations/`) are shown, and checked, only for a directory whose build is the baseline's (`--reference`, below); one whose number moved beyond its tolerance is printed marked `STALE`.
+  `annotations.md` is the checklist of the baseline report's numbers (BL-1 to BL-24): the row, the number now and the number the words were written against.
+* **Not run, not tested, and the commands** (`sections/notrun.md`): each item the host did not run with the command that takes it.
+
+## 7. `--reference`, another build, `compare`
+
+The annotations and the BL checklist are written against the baseline build. `--reference COMMIT` records that this run is that build (or one whose library tree, `src/` and `include/`, is the same:
+`git diff --quiet 5ad1091fd181 HEAD -- src include`); without it no note is shown and none is checked, which is what you want for any other build (it gets its own notes with `report --annotations DIR`, or none).
+
+```sh guide-test
+./run_benchmarks.sh all --profile smoke --reference 5ad1091fd181949ea313d01b187d5c60195a03c4
+```
+
+To measure another build (P5 deltas, the final builds of P6): build it, commit, then run the suite with the variant `unoptimized` (the name the sweep files give the library under test) and a label for the directory, and
+compare the two directories. The baselines' rows (`tcp_framed`, `udp_mmsg`, iperf) are not taken again: `--variants unoptimized` runs the library's rows only, and `compare` reads the baselines from the directory it is given.
+(When the tag `mdp-optimized` exists the sweep files list `optimized` and `--variants optimized` selects it.)
+
+```sh guide-test
+./run_benchmarks.sh all --profile smoke                                       # the baseline build: FIRST
+./run_benchmarks.sh run --profile smoke --variants unoptimized --label mybuild --peer build/bench-release/src/peer/mdp_peer
+./run_benchmarks.sh report DATA
+./run_benchmarks.sh compare DATA FIRST                                        # the new build against the first, point by point
+```
+
+```sh guide-owner
+tools/bench_build.sh                                                           # prints the benchmark build's mdp_peer path
+./run_benchmarks.sh run --variants unoptimized --label opt-sched-1 --peer <mdp_peer>
+./run_benchmarks.sh report runs/suite-opt-sched-1-<commit12>-1
+./run_benchmarks.sh compare runs/suite-opt-sched-1-<commit12>-1 runs/suite-unoptimized-<commit12>-1 --out /tmp/delta.md
+```
+
+`compare A B` takes two data directories or a committed `results/` folder; it compares every point that exists on both sides **in the same power state** against the larger of the two sets' noise bounds and lists the points of another state
+under "Not compared: the states differ" (`--across-states` compares them too, each marked). Exit 1 means at least one point is outside the bound: it is the answer, not a failure of the suite. A difference between two builds on a state that
+`orientation only` labels is orientation too.
+
+## 8. The first full run, short form
+
+Nothing needs root; commit first. The long form with the reading of each difference is [suite-proof.md](../../plans/m0-poc/p4-baseline/suite-proof.md) section 6.
+
+```sh guide-owner
+./run_benchmarks.sh preflight                                                  # 1. decide the state (section 9 turns more on); it cannot change during the run
+./run_benchmarks.sh plan                                                       # 2. 102 items: 87 to run on the state of the stage; more if the namespace steps were done
+./run_benchmarks.sh all --reference 5ad1091fd181949ea313d01b187d5c60195a03c4 2>&1 | tee logs/suite-all.txt    # 3.
+./run_benchmarks.sh check runs/suite-unoptimized-<commit12>-1                 # 4. read FAILED, GAP, DATA, ANNOTATION lines
+./run_benchmarks.sh report runs/suite-unoptimized-<commit12>-1 --check        # 5. stable
+./run_benchmarks.sh compare runs/suite-unoptimized-<commit12>-1 results --out runs/suite-unoptimized-<commit12>-1/compare-manual.md                              # 6. agreement with the manual baseline
+./run_benchmarks.sh compare runs/suite-unoptimized-<commit12>-1 results --across-states --out runs/suite-unoptimized-<commit12>-1/compare-manual-across-states.md
+```
+
+On a state other than the manual baseline's (S1 to S4 were taken at `performance`/`powersave`, S5 to S9 at `balanced`/`powersave`) `ANNOTATION` lines and differences are expected and are reasons, not findings: that is what the
+two `compare` files separate. A difference that nothing explains is a finding first (register row, witness in `tools/witnesses/`), then a fix.
+
+## 9. Not in the suite, and what turns skipped items on
+
+Not in the suite, each with its reason and the command by hand in `suite.toml` (`[[out]]`) and [suite-inventory.md](../../plans/m0-poc/p4-baseline/suite-inventory.md): the netem read-back of the harness (root and the namespaces), the sleep-constant probe
+(it builds a scratch copy with one constant changed; the suite measures only the tree under test), kernel-side profiles and `perf lock`/`bpftrace` (root), the pinned comparison of the preserved original (a tool of an earlier phase; the original is a
+variant of `cores_iops`), drive I/O (never without the owner's word) and what no sweep, tool or driver covers ("not tested", listed in the report). A row a finding makes fail by itself (raw UDP through the shim, F-020; raw UDP from several
+senders, F-040; the baselines' fan-out, F-039) is `not run (finding F-nnn)`; `--include-skipped ITEM` attempts it.
+
+On a host that is not in the confirmed state the suite does not refuse: it runs what it can, labels every number `orientation only, <state>`, and records each item that needs the owner's environment as `not run (environment not confirmed: <need>)`
+with the command that takes it; a later `run --resume DATA` reads the state again and takes those items once the step is done. `preflight` prints what the host reads for each need.
+The commands the owner may run (the suite never does), as `preflight` prints them (the table `[[root_step]]` of the manifest, held by the test):
+
+```sh guide-root
+powerprofilesctl set performance
+sudo cpupower frequency-set -g performance
+sudo tools/env/netns.sh --mtu 1500 up
+sudo tools/env/netns.sh --mtu 9000 up
+sudo tools/env/mtu_netns.sh run
+sudo tools/env/offload.sh --all off up
+sudo tools/env/sysctl.sh --buffers 33554432 up
+sudo tools/env/sysctl.sh down
+sudo sysctl -w kernel.perf_event_paranoid=1
+```
+
+`tools/env/README.md` ("The owner's cycle") says what each does and how to undo it. After a step, `./run_benchmarks.sh preflight` shows the need as `ready`, and `run --resume DATA` takes the items it enables. Every row that was not run
+by the state the suite found is in the report's not-run list; the manual baseline's list is the same eleven plus four findings.
+
+## 10. Keeping a run
+
+A run you want to keep is copied into its own folder of `results/suite/`, never mixed with the manual baseline's files of `results/` (the inventory check leaves the folder alone and wants its `suite.json` and `report/report.md`):
+
+```sh guide-owner
+N=suite-unoptimized-<commit12>-1                                               # the name of DATA
+mkdir -p results/suite/$N
+cp runs/$N/suite.json runs/$N/preflight.txt results/suite/$N/ && cp -r runs/$N/report results/suite/$N/report
+cp runs/$N/compare-manual*.md results/suite/$N/ 2>/dev/null
+python3 tools/bench/suite_inventory.py --check && python3 tools/check_links.py && tools/release_voice.sh
+```
+
+Commit `results/suite/$N`. `compare DATA2 results/suite/$N` reads it later as a result set. The raw runs stay in `runs/` (git-ignored); without them the report cannot be derived again, only read:
+`report DATA --check` is the proof that a kept report is the run's. A copy of the raw directory outside the repository is your step (`tar -C runs -cf - suite-... | zstd -T0 -o <path>`).
 
 # Baselines
 
