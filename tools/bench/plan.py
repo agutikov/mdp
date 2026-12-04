@@ -27,7 +27,7 @@ sys.path.insert(0, HERE)
 import sweep as sw  # noqa: E402
 
 OVERLOAD_PERCENT = 150  # "overload" is this share of the calibrated maximum
-BURST_AT = 5000  # burst_drop: the data datagram of a requester at which the burst starts
+BURST_AT = 100000  # burst_drop: the data datagram of a requester at which the burst starts (a few seconds in at 30 thousand requests/s: after the 2 s warm-up, inside the measured window)
 LOCALHOST = "127.0.0.1"
 
 
