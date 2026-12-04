@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | orientation only: profile=balanced, ac=True, governor=powersave |
-| commit | 484319daabbc, 7c9e522b2f33 |
-| runs | 208 |
+| commit | 484319daabbc, 5ad1091fd181, 7c9e522b2f33 |
+| runs | 218 |
 
 | field | value |
 | --- | --- |
@@ -111,6 +111,15 @@ Parameter `offered_load`; median of `messages_per_s` with the spread (range / me
 | 90 | - | 299202 (0.0%)* | 439986 (0.0%)* | 218790 (0.0%)* |
 | 100 | - | 330418 (1.6%)* | 488270 (0.8%)* | 238702 (0.0%)* |
 | overload | - | 331081 (1.4%)* | 491535 (0.8%)* | 142959 (17.6%)* |
+
+## pattern_oneway
+
+Parameter `pattern`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [pattern_oneway.md](pattern_oneway.md).
+
+| pattern | unoptimized |
+| --- | --- |
+| bi | 308035 (4.0%)* |
+| uni | 255252 (8.2%)* |
 
 ## peer_restart_oneway
 

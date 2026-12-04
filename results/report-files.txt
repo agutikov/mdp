@@ -42,6 +42,10 @@ offered_load_iops.compare.csv
 offered_load_iops.csv
 offered_load_iops.md
 offered_load_iops.runs.csv
+pattern_oneway.compare.csv
+pattern_oneway.csv
+pattern_oneway.md
+pattern_oneway.runs.csv
 peer_restart_oneway.compare.csv
 peer_restart_oneway.csv
 peer_restart_oneway.md
@@ -94,6 +98,10 @@ plots/offered_load_iops.cpu.plot.json
 plots/offered_load_iops.cpu.svg
 plots/offered_load_iops.throughput.plot.json
 plots/offered_load_iops.throughput.svg
+plots/pattern_oneway.cpu.plot.json
+plots/pattern_oneway.cpu.svg
+plots/pattern_oneway.throughput.plot.json
+plots/pattern_oneway.throughput.svg
 plots/peers_iops.cpu.plot.json
 plots/peers_iops.cpu.svg
 plots/peers_iops.throughput.plot.json

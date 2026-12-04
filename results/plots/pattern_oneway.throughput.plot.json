@@ -1,0 +1,47 @@
+{
+ "class": "iops",
+ "kind": "throughput",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     308034.8507019084,
+     297950.50309742143,
+     310412.3934600226,
+     "bi"
+    ],
+    [
+     1.0,
+     255251.8106985239,
+     240575.89009396255,
+     261568.87719063935,
+     "uni"
+    ]
+   ]
+  }
+ ],
+ "sweep": "pattern_oneway",
+ "title": "throughput vs pattern",
+ "xlabel": "pattern",
+ "xscale": "linear",
+ "xticks": [
+  [
+   0.0,
+   "bi"
+  ],
+  [
+   1.0,
+   "uni"
+  ]
+ ],
+ "ylabel": "messages per second",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

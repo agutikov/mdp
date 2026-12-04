@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | orientation only: profile=balanced, ac=True, governor=powersave |
-| commit | 31f4656352b6, 484319daabbc, 76411468b837, 7c9e522b2f33, 8996c066b62e |
-| runs | 564 |
+| commit | 31f4656352b6, 484319daabbc, 5ad1091fd181, 76411468b837, 7c9e522b2f33, 8996c066b62e |
+| runs | 574 |
 
 | field | value |
 | --- | --- |
@@ -46,6 +46,7 @@ What the runs in the numbers ran on.
 | [msgsize_bulk_large](msgsize_bulk_large.md) | bulk | size | 9 | 30 | 15 | 0 | 0 | no numbers, orientation only |
 | [msgsize_iops](msgsize_iops.md) | iops | size | 30 | 124 | 51 | 0 | 0 | no numbers, orientation only |
 | [offered_load_iops](offered_load_iops.md) | iops | offered_load | 28 | 103 | 37 | 0 | 0 | no numbers, orientation only |
+| [pattern_oneway](pattern_oneway.md) | iops | pattern | 2 | 10 | 0 | 0 | 0 | orientation only |
 | [peer_restart_oneway](peer_restart_oneway.md) | iops | peer_restart | 3 | 0 | 15 | 0 | 0 | no numbers |
 | [peers_iops](peers_iops.md) | iops | peers | 16 | 71 | 5 | 9 | 0 | orientation only |
 | [reqresp_burst_loss](reqresp_burst_loss.md) | reqresp | burst_loss | 4 | 20 | 0 | 0 | 0 | orientation only |
