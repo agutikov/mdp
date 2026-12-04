@@ -1,0 +1,69 @@
+{
+ "class": "reqresp",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     42986.26518753302,
+     42492.30494969929,
+     43469.36064008267,
+     "0"
+    ],
+    [
+     0.5,
+     41201.65862640398,
+     40918.272513243086,
+     41413.87096192674,
+     "0.5"
+    ],
+    [
+     2.0,
+     41992.040597380925,
+     41406.26122563247,
+     42217.31692682231,
+     "2"
+    ],
+    [
+     5.0,
+     42058.81464386867,
+     40431.43346325891,
+     42136.04919775354,
+     "5"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_outage",
+ "title": "CPU per request vs outage",
+ "xlabel": "outage (s)",
+ "xscale": "symlog",
+ "xticks": [
+  [
+   0.0,
+   "0"
+  ],
+  [
+   0.5,
+   "0.5"
+  ],
+  [
+   2.0,
+   "2"
+  ],
+  [
+   5.0,
+   "5"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per request",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

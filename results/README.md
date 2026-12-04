@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | orientation only: profile=balanced, ac=True, governor=powersave |
-| commit | 484319daabbc, 76411468b837, 7c9e522b2f33 |
-| runs | 449 |
+| commit | 31f4656352b6, 484319daabbc, 76411468b837, 7c9e522b2f33, 8996c066b62e |
+| runs | 564 |
 
 | field | value |
 | --- | --- |
@@ -46,19 +46,27 @@ What the runs in the numbers ran on.
 | [msgsize_bulk_large](msgsize_bulk_large.md) | bulk | size | 9 | 30 | 15 | 0 | 0 | no numbers, orientation only |
 | [msgsize_iops](msgsize_iops.md) | iops | size | 30 | 124 | 51 | 0 | 0 | no numbers, orientation only |
 | [offered_load_iops](offered_load_iops.md) | iops | offered_load | 28 | 103 | 37 | 0 | 0 | no numbers, orientation only |
+| [peer_restart_oneway](peer_restart_oneway.md) | iops | peer_restart | 3 | 0 | 15 | 0 | 0 | no numbers |
 | [peers_iops](peers_iops.md) | iops | peers | 16 | 71 | 5 | 9 | 0 | orientation only |
 | [reqresp_burst_loss](reqresp_burst_loss.md) | reqresp | burst_loss | 4 | 20 | 0 | 0 | 0 | orientation only |
 | [reqresp_cores](reqresp_cores.md) | reqresp | cores | 15 | 75 | 0 | 0 | 0 | orientation only |
+| [reqresp_duplication](reqresp_duplication.md) | reqresp | duplication | 5 | 25 | 0 | 0 | 0 | orientation only |
 | [reqresp_fairness_overload](reqresp_fairness_overload.md) | reqresp | peers | 8 | 40 | 0 | 0 | 0 | orientation only |
+| [reqresp_heterogeneous](reqresp_heterogeneous.md) | - | value | 0 | 0 | 0 | 40 | 0 | - |
+| [reqresp_hold_message](reqresp_hold_message.md) | reqresp | hold | 4 | 20 | 0 | 0 | 0 | orientation only |
 | [reqresp_incast](reqresp_incast.md) | reqresp | peers | 14 | 67 | 3 | 0 | 0 | orientation only |
 | [reqresp_loss](reqresp_loss.md) | reqresp | loss | 4 | 20 | 0 | 0 | 0 | orientation only |
 | [reqresp_mixed_loss](reqresp_mixed_loss.md) | reqresp | loss | 3 | 15 | 0 | 0 | 0 | orientation only |
 | [reqresp_mixed_transfer_256mib](reqresp_mixed_transfer_256mib.md) | reqresp | transfer | 2 | 8 | 2 | 0 | 0 | orientation only |
 | [reqresp_mixed_transfer_64mib](reqresp_mixed_transfer_64mib.md) | reqresp | transfer | 2 | 10 | 0 | 0 | 0 | orientation only |
 | [reqresp_offered_load](reqresp_offered_load.md) | reqresp | offered_load | 21 | 105 | 0 | 0 | 0 | orientation only |
+| [reqresp_outage](reqresp_outage.md) | reqresp | outage | 4 | 20 | 0 | 0 | 0 | orientation only |
 | [reqresp_outstanding_mtu1500](reqresp_outstanding_mtu1500.md) | reqresp | outstanding | 38 | 174 | 15 | 6 | 0 | no numbers, orientation only |
 | [reqresp_outstanding_mtu9000](reqresp_outstanding_mtu9000.md) | reqresp | outstanding | 37 | 175 | 9 | 11 | 0 | no numbers, orientation only |
+| [reqresp_peer_restart](reqresp_peer_restart.md) | reqresp | peer_restart | 3 | 0 | 15 | 0 | 0 | no numbers |
 | [reqresp_read_outstanding](reqresp_read_outstanding.md) | reqresp | outstanding | 13 | 65 | 0 | 0 | 0 | orientation only |
+| [reqresp_recovery_burst](reqresp_recovery_burst.md) | reqresp | burst_drop | 5 | 25 | 0 | 0 | 0 | orientation only |
+| [reqresp_reordering](reqresp_reordering.md) | reqresp | reorder | 5 | 25 | 0 | 0 | 0 | orientation only |
 | [reqresp_size](reqresp_size.md) | reqresp | size | 17 | 83 | 1 | 6 | 0 | orientation only |
 | [reqresp_size_boundary](reqresp_size_boundary.md) | reqresp | size | 4 | 19 | 1 | 0 | 0 | orientation only |
 | [reqresp_topology](reqresp_topology.md) | reqresp | topology | 6 | 29 | 1 | 0 | 0 | orientation only |

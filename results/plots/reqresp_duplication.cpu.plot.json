@@ -1,0 +1,80 @@
+{
+ "class": "reqresp",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     43172.88596908514,
+     42307.87371130217,
+     43354.74161994223,
+     "0"
+    ],
+    [
+     0.1,
+     42532.43356601456,
+     42168.66474237514,
+     42934.902153728,
+     "0.1"
+    ],
+    [
+     1.0,
+     42609.13392367137,
+     42057.8844079843,
+     43374.560691259874,
+     "1"
+    ],
+    [
+     5.0,
+     42003.36264798401,
+     41607.62144175724,
+     42729.823842687416,
+     "5"
+    ],
+    [
+     10.0,
+     42028.52795628313,
+     41469.0565462231,
+     42247.024275068245,
+     "10"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_duplication",
+ "title": "CPU per request vs duplication",
+ "xlabel": "duplication (%)",
+ "xscale": "symlog",
+ "xticks": [
+  [
+   0.0,
+   "0"
+  ],
+  [
+   0.1,
+   "0.1"
+  ],
+  [
+   1.0,
+   "1"
+  ],
+  [
+   5.0,
+   "5"
+  ],
+  [
+   10.0,
+   "10"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per request",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

@@ -112,6 +112,16 @@ Parameter `offered_load`; median of `messages_per_s` with the spread (range / me
 | 100 | - | 330418 (1.6%)* | 488270 (0.8%)* | 238702 (0.0%)* |
 | overload | - | 331081 (1.4%)* | 491535 (0.8%)* | 142959 (17.6%)* |
 
+## peer_restart_oneway
+
+Parameter `peer_restart`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [peer_restart_oneway.md](peer_restart_oneway.md).
+
+| peer_restart | unoptimized |
+| --- | --- |
+| 0.5 | - |
+| 2 | - |
+| 10 | - |
+
 ## peers_iops
 
 Parameter `peers`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [peers_iops.md](peers_iops.md).

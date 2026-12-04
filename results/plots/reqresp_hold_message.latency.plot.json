@@ -1,0 +1,126 @@
+{
+ "class": "reqresp",
+ "kind": "latency",
+ "note": "median of the repeats, bars from the smallest to the largest; percentiles of the worst load source",
+ "orientation_only": true,
+ "series": [
+  {
+   "annotate": true,
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized p50",
+   "marker": "o",
+   "points": [
+    [
+     11003.190604415704,
+     1310.719,
+     1310.719,
+     1310.719,
+     "0"
+    ],
+    [
+     10966.223109138522,
+     1310.719,
+     1310.719,
+     1310.719,
+     "1"
+    ],
+    [
+     10581.874919927395,
+     1310.719,
+     1310.719,
+     1310.719,
+     "5"
+    ],
+    [
+     8440.104935240115,
+     1310.719,
+     1310.719,
+     1310.719,
+     "10"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dash",
+   "label": "unoptimized p99",
+   "marker": "o",
+   "points": [
+    [
+     11003.190604415704,
+     2621.439,
+     2621.439,
+     2621.439,
+     "0"
+    ],
+    [
+     10966.223109138522,
+     2621.439,
+     2621.439,
+     2621.439,
+     "1"
+    ],
+    [
+     10581.874919927395,
+     2621.439,
+     2621.439,
+     2621.439,
+     "5"
+    ],
+    [
+     8440.104935240115,
+     2621.439,
+     2621.439,
+     2621.439,
+     "10"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dot",
+   "label": "unoptimized p99.9",
+   "marker": "o",
+   "points": [
+    [
+     11003.190604415704,
+     2883.583,
+     2883.583,
+     2883.583,
+     "0"
+    ],
+    [
+     10966.223109138522,
+     2883.583,
+     2883.583,
+     2883.583,
+     "1"
+    ],
+    [
+     10581.874919927395,
+     2883.583,
+     2883.583,
+     2883.583,
+     "5"
+    ],
+    [
+     8440.104935240115,
+     2883.583,
+     2883.583,
+     2883.583,
+     "10"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_hold_message",
+ "title": "round-trip latency vs throughput (points labelled by hold)",
+ "xlabel": "requests per second",
+ "xscale": "linear",
+ "xticks": [],
+ "ylabel": "round trip (us)",
+ "yscale": "log"
+}

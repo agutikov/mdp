@@ -17,8 +17,8 @@ What the runs in the numbers ran on.
 | build | release O3 |
 | interfaces | lo mtu 65536 |
 | label | orientation only: profile=balanced, ac=True, governor=powersave |
-| commit | 484319daabbc, 76411468b837, 7c9e522b2f33 |
-| runs | 241 |
+| commit | 31f4656352b6, 484319daabbc, 76411468b837, 7c9e522b2f33, 8996c066b62e |
+| runs | 356 |
 
 | field | value |
 | --- | --- |
@@ -55,6 +55,18 @@ Parameter `cores`; median of `messages_per_s` with the spread (range / median) i
 | 8 | 150143 (0.5%)* | 190287 (0.5%)* | 30124 (2.0%)* |
 | unrestricted | 150019 (0.5%)* | 190193 (0.8%)* | 30245 (5.0%)* |
 
+## reqresp_duplication
+
+Parameter `duplication`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_duplication.md](reqresp_duplication.md).
+
+| duplication | unoptimized |
+| --- | --- |
+| 0 | 33031 (2.4%)* |
+| 0.1 | 33458 (2.2%)* |
+| 1 | 33676 (2.0%)* |
+| 5 | 33998 (3.5%)* |
+| 10 | 34174 (2.6%)* |
+
 ## reqresp_fairness_overload
 
 Parameter `peers`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_fairness_overload.md](reqresp_fairness_overload.md).
@@ -65,6 +77,17 @@ Parameter `peers`; median of `messages_per_s` with the spread (range / median) i
 | 4 | 113860 (0.9%)* | 38521 (1.1%)* |
 | 8 | 113250 (0.6%)* | 73371 (0.8%)* |
 | 16 | 113932 (0.8%)* | 119076 (0.9%)* |
+
+## reqresp_hold_message
+
+Parameter `hold`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_hold_message.md](reqresp_hold_message.md).
+
+| hold | unoptimized |
+| --- | --- |
+| 0 | 11003 (1.7%)* |
+| 1 | 10966 (0.7%)* |
+| 5 | 10582 (0.6%)* |
+| 10 | 8440 (0.6%)* |
 
 ## reqresp_incast
 
@@ -133,6 +156,17 @@ Parameter `offered_load`; median of `messages_per_s` with the spread (range / me
 | 100 | 93861 (4.1%)* | 130635 (4.3%)* | 32648 (1.6%)* |
 | overload | 92281 (3.3%)* | 130974 (2.2%)* | 32364 (2.0%)* |
 
+## reqresp_outage
+
+Parameter `outage`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_outage.md](reqresp_outage.md).
+
+| outage | unoptimized |
+| --- | --- |
+| 0 | 32846 (2.0%)* |
+| 0.5 | 34875 (2.3%)* |
+| 2 | 32625 (2.4%)* |
+| 5 | 26584 (5.0%)* |
+
 ## reqresp_outstanding_mtu1500
 
 Parameter `outstanding`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_outstanding_mtu1500.md](reqresp_outstanding_mtu1500.md).
@@ -173,6 +207,16 @@ Parameter `outstanding`; median of `messages_per_s` with the spread (range / med
 | 2048 | 160681 (0.2%)* | - | 143293 (0.8%)* |
 | 4096 | - | - | 142289 (0.6%)* |
 
+## reqresp_peer_restart
+
+Parameter `peer_restart`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_peer_restart.md](reqresp_peer_restart.md).
+
+| peer_restart | unoptimized |
+| --- | --- |
+| 0.5 | - |
+| 2 | - |
+| 10 | - |
+
 ## reqresp_read_outstanding
 
 Parameter `outstanding`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_read_outstanding.md](reqresp_read_outstanding.md).
@@ -192,6 +236,30 @@ Parameter `outstanding`; median of `messages_per_s` with the spread (range / med
 | 1024 | 179555 (1.0%)* |
 | 2048 | 182432 (1.2%)* |
 | 4096 | 181338 (1.4%)* |
+
+## reqresp_recovery_burst
+
+Parameter `burst_drop`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_recovery_burst.md](reqresp_recovery_burst.md).
+
+| burst_drop | unoptimized |
+| --- | --- |
+| 1 | 33787 (4.7%)* |
+| 4 | 33971 (1.6%)* |
+| 16 | 34047 (6.5%)* |
+| 64 | 33305 (2.2%)* |
+| 256 | 21421 (3.5%)* |
+
+## reqresp_reordering
+
+Parameter `reorder`; median of `messages_per_s` with the spread (range / median) in brackets; `*` marks a point with orientation-only runs; `-` no numbers. Full page: [reqresp_reordering.md](reqresp_reordering.md).
+
+| reorder | unoptimized |
+| --- | --- |
+| 0 | 32932 (2.9%)* |
+| 1 | 32904 (4.3%)* |
+| 5 | 29576 (3.4%)* |
+| 10 | 26783 (2.6%)* |
+| 25 | 20540 (0.5%)* |
 
 ## reqresp_size
 

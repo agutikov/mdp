@@ -1,0 +1,80 @@
+{
+ "class": "reqresp",
+ "kind": "throughput",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     32931.750843876114,
+     32583.75484276056,
+     33552.462003305576,
+     "0"
+    ],
+    [
+     1.0,
+     32903.962074643256,
+     32040.40689683162,
+     33451.00657145058,
+     "1"
+    ],
+    [
+     5.0,
+     29576.427327616137,
+     29147.86650162991,
+     30143.550998354018,
+     "5"
+    ],
+    [
+     10.0,
+     26783.344556164033,
+     26394.008617643816,
+     27087.741220746786,
+     "10"
+    ],
+    [
+     25.0,
+     20539.978074744973,
+     20466.919022599577,
+     20560.921313596387,
+     "25"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_reordering",
+ "title": "throughput vs reorder",
+ "xlabel": "reordering (%)",
+ "xscale": "symlog",
+ "xticks": [
+  [
+   0.0,
+   "0"
+  ],
+  [
+   1.0,
+   "1"
+  ],
+  [
+   5.0,
+   "5"
+  ],
+  [
+   10.0,
+   "10"
+  ],
+  [
+   25.0,
+   "25"
+  ]
+ ],
+ "ylabel": "requests per second",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

@@ -1,0 +1,126 @@
+{
+ "class": "reqresp",
+ "kind": "latency",
+ "note": "median of the repeats, bars from the smallest to the largest; percentiles of the worst load source",
+ "orientation_only": true,
+ "series": [
+  {
+   "annotate": true,
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized p50",
+   "marker": "o",
+   "points": [
+    [
+     32845.75304562282,
+     1703.935,
+     1572.863,
+     1703.935,
+     "0"
+    ],
+    [
+     34875.35392212947,
+     1441.791,
+     1441.791,
+     1572.863,
+     "0.5"
+    ],
+    [
+     32624.680136487215,
+     1572.863,
+     1441.791,
+     1572.863,
+     "2"
+    ],
+    [
+     26584.2435312595,
+     1572.863,
+     1441.791,
+     1572.863,
+     "5"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dash",
+   "label": "unoptimized p99",
+   "marker": "o",
+   "points": [
+    [
+     32845.75304562282,
+     2883.583,
+     2883.583,
+     2883.583,
+     "0"
+    ],
+    [
+     34875.35392212947,
+     2883.583,
+     2883.583,
+     2883.583,
+     "0.5"
+    ],
+    [
+     32624.680136487215,
+     2883.583,
+     2883.583,
+     2883.583,
+     "2"
+    ],
+    [
+     26584.2435312595,
+     2883.583,
+     2883.583,
+     2883.583,
+     "5"
+    ]
+   ]
+  },
+  {
+   "annotate": false,
+   "color": "#257de0",
+   "dash": "dot",
+   "label": "unoptimized p99.9",
+   "marker": "o",
+   "points": [
+    [
+     32845.75304562282,
+     3407.871,
+     3145.727,
+     3670.015,
+     "0"
+    ],
+    [
+     34875.35392212947,
+     3145.727,
+     3145.727,
+     3145.727,
+     "0.5"
+    ],
+    [
+     32624.680136487215,
+     3145.727,
+     3145.727,
+     3407.871,
+     "2"
+    ],
+    [
+     26584.2435312595,
+     3145.727,
+     3145.727,
+     3670.015,
+     "5"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_outage",
+ "title": "round-trip latency vs throughput (points labelled by outage)",
+ "xlabel": "requests per second",
+ "xscale": "linear",
+ "xticks": [],
+ "ylabel": "round trip (us)",
+ "yscale": "log"
+}

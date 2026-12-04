@@ -1,0 +1,80 @@
+{
+ "class": "reqresp",
+ "kind": "throughput",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     33030.74438826953,
+     32826.20034192691,
+     33609.65725044807,
+     "0"
+    ],
+    [
+     0.1,
+     33458.006656368656,
+     33206.005687240184,
+     33943.75374653113,
+     "0.1"
+    ],
+    [
+     1.0,
+     33675.69997473653,
+     33154.97882882125,
+     33829.24511308127,
+     "1"
+    ],
+    [
+     5.0,
+     33998.134261272346,
+     33192.40455167946,
+     34391.71604808982,
+     "5"
+    ],
+    [
+     10.0,
+     34174.34959250437,
+     33753.285594067675,
+     34628.556483072425,
+     "10"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_duplication",
+ "title": "throughput vs duplication",
+ "xlabel": "duplication (%)",
+ "xscale": "symlog",
+ "xticks": [
+  [
+   0.0,
+   "0"
+  ],
+  [
+   0.1,
+   "0.1"
+  ],
+  [
+   1.0,
+   "1"
+  ],
+  [
+   5.0,
+   "5"
+  ],
+  [
+   10.0,
+   "10"
+  ]
+ ],
+ "ylabel": "requests per second",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

@@ -1,0 +1,80 @@
+{
+ "class": "reqresp",
+ "kind": "throughput",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     1.0,
+     33787.27534890333,
+     32931.117336300165,
+     34522.53132930374,
+     "1"
+    ],
+    [
+     4.0,
+     33971.243556506626,
+     33855.8293874124,
+     34416.29135986748,
+     "4"
+    ],
+    [
+     16.0,
+     34047.00863041053,
+     32876.85898729685,
+     35080.755962720854,
+     "16"
+    ],
+    [
+     64.0,
+     33305.31591056537,
+     33088.99885842954,
+     33805.7597873098,
+     "64"
+    ],
+    [
+     256.0,
+     21420.840894331344,
+     21116.550021303134,
+     21867.21907098289,
+     "256"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_recovery_burst",
+ "title": "throughput vs burst_drop",
+ "xlabel": "burst length (datagrams)",
+ "xscale": "log",
+ "xticks": [
+  [
+   1.0,
+   "1"
+  ],
+  [
+   4.0,
+   "4"
+  ],
+  [
+   16.0,
+   "16"
+  ],
+  [
+   64.0,
+   "64"
+  ],
+  [
+   256.0,
+   "256"
+  ]
+ ],
+ "ylabel": "requests per second",
+ "ymin_zero": true,
+ "yscale": "linear"
+}

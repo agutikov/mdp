@@ -1,0 +1,69 @@
+{
+ "class": "reqresp",
+ "kind": "cpu",
+ "note": "median of the repeats, bars from the smallest to the largest",
+ "orientation_only": true,
+ "series": [
+  {
+   "color": "#257de0",
+   "dash": "solid",
+   "label": "unoptimized",
+   "marker": "o",
+   "points": [
+    [
+     0.0,
+     84713.26100518876,
+     84482.57463579187,
+     85731.04625855248,
+     "0"
+    ],
+    [
+     1.0,
+     85992.70515979463,
+     85294.01307892254,
+     86124.87278710504,
+     "1"
+    ],
+    [
+     5.0,
+     88112.66140804831,
+     87799.75367673695,
+     88284.72414226468,
+     "5"
+    ],
+    [
+     10.0,
+     90052.10264605265,
+     88713.72579546561,
+     90883.33901799972,
+     "10"
+    ]
+   ]
+  }
+ ],
+ "sweep": "reqresp_hold_message",
+ "title": "CPU per request vs hold",
+ "xlabel": "hold",
+ "xscale": "symlog",
+ "xticks": [
+  [
+   0.0,
+   "0"
+  ],
+  [
+   1.0,
+   "1"
+  ],
+  [
+   5.0,
+   "5"
+  ],
+  [
+   10.0,
+   "10"
+  ]
+ ],
+ "ylabel": "CPU of every process, ns per request",
+ "ymin_zero": true,
+ "yscale": "linear"
+}
