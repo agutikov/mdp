@@ -162,6 +162,13 @@ test('bench_runner', find_program('python3'), timeout : 600,
     args : [files('bench/test_runner.py'), mdp_peer_exe, tcp_framed_exe, udp_mmsg_exe],
     depends : [udp_mmsg_exe, tcp_framed_exe, mdp_peer_exe])
 
+# The profile tools (tools/profile): the flame graph's stamp and byte-for-byte rendering, perf script text read into stacks, the
+# per-thread arithmetic, the configurations against the sweeps, a battery or low-power host setting a job aside, and one real
+# configuration with short windows (files left, command line kept; not with a sanitizer build). Counts and files only.
+test('profile_tools', find_program('python3'), timeout : 300,
+    args : [files('profile/test_profile_tools.py'), mdp_peer_exe],
+    depends : [mdp_peer_exe])
+
 # The loss matrix at the peer with 3000 messages and 12 seeds: meson test -C build --suite heavy
 test('peer_loss_heavy', find_program('python3'), timeout : 3600, suite : ['heavy'],
     args : [files('peer/run_peer_tests.py'), mdp_peer_exe,

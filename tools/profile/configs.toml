@@ -1,0 +1,253 @@
+# Profile configurations: one point of a committed sweep each (tools/bench/sweeps), run by that sweep's own plan.
+# `python3 tools/profile/profile.py run NAME` takes one; `profile.py list` shows them all.
+#   sweep, variant, value   the point (value as the sweep file writes it, or as a number)
+#   what                    the question the profile asks
+#   findings                the ids it bears on (F- findings, S- stage pages)
+#   pinned                  optional: pinned keys of the sweep file replaced for this configuration (TOML text of the value)
+#   config                  optional: `key=value;...` added to the library's configuration of both peers (a what-if of a configuration key)
+#   requester_flags         optional: `--flag value` pairs replaced or added on the load sources of the plan (what-if of the closed loop's window)
+#   pictures                optional: false leaves out the folded stacks and flame graphs (a what-if probe is read by its numbers)
+#   tail_s                  optional: seconds the processes run beyond the windows (a memory growth needs time)
+
+[reqresp_open1]
+sweep = "reqresp_outstanding_mtu9000"
+variant = "unoptimized"
+value = "1"
+what = "4 KiB request/response with one request open: where the 1 ms of a round trip goes"
+findings = ["F-008", "S3", "S5"]
+
+[reqresp_open64]
+sweep = "reqresp_outstanding_mtu9000"
+variant = "unoptimized"
+value = "64"
+what = "4 KiB request/response, 64 open: the primary workload's plateau (28.7 thousand requests/s in S3)"
+findings = ["F-008", "S3", "S6"]
+
+[reqresp_open1024]
+sweep = "reqresp_outstanding_mtu9000"
+variant = "unoptimized"
+value = "1024"
+what = "4 KiB request/response, 1024 open: the library's own ceiling (0.92 of framed TCP in S3), the confirmation traffic"
+findings = ["S3"]
+
+[reqresp_mtu1500_open2048]
+sweep = "reqresp_outstanding_mtu1500"
+variant = "unoptimized"
+value = "2048"
+what = "4 KiB request/response in 1 KiB blocks, 2048 open: kernel drops and retransmissions at 0 % loss"
+findings = ["S3", "W-7"]
+
+[reqresp_cores1]
+sweep = "reqresp_cores"
+variant = "unoptimized"
+value = "1"
+what = "4 KiB request/response, 64 open, 1 CPU for both processes (the library's best rate, 37.9 thousand/s in S6)"
+findings = ["S6", "F-008"]
+
+[reqresp_cores4]
+sweep = "reqresp_cores"
+variant = "unoptimized"
+value = "4"
+what = "4 KiB request/response, 64 open, 4 CPUs (the rate falls to 28.4 thousand/s in S6)"
+findings = ["S6", "F-008"]
+
+[oneway_cores1]
+sweep = "cores_iops"
+variant = "unoptimized"
+value = "1"
+what = "one-way 1 KiB messages, 1 CPU for both processes (the CPU budget saturates at 0.91 in S6)"
+findings = ["S6"]
+
+[oneway_cores4]
+sweep = "cores_iops"
+variant = "unoptimized"
+value = "4"
+what = "one-way 1 KiB messages, 4 CPUs (flat 335 to 349 thousand/s from 2 CPUs with the threads at most 0.51 busy in S6)"
+findings = ["S6", "S3"]
+
+[oneway_senders16]
+sweep = "peers_iops"
+variant = "unoptimized"
+value = "16"
+what = "one-way 1 KiB from 16 senders into one receiver: flat aggregate, unequal shares, kernel drops"
+findings = ["F-041", "S6", "W-7"]
+
+[oneway_load100]
+sweep = "offered_load_iops"
+variant = "unoptimized"
+value = "100"
+what = "one-way 1 KiB offered 100 % of the closed-loop rate (the reference of the overload point)"
+findings = ["F-037", "S5"]
+
+[oneway_overload]
+sweep = "offered_load_iops"
+variant = "unoptimized"
+value = "overload"
+what = "one-way 1 KiB offered 150 % of the closed-loop rate: goodput 0.60, a spinning generator, 17 % of the data datagrams sent again"
+findings = ["F-037", "S5"]
+
+[bulk_1mib_1k]
+sweep = "msgsize_bulk"
+variant = "unoptimized"
+value = "1MiB"
+what = "one-way 1 MiB messages in 1 KiB blocks: 0.41 of framed TCP in S3"
+findings = ["S3"]
+
+[bulk_1mib_8k]
+sweep = "msgsize_bulk_8k"
+variant = "unoptimized"
+value = "1MiB"
+what = "one-way 1 MiB messages in 8 KiB blocks: 0.99 of framed TCP in S3 (the contrast of the 1 KiB blocks)"
+findings = ["S3"]
+
+[bulk_4mib_1k]
+sweep = "msgsize_bulk"
+variant = "unoptimized"
+value = "4MiB"
+what = "one-way 4 MiB messages in 1 KiB blocks: the sender's resident memory grows by gigabytes (bounded_memory fails)"
+findings = ["F-027", "S1"]
+tail_s = 8
+
+[bulk_1mib_4k_bound7]
+sweep = "blocksize_bulk"
+variant = "unoptimized"
+value = "4096"
+what = "one-way 1 MiB messages in 4 KiB blocks, max_message_size 7 MiB (the contrast of the reassembly collapse)"
+findings = ["F-033", "S3"]
+
+[reassembly_bound]
+sweep = "blocksize_bulk"
+variant = "unoptimized"
+value = "4096"
+what = "one-way 1 MiB messages in 4 KiB blocks, max_message_size 2 MiB (reassembly bound 8 MiB): goodput collapses"
+findings = ["F-033"]
+pinned = { max_message_size = '"2MiB"' }
+
+[loss_oneway_0]
+sweep = "loss_wide"
+variant = "unoptimized"
+value = "0"
+what = "one-way 1 KiB, no loss: the reference of the lossy rows"
+findings = ["S4"]
+
+[loss_oneway_1pct]
+sweep = "loss_wide"
+variant = "unoptimized"
+value = "1"
+what = "one-way 1 KiB, 1 % of the datagrams dropped by the library's filter: 0.35 of the loss-free rate in S4"
+findings = ["S4", "W-2"]
+
+[loss_reqresp_1pct]
+sweep = "reqresp_loss"
+variant = "unoptimized"
+value = "1"
+what = "4 KiB request/response, 64 open, 1 % loss: 0.38 of the loss-free rate in S4 (one timeout per lost datagram)"
+findings = ["S4", "W-2"]
+
+[reqresp_open1024_nohist]
+sweep = "reqresp_outstanding_mtu9000"
+variant = "unoptimized"
+value = "1024"
+what = "the 1024-open point with the latency and recovery histograms off (the sweeps pin them on): the cost of the timing"
+findings = ["S3"]
+pictures = false
+config = "latency_histograms=false;recovery_histograms=false"
+
+[reqresp_open1024_delivered1]
+sweep = "reqresp_outstanding_mtu9000"
+variant = "unoptimized"
+value = "1024"
+what = "the 1024-open point with a delivered confirmation sent again once instead of five times"
+findings = ["S3"]
+pictures = false
+config = "delivered_repeats=1"
+
+[oneway_cores4_nohist]
+sweep = "cores_iops"
+variant = "unoptimized"
+value = "4"
+what = "one-way 1 KiB, 4 CPUs, histograms off"
+findings = ["S6"]
+pictures = false
+config = "latency_histograms=false;recovery_histograms=false"
+
+[oneway_cores4_delivered1]
+sweep = "cores_iops"
+variant = "unoptimized"
+value = "4"
+what = "one-way 1 KiB, 4 CPUs, a delivered confirmation sent again once instead of five times"
+findings = ["S6"]
+pictures = false
+config = "delivered_repeats=1"
+
+[oneway_senders16_nohist]
+sweep = "peers_iops"
+variant = "unoptimized"
+value = "16"
+what = "16 senders, histograms off"
+findings = ["F-041"]
+pictures = false
+config = "latency_histograms=false;recovery_histograms=false"
+
+[oneway_senders16_delivered1]
+sweep = "peers_iops"
+variant = "unoptimized"
+value = "16"
+what = "16 senders, a delivered confirmation sent again once instead of five times"
+findings = ["F-041"]
+pictures = false
+config = "delivered_repeats=1"
+
+[oneway_cores4_window1k]
+sweep = "cores_iops"
+variant = "unoptimized"
+value = "4"
+what = "one-way 1 KiB, 4 CPUs, the closed loop's window 1024 messages instead of 4096: does the rate follow window / confirmation latency"
+findings = ["S6"]
+requester_flags = "--outstanding 1024"
+pictures = false
+
+[oneway_cores4_window16k]
+sweep = "cores_iops"
+variant = "unoptimized"
+value = "4"
+what = "one-way 1 KiB, 4 CPUs, the closed loop's window 16384 messages instead of 4096"
+findings = ["S6"]
+requester_flags = "--outstanding 16384"
+pictures = false
+
+[reassembly_bound_1mib]
+sweep = "blocksize_bulk"
+variant = "unoptimized"
+value = "4096"
+what = "one-way 1 MiB messages in 4 KiB blocks, max_message_size 1 MiB (reassembly bound 4 MiB, four messages): the bound is at the working set"
+findings = ["F-033"]
+pinned = { max_message_size = '"1MiB"' }
+
+[loss_oneway_1pct_timeout20ms]
+sweep = "loss_wide"
+variant = "unoptimized"
+value = "1"
+what = "one-way 1 KiB, 1 % loss, the retransmission timer 20 ms instead of 200 ms: how much of the rate lost to the loss is the fixed timer"
+findings = ["S4", "W-2"]
+config = "packet_retransmission_timeout=20ms"
+pictures = false
+
+[loss_reqresp_1pct_timeout20ms]
+sweep = "reqresp_loss"
+variant = "unoptimized"
+value = "1"
+what = "4 KiB request/response, 64 open, 1 % loss, the retransmission timer 20 ms instead of 200 ms"
+findings = ["S4", "W-2"]
+config = "packet_retransmission_timeout=20ms"
+pictures = false
+
+[bulk_4mib_1k_window4]
+sweep = "msgsize_bulk"
+variant = "unoptimized"
+value = "4MiB"
+what = "one-way 4 MiB messages in 1 KiB blocks with the closed loop's window 4 messages (the sweep leaves the iops default of 4096): the resident size and the rate"
+findings = ["F-027"]
+requester_flags = "--outstanding 4"
+tail_s = 8
+pictures = false
