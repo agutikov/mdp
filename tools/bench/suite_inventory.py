@@ -5,13 +5,14 @@
     tools/bench/suite_inventory.py --check    fail if a file is not what the inputs give, or if a check below fails
 
 Inputs: the manifest (tools/bench/suite.toml), the sweep files (tools/bench/sweeps), the profile configurations
-(tools/profile/configs.toml), the committed results (results/: the files of the report, the folders of results/profiles), the report
+(tools/profile/configs.toml), the committed results (results/: the files of the report, the folders of results/profiles and results/suite), the report
 of the manual baseline (its table of numbers to compare) and the stage pages (the commands they name). Checks (each failure is a line):
 
   * the manifest is valid (suite_manifest.validate) and covers the sweep files (coverage_problems): a ready sweep in no item, a sweep
     that needs the owner's environment without `needs`, a variant or point of a ready sweep that no item takes
   * every file of results/ (the list the report wrote and what is on disk) has a producer: the table of a sweep is made by the items
     that run it, a plot too, the other files by their [[artifact]] entry; no producer, no table
+  * results/suite/<name>/ (a suite run the owner keeps: suite.json, preflight.txt, report/) is not a file of the report; it must hold suite.json and report/report.md
   * every folder of results/profiles is a profile item's take (`<name>`, `<name>.rN`) or is named by an [[out]] entry (the scratch
     build probe), and the number of takes of an item equals the folders there are
   * every configuration of tools/profile/configs.toml has an item
@@ -56,12 +57,20 @@ def sweep_names():
     return sorted(f[:-5] for f in os.listdir(d) if f.endswith(".toml") and f != "matrix.toml")
 
 
+SUITE_RUNS = "suite"  # results/suite/<data directory name>/: suite runs kept by the owner (suite.json, preflight.txt, report/); not files of the manual baseline's report
+
+
+def suite_run_folders(results=RESULTS):
+    d = os.path.join(results, SUITE_RUNS)
+    return sorted(os.listdir(d)) if os.path.isdir(d) else []
+
+
 def results_files(results=RESULTS):
-    """Every file of results/ outside profiles/: the report's own list and what is on disk, relative to results/."""
+    """Every file of results/ outside profiles/ and suite/: the report's own list and what is on disk, relative to results/."""
     on_disk = set()
     for dirpath, dirs, files in os.walk(results):
         rel = os.path.relpath(dirpath, results)
-        if rel == "profiles" or rel.startswith("profiles" + os.sep):
+        if rel in ("profiles", SUITE_RUNS) or rel.startswith(("profiles" + os.sep, SUITE_RUNS + os.sep)):
             dirs[:] = []
             continue
         for f in files:
@@ -187,6 +196,12 @@ def check_all(m, root=ROOT, results=RESULTS, report=REPORT, pages=PAGES):
     for f in artifacts:
         if f not in results_files(results):
             problems.append("artifact %s: not a file of results/" % f)
+    # the suite runs kept in results/suite/: each folder is a run's record (`compare` reads suite.json and report/)
+    for name in suite_run_folders(results):
+        run = os.path.join(results, SUITE_RUNS, name)
+        for need in ("suite.json", os.path.join("report", "report.md")):
+            if not os.path.isfile(os.path.join(run, need)):
+                problems.append("results/%s/%s: not a suite run kept here (no %s)" % (SUITE_RUNS, name, need))
     # the profile folders
     profile_items = {i.get("name", i["job"]): i for i in m.items if i["kind"] == "profile"}
     takes = {}

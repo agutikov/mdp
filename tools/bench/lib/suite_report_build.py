@@ -590,7 +590,8 @@ class Build:
         head += ["Contents:", ""] + ["%d. [%s](sections/%s.md)" % (n, s["title"], s["id"]) for n, s in enumerate(self.m.sections, 1)] + [""]
         head += ["Files: `sections/` (one page per section), `tables/` (the report of `tools/bench/report.py`: a page, `.csv`, `.runs.csv`, `.compare.csv` per sweep, plots with their sources), `derived/` (one file per reader), "
                  "`noise.json`, `ranking.md`, `annotations.md`, `sources.json`.", ""]
-        body = [demote(sections[s["id"]]) .replace("\n## ", "\n## ", 1) for s in self.m.sections]
+        # the links of a section page are written for sections/<id>.md; one level up, in report.md, `../` is dropped
+        body = [demote(sections[s["id"]]).replace("](../", "](") for s in self.m.sections]
         full = "\n".join(head) + "\n" + "\n---\n\n".join(body)
         # headings: a section's "# title" becomes "## title" in the one document
         self.add("report.md", full)

@@ -1,2 +1,2 @@
 the inventory finds nothing to say about results/ alone: yes
-with a suite run kept under results/suite the inventory finds nothing to say about it: no
+with a suite run kept under results/suite the inventory finds nothing to say about it: yes

@@ -199,7 +199,7 @@ Label of every number: **orientation only, profile=balanced, governor=powersave*
 
 derived from take A (this directory's runs of the four reference sweeps), take B and the confirming take C
 
-Command: `python3 tools/bench/noise.py <DATA>/runs <DATA>/noise/take-b --sweeps msgsize_iops,msgsize_bulk,cores_iops,reqresp_cores --confirm <DATA>/noise/take-c --out <DATA>/report/noise.json --state 'orientation only, profile=balanced, governor=powersave' --source 'python3 tools/bench/suite.py report <DATA>'`. File: [noise.json](../noise.json). State of the takes: orientation only, profile=balanced, governor=powersave.
+Command: `python3 tools/bench/noise.py <DATA>/runs <DATA>/noise/take-b --sweeps msgsize_iops,msgsize_bulk,cores_iops,reqresp_cores --confirm <DATA>/noise/take-c --out <DATA>/report/noise.json --state 'orientation only, profile=balanced, governor=powersave' --source 'python3 tools/bench/suite.py report <DATA>'`. File: [noise.json](noise.json). State of the takes: orientation only, profile=balanced, governor=powersave.
 
 | class | bound | points | spread p95 | drift p95 | drifts |
 | --- | --- | --- | --- | --- | --- |
@@ -221,7 +221,7 @@ Label of every number: **orientation only, profile=balanced, governor=powersave*
 
 #### `msgsize_iops`
 
-Class `iops`, varied parameter `size`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/msgsize_iops.csv`. Re-take: `python3 tools/bench/run.py msgsize_iops --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep msgsize_iops --out <DATA>/report/tables --orientation`. Full page: [tables/msgsize_iops.md](../tables/msgsize_iops.md).
+Class `iops`, varied parameter `size`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/msgsize_iops.csv`. Re-take: `python3 tools/bench/run.py msgsize_iops --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep msgsize_iops --out <DATA>/report/tables --orientation`. Full page: [tables/msgsize_iops.md](tables/msgsize_iops.md).
 
 | size | tcp_framed | udp_mmsg | unoptimized |
 | --- | --- | --- | --- |
@@ -237,7 +237,7 @@ Ratio of each variant's median to `unoptimized` at the same value (`=` marks a r
 
 #### `msgsize_bulk`
 
-Class `bulk`, varied parameter `size`, primary metric `payload_gbytes_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/msgsize_bulk.csv`. Re-take: `python3 tools/bench/run.py msgsize_bulk --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep msgsize_bulk --out <DATA>/report/tables --orientation`. Full page: [tables/msgsize_bulk.md](../tables/msgsize_bulk.md).
+Class `bulk`, varied parameter `size`, primary metric `payload_gbytes_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/msgsize_bulk.csv`. Re-take: `python3 tools/bench/run.py msgsize_bulk --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep msgsize_bulk --out <DATA>/report/tables --orientation`. Full page: [tables/msgsize_bulk.md](tables/msgsize_bulk.md).
 
 | size | tcp_framed | udp_mmsg | unoptimized |
 | --- | --- | --- | --- |
@@ -251,7 +251,7 @@ Ratio of each variant's median to `unoptimized` at the same value (`=` marks a r
 
 #### `cores_iops`
 
-Class `iops`, varied parameter `cores`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/cores_iops.csv`. Re-take: `python3 tools/bench/run.py cores_iops --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep cores_iops --out <DATA>/report/tables --orientation`. Full page: [tables/cores_iops.md](../tables/cores_iops.md).
+Class `iops`, varied parameter `cores`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/cores_iops.csv`. Re-take: `python3 tools/bench/run.py cores_iops --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep cores_iops --out <DATA>/report/tables --orientation`. Full page: [tables/cores_iops.md](tables/cores_iops.md).
 
 | cores | tcp_framed | udp_mmsg | unoptimized |
 | --- | --- | --- | --- |
@@ -267,7 +267,7 @@ Ratio of each variant's median to `unoptimized` at the same value (`=` marks a r
 
 #### `reqresp_cores`
 
-Class `reqresp`, varied parameter `cores`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/reqresp_cores.csv`. Re-take: `python3 tools/bench/run.py reqresp_cores --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep reqresp_cores --out <DATA>/report/tables --orientation`. Full page: [tables/reqresp_cores.md](../tables/reqresp_cores.md).
+Class `reqresp`, varied parameter `cores`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/reqresp_cores.csv`. Re-take: `python3 tools/bench/run.py reqresp_cores --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep reqresp_cores --out <DATA>/report/tables --orientation`. Full page: [tables/reqresp_cores.md](tables/reqresp_cores.md).
 
 | cores | tcp_framed | udp_mmsg | unoptimized |
 | --- | --- | --- | --- |
@@ -285,7 +285,7 @@ Ratio of each variant's median to `unoptimized` at the same value (`=` marks a r
 
 #### ceilings-iops
 
-Command: `python3 tools/bench/ceilings.py <DATA>/runs msgsize_iops --variants tcp_framed,udp_mmsg,udp_raw,iperf_tcp,iperf_udp`. Output: [derived/ceilings-iops.md](../derived/ceilings-iops.md).
+Command: `python3 tools/bench/ceilings.py <DATA>/runs msgsize_iops --variants tcp_framed,udp_mmsg,udp_raw,iperf_tcp,iperf_udp`. Output: [derived/ceilings-iops.md](derived/ceilings-iops.md).
 
 ###### `msgsize_iops` (class iops, varied `size`; rate is msg/s)
 
@@ -298,7 +298,7 @@ Command: `python3 tools/bench/ceilings.py <DATA>/runs msgsize_iops --variants tc
 
 #### ceilings-bulk
 
-Command: `python3 tools/bench/ceilings.py <DATA>/runs msgsize_bulk --variants tcp_framed,udp_mmsg,iperf_tcp`. Output: [derived/ceilings-bulk.md](../derived/ceilings-bulk.md).
+Command: `python3 tools/bench/ceilings.py <DATA>/runs msgsize_bulk --variants tcp_framed,udp_mmsg,iperf_tcp`. Output: [derived/ceilings-bulk.md](derived/ceilings-bulk.md).
 
 ###### `msgsize_bulk` (class bulk, varied `size`; rate is GB/s payload)
 
@@ -313,7 +313,7 @@ Not produced: not run: no sweep of tcp_buffer_iops ran in this directory.
 
 #### ceilings-cores
 
-Command: `python3 tools/bench/ceilings.py <DATA>/runs cores_iops --variants tcp_framed,udp_mmsg,iperf_tcp`. Output: [derived/ceilings-cores.md](../derived/ceilings-cores.md).
+Command: `python3 tools/bench/ceilings.py <DATA>/runs cores_iops --variants tcp_framed,udp_mmsg,iperf_tcp`. Output: [derived/ceilings-cores.md](derived/ceilings-cores.md).
 
 ###### `cores_iops` (class iops, varied `cores`; rate is msg/s)
 
@@ -326,7 +326,7 @@ Command: `python3 tools/bench/ceilings.py <DATA>/runs cores_iops --variants tcp_
 
 #### ceilings-reqresp-cores
 
-Command: `python3 tools/bench/ceilings.py <DATA>/runs reqresp_cores --variants tcp_framed,udp_mmsg`. Output: [derived/ceilings-reqresp-cores.md](../derived/ceilings-reqresp-cores.md).
+Command: `python3 tools/bench/ceilings.py <DATA>/runs reqresp_cores --variants tcp_framed,udp_mmsg`. Output: [derived/ceilings-reqresp-cores.md](derived/ceilings-reqresp-cores.md).
 
 ###### `reqresp_cores` (class reqresp, varied `cores`; rate is msg/s)
 
@@ -339,7 +339,7 @@ Command: `python3 tools/bench/ceilings.py <DATA>/runs reqresp_cores --variants t
 
 #### crossovers
 
-Command: `python3 tools/bench/lib/suite_report.py crossovers <DATA>/runs --sweeps msgsize_iops,reqresp_outstanding_mtu9000,msgsize_bulk`. Output: [derived/crossovers.md](../derived/crossovers.md).
+Command: `python3 tools/bench/lib/suite_report.py crossovers <DATA>/runs --sweeps msgsize_iops,reqresp_outstanding_mtu9000,msgsize_bulk`. Output: [derived/crossovers.md](derived/crossovers.md).
 
 #### Crossover points
 
@@ -396,7 +396,7 @@ Note `reading`:
 
 #### `reqresp_outstanding_mtu9000`
 
-Class `reqresp`, varied parameter `outstanding`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/reqresp_outstanding_mtu9000.csv`. Re-take: `python3 tools/bench/run.py reqresp_outstanding_mtu9000 --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep reqresp_outstanding_mtu9000 --out <DATA>/report/tables --orientation`. Full page: [tables/reqresp_outstanding_mtu9000.md](../tables/reqresp_outstanding_mtu9000.md).
+Class `reqresp`, varied parameter `outstanding`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/reqresp_outstanding_mtu9000.csv`. Re-take: `python3 tools/bench/run.py reqresp_outstanding_mtu9000 --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep reqresp_outstanding_mtu9000 --out <DATA>/report/tables --orientation`. Full page: [tables/reqresp_outstanding_mtu9000.md](tables/reqresp_outstanding_mtu9000.md).
 
 | outstanding | tcp_framed | udp_mmsg | unoptimized |
 | --- | --- | --- | --- |
@@ -426,7 +426,7 @@ Note `tcp-ratio-at-256` (row `reqresp_outstanding_mtu9000/tcp_framed/256`, ratio
 
 #### extras-primary
 
-Command: `python3 tools/bench/extras.py <DATA>/runs reqresp_outstanding_mtu9000 --variants unoptimized`. Output: [derived/extras-primary.md](../derived/extras-primary.md).
+Command: `python3 tools/bench/extras.py <DATA>/runs reqresp_outstanding_mtu9000 --variants unoptimized`. Output: [derived/extras-primary.md](derived/extras-primary.md).
 
 ###### `reqresp_outstanding_mtu9000` (class reqresp, varied `outstanding`)
 
@@ -437,7 +437,7 @@ Command: `python3 tools/bench/extras.py <DATA>/runs reqresp_outstanding_mtu9000 
 | 64 | unoptimized | 5 | 81806.2 | 195.58 | 312.93 | 410.73 | 36000 | - | - | - | - | - | - |
 | 256 | unoptimized | 5 | 129589 | 123.47 | 197.55 | 259.28 | 36000 | - | - | - | - | - | - |
 
-Also read here, printed once in the section that lists them first: [derived/crossovers.md](../derived/crossovers.md).
+Also read here, printed once in the section that lists them first: [derived/crossovers.md](derived/crossovers.md).
 
 ---
 
@@ -449,7 +449,7 @@ Label of every number: **orientation only, profile=balanced, governor=powersave*
 
 #### `cores_iops`
 
-Class `iops`, varied parameter `cores`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/cores_iops.csv`. Re-take: `python3 tools/bench/run.py cores_iops --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep cores_iops --out <DATA>/report/tables --orientation`. Full page: [tables/cores_iops.md](../tables/cores_iops.md).
+Class `iops`, varied parameter `cores`, primary metric `messages_per_s`; every cell is the median of the counted repeats (spread: range over median) read from `tables/cores_iops.csv`. Re-take: `python3 tools/bench/run.py cores_iops --runs-dir <DATA>/runs`, then `python3 tools/bench/report.py <DATA>/runs --sweep cores_iops --out <DATA>/report/tables --orientation`. Full page: [tables/cores_iops.md](tables/cores_iops.md).
 
 | cores | tcp_framed | udp_mmsg | unoptimized |
 | --- | --- | --- | --- |
@@ -471,7 +471,7 @@ Not produced: not run: no sweep of msgsize_bulk_large, msgsize_bulk_8k, blocksiz
 
 #### extras-iops
 
-Command: `python3 tools/bench/extras.py <DATA>/runs msgsize_iops --variants unoptimized`. Output: [derived/extras-iops.md](../derived/extras-iops.md).
+Command: `python3 tools/bench/extras.py <DATA>/runs msgsize_iops --variants unoptimized`. Output: [derived/extras-iops.md](derived/extras-iops.md).
 
 ###### `msgsize_iops` (class iops, varied `size`)
 
@@ -480,7 +480,7 @@ Command: `python3 tools/bench/extras.py <DATA>/runs msgsize_iops --variants unop
 | 1KiB | unoptimized | 5 | 319034 | 11950 | - | - | - | - | - | - | - |
 | 64B | unoptimized | 5 | 397181 | 11936 | - | - | - | - | - | - | - |
 
-Also read here, printed once in the section that lists them first: [derived/crossovers.md](../derived/crossovers.md).
+Also read here, printed once in the section that lists them first: [derived/crossovers.md](derived/crossovers.md).
 
 ---
 
@@ -534,7 +534,7 @@ Not produced: not run: no sweep of reqresp_offered_load, offered_load_iops ran i
 
 Not produced: not run: no sweep of reqresp_fairness_overload ran in this directory.
 
-Also read here, printed once in the section that lists them first: [derived/calibration.md](../derived/calibration.md).
+Also read here, printed once in the section that lists them first: [derived/calibration.md](derived/calibration.md).
 
 ---
 
@@ -554,7 +554,7 @@ No sweep of this section ran in this directory (the not-run list says why).
 
 #### scaling
 
-Command: `python3 tools/bench/scaling.py <DATA>/runs reqresp_cores cores_iops`. Output: [derived/scaling.md](../derived/scaling.md).
+Command: `python3 tools/bench/scaling.py <DATA>/runs reqresp_cores cores_iops`. Output: [derived/scaling.md](derived/scaling.md).
 
 ###### `reqresp_cores` (varied `cores`)
 
@@ -580,7 +580,7 @@ Command: `python3 tools/bench/scaling.py <DATA>/runs reqresp_cores cores_iops`. 
 
 #### scaling-state
 
-Command: `python3 tools/bench/scaling.py <DATA>/runs reqresp_cores cores_iops --state`. Output: [derived/scaling-state.md](../derived/scaling-state.md).
+Command: `python3 tools/bench/scaling.py <DATA>/runs reqresp_cores cores_iops --state`. Output: [derived/scaling-state.md](derived/scaling-state.md).
 
 ###### `reqresp_cores` (varied `cores`), peer table and confirmation state of the responder(s)
 
@@ -596,7 +596,7 @@ Command: `python3 tools/bench/scaling.py <DATA>/runs reqresp_cores cores_iops --
 | 1 | unoptimized | profile=balanced, governor=powersave | 5 | 0 / - | - / - | - | - | - | - | - | - |
 | 4 | unoptimized | profile=balanced, governor=powersave | 5 | 0 / - | - / - | - | - | - | - | - | - |
 
-Also read here, printed once in the section that lists them first: [derived/ceilings-cores.md](../derived/ceilings-cores.md), [derived/ceilings-reqresp-cores.md](../derived/ceilings-reqresp-cores.md), [derived/crossovers.md](../derived/crossovers.md).
+Also read here, printed once in the section that lists them first: [derived/ceilings-cores.md](derived/ceilings-cores.md), [derived/ceilings-reqresp-cores.md](derived/ceilings-reqresp-cores.md), [derived/crossovers.md](derived/crossovers.md).
 
 ---
 
@@ -632,7 +632,7 @@ Not produced: not run: no profile job in this directory.
 
 #### bottleneck-ranking
 
-Command: `python3 tools/bench/lib/suite_report.py ranking <DATA>/profiles`. Output: [derived/bottleneck-ranking.md](../derived/bottleneck-ranking.md).
+Command: `python3 tools/bench/lib/suite_report.py ranking <DATA>/profiles`. Output: [derived/bottleneck-ranking.md](derived/bottleneck-ranking.md).
 
 #### Ranked bottlenecks
 
@@ -654,7 +654,7 @@ Not produced: not run: no profile job in this directory.
 
 #### bottleneck-ranking
 
-Command: `python3 tools/bench/lib/suite_report.py ranking <DATA>/profiles`. Output: [derived/bottleneck-ranking.md](../derived/bottleneck-ranking.md).
+Command: `python3 tools/bench/lib/suite_report.py ranking <DATA>/profiles`. Output: [derived/bottleneck-ranking.md](derived/bottleneck-ranking.md).
 
 #### Ranked bottlenecks
 
@@ -670,7 +670,7 @@ Label of every number: **orientation only, profile=balanced, governor=powersave*
 
 #### drift-guard
 
-Command: `python3 tools/bench/lib/suite_report.py drift <DATA>/drift/start <DATA>/drift/end`. Output: [derived/drift-guard.md](../derived/drift-guard.md).
+Command: `python3 tools/bench/lib/suite_report.py drift <DATA>/drift/start <DATA>/drift/end`. Output: [derived/drift-guard.md](derived/drift-guard.md).
 
 #### Drift guard
 
@@ -685,7 +685,7 @@ Verdict: the machine drifted at 64B.
 
 #### anomaly-flags
 
-Command: `python3 tools/bench/lib/suite_report.py flags <DATA>/runs`. Output: [derived/anomaly-flags.md](../derived/anomaly-flags.md).
+Command: `python3 tools/bench/lib/suite_report.py flags <DATA>/runs`. Output: [derived/anomaly-flags.md](derived/anomaly-flags.md).
 
 #### Anomaly flags and the runs left out
 
@@ -731,7 +731,7 @@ Label of every number: **orientation only, profile=balanced, governor=powersave*
 
 #### hypotheses
 
-Command: `python3 tools/bench/lib/suite_report.py hypotheses <DATA>/runs`. Output: [derived/hypotheses.md](../derived/hypotheses.md).
+Command: `python3 tools/bench/lib/suite_report.py hypotheses <DATA>/runs`. Output: [derived/hypotheses.md](derived/hypotheses.md).
 
 #### Hypotheses: the evidence of the rows
 
@@ -823,7 +823,7 @@ Label of every number: **orientation only, profile=balanced, governor=powersave*
 
 No finding note is shown for this directory (see annotations.md).
 
-The runs left out of the numbers and the anomaly flags are in the section `drift` ([derived/anomaly-flags.md](../derived/anomaly-flags.md)).
+The runs left out of the numbers and the anomaly flags are in the section `drift` ([derived/anomaly-flags.md](derived/anomaly-flags.md)).
 
 ---
 

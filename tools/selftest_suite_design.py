@@ -9,7 +9,7 @@
     (not run for a missing need, for a finding, not selected in smoke), the plan text for such a host
   * `check` over a state file: a failed item, an item the suite did not reach, a manifest that changed, an outcome for an item the
     manifest does not have, data that is missing after `ran`, each is a problem; an accepted outcome is not
-  * tools/bench/suite_inventory.py: a file of results/ without a producer, a profile folder without an item, a take count that differs
+  * tools/bench/suite_inventory.py: a file of results/ without a producer, a suite run kept in results/suite/ (accepted; a stray folder found), a profile folder without an item, a take count that differs
     from the folders, a number of the baseline report with no producer, a not-run sweep whose item does not need the owner are each
     found in a results tree built here; the committed page is what the inputs give
 
@@ -241,6 +241,15 @@ def test_inventory(tmp):
     check(any("oneway_cores4" in p and "takes" in p for p in problems), "a take count that differs from the folders is found")
     check(any(p.startswith("BL-3:") for p in problems), "a baseline number with no producer is found")
     check(any("reqresp_loss" in p and "not run" in p for p in problems), "a not-run sweep whose item runs on this host is found")
+    # a suite run kept in results/suite/ is not read as files of the report; a folder that is not a run's record is found
+    run = os.path.join(results, "suite", "unoptimized-0123456789ab-1")
+    for rel in ("suite.json", "preflight.txt", "report/report.md", "report/tables/msgsize_iops.csv", "report/derived/x.md"):
+        write(os.path.join(run, rel), "x\n")
+    problems = inv.check_all(m, results=results, report=report, pages=pages)
+    check(not any("results/suite" in p for p in problems), "a suite run kept in results/suite/ has no line: %s" % [p for p in problems if "results/suite" in p])
+    write(os.path.join(results, "suite", "stray", "notes.md"), "x\n")
+    problems = inv.check_all(m, results=results, report=report, pages=pages)
+    check(any("results/suite/stray" in p and "suite.json" in p for p in problems), "a folder of results/suite/ that holds no run's record is found")
     # pages: a command of a stage page that runs a sweep no item has, and a reader pair no derive has
     write(os.path.join(pages, "s3-results.md"), "`python3 tools/bench/run.py reqresp_loss`\n`python3 tools/bench/stalls.py runs msgsize_bulk`\n")
     problems = inv.check_all(m, results=results, report=report, pages=pages)

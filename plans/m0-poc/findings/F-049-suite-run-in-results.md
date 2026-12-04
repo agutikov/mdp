@@ -1,6 +1,6 @@
 # F-049 — a suite run kept in `results/` fails the inventory check of the gate
 
-**Kind:** bug (benchmark process). **Status:** found by P4-S13 (`tools/witnesses/F-049`), open.
+**Kind:** bug (benchmark process). **Status:** found by P4-S13 (`tools/witnesses/F-049`), fixed, regression ([regressions.md](regressions.md)).
 
 `tools/bench/suite_inventory.py --check` (a generator of the gate) walks every file of `results/` outside `results/profiles/` and wants a producer for it: the table of a
 sweep or an `[[artifact]]` of the manifest. A suite run is kept in `results/` as a folder of its own (the report of a data directory, its `suite.json` and `preflight.txt`: the
@@ -14,3 +14,6 @@ with a suite run kept under results/suite the inventory finds nothing to say abo
 ```
 
 Found while writing the owner's procedure for the full run (the stage's one run is the owner's): the procedure commits the run into `results/suite/<data directory name>/`.
+
+Fixed: `tools/bench/suite_inventory.py` leaves the folder `results/suite/` out of the files of the report and instead requires of each `results/suite/<name>/` a `suite.json` and a `report/report.md` (the two
+files `compare` reads); the witness's expected output records the fixed behaviour.

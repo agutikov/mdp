@@ -29,6 +29,8 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 sys.path.insert(0, HERE)
 import make_suite_fixture as fx  # noqa: E402
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import check_links  # noqa: E402
 import suite  # noqa: E402
 from lib import suite_manifest as sm, suite_report_notes as notes  # noqa: E402
 
@@ -109,6 +111,11 @@ def test_golden(tmp, update):
     have = tree(GOLDEN)
     bad = sorted(k for k in set(made) | set(have) if made.get(k) != have.get(k))
     check(not bad, "the report equals the golden (%d files differ: %s)" % (len(bad), bad[:6]))
+    # every relative link of the report's pages resolves (report.md is the sections' pages in one: its links are one level up from theirs)
+    rep = os.path.join(d, "report")
+    dead = [(os.path.relpath(f, rep), n, t) for f in [os.path.join(rep, x) for x in ("report.md", "ranking.md", "annotations.md")]
+            + [os.path.join(rep, "sections", x) for x in sorted(os.listdir(os.path.join(rep, "sections")))] for n, t in check_links.broken_links(f)]
+    check(not dead, "every relative link of report.md, ranking.md, annotations.md and sections/ resolves: %s" % dead[:5])
     check(len(made) > 60 and "report.md" in made and "annotations.md" in made and "ranking.md" in made, "the report has its files: %d" % len(made))
     sections = sorted(os.path.splitext(n)[0] for n in os.listdir(os.path.join(d, "report", "sections")))
     check(sections == sorted(s["id"] for s in m.sections), "a page per section id of the manifest: %s" % sections)
