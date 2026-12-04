@@ -1,0 +1,1 @@
+ninja -C build/alloc in a tree without that directory: exit 1
