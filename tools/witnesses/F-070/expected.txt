@@ -1,0 +1,1 @@
+on_peer_evicted calls when peer_count() is 0: 0; later: 1
