@@ -36,6 +36,26 @@ inc = include_directories('include')
 # Warnings are errors, tests and sources alike.
 werror_args = ['-Werror']
 
+# The warning set the sources of src/ (and the headers of include/ they compile) are held to. src_warnings_clean is
+# the part the compiler reports nothing for: the gate builds with it, as errors (-Dsrc_warnings=gate).
+# src_warnings_open still has findings: -Dsrc_warnings=review compiles with both parts and without -Werror for src/,
+# for tools/review.py to count. A flag moves to the clean list when its last warning is gone. Third-party headers are
+# system headers and stay quiet, except that g++ reports -Wnull-dereference inside Asio's after inlining.
+src_warnings_clean = ['-Wall', '-Wextra', '-Wpedantic', '-Wnon-virtual-dtor', '-Woverloaded-virtual',
+    '-Wdouble-promotion', '-Wformat=2']
+src_warnings_open = ['-Wshadow', '-Wconversion', '-Wsign-conversion', '-Wold-style-cast']
+if cxx.get_id() == 'clang'
+    src_warnings_clean += ['-Wnull-dereference']
+else
+    src_warnings_open += ['-Wnull-dereference']
+endif
+src_args = werror_args
+if get_option('src_warnings') == 'gate'
+    src_args = werror_args + cxx.get_supported_arguments(src_warnings_clean)
+elif get_option('src_warnings') == 'review'
+    src_args = cxx.get_supported_arguments(src_warnings_clean + src_warnings_open)
+endif
+
 # Trace log lines are compiled in only with -Dmdp_trace=true: spdlog removes
 # the call sites above SPDLOG_ACTIVE_LEVEL at compile time.
 trace_args = ['-DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG']

@@ -4,3 +4,5 @@ option('mutations', type : 'boolean', value : false,
     description : 'Test build: compile the mutations of the verification tests (tests/mutation) into the library and mdp_peer; the default build contains none')
 option('count_allocs', type : 'boolean', value : false,
     description : 'Test build: also build the preloadable allocation counter (tests/collect); the library and the release build are untouched')
+option('src_warnings', type : 'combo', choices : ['off', 'gate', 'review'], value : 'off',
+    description : 'Extra warnings for the targets of src/ and the headers of include/ they compile (third-party headers are system headers and stay quiet): gate = the flags both compilers are clean with, as errors; review = the whole set, reported and not errors (tools/review.py warnings)')
