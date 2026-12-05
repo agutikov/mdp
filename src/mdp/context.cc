@@ -16,6 +16,7 @@
 #include <sys/socket.h>
 #include <system_error>
 #include <unistd.h>
+#include <utility>
 
 namespace mdp {
 
@@ -56,9 +57,8 @@ constexpr std::array<duration_key, 5> duration_keys{ {
 } };
 
 // Checks a configuration and returns it with the derived defaults filled in.
-config validated(const config& in)
+config validated(config c)
 {
-    config c = in;
     if (!c.listen.address().is_v4()) {
         throw std::invalid_argument("mdp::config::listen: only IPv4 is supported");
     }
@@ -113,7 +113,7 @@ int clamp_buffer(size_t n)
 } // namespace
 
 context::impl::impl(config c) :
-    cfg(validated(c)), incarnation(mint_incarnation()), sock(io),
+    cfg(validated(std::move(c))), incarnation(mint_incarnation()), sock(io),
     recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), rstate(cfg), sstate(cfg),
     budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)),
     peers(cfg, budget, incarnation, recovery.get())
@@ -284,6 +284,7 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
     return true;
 }
 
+// NOLINTNEXTLINE(readability-make-member-function-const): it records into the instance through pointers
 void context::impl::time_outcome(mdp_peer& peer, const sender_window::event& e, record_kind kind, time_point now)
 {
     if (latency && kind == record_kind::confirmed) {
@@ -477,6 +478,7 @@ void context::start()
 bool context::impl::quiescent()
 {
     const bool lingering = closing.load(std::memory_order_acquire);
+    // NOLINTNEXTLINE(readability-use-anyofallof): each peer is looked at under its own lock
     for (auto& peer : peers.get_all_peers()) {
         if (peer->blacklisted.load(std::memory_order_relaxed)) {
             continue;
@@ -562,7 +564,7 @@ bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milli
     if (sequence) {
         // The socket is closed: the kernel drops what arrives from now on.
         asio::error_code ec;
-        in.sock.close(ec);
+        (void)in.sock.close(ec); // nothing can be done about an error of closing at stop
         SPDLOG_LOGGER_INFO(in.log, "[context] stop: network closed, waiting for the application to take the received messages");
         // 3. The application part: until receive() took every queued message, or the budget ends; the rest is dropped.
         {

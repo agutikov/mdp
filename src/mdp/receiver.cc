@@ -8,6 +8,8 @@
 #include <cstring>
 #include <optional>
 #include <string>
+#include <system_error>
+#include <utility>
 
 namespace mdp {
 
@@ -404,7 +406,8 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
 {
     wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32c, inst.cfg.block_size);
     count_rx(inst.ctrs, p.cls, p.why, datagram.size());
-    SPDLOG_LOGGER_TRACE(inst.log, "[receiver] rx {} bytes class {} from {}", datagram.size(), (int)p.cls, to_string(addr));
+    SPDLOG_LOGGER_TRACE(
+        inst.log, "[receiver] rx {} bytes class {} from {}", datagram.size(), std::to_underlying(p.cls), to_string(addr));
     if (p.cls == wire::pkt_class::other) {
         return;
     }
@@ -478,8 +481,7 @@ void release_held(context::impl& inst)
 
 void handle_rcvd_msgs(context::impl& inst, int rcvd_count)
 {
-    int i;
-    for (i = 0; i < rcvd_count; i++) {
+    for (int i = 0; i < rcvd_count; i++) {
         struct mmsghdr* msg = &inst.rstate.messages[i];
 
         endpoint addr = from_msghdr(&msg->msg_hdr);
@@ -500,7 +502,7 @@ void handle_rcvd_msgs(context::impl& inst, int rcvd_count)
 void receiver_thread_task(context::impl& inst)
 {
     /* Blocking recv. */
-    int r = recvmmsg(inst.sock.native_handle(), &inst.rstate.messages[0], receiver_state::slots, MSG_WAITFORONE, NULL);
+    int r = recvmmsg(inst.sock.native_handle(), inst.rstate.messages.data(), receiver_state::slots, MSG_WAITFORONE, nullptr);
     // After stop() the socket is shut down: recvmmsg() then returns an empty
     // datagram (or 0); neither is traffic.
     if (inst.stopping()) {
@@ -511,7 +513,7 @@ void receiver_thread_task(context::impl& inst)
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
             return;
         }
-        inst.fail({ error_code::receive_failed, err, "recvmmsg() failed: " + std::string(strerror(err)) });
+        inst.fail({ error_code::receive_failed, err, "recvmmsg() failed: " + std::generic_category().message(err) });
         return;
     }
 

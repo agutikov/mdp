@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <system_error>
 #include <thread>
 
 namespace mdp {
@@ -41,7 +42,7 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
     // fill UDP destination address
     // The address belongs to a peer record; only the sender thread removes records
     // (idle eviction), never while a batch is being built or sent.
-    msg->msg_hdr.msg_name = (void*)addr.data();
+    msg->msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(addr.data())); // the kernel only reads it
     msg->msg_hdr.msg_namelen = addr.size();
 
     wire::header h;
@@ -397,7 +398,7 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
         struct mmsghdr m = {};
         m.msg_hdr.msg_iov = &sstate.iovecs[used].header_iovec;
         m.msg_hdr.msg_iovlen = 2;
-        m.msg_hdr.msg_name = (void*)h.peer->addr.data();
+        m.msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(h.peer->addr.data())); // the kernel only reads it
         m.msg_hdr.msg_namelen = h.peer->addr.size();
         sstate.batch.push_back(m);
         sstate.batch_tags.push_back(h.tag);
@@ -447,7 +448,8 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
         int r = sendmmsg(inst.sock.native_handle(), sstate.batch.data() + msg_sent, count - msg_sent, 0);
         if (r <= 0) {
             int err = errno;
-            SPDLOG_LOGGER_DEBUG(inst.log, "[sender] sendmmsg(): r={}, errno={} ({})", r, err, strerror(err));
+            SPDLOG_LOGGER_DEBUG(
+                inst.log, "[sender] sendmmsg(): r={}, errno={} ({})", r, err, std::generic_category().message(err));
 
             if (err == EAGAIN || err == EWOULDBLOCK || err == EINTR || err == ECONNREFUSED) {
                 continue;
@@ -466,7 +468,7 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
             }
 
             SPDLOG_LOGGER_ERROR(inst.log, "[sender] sendmmsg() failed, stopping the instance");
-            inst.fail({ error_code::send_failed, err, "sendmmsg() failed: " + std::string(strerror(err)) });
+            inst.fail({ error_code::send_failed, err, "sendmmsg() failed: " + std::generic_category().message(err) });
             return;
         }
         add(inst.io_ctrs.sendmmsg_calls);
