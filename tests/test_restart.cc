@@ -690,8 +690,38 @@ void receiving_rules()
 
 } // namespace
 
+// A delivered confirmation is sent once and then repeated `delivered_repeats` times, whatever the retry limit of data.
+static void delivered_confirmation_is_repeated_by_its_own_key()
+{
+    namespace w = mdp::wire;
+    const uint64_t inc = raw::peer_incarnation;
+    mdp::config cfg = config_on(free_port(), "delivered_repeats=2\nretransmission_retry_limit=7\n");
+    mdp::context y(cfg);
+    y.start();
+    const uint64_t yi = y.incarnation();
+    raw_peer p(y.local_endpoint());
+    p.send(raw::confirmation(0, {}, 0, inc));
+    CHECK(p.wait([&](const w::parsed& x) { return x.cls == w::pkt_class::heartbeat && x.answers() == inc; }, 2s));
+    p.send(raw::confirmation(0, {}, yi, inc));
+    mdp::buffer pay = raw::filled(20, 3);
+    p.send(raw::datagram(0, 1, pay.cspan()));
+    std::vector<mdp::received_message> in;
+    CHECK_EQ(y.receive(in, 10, 10s), 1u);
+    uint64_t sends = 0;
+    const auto count = [&](const w::parsed& x) {
+        if (x.cls == w::pkt_class::confirmation) {
+            x.for_each_word_entry([&](const w::entry_view& e) { sends += e.type == w::entry_delivered && e.id == 1 ? 1 : 0; });
+        }
+        return sends > 3;
+    };
+    CHECK(p.wait([&](const w::parsed& x) { return count(x) || sends == 3; }, 10s));
+    CHECK(!p.wait(count, 700ms)); // the waits are 20, 40, 80, 160ms: a fourth send would be in this window
+    CHECK_EQ(sends, 3u);
+}
+
 int main()
 {
+    delivered_confirmation_is_repeated_by_its_own_key();
     receiving_rules();
     second_run_of_a_sender();
     second_run_at_full_rate();

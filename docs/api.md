@@ -49,7 +49,7 @@ sender has given up once it learns that, and queues the rest for `receive()`
 (at most `max_rx_queue`; when the queue is full the packet is dropped
 unconfirmed and the sender retransmits). When the application takes a message
 with `receive()` the receiver sends the delivered confirmation (event
-`delivered_by_peer`); it repeats it up to `retransmission_retry_limit` times, so
+`delivered_by_peer`); it repeats it up to `delivered_repeats` times, so
 that event can be missing, in which case `delivery_timeout` follows after
 `delivery_timeout`. A message given up and arriving anyway after the receiver
 learned of it is dropped and counted (`stale_dropped`).
