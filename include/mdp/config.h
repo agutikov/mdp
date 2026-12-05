@@ -108,8 +108,8 @@ enum class checksum_mode
 // `code` is error_code::datagram_exceeds_mtu; what() names both sizes.
 struct mtu_error : std::runtime_error
 {
-    mtu_error(const std::string& what, size_t mtu, size_t datagram_on_wire) :
-        std::runtime_error(what), mtu(mtu), datagram_on_wire(datagram_on_wire)
+    mtu_error(const std::string& what, size_t path_mtu, size_t datagram) :
+        std::runtime_error(what), mtu(path_mtu), datagram_on_wire(datagram)
     {
     }
 
@@ -312,10 +312,11 @@ struct config
     // unpinned, idle peer is evicted from the peer table (see context.h, "Peers").
     std::function<void(peer_id, const endpoint&)> on_peer_evicted;
 
-    // Called from a library thread, without library locks held, when a peer
-    // started a new run (it announced a greater incarnation, see context.h,
-    // "Peers") or after context::reset_peer(). The peer keeps its id; what the
-    // application kept per peer (expected sequence numbers, say) is stale.
+    // Called without library locks held when a peer started a new run: from a
+    // library thread when it announced a greater incarnation (see context.h,
+    // "Peers"), and on the caller's thread from inside context::reset_peer().
+    // The peer keeps its id; what the application kept per peer (expected
+    // sequence numbers, say) is stale.
     // The messages that ended because of it are reported before the call.
     std::function<void(peer_id, const endpoint&)> on_peer_restarted;
 

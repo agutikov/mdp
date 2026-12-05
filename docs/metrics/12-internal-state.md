@@ -61,7 +61,7 @@ Received messages waiting for the application to call `receive()`. 0 after the d
 
 ### `ccmid`
 
-Highest message id this instance sent that the peer confirmed (`complete_confirmed_msg_id`). It only grows.
+The watermark this instance announces to the peer (`complete_confirmed_msg_id`): every message id up to it is confirmed by the peer, given up or refused. It only grows.
 
 - **Unit:** message id
 - **Measured:** library (per peer)

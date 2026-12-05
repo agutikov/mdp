@@ -380,7 +380,7 @@
         "malformed_confirmation_size": {
           "type": "integer",
           "minimum": 0,
-          "description": "Malformed: confirmation size is not a multiple of 8 or below 8"
+          "description": "Malformed: size of a confirmation or closing notice is not a multiple of 8, below its minimum (confirmation 16, closing notice 8) or above block_size"
         },
         "malformed_flags": {
           "type": "integer",
@@ -953,7 +953,7 @@
         "ccmid": {
           "type": "integer",
           "minimum": 0,
-          "description": "Highest message id we sent that the peer confirmed (complete_confirmed_msg_id)"
+          "description": "Watermark we announce to the peer: every message id up to it is confirmed, given up or refused (complete_confirmed_msg_id)"
         },
         "pccmid": {
           "type": "integer",

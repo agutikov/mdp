@@ -84,7 +84,7 @@ Header `run_peer,schema,t_ms,scope,peer,address,...`, then one row per sample of
 | `rx_malformed_bytes` | bytes | [`datagrams_malformed`](metrics/05-reliability.md#datagrams_malformed) | Bytes of malformed datagrams received |
 | `malformed_short_header` | datagrams | [`datagrams_malformed`](metrics/05-reliability.md#datagrams_malformed) | Malformed: datagram shorter than the message header |
 | `malformed_size_exceeds_datagram` | datagrams |  | Malformed: declared size larger than the bytes received |
-| `malformed_confirmation_size` | datagrams |  | Malformed: confirmation size is not a multiple of 8 or below 8 |
+| `malformed_confirmation_size` | datagrams |  | Malformed: size of a confirmation or closing notice is not a multiple of 8, below its minimum (confirmation 16, closing notice 8) or above block_size |
 | `malformed_flags` | datagrams | [`datagrams_malformed`](metrics/05-reliability.md#datagrams_malformed) | Malformed: illegal flag combination or reserved field |
 | `malformed_checksum` | datagrams | [`datagrams_malformed`](metrics/05-reliability.md#datagrams_malformed) | Malformed: checksum mismatch |
 | `malformed_id` | datagrams |  | Malformed: message id 0 or beyond the id space |
@@ -138,7 +138,7 @@ Header `run_peer,schema,t_ms,scope,peer,address,...`, then one row per sample of
 | `incomplete_messages` | messages | [`queue_peak`](metrics/08-resources.md#queue_peak), [`incomplete_messages`](metrics/12-internal-state.md#incomplete_messages), [`bounded_memory`](metrics/13-verdicts.md#bounded_memory) | Messages being reassembled (received in part, not complete) |
 | `reassembly_bytes` | bytes | [`reassembly_memory`](metrics/08-resources.md#reassembly_memory), [`reassembly_bytes`](metrics/12-internal-state.md#reassembly_bytes), [`bounded_memory`](metrics/13-verdicts.md#bounded_memory) | Memory held by the messages being reassembled: message sizes and bitmaps |
 | `delivery_queue_length` | messages | [`queue_peak`](metrics/08-resources.md#queue_peak), [`delivery_queue_length`](metrics/12-internal-state.md#delivery_queue_length), [`bounded_memory`](metrics/13-verdicts.md#bounded_memory) | Received messages waiting for receive() |
-| `ccmid` | message id | [`ccmid`](metrics/12-internal-state.md#ccmid), [`pccmid`](metrics/12-internal-state.md#pccmid) | Highest message id we sent that the peer confirmed (complete_confirmed_msg_id) |
+| `ccmid` | message id | [`ccmid`](metrics/12-internal-state.md#ccmid), [`pccmid`](metrics/12-internal-state.md#pccmid) | Watermark we announce to the peer: every message id up to it is confirmed, given up or refused (complete_confirmed_msg_id) |
 | `pccmid` | message id | [`pccmid`](metrics/12-internal-state.md#pccmid) | Watermark announced by the peer (peers_complete_confirmed_msg_id) |
 | `path_mtu` | bytes |  | MTU in bytes of the route to the peer, as found at connect() or at the first datagram from it; 0 when not known |
 | `mtu_refused` | flag |  | 1 while the peer is refused for data because the largest datagram does not fit the path to it, else 0 |

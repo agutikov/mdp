@@ -121,7 +121,7 @@
     X(rx_malformed_bytes, "Bytes of malformed datagrams received") \
     X(malformed_short_header, "Malformed: datagram shorter than the message header") \
     X(malformed_size_exceeds_datagram, "Malformed: declared size larger than the bytes received") \
-    X(malformed_confirmation_size, "Malformed: confirmation size is not a multiple of 8 or below 8") \
+    X(malformed_confirmation_size, "Malformed: size of a confirmation or closing notice is not a multiple of 8, below its minimum (confirmation 16, closing notice 8) or above block_size") \
     X(malformed_flags, "Malformed: illegal flag combination or reserved field") \
     X(malformed_checksum, "Malformed: checksum mismatch") \
     X(malformed_id, "Malformed: message id 0 or beyond the id space") \
@@ -197,7 +197,7 @@
 
 // Peer-only gauges.
 #define MDP_PEER_GAUGES(X) \
-    X(ccmid, "Highest message id we sent that the peer confirmed (complete_confirmed_msg_id)") \
+    X(ccmid, "Watermark we announce to the peer: every message id up to it is confirmed, given up or refused (complete_confirmed_msg_id)") \
     X(pccmid, "Watermark announced by the peer (peers_complete_confirmed_msg_id)") \
     X(path_mtu, "MTU in bytes of the route to the peer, as found at connect() or at the first datagram from it; 0 when not known") \
     X(mtu_refused, "1 while the peer is refused for data because the largest datagram does not fit the path to it, else 0")
