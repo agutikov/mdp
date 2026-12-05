@@ -402,6 +402,20 @@ endpoint from_msghdr(const msghdr* hdr)
     return ep;
 }
 
+// What a well-formed datagram of a known class does for its peer; false when the peer was replaced meanwhile and the
+// datagram is to be handed on again.
+bool handle_for_peer(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+{
+    switch (p.cls) {
+        case wire::pkt_class::data:
+            return p.h.flags == wire::flag_multipart ? handle_block_msg(inst, peer, p) : handle_data_msg(inst, peer, p);
+        case wire::pkt_class::closing:
+            return handle_closing_msg(inst, peer, p);
+        default: // a confirmation or a heartbeat
+            return handle_confirm_msg(inst, peer, p);
+    }
+}
+
 } // namespace
 
 void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
@@ -418,11 +432,7 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
         if (!peer || p.cls == wire::pkt_class::malformed || peer->blacklisted.load(std::memory_order_relaxed)) {
             return;
         }
-        bool done = p.cls == wire::pkt_class::data
-                        ? (p.h.flags == wire::flag_multipart ? handle_block_msg(inst, peer, p) : handle_data_msg(inst, peer, p))
-                    : p.cls == wire::pkt_class::closing ? handle_closing_msg(inst, peer, p)
-                                                        : handle_confirm_msg(inst, peer, p);
-        if (done) {
+        if (handle_for_peer(inst, peer, p)) {
             return;
         }
     }

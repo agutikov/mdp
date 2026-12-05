@@ -14,6 +14,7 @@
 #include <memory>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace peer {
 
@@ -28,6 +29,28 @@ std::string lower(std::string s)
 {
     std::ranges::transform(s, s.begin(), [](unsigned char c) { return std::tolower(c); });
     return s;
+}
+
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): k, M, G of the decimal system
+double decimal_multiplier(char suffix)
+{
+    switch (suffix) {
+        case 'k':
+            return 1e3;
+        case 'm':
+            return 1e6;
+        default: // 'g'
+            return 1e9;
+    }
+}
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+
+pattern pattern_of(const std::string& name)
+{
+    if (name == "bi") {
+        return pattern::bi;
+    }
+    return name == "reqresp" ? pattern::reqresp : pattern::uni;
 }
 
 // A number at the start of `text`; `used` is the length of it.
@@ -275,7 +298,7 @@ rate_spec rate_spec::parse(const std::string& text)
     double mult = 1;
     // k, M, G of the decimal system ("m" alone is mega here; "msg/s" starts with m as well)
     if (!rest.empty() && (rest[0] == 'k' || rest[0] == 'm' || rest[0] == 'g') && !rest.starts_with("msg/s")) {
-        mult = rest[0] == 'k' ? 1e3 : rest[0] == 'm' ? 1e6 : 1e9; // NOLINT(cppcoreguidelines-avoid-magic-numbers): k, M, G
+        mult = decimal_multiplier(rest[0]);
         rest = rest.substr(1);
     }
     v *= mult;
@@ -359,7 +382,7 @@ void parse_listen(const std::string& text, options& o)
             fail("--listen '" + text + "': expected HOST:PORT, :PORT or HOST");
         }
         int64_t v = parse_int(port, "the --listen port");
-        if (v < 0 || v > std::numeric_limits<uint16_t>::max()) {
+        if (v < 0 || std::cmp_greater(v, std::numeric_limits<uint16_t>::max())) {
             fail("--listen '" + text + "': the port must be 0..65535");
         }
         o.listen_port = static_cast<int>(v);
@@ -644,7 +667,7 @@ options parse_options(int argc, const char* const argv[], bool& help)
     for (const auto& d : r.dests) {
         o.dests.push_back(parse_destination(d));
     }
-    o.pat = r.pattern == "bi" ? pattern::bi : r.pattern == "reqresp" ? pattern::reqresp : pattern::uni;
+    o.pat = pattern_of(r.pattern);
     if (!r.cpu_app.empty()) {
         o.cpu_app = parse_cpu_list(r.cpu_app);
     }

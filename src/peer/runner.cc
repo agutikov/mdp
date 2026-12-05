@@ -31,6 +31,7 @@
 #include <set>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 
 namespace peer {
 
@@ -89,7 +90,15 @@ std::string hex64(uint64_t v)
 
 const char* pattern_name(pattern p)
 {
-    return p == pattern::uni ? "uni" : p == pattern::bi ? "bi" : "reqresp";
+    switch (p) {
+        case pattern::uni:
+            return "uni";
+        case pattern::bi:
+            return "bi";
+        case pattern::reqresp:
+            break;
+    }
+    return "reqresp";
 }
 
 // False, with `path` named on standard error, when something did not get from the closed stream into its file.
@@ -291,14 +300,15 @@ void runner::setup()
     }
 
     bool bulk = opt_.profile == "bulk";
-    sizes_ = size_spec::parse(opt_.size_text.empty() ? (bulk ? "1MiB" : "64") : opt_.size_text);
+    const char* default_size = bulk ? "1MiB" : "64";
+    sizes_ = size_spec::parse(opt_.size_text.empty() ? default_size : opt_.size_text);
     if (sizes_.min() < payload::header_size) {
         throw std::invalid_argument("--size: a message carries a " + std::to_string(payload::header_size) +
                                     "-byte test header, so the smallest size is " + std::to_string(payload::header_size));
     }
     verify_ = opt_.verify;
-    stats_interval_ns_ =
-        (opt_.stats_interval_ns != 0) ? opt_.stats_interval_ns : (bulk ? bulk_stats_interval_ns : iops_stats_interval_ns);
+    const int64_t default_interval_ns = bulk ? bulk_stats_interval_ns : iops_stats_interval_ns;
+    stats_interval_ns_ = (opt_.stats_interval_ns != 0) ? opt_.stats_interval_ns : default_interval_ns;
 
     if (opt_.pat == pattern::bi && opt_.dests.empty()) {
         throw std::invalid_argument("--pattern bi needs --dest (both peers send)");
@@ -738,8 +748,7 @@ void runner::generate()
                 late_sends_++;
             }
             uint64_t prev = lag_max_ns_.load();
-            while (lag > 0 && static_cast<uint64_t>(lag) > prev &&
-                   !lag_max_ns_.compare_exchange_weak(prev, static_cast<uint64_t>(lag))) {
+            while (std::cmp_greater(lag, prev) && !lag_max_ns_.compare_exchange_weak(prev, static_cast<uint64_t>(lag))) {
             }
         }
         if (!send_one(d.peer, h, size, scratch, true, open ? intended : 0)) {
@@ -944,7 +953,8 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.tool = "mdp_peer";
     s.profile = opt_.profile;
     s.pattern = pattern_name(opt_.pat);
-    s.role = dests_.empty() ? "receiver" : (opt_.pat == pattern::uni ? "sender" : "both");
+    const char* sending_role = opt_.pat == pattern::uni ? "sender" : "both";
+    s.role = dests_.empty() ? "receiver" : sending_role;
     s.source_id = id_;
     s.listen = mdp::to_string(ctx_->local_endpoint());
     for (const auto& d : opt_.dests) {
@@ -952,7 +962,8 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     }
     s.size_spec = sizes_.text();
     s.rate_spec = opt_.rate_text.empty() ? "max" : opt_.rate_text;
-    s.mode = dests_.empty() ? "receive_only" : (rate_msgs_ > 0 ? "open_loop" : "closed_loop");
+    const char* sending_mode = rate_msgs_ > 0 ? "open_loop" : "closed_loop";
+    s.mode = dests_.empty() ? "receive_only" : sending_mode;
     s.outstanding = static_cast<uint64_t>(std::max<int64_t>(0, outstanding_));
     s.verify = verify_;
     s.seed = opt_.seed;
@@ -1245,12 +1256,13 @@ int runner::run()
         csv_writer_ = std::make_unique<mdp::stats_csv_writer>(csv_);
     }
     if (!opt_.quiet) {
+        const char* loop = rate_msgs_ > 0 ? "open loop" : "closed loop";
         say(stdout,
             "mdp_peer {} listening on {}, profile {}, {}, size {}{}\n",
             pattern_name(opt_.pat),
             mdp::to_string(ctx_->local_endpoint()),
             opt_.profile,
-            dests_.empty() ? "receive only" : (rate_msgs_ > 0 ? "open loop" : "closed loop"),
+            dests_.empty() ? "receive only" : loop,
             sizes_.text(),
             verify_ ? "" : ", verification off");
         (void)std::fflush(stdout); // a failed write is let go, see say.h
