@@ -374,8 +374,7 @@ std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers() const
     std::vector<std::shared_ptr<mdp_peer>> all_peers;
 
     std::lock_guard<std::mutex> lock(peer_mutex_);
-    std::transform(
-        peer_by_id_.begin(), peer_by_id_.end(), std::back_inserter(all_peers), [](const auto& p) { return p.second; });
+    std::ranges::transform(peer_by_id_, std::back_inserter(all_peers), [](const auto& p) { return p.second; });
 
     return all_peers;
 }

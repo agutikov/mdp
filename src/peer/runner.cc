@@ -337,7 +337,7 @@ void runner::setup()
 
     // Library configuration: --config, then the flags.
     std::string text = opt_.config_text;
-    std::replace(text.begin(), text.end(), ',', ';');
+    std::ranges::replace(text, ',', ';');
     cfg_ = mdp::config::from_string(text);
     auto mentioned = [&](const char* key) { return text.contains(key); };
     if (!opt_.log_level.empty()) {
@@ -959,7 +959,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.checksum = cfg_.checksum == mdp::checksum_mode::crc32c ? "crc32c" : "off";
     {
         std::string c = cfg_.to_string();
-        std::replace(c.begin(), c.end(), '\n', ';');
+        std::ranges::replace(c, '\n', ';');
         if (!c.empty() && c.back() == ';') {
             c.pop_back();
         }

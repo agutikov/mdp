@@ -258,7 +258,7 @@ verdict_result bounded_memory(const run_evidence& e)
         xs.push_back(static_cast<double>(x.progress));
         ys.push_back(static_cast<double>(x.rss_bytes) - explained_high);
     }
-    const double span = xs.empty() ? 0 : *std::max_element(xs.begin(), xs.end()) - *std::min_element(xs.begin(), xs.end());
+    const double span = xs.empty() ? 0 : std::ranges::max(xs) - std::ranges::min(xs);
     if (xs.size() < 3 || span <= 0) {
         return make(unavailable, "no progress over the last third of the run: no growth is claimed");
     }

@@ -117,7 +117,7 @@ void sstate_prepare_confirmations(sender_state& sstate,
                                   const confirmation_head& head,
                                   std::vector<receiver_window::entry_out> entries)
 {
-    std::stable_partition(entries.begin(), entries.end(), [](const auto& e) { return !e.bits; });
+    std::ranges::stable_partition(entries, [](const auto& e) { return !e.bits; });
     size_t next = 0;
     while (next < entries.size()) {
         std::vector<uint64_t> words;
@@ -304,7 +304,7 @@ std::span<const std::byte> slot_datagram(sender_state& sstate, size_t i, std::sp
 {
     auto h = sstate.header_of(i);
     size_t payload = sstate.iovecs[i].payload_iovec.iov_len;
-    std::copy(h.begin(), h.end(), out.begin());
+    std::ranges::copy(h, out.begin());
     std::memcpy(out.data() + h.size(), sstate.iovecs[i].payload_iovec.iov_base, payload);
     return out.first(h.size() + payload);
 }
