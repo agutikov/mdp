@@ -1,0 +1,2 @@
+retransmission_retry_limit=1000000: accepted; connect() returned
+retransmission_retry_limit=4294967295: accepted; connect() did not return within 20 s

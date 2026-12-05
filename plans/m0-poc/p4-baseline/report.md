@@ -151,6 +151,7 @@ F-013 (the original's packets per second against the current build) is explained
 | F-062 | library | `send()` accepts a message for a peer evicted meanwhile: never sent, no event, state `unknown` (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
 | F-063 | library | unblocking a non-IPv4 address with `blacklist()` stops the whole instance (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
 | F-064 | library | a second `start()` after a failed one returns and the context is dead, `failed()` false (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
+| F-065 | library | `retransmission_retry_limit=4294967295`: the first peer record is never made, under the peer table's mutex (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
 
 Fixed during P4, with a regression test: F-026, F-028, F-032, F-036, F-047, F-048 ([../findings/regressions.md](../findings/regressions.md)); F-047 (the report read the profile tool's folder as a sweep) was found and fixed in this stage; F-048 (a counter of the baselines' responder went down in its series) was found by the gate of S10 and fixed with it.
 The register rows F-006, F-007 and F-009 (findings of the audit against the original) carried a stale status ("confirmed"); they now carry the dispositions of the P1 report.
