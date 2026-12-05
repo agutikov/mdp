@@ -7,12 +7,22 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
-#include <cstdio>
 #include <fstream>
+#include <memory>
 #include <sstream>
+#include <string_view>
 #include <system_error>
 
 namespace peer {
+
+namespace {
+
+struct directory_closer
+{
+    void operator()(DIR* d) const { closedir(d); }
+};
+
+} // namespace
 
 void pin_this_thread(const std::vector<int>& cpus)
 {
@@ -22,7 +32,7 @@ void pin_this_thread(const std::vector<int>& cpus)
         if (c < 0 || c >= CPU_SETSIZE) {
             throw std::system_error(EINVAL, std::generic_category(), "cpu " + std::to_string(c));
         }
-        CPU_SET(c, &set);
+        CPU_SET(static_cast<size_t>(c), &set);
     }
     if (sched_setaffinity(0, sizeof(set), &set) != 0) {
         throw std::system_error(errno, std::generic_category(), "pinning the application threads");
@@ -51,16 +61,17 @@ process_cpu process_cpu_now()
 thread_cpu thread_cpu_now()
 {
     thread_cpu out;
-    DIR* d = opendir("/proc/self/task");
-    if (!d) {
+    const std::unique_ptr<DIR, directory_closer> tasks(opendir("/proc/self/task"));
+    if (!tasks) {
         return out;
     }
-    double tick = static_cast<double>(sysconf(_SC_CLK_TCK));
-    while (dirent* e = readdir(d)) {
-        if (e->d_name[0] == '.') {
+    const double tick = static_cast<double>(sysconf(_SC_CLK_TCK));
+    while (const dirent* e = readdir(tasks.get())) {
+        const std::string_view task{ std::data(e->d_name) };
+        if (task.starts_with('.')) {
             continue;
         }
-        std::ifstream f(std::string("/proc/self/task/") + e->d_name + "/stat");
+        std::ifstream f(std::string("/proc/self/task/").append(task).append("/stat"));
         std::string line;
         if (!std::getline(f, line)) {
             continue;
@@ -91,7 +102,6 @@ thread_cpu thread_cpu_now()
         }
         out.known = true;
     }
-    closedir(d);
     return out;
 }
 
