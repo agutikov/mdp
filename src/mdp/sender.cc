@@ -35,7 +35,7 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
     }
 
     const size_t slot = sstate.msg_count;
-    struct mmsghdr* msg = &(sstate.messages[slot]);
+    struct mmsghdr* msg = &sstate.messages[slot];
 
     // fill UDP destination address
     // The address belongs to a peer record; only the sender thread removes records
