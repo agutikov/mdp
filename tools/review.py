@@ -5,7 +5,7 @@
                                 each as built and with the trace and mutation code compiled in
   tools/review.py tidy          clang-tidy with .clang-tidy over the units of build/compile_commands.json under src/
                                 (--checks LIST: another selection, for example checks .clang-tidy turns off)
-  tools/review.py cppcheck      cppcheck (warning, style, performance, portability, unusedFunction) over src/ include/
+  tools/review.py cppcheck      cppcheck (warning, style, performance, portability) over src/ include/
   tools/review.py unused        tools/check_unused_symbols.py
   tools/review.py all           the four
 
@@ -194,7 +194,10 @@ def cppcheck(jobs):
     cache = os.path.join(OUT, "cppcheck-cache")
     shutil.rmtree(cache, ignore_errors=True)
     os.makedirs(cache)
-    r = run(["cppcheck", "--enable=warning,style,performance,portability,unusedFunction", "--std=c++23",
+    # Not asked of cppcheck: unusedFunction (tools/check_unused_symbols.py answers it, tells overloads apart and sees
+    # tests/ and tools/); shadowFunction (parameters and locals named peer or peers after the member function
+    # context::peer are the domain's word; a variable that hides a variable is held by -Wshadow).
+    r = run(["cppcheck", "--enable=warning,style,performance,portability", "--std=c++23", "--suppress=shadowFunction",
              "--language=c++", "--inline-suppr", "--suppress=missingIncludeSystem", "--quiet", "-j", str(jobs),
              "--cppcheck-build-dir=" + cache, "--template={file}:{line}:{column}: {severity}: {message} [{id}]",
              "--template-location=", "-I", "include", "-I", "src/mdp", "-I", "src/peer", "src", "include"])
