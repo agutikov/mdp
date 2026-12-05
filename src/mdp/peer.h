@@ -29,12 +29,12 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 {
     using payload_ptr = std::shared_ptr<const buffer>;
 
-    mdp_peer(peer_id id,
-             const endpoint& addr,
+    mdp_peer(peer_id own_id,
+             endpoint remote,
              const config& cfg,
              std::shared_ptr<reassembly_budget> budget,
              uint64_t incarnation,
-             recovery_set* instance_recovery);
+             recovery_set* of_instance);
 
     const peer_id id;
     const endpoint addr;
@@ -126,10 +126,10 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     // A blocks entry (progress of a message sent as blocks).
     // Blocks of our message `id` that is pending as blocks (0: none): the bitmap size of its entry.
-    uint64_t block_count(msg_id id);
+    uint64_t block_count(msg_id message);
     sender_window::actions on_block_entry(const wire::entry_view& e, time_point now);
 
-    message_status state_of(msg_id id);
+    message_status state_of(msg_id message);
     std::vector<message_info> states();
 
     // Window anomalies detected since the last call.
@@ -204,7 +204,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 private:
     void apply(const std::vector<sender_window::event>& events);
     void drop_run_state(std::vector<sender_window::event>& events);
-    void set_state(msg_id id, message_status from, message_status to);
+    void set_state(msg_id message, message_status from, message_status to);
 };
 
 // The peers of one instance, keyed by remote endpoint.

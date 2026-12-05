@@ -44,15 +44,15 @@ std::chrono::steady_clock::duration hold_limit_of(const config& c)
 
 } // namespace
 
-mdp_peer::mdp_peer(peer_id id,
-                   const endpoint& addr,
+mdp_peer::mdp_peer(peer_id own_id,
+                   endpoint remote,
                    const config& cfg,
                    std::shared_ptr<reassembly_budget> budget,
                    uint64_t incarnation,
-                   recovery_set* instance_recovery) :
-    id(id), addr(addr), created_ns(to_ns(std::chrono::steady_clock::now())),
+                   recovery_set* of_instance) :
+    id(own_id), addr(std::move(remote)), created_ns(to_ns(std::chrono::steady_clock::now())),
     latency(cfg.latency_histograms ? std::make_unique<latency_set>() : nullptr),
-    recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), instance_recovery(instance_recovery),
+    recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), instance_recovery(of_instance),
     swin(sender_params(cfg)), rwin(receiver_params(cfg, std::move(budget))), hold_limit(hold_limit_of(cfg)), my_inc(incarnation)
 {
     if (recovery && instance_recovery) {
@@ -151,10 +151,10 @@ mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messa
     return enqueue_result::ok;
 }
 
-void mdp_peer::set_state(msg_id id, message_status from, message_status to)
+void mdp_peer::set_state(msg_id message, message_status from, message_status to)
 {
-    if (id >= tracked_base && id - tracked_base < tracked.size()) {
-        auto& st = tracked[id - tracked_base];
+    if (message >= tracked_base && message - tracked_base < tracked.size()) {
+        auto& st = tracked[message - tracked_base];
         if (st == from) {
             st = to;
         }
@@ -278,10 +278,10 @@ sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, t
     return a;
 }
 
-uint64_t mdp_peer::block_count(msg_id id)
+uint64_t mdp_peer::block_count(msg_id message)
 {
     std::lock_guard<std::mutex> lock(mtx);
-    return swin.block_count(id);
+    return swin.block_count(message);
 }
 
 sender_window::actions mdp_peer::on_block_entry(const wire::entry_view& e, time_point now)
@@ -300,11 +300,11 @@ uint64_t mdp_peer::take_anomalies()
     return n;
 }
 
-message_status mdp_peer::state_of(msg_id id)
+message_status mdp_peer::state_of(msg_id message)
 {
     std::lock_guard<std::mutex> lock(mtx);
-    if (id >= tracked_base && id - tracked_base < tracked.size()) {
-        return tracked[id - tracked_base];
+    if (message >= tracked_base && message - tracked_base < tracked.size()) {
+        return tracked[message - tracked_base];
     }
     return message_status::unknown;
 }
