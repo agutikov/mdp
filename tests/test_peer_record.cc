@@ -1,14 +1,18 @@
-// Idle eviction against work that arrives while it happens: a record that is evicted accepts no message, and one
-// that was pinned or blacklisted before the sender thread could mark it is not evicted.
+// The record of one peer, driven directly.
 //
-// The peer record is driven directly, the interleaving of the two threads laid out by hand.
+// Idle eviction against work that arrives while it happens (the interleaving of the two threads laid out by hand):
+// a record that is evicted accepts no message, and one that was pinned or blacklisted before the sender thread
+// could mark it is not evicted. How long a message waits for a peer that never answered: the sum of the waits of
+// the retransmissions, for any retry limit.
 #include "check.h"
 
 #include "mdp/context.h"
 #include "peer.h"
 
 #include <chrono>
+#include <cstdint>
 #include <future>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -62,8 +66,37 @@ static void marked_while_the_check_waits(F mark)
     CHECK(!p->evicted);
 }
 
+// The waits of the transmissions of one message, summed one by one.
+static std::chrono::milliseconds summed(std::chrono::milliseconds base, uint32_t limit)
+{
+    std::chrono::milliseconds total{ 0 };
+    for (uint32_t k = 0; k <= limit; k++) {
+        total += mdp::backoff(base, k);
+    }
+    return total;
+}
+
+static void held_as_long_as_the_retransmissions_take()
+{
+    mdp::config cfg;
+    for (uint32_t limit : { 0u, 1u, 5u, 6u, 7u, 10u, 1000u, 100000u }) {
+        cfg.retransmission_retry_limit = limit;
+        CHECK(idle_record(cfg)->hold_limit == summed(cfg.packet_retransmission_timeout, limit));
+    }
+    // The largest limit: 2^32 waits, the first six of 1, 2, 4 ... 32 times the base, the rest of 64 times.
+    cfg.retransmission_retry_limit = std::numeric_limits<uint32_t>::max();
+    cfg.packet_retransmission_timeout = 1ms;
+    CHECK(idle_record(cfg)->hold_limit == std::chrono::milliseconds((int64_t{ 1 } << 38) - 321));
+    // A sum beyond what a time point can take stays below it.
+    cfg.packet_retransmission_timeout = 200ms;
+    const auto held = idle_record(cfg)->hold_limit;
+    CHECK(held > std::chrono::hours(24 * 365 * 100));
+    CHECK(std::chrono::steady_clock::now() + held > std::chrono::steady_clock::now());
+}
+
 int main()
 {
+    held_as_long_as_the_retransmissions_take();
     evicted_record_takes_no_message();
     queued_message_keeps_the_record();
     marked_while_the_check_waits([](mdp_peer& p) { p.pinned = true; });

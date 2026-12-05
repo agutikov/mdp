@@ -1,7 +1,7 @@
 # F-065 — `retransmission_retry_limit=4294967295` is accepted and the first peer record is never made: `connect()` does not return
 
-**Kind:** bug (library, hang on an accepted configuration value). **Status:** confirmed (`tools/witnesses/F-065`), open: filed by
-P4a-S3 (the review), not fixed there.
+**Kind:** bug (library, hang on an accepted configuration value). **Status:** confirmed (`tools/witnesses/F-065`), filed by P4a-S3, fixed in P4a-S4, regression
+([regressions.md](regressions.md)); the expected output of the witness records the fixed behaviour.
 
 **Reproduction** (after `ninja -C build`):
 
@@ -18,3 +18,6 @@ looks a peer up waits behind it. Large values below the maximum end, after as ma
 
 **What a fix has to keep.** The sum for every other value (it saturates in time long before it matters); no value the key accepts
 makes the cost of a peer record grow without bound.
+
+**Fix (P4a-S4).** `hold_limit_of()` computes the sum: the doubling waits as a power of two, the rest as one product, in 64 bits, saturating at half of what
+`steady_clock::duration` takes. For every limit whose sum the loop could form, the value is the same (the test compares them).

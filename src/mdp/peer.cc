@@ -30,14 +30,17 @@ mdp::receiver_window::params receiver_params(const mdp::config& c, std::shared_p
     return p;
 }
 
-// What a message to a silent peer takes to run out of retransmissions: the sum of the waits.
+// What a message to a silent peer takes to run out of retransmissions: the sum of the waits. The waits stop
+// doubling after backoff_cap_exponent of them, so the sum is a product, whatever the retry limit; it saturates
+// where a time point of now plus the sum still is one.
 std::chrono::steady_clock::duration hold_limit_of(const mdp::config& c)
 {
-    std::chrono::milliseconds total{ 0 };
-    for (uint32_t k = 0; k <= c.retransmission_retry_limit; k++) {
-        total += mdp::backoff(c.packet_retransmission_timeout, k);
-    }
-    return total;
+    constexpr auto most = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::duration::max() / 2);
+    const int64_t waits = int64_t{ c.retransmission_retry_limit } + 1;
+    const int64_t doubling = std::min<int64_t>(waits, mdp::backoff_cap_exponent);
+    const int64_t units = (int64_t{ 1 } << doubling) - 1 + (waits - doubling) * (int64_t{ 1 } << mdp::backoff_cap_exponent);
+    const auto base = c.packet_retransmission_timeout;
+    return base > most / units ? most : base * units;
 }
 
 } // namespace

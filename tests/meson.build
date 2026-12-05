@@ -19,7 +19,7 @@ foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'reliable'
 endforeach
 
 # These define sendmmsg()/recvmmsg() or use internal headers.
-foreach t : ['errors', 'eviction', 'overflow']
+foreach t : ['errors', 'overflow', 'peer_record']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc, internal_inc],
         cpp_args : werror_args,
