@@ -759,7 +759,7 @@ void runner::generate()
         sample_series(false);
     }
     gen_end_ns_ = now_ns();
-    if (n > 0 && have_duration_ && !(have_count_ && n >= count_)) {
+    if (n > 0 && have_duration_ && (!have_count_ || n < count_)) {
         w1_ = take_snapshot(); // the window ends with the generation
     }
     // Announce the end of the stream to every destination.

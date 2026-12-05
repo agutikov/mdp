@@ -7,8 +7,8 @@
 
 int main(int argc, char* argv[])
 {
-    bool help = false;
     try {
+        bool help = false;
         peer::options opt = peer::parse_options(argc, argv, help);
         if (help) {
             peer::say(stdout, "{}", peer::usage());

@@ -33,7 +33,7 @@ std::string lower(std::string s)
 // A number at the start of `text`; `used` is the length of it.
 double leading_number(const std::string& text, size_t& used, const std::string& what)
 {
-    if (text.empty() || !(std::isdigit(static_cast<unsigned char>(text[0])) || text[0] == '.')) {
+    if (text.empty() || (!std::isdigit(static_cast<unsigned char>(text[0])) && text[0] != '.')) {
         fail("expected a number in " + what + " '" + text + "'");
     }
     char* end = nullptr;
@@ -95,7 +95,7 @@ int64_t parse_duration_ns(const std::string& text)
     size_t used = 0;
     double v = leading_number(text, used, "duration");
     std::string suffix = lower(text.substr(used));
-    double ns = ns_per_s_d;
+    double ns = 0;
     if (suffix.empty() || suffix == "s") {
         ns = ns_per_s_d;
     } else if (suffix == "ms") {
@@ -272,12 +272,10 @@ rate_spec rate_spec::parse(const std::string& text)
     double v = leading_number(t, used, "rate");
     std::string rest = t.substr(used);
     double mult = 1;
-    if (!rest.empty() && (rest[0] == 'k' || rest[0] == 'm' || rest[0] == 'g') && rest != "msg/s") {
-        // k, M, G of the decimal system ("m" alone is mega here; "msg/s" starts with m as well)
-        if (rest.rfind("msg/s", 0) != 0) {
-            mult = rest[0] == 'k' ? 1e3 : rest[0] == 'm' ? 1e6 : 1e9; // NOLINT(cppcoreguidelines-avoid-magic-numbers): k, M, G
-            rest = rest.substr(1);
-        }
+    // k, M, G of the decimal system ("m" alone is mega here; "msg/s" starts with m as well)
+    if (!rest.empty() && (rest[0] == 'k' || rest[0] == 'm' || rest[0] == 'g') && !rest.starts_with("msg/s")) {
+        mult = rest[0] == 'k' ? 1e3 : rest[0] == 'm' ? 1e6 : 1e9; // NOLINT(cppcoreguidelines-avoid-magic-numbers): k, M, G
+        rest = rest.substr(1);
     }
     v *= mult;
     if (rest == "msg/s") {
@@ -296,6 +294,7 @@ rate_spec rate_spec::parse(const std::string& text)
     return r;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): one level, as the reference is asked without a reference of its own
 double rate_spec::messages_per_second(double mean_size, const rate_spec* reference) const
 {
     switch (kind) {
@@ -628,7 +627,7 @@ options parse_options(int argc, const char* const argv[], bool& help)
     } catch (const CLI::ParseError& e) {
         std::string what = e.what();
         const std::string prefix = "mdp_peer: ";
-        if (what.rfind(prefix, 0) == 0) {
+        if (what.starts_with(prefix)) {
             what = what.substr(prefix.size());
         }
         fail(what);

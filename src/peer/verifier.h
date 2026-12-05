@@ -6,6 +6,7 @@
 
 #include "payload.h"
 
+#include <compare>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -29,7 +30,7 @@ struct stream_key
 {
     uint32_t src = 0;
     int cls = 0; // 0: data and request messages, 1: responses
-    bool operator<(const stream_key& o) const { return src != o.src ? src < o.src : cls < o.cls; }
+    auto operator<=>(const stream_key&) const = default;
 };
 
 struct stream_state
