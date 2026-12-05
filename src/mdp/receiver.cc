@@ -72,10 +72,12 @@ std::optional<error> message_accepted(context::impl& inst, mdp_peer& peer, uint6
     }
     // More pending confirmations than allowed: the peer does not acknowledge.
     if (peer.rwin.confirmed() > inst.cfg.max_pending_confirmations) {
-        return error{ error_code::confirmations_overflow,
-                      0,
-                      "confirmations are not trimming: over " + std::to_string(inst.cfg.max_pending_confirmations) +
-                          " pending for a peer" };
+        return error{
+            error_code::confirmations_overflow,
+            0,
+            "confirmations are not trimming: over " + std::to_string(inst.cfg.max_pending_confirmations) +
+                " pending for a peer",
+        };
     }
     return std::nullopt;
 }

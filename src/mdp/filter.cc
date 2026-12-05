@@ -172,8 +172,10 @@ namespace {
 
 loss_filter_counts load(const auto& d)
 {
-    return { d.seen.load(),      d.dropped.load(),       d.duplicated.load(),  d.delayed.load(),
-             d.corrupted.load(), d.first_drop_ns.load(), d.last_drop_ns.load() };
+    return {
+        d.seen.load(),      d.dropped.load(),       d.duplicated.load(),   d.delayed.load(),
+        d.corrupted.load(), d.first_drop_ns.load(), d.last_drop_ns.load(),
+    };
 }
 
 } // namespace

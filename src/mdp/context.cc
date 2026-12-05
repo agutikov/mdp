@@ -48,13 +48,15 @@ struct duration_key
 };
 
 // The duration keys the library waits for (the reserved ones are not read).
-constexpr std::array<duration_key, 5> duration_keys{ {
-    { "peer_heartbeat_delay", &config::peer_heartbeat_delay, longest_backoff_base },
-    { "peer_heartbeat_timeout", &config::peer_heartbeat_timeout, longest_wait },
-    { "packet_retransmission_timeout", &config::packet_retransmission_timeout, longest_backoff_base },
-    { "delivery_timeout", &config::delivery_timeout, longest_wait },
-    { "reassembly_timeout", &config::reassembly_timeout, longest_wait },
-} };
+constexpr std::array<duration_key, 5> duration_keys{
+    {
+        { "peer_heartbeat_delay", &config::peer_heartbeat_delay, longest_backoff_base },
+        { "peer_heartbeat_timeout", &config::peer_heartbeat_timeout, longest_wait },
+        { "packet_retransmission_timeout", &config::packet_retransmission_timeout, longest_backoff_base },
+        { "delivery_timeout", &config::delivery_timeout, longest_wait },
+        { "reassembly_timeout", &config::reassembly_timeout, longest_wait },
+    },
+};
 
 // Checks a configuration and returns it with the derived defaults filled in.
 config validated(config c)
@@ -273,11 +275,13 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
             }
             return false;
         }
-        rx_queue.push_back({ peer,
-                             id,
-                             std::move(payload),
-                             peer->generation,
-                             stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{} });
+        rx_queue.push_back({
+            peer,
+            id,
+            std::move(payload),
+            peer->generation,
+            stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{},
+        });
         peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
     }
     rx_cv.notify_one();
@@ -295,13 +299,15 @@ void context::impl::time_outcome(mdp_peer& peer, const sender_window::event& e, 
         }
     }
     if (trace) {
-        trace->record({ kind,
-                        peer.id,
-                        e.id,
-                        e.size,
-                        to_ns(e.queued_at),
-                        e.first_tx == time_point{} ? 0 : to_ns(e.first_tx),
-                        to_ns(now) });
+        trace->record({
+            kind,
+            peer.id,
+            e.id,
+            e.size,
+            to_ns(e.queued_at),
+            e.first_tx == time_point{} ? 0 : to_ns(e.first_tx),
+            to_ns(now),
+        });
     }
 }
 

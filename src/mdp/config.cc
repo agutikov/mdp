@@ -172,47 +172,57 @@ bool parse_flag(const std::string& key, const std::string& text)
 template<auto Member>
 constexpr key_entry duration_key(const char* name)
 {
-    return { name,
-             [](config& c, const char* key, const std::string& v) { c.*Member = parse_duration(key, v); },
-             [](const config& c) { return format_duration(c.*Member); } };
+    return {
+        name,
+        [](config& c, const char* key, const std::string& v) { c.*Member = parse_duration(key, v); },
+        [](const config& c) { return format_duration(c.*Member); },
+    };
 }
 
 template<auto Member>
 constexpr key_entry size_key(const char* name)
 {
-    return { name,
-             [](config& c, const char* key, const std::string& v) { c.*Member = parse_size(key, v); },
-             [](const config& c) { return std::to_string(c.*Member); } };
+    return {
+        name,
+        [](config& c, const char* key, const std::string& v) { c.*Member = parse_size(key, v); },
+        [](const config& c) { return std::to_string(c.*Member); },
+    };
 }
 
 template<auto Member>
 constexpr key_entry count_key(const char* name) // a count of 32 bits
 {
-    return { name,
-             [](config& c, const char* key, const std::string& v) {
-                 const uint64_t count = parse_count(key, v);
-                 if (count > std::numeric_limits<uint32_t>::max()) {
-                     bad(key, v, "out of range");
-                 }
-                 c.*Member = static_cast<uint32_t>(count);
-             },
-             [](const config& c) { return std::to_string(c.*Member); } };
+    return {
+        name,
+        [](config& c, const char* key, const std::string& v) {
+            const uint64_t count = parse_count(key, v);
+            if (count > std::numeric_limits<uint32_t>::max()) {
+                bad(key, v, "out of range");
+            }
+            c.*Member = static_cast<uint32_t>(count);
+        },
+        [](const config& c) { return std::to_string(c.*Member); },
+    };
 }
 
 template<auto Member>
 constexpr key_entry cpu_key(const char* name)
 {
-    return { name,
-             [](config& c, const char* key, const std::string& v) { c.*Member = parse_cpu(key, v); },
-             [](const config& c) { return c.*Member < 0 ? std::string("any") : std::to_string(c.*Member); } };
+    return {
+        name,
+        [](config& c, const char* key, const std::string& v) { c.*Member = parse_cpu(key, v); },
+        [](const config& c) { return c.*Member < 0 ? std::string("any") : std::to_string(c.*Member); },
+    };
 }
 
 template<auto Member>
 constexpr key_entry flag_key(const char* name)
 {
-    return { name,
-             [](config& c, const char* key, const std::string& v) { c.*Member = parse_flag(key, v); },
-             [](const config& c) { return std::string(c.*Member ? "true" : "false"); } };
+    return {
+        name,
+        [](config& c, const char* key, const std::string& v) { c.*Member = parse_flag(key, v); },
+        [](const config& c) { return std::string(c.*Member ? "true" : "false"); },
+    };
 }
 
 // The entry of a member of config under the member's name.
@@ -224,18 +234,22 @@ constexpr key_entry flag_key(const char* name)
 std::span<const key_entry> keys()
 {
     static const auto table = std::to_array<key_entry>({
-        { "listen",
-          [](config& c, const char* key, const std::string& v) { c.listen = parse_endpoint(key, v); },
-          [](const config& c) { return to_string(c.listen); } },
-        { "log_level",
-          [](config& c, const char* key, const std::string& v) {
-              try {
-                  c.log.level = parse_log_level(v);
-              } catch (const std::invalid_argument& e) {
-                  bad(key, v, e.what());
-              }
-          },
-          [](const config& c) { return std::string(spdlog::level::to_string_view(c.log.level).data()); } },
+        {
+            "listen",
+            [](config& c, const char* key, const std::string& v) { c.listen = parse_endpoint(key, v); },
+            [](const config& c) { return to_string(c.listen); },
+        },
+        {
+            "log_level",
+            [](config& c, const char* key, const std::string& v) {
+                try {
+                    c.log.level = parse_log_level(v);
+                } catch (const std::invalid_argument& e) {
+                    bad(key, v, e.what());
+                }
+            },
+            [](const config& c) { return std::string(spdlog::level::to_string_view(c.log.level).data()); },
+        },
         MDP_KEY(duration, peer_start_heartbeat_timeout),
         MDP_KEY(duration, peer_heartbeat_delay),
         MDP_KEY(duration, peer_heartbeat_timeout),
@@ -244,17 +258,19 @@ std::span<const key_entry> keys()
         MDP_KEY(count, retransmission_retry_limit),
         MDP_KEY(count, delivered_repeats),
         MDP_KEY(duration, delivery_timeout),
-        { "checksum",
-          [](config& c, const char* key, const std::string& v) {
-              if (v == "crc32c") {
-                  c.checksum = checksum_mode::crc32c;
-              } else if (v == "off") {
-                  c.checksum = checksum_mode::off;
-              } else {
-                  bad(key, v, "expected crc32c or off");
-              }
-          },
-          [](const config& c) { return std::string(c.checksum == checksum_mode::crc32c ? "crc32c" : "off"); } },
+        {
+            "checksum",
+            [](config& c, const char* key, const std::string& v) {
+                if (v == "crc32c") {
+                    c.checksum = checksum_mode::crc32c;
+                } else if (v == "off") {
+                    c.checksum = checksum_mode::off;
+                } else {
+                    bad(key, v, "expected crc32c or off");
+                }
+            },
+            [](const config& c) { return std::string(c.checksum == checksum_mode::crc32c ? "crc32c" : "off"); },
+        },
         MDP_KEY(size, block_size),
         MDP_KEY(size, max_message_size),
         MDP_KEY(size, max_enqueued_messages),

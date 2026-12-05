@@ -23,7 +23,7 @@ enum class latency_kind : size_t
 #define X(name, desc) name,
     MDP_LATENCY_KINDS(X)
 #undef X
-    count_
+    count_,
 };
 
 // One histogram per kind: 4 KiB each, allocated once when the instance or the peer is created.
@@ -49,7 +49,7 @@ enum class recovery_kind : size_t
     MDP_RECOVERY_TIMES(X)
     MDP_RECOVERY_COUNTS(X)
 #undef X
-        count_
+        count_,
 };
 
 // The recovery distributions of one scope (a peer, or the instance): five histograms, 20 KiB,
