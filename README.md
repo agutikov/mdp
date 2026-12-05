@@ -70,8 +70,9 @@ In priority order:
   `reassembly_timeout`. The bitmap fits one datagram, which bounds
   `max_message_size`: 7.8, 127.2 or 510.5 MiB for the three block sizes
   ([docs/protocol.md](docs/protocol.md)).
-- `examples/` holds an echo server and client written against the public
-  headers only.
+- `examples/` holds example programs written against the public headers only
+  ([examples/README.md](examples/README.md)): an echo pair, a terminal chat, and
+  a server and load generator for 4 KiB reads and writes of a mapped file.
 
 ## What does not work yet
 
@@ -100,13 +101,14 @@ Debian's; Arch: `spdlog fmt glaze`):
 | --- | --- | --- |
 | spdlog with fmt | `libspdlog-dev` | logging; part of the public headers (`mdp::config::log`), so programs that use the library need it too |
 | Glaze | `libglaze-dev` | JSON output of the statistics; needs C++23; not in the public headers |
+| FTXUI, optional | `libftxui-dev` (Arch `ftxui`) | the screen of the chat example's client; without it that client is not built |
 
 ```
 meson setup build
 ninja -C build
 meson test -C build --no-suite heavy
-build/examples/echo_server 127.0.0.1 9000 1 &          # receives one message and answers it
-build/examples/echo_client 127.0.0.1 9000 1
+build/examples/echo/echo_server 127.0.0.1 9000 1 &     # receives one message and answers it
+build/examples/echo/echo_client 127.0.0.1 9000 1       # the other examples: examples/README.md
 ```
 
 `meson install -C build` installs the library, the public headers (`include/mdp/`)

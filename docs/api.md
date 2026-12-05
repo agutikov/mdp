@@ -291,5 +291,6 @@ datagram. `loss_filter::tx_counts()` also reports when the filter dropped its fi
 
 ## Example
 
-`examples/echo_server.cc` and `examples/echo_client.cc` are a complete echo
-pair; they include nothing but the public headers.
+`examples/echo/echo_server.cc` and `examples/echo/echo_client.cc` are a complete echo
+pair; they include nothing but the public headers. Larger ones, a chat and a
+server of file blocks, are in [../examples/](../examples/README.md).

@@ -14,4 +14,4 @@ generator that the tests check; edit the generator, not the page.
 
 The sources are the reference for the implementation: `include/mdp/` (documented
 headers), `src/mdp/` (library), `tests/` (each test file begins
-with what it checks), `examples/`.
+with what it checks), [`examples/`](../examples/README.md).
