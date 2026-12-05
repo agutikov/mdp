@@ -474,7 +474,7 @@ void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::b
     }
     auto& held = inst.rstate.held;
     const auto later = [&](std::chrono::microseconds d) {
-        if (held.size() >= receiver_state::max_held) {
+        if (held.size() >= inst.cfg.max_rx_held_datagrams) {
             add(inst.ctrs.filter_rx_dropped);
             return;
         }

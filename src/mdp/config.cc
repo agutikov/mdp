@@ -301,6 +301,7 @@ std::span<const key_entry> keys()
         MDP_KEY(size, max_data_datagrams_per_peer),
         MDP_KEY(size, max_confirmation_datagrams_per_peer),
         MDP_KEY(size, max_closing_datagrams_per_peer),
+        MDP_KEY(size, max_rx_held_datagrams),
     });
     return table;
 }

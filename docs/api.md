@@ -240,6 +240,11 @@ never what is delivered. With $B$ = `block_size`:
   data (first transmissions, retransmissions, blocks), of confirmation entries
   ($B/8 - 2$ one-word entries each) and of closing notices ($B/8 - 1$ refused ids
   each). No memory of their own; what is left over goes in the next round.
+- `max_rx_held_datagrams`: the received datagrams a packet filter holds back at
+  once; one it delays beyond that is dropped, counted `filter_rx_dropped`, and sent
+  again by its sender. Nothing is allocated in advance; each held datagram costs its
+  length and one node of an ordered map. What a filter delays on the way out is not
+  bounded.
 
 ## Threads
 

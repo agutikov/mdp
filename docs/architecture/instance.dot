@@ -36,7 +36,7 @@ digraph instance {
       <TR><TD ALIGN="LEFT">rstate.iovecs: vector of iovec, one per slot</TD></TR>
       <TR><TD ALIGN="LEFT">rstate.addrs: vector of sockaddr_in, the source of each datagram</TD></TR>
       <TR><TD ALIGN="LEFT">rstate.held: multimap (release time, held_datagram: address,</TD></TR>
-      <TR><TD ALIGN="LEFT">  datagram buffer): what a packet filter delayed, bounded (max_held)</TD></TR>
+      <TR><TD ALIGN="LEFT">  datagram buffer): what a packet filter delayed, bounded (cfg.max_rx_held_datagrams)</TD></TR>
     </TABLE>>];
 
   sstate [label=<

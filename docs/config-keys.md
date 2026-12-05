@@ -47,3 +47,4 @@ to 64 times, at a 64th of that), and a warning says so.
 | `max_data_datagrams_per_peer` | integer | `32` | applied | Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of the sender thread; 1 to 65536 |
 | `max_confirmation_datagrams_per_peer` | integer | `32` | applied | Datagrams of confirmation entries for one peer in one round of the sender thread; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536 |
 | `max_closing_datagrams_per_peer` | integer | `4` | applied | Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536 |
+| `max_rx_held_datagrams` | integer | `100000` | applied | Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216 |

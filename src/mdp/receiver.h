@@ -17,9 +17,7 @@ namespace mdp {
 
 struct receiver_state
 {
-    static constexpr size_t max_held = 100'000; // datagrams a packet filter holds back at most
-
-    // Datagrams a packet filter holds back, by release time.
+    // Datagrams a packet filter holds back, by release time: at most config::max_rx_held_datagrams.
     struct held_datagram
     {
         endpoint addr;

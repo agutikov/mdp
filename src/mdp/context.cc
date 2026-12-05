@@ -90,6 +90,8 @@ constexpr std::array<duration_key, 5> duration_keys{
 constexpr size_t most_slots = 65536;
 // The most datagrams of one kind for one peer in one round.
 constexpr size_t most_datagrams_per_peer = 65536;
+// The most received datagrams a packet filter can be let to hold back.
+constexpr size_t most_held_datagrams = size_t{ 1 } << 24U;
 
 // The keys that size the datagram slots and bound what is done in one round, with the ends of their ranges.
 struct ranged_key
@@ -115,6 +117,10 @@ constexpr std::array ranged_keys{
                 .member = &config::max_closing_datagrams_per_peer,
                 .least = 1,
                 .most = most_datagrams_per_peer },
+    ranged_key{ .name = "max_rx_held_datagrams",
+                .member = &config::max_rx_held_datagrams,
+                .least = 1,
+                .most = most_held_datagrams },
 };
 
 // Checks a configuration and returns it with the derived defaults filled in.

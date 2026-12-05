@@ -122,10 +122,10 @@ test | src/mdp/context.cc | literal 100 in publish_events x1 | the mutation stal
 # --- the ends of the ranges of the keys that size things -------------------------------------------------------------
 range | src/mdp/context.cc | const size_t most_slots = 65536 | the most datagram slots of a thread
 range | src/mdp/context.cc | const size_t most_datagrams_per_peer = 65536 | the most datagrams of one kind for one peer in one round
-range | src/mdp/context.cc | const std::array ranged_keys = (long), numbers 1 1 1 1 1 | the table of the ranged keys and their lower ends
+range | src/mdp/context.cc | const size_t most_held_datagrams = size_t{1} << 24U | the most received datagrams a packet filter holds back
+range | src/mdp/context.cc | const std::array ranged_keys = (long), numbers 1 1 1 1 1 1 | the table of the ranged keys and their lower ends
 
 # --- hardcoded tunables ---------------------------------------------------------------------------------------------
-tunable | src/mdp/receiver.h | const size_t receiver_state::max_held = 100000 | received datagrams a packet filter holds back: key max_rx_held_datagrams
 tunable | src/mdp/sender_window.h | const unsigned backoff_cap_exponent = 6 | key max_backoff_doublings
 tunable | src/mdp/sender_window.h | const uint32_t backoff_cap_factor = 1U << backoff_cap_exponent | follows from max_backoff_doublings
 tunable | src/mdp/sender_window.h | literal 200 (time) in sender_window::params x1 | repeats the default of packet_retransmission_timeout

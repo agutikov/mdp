@@ -186,7 +186,8 @@ unavailable and the run is not eligible for goodput claims.
 pairs. Among them are the sizes of the instance: `receive_slots` (datagrams one receive call takes), `send_slots`
 (datagrams the sender thread prepares in one round) and
 `max_data_datagrams_per_peer`, `max_confirmation_datagrams_per_peer` and
-`max_closing_datagrams_per_peer` (datagrams for one peer in one round). Each side
+`max_closing_datagrams_per_peer` (datagrams for one peer in one round), and
+`max_rx_held_datagrams` (what a packet filter may hold back of what is received). Each side
 has its own: they change speed and memory, not what is delivered, and the two peers need not agree.
 
 ## CPU placement

@@ -245,7 +245,8 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(send_slots, count, "1024", applied, "Datagrams the sender thread prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 1.2 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
     X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of the sender thread; 1 to 65536") \
     X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of the sender thread; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
-    X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536")
+    X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
+    X(max_rx_held_datagrams, count, "100000", applied, "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216")
 // NOLINTEND(cppcoreguidelines-macro-usage)
 
 // clang-format on
@@ -305,6 +306,10 @@ struct config
     size_t max_data_datagrams_per_peer = 32;
     size_t max_confirmation_datagrams_per_peer = 32;
     size_t max_closing_datagrams_per_peer = 4;
+
+    // Received datagrams the packet filter holds back at once, at most (1 to 16777216): one it delays beyond that
+    // is dropped (and sent again by its sender).
+    size_t max_rx_held_datagrams = 100000;
     // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
     // CPU the receiver and the sender thread are pinned to (sched affinity of
