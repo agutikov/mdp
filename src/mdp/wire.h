@@ -307,4 +307,14 @@ struct parsed
 // id in 1..id_limit.
 parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_checksum, size_t block_size);
 
+// A copy of `datagram` with its bit `bit` (bit i of byte j is bit 8j + i) flipped: the corruption a packet filter asks
+// for, in either direction. `bit` is within the datagram.
+inline buffer flip_bit(std::span<const std::byte> datagram, int64_t bit)
+{
+    buffer changed(datagram);
+    const auto b = static_cast<uint64_t>(bit);
+    changed.data()[b / bits_per_byte] ^= static_cast<std::byte>(1u << (b % bits_per_byte));
+    return changed;
+}
+
 } // namespace mdp::wire

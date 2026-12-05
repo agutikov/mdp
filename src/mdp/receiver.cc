@@ -437,8 +437,7 @@ void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::b
     }
     buffer changed;
     if (v.corrupt_bit >= 0 && static_cast<uint64_t>(v.corrupt_bit) < datagram.size() * wire::bits_per_byte) {
-        changed = buffer(datagram);
-        changed.data()[v.corrupt_bit / wire::bits_per_byte] ^= std::byte(1u << (v.corrupt_bit % wire::bits_per_byte));
+        changed = wire::flip_bit(datagram, v.corrupt_bit);
         datagram = changed.cspan();
         add(inst.ctrs.filter_corrupted);
     }

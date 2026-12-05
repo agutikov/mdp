@@ -356,8 +356,7 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
             }
             if (v.corrupt_bit >= 0 && static_cast<uint64_t>(v.corrupt_bit) < datagram.size() * wire::bits_per_byte) {
                 // The datagram stays in the slot untouched (the message is kept for retransmission): a changed copy goes out.
-                buffer changed(datagram);
-                changed.data()[v.corrupt_bit / wire::bits_per_byte] ^= std::byte(1u << (v.corrupt_bit % wire::bits_per_byte));
+                const buffer changed = wire::flip_bit(datagram, v.corrupt_bit);
                 add(inst.ctrs.filter_corrupted);
                 if (v.duplicate) {
                     add(inst.ctrs.filter_duplicated);
