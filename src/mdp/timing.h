@@ -8,6 +8,7 @@
 #include "mdp/stats.h"
 #include "sender_window.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -38,7 +39,17 @@ public:
     latencies summary() const;
 
 private:
-    concurrent_histogram h_[static_cast<size_t>(latency_kind::count_)];
+    std::array<concurrent_histogram, static_cast<size_t>(latency_kind::count_)> h_;
+};
+
+// The distributions of a recovery_set: MDP_RECOVERY_TIMES, then MDP_RECOVERY_COUNTS, in their order.
+enum class recovery_kind : size_t
+{
+#define X(name, desc) name,
+    MDP_RECOVERY_TIMES(X)
+    MDP_RECOVERY_COUNTS(X)
+#undef X
+        count_
 };
 
 // The recovery distributions of one scope (a peer, or the instance): five histograms, 20 KiB,
@@ -46,23 +57,24 @@ private:
 class recovery_set
 {
 public:
-    void retransmission(std::chrono::steady_clock::duration d) { time(0, d); }
-    void recovered(std::chrono::steady_clock::duration d) { time(1, d); }
+    void retransmission(std::chrono::steady_clock::duration d) { time(recovery_kind::retransmission_latency, d); }
+    void recovered(std::chrono::steady_clock::duration d) { time(recovery_kind::recovery_time, d); }
     void unrecovered() { unrecovered_.fetch_add(1, std::memory_order_relaxed); }
-    void retry_count(uint64_t k) { h_[2].record(k); }
-    void block_retries(uint64_t k) { h_[3].record(k); }
-    void reorder_distance(uint64_t d) { h_[4].record(d); }
+    void retry_count(uint64_t k) { of(recovery_kind::retry_count).record(k); }
+    void block_retries(uint64_t k) { of(recovery_kind::block_retry_count).record(k); }
+    void reorder_distance(uint64_t d) { of(recovery_kind::reorder_distance).record(d); }
 
     recovery_stats summary() const;
 
 private:
-    void time(size_t i, std::chrono::steady_clock::duration d)
+    concurrent_histogram& of(recovery_kind kind) { return h_[static_cast<size_t>(kind)]; }
+    void time(recovery_kind kind, std::chrono::steady_clock::duration d)
     {
         const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
-        h_[i].record(ns > 0 ? static_cast<uint64_t>(ns) : 0);
+        of(kind).record(ns > 0 ? static_cast<uint64_t>(ns) : 0);
     }
 
-    concurrent_histogram h_[5]; // the order of MDP_RECOVERY_TIMES, then MDP_RECOVERY_COUNTS
+    std::array<concurrent_histogram, static_cast<size_t>(recovery_kind::count_)> h_; // in the order of recovery_kind
     std::atomic<uint64_t> unrecovered_{ 0 };
 };
 
@@ -81,8 +93,8 @@ public:
     void unrecovered() override { peer_.unrecovered(), instance_.unrecovered(); }
 
 private:
-    recovery_set& peer_;
-    recovery_set& instance_;
+    recovery_set& peer_;     // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): the owner outlives the tap
+    recovery_set& instance_; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): the instance outlives its peers
 };
 
 // A fixed-size ring of message records. record() overwrites the oldest record

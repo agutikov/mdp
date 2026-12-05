@@ -62,7 +62,7 @@ std::string stats_to_json(const stats& s)
 
 struct stats_csv_writer::state
 {
-    std::ostream& out;
+    std::ostream& out; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): the caller's stream outlives the writer
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     bool header_written = false;
     int64_t last_t_ms = -1;

@@ -4,22 +4,43 @@
 
 namespace mdp {
 
+namespace {
+
+// The percentiles the summaries report.
+constexpr double p50_rank = 0.50;
+constexpr double p95_rank = 0.95;
+constexpr double p99_rank = 0.99;
+constexpr double p999_rank = 0.999;
+
+void fill(latency_summary& s, const histogram& h)
+{
+    s.count = h.count();
+    s.sum_ns = h.sum();
+    s.p50_ns = h.quantile(p50_rank);
+    s.p95_ns = h.quantile(p95_rank);
+    s.p99_ns = h.quantile(p99_rank);
+    s.p999_ns = h.quantile(p999_rank);
+    s.max_ns = h.max();
+}
+
+void fill(count_summary& s, const histogram& h)
+{
+    s.count = h.count();
+    s.sum = h.sum();
+    s.p50 = h.quantile(p50_rank);
+    s.p95 = h.quantile(p95_rank);
+    s.p99 = h.quantile(p99_rank);
+    s.p999 = h.quantile(p999_rank);
+    s.max = h.max();
+}
+
+} // namespace
+
 latencies latency_set::summary() const
 {
     latencies out;
     size_t i = 0;
-#define X(name, desc)                                                                                                          \
-    {                                                                                                                          \
-        const histogram h = h_[i++].snapshot();                                                                                \
-        latency_summary& s = out.name;                                                                                         \
-        s.count = h.count();                                                                                                   \
-        s.sum_ns = h.sum();                                                                                                    \
-        s.p50_ns = h.quantile(0.50);                                                                                           \
-        s.p95_ns = h.quantile(0.95);                                                                                           \
-        s.p99_ns = h.quantile(0.99);                                                                                           \
-        s.p999_ns = h.quantile(0.999);                                                                                         \
-        s.max_ns = h.max();                                                                                                    \
-    }
+#define X(name, desc) fill(out.name, h_[i++].snapshot());
     MDP_LATENCY_KINDS(X)
 #undef X
     return out;
@@ -29,32 +50,8 @@ recovery_stats recovery_set::summary() const
 {
     recovery_stats out;
     size_t i = 0;
-#define X(name, desc)                                                                                                          \
-    {                                                                                                                          \
-        const histogram h = h_[i++].snapshot();                                                                                \
-        latency_summary& s = out.name;                                                                                         \
-        s.count = h.count();                                                                                                   \
-        s.sum_ns = h.sum();                                                                                                    \
-        s.p50_ns = h.quantile(0.50);                                                                                           \
-        s.p95_ns = h.quantile(0.95);                                                                                           \
-        s.p99_ns = h.quantile(0.99);                                                                                           \
-        s.p999_ns = h.quantile(0.999);                                                                                         \
-        s.max_ns = h.max();                                                                                                    \
-    }
+#define X(name, desc) fill(out.name, h_[i++].snapshot());
     MDP_RECOVERY_TIMES(X)
-#undef X
-#define X(name, desc)                                                                                                          \
-    {                                                                                                                          \
-        const histogram h = h_[i++].snapshot();                                                                                \
-        count_summary& s = out.name;                                                                                           \
-        s.count = h.count();                                                                                                   \
-        s.sum = h.sum();                                                                                                       \
-        s.p50 = h.quantile(0.50);                                                                                              \
-        s.p95 = h.quantile(0.95);                                                                                              \
-        s.p99 = h.quantile(0.99);                                                                                              \
-        s.p999 = h.quantile(0.999);                                                                                            \
-        s.max = h.max();                                                                                                       \
-    }
     MDP_RECOVERY_COUNTS(X)
 #undef X
     out.episodes_unrecovered = unrecovered_.load(std::memory_order_relaxed);
