@@ -304,9 +304,9 @@ void context::impl::time_outcome(mdp_peer& peer, const sender_window::event& e, 
     }
 }
 
-void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window::event> events, time_point now)
+void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window::event> ended, time_point now)
 {
-    for (const auto& e : events) {
+    for (const auto& e : ended) {
         if (recovery && peer.recovery && e.kind != sender_window::event_kind::delivered &&
             e.kind != sender_window::event_kind::delivery_timeout) {
             recovery->retry_count(e.retries);

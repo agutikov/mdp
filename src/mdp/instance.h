@@ -109,7 +109,7 @@ struct context::impl
 
     // Counts and publishes what the sender window reported for `peer`; `now` is the time the events
     // were handled (the stamp of the confirmation).
-    void publish_events(mdp_peer& peer, std::span<const sender_window::event> events, time_point now);
+    void publish_events(mdp_peer& peer, std::span<const sender_window::event> ended, time_point now);
 
     // Records the timing of a message of `peer` that reached its outcome (when the timing is on).
     void time_outcome(mdp_peer& peer, const sender_window::event& e, record_kind kind, time_point now);

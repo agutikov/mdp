@@ -210,13 +210,13 @@ peer_id context::connect(const endpoint& address)
     return peer->id;
 }
 
-bool context::disconnect(peer_id id)
+bool context::disconnect(peer_id peer)
 {
-    auto peer = impl_->peers.get_peer_by_id(id);
-    if (!peer) {
+    const auto record = impl_->peers.get_peer_by_id(peer);
+    if (!record) {
         return false;
     }
-    peer->pinned.store(false, std::memory_order_relaxed);
+    record->pinned.store(false, std::memory_order_relaxed);
     return true;
 }
 
