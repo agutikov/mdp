@@ -245,9 +245,11 @@ struct config
     endpoint listen;
 
     // Timings.
+    // unused-symbol-ok: reserved key (MDP_CONFIG_KEYS), accepted and stored
     std::chrono::milliseconds peer_start_heartbeat_timeout{ 30'000 }; // reserved
     std::chrono::milliseconds peer_heartbeat_delay{ 100 };
     std::chrono::milliseconds peer_heartbeat_timeout{ 10'000 };
+    // unused-symbol-ok: reserved key (MDP_CONFIG_KEYS), accepted and stored
     std::chrono::milliseconds max_confirmation_delay{ 10 }; // reserved
     std::chrono::milliseconds packet_retransmission_timeout{ 200 };
     uint32_t retransmission_retry_limit = 10;

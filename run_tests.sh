@@ -48,6 +48,9 @@ tools/review.py tidy --gate
 step "cppcheck over src/ include/: the same for its ids"
 tools/review.py cppcheck --gate
 
+step "unused symbols of include/ and src/ (needs build/): none, or marked with the reason it stays"
+tools/review.py unused --gate
+
 step "review tools (tests/review): the unused-symbol check passes a tree with everything used and names a seeded unused constant and a seeded symbol of every other kind; the gate of tools/review.py on made-up findings"
 python3 tests/review/test_review_tools.py
 

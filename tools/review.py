@@ -19,6 +19,7 @@ With --gate (what run_tests.sh runs):
   tidy      fails on a finding of a check that tools/review.toml does not list as open, and on a listed check that
             has no finding any more (take it off the list: from then on it is held)
   cppcheck  the same with cppcheck's ids
+  unused    fails on any unused symbol (there is no list: what stays is marked where it is defined)
 A tool that is not installed, or is another version than tools/review.toml names (its findings differ), is skipped
 by name.
 """
@@ -295,8 +296,7 @@ def main():
     opts = ap.parse_args()
     if opts.checks and (opts.gate or opts.tool != "tidy"):
         ap.error("--checks is for the report of tidy")
-    if opts.gate and opts.tool in ("unused", "all"):
-        ap.error("--gate is for warnings, tidy and cppcheck")
+
     build, save = os.path.abspath(opts.build), os.path.abspath(opts.save)
     tools = ("warnings", "tidy", "cppcheck", "unused") if opts.tool == "all" else (opts.tool,)
     status = 0
@@ -307,8 +307,10 @@ def main():
                     rc = warnings_gate()
                 elif tool == "tidy":
                     rc = gate("tidy", tidy_version, lambda: tidy(build, opts.jobs))
-                else:
+                elif tool == "cppcheck":
                     rc = gate("cppcheck", cppcheck_version, lambda: cppcheck(opts.jobs))
+                else:
+                    rc = report_unused(build, save) # fails on any unused symbol: there is no list of open ones
             elif tool == "warnings":
                 rc = report_warnings(save)
             elif tool == "tidy":

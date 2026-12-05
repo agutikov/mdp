@@ -117,6 +117,34 @@ static void peers_in_id_order()
     }
 }
 
+// Every state of a message and every way a record of the trace ends has a name of its own.
+static void names_of_states_and_records()
+{
+    using ms = mdp::message_status;
+    using rk = mdp::record_kind;
+    std::set<std::string> states;
+    for (auto s : { ms::unknown,
+                    ms::queued,
+                    ms::sent,
+                    ms::received_by_peer,
+                    ms::delivered_by_peer,
+                    ms::timed_out,
+                    ms::refused_by_peer,
+                    ms::peer_restarted,
+                    ms::datagram_exceeds_mtu }) {
+        states.insert(mdp::to_string(s));
+    }
+    CHECK_EQ(states.size(), 9u);
+    CHECK(!states.count("?"));
+    std::set<std::string> records;
+    for (auto k :
+         { rk::confirmed, rk::timed_out, rk::peer_restarted, rk::refused_by_peer, rk::datagram_exceeds_mtu, rk::received }) {
+        records.insert(mdp::to_string(k));
+    }
+    CHECK_EQ(records.size(), 6u);
+    CHECK(!records.count("?"));
+}
+
 static void blacklisting()
 {
     mdp::context a(loopback_config());
@@ -394,6 +422,7 @@ static void concurrent_senders()
 int main()
 {
     peers_and_pinning();
+    names_of_states_and_records();
     peers_in_id_order();
     blacklisting();
     addresses_that_are_not_ipv4();

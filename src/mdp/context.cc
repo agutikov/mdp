@@ -46,11 +46,10 @@ struct duration_key
     std::chrono::milliseconds longest;
 };
 
-constexpr std::array<duration_key, 7> duration_keys{ {
-    { "peer_start_heartbeat_timeout", &config::peer_start_heartbeat_timeout, longest_wait },
+// The duration keys the library waits for (the reserved ones are not read).
+constexpr std::array<duration_key, 5> duration_keys{ {
     { "peer_heartbeat_delay", &config::peer_heartbeat_delay, longest_backoff_base },
     { "peer_heartbeat_timeout", &config::peer_heartbeat_timeout, longest_wait },
-    { "max_confirmation_delay", &config::max_confirmation_delay, longest_wait },
     { "packet_retransmission_timeout", &config::packet_retransmission_timeout, longest_backoff_base },
     { "delivery_timeout", &config::delivery_timeout, longest_wait },
     { "reassembly_timeout", &config::reassembly_timeout, longest_wait },
