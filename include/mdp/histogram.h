@@ -49,7 +49,7 @@ constexpr size_t index(uint64_t v)
         return static_cast<size_t>(v);
     }
     const auto log = static_cast<size_t>(std::bit_width(v)) - 1;
-    return (log - sub_bucket_bits + 1) * per_power + static_cast<size_t>((v >> (log - sub_bucket_bits)) & (per_power - 1));
+    return ((log - sub_bucket_bits + 1) * per_power) + static_cast<size_t>((v >> (log - sub_bucket_bits)) & (per_power - 1));
 }
 
 // The largest value that falls into bucket `i`.
@@ -59,7 +59,7 @@ constexpr uint64_t upper_bound(size_t i)
     if (i < per_power) {
         return i;
     }
-    const size_t log = i / per_power + sub_bucket_bits - 1;
+    const size_t log = (i / per_power) + sub_bucket_bits - 1;
     const uint64_t sub = i % per_power;
     return ((per_power + sub + 1) << (log - sub_bucket_bits)) - 1;
 }
@@ -81,7 +81,7 @@ public:
     uint64_t count() const { return count_; }
     uint64_t max() const { return max_; }
     uint64_t sum() const { return sum_; }
-    double mean() const { return count_ ? static_cast<double>(sum_) / static_cast<double>(count_) : 0; }
+    double mean() const { return count_ != 0 ? static_cast<double>(sum_) / static_cast<double>(count_) : 0; }
 
     // Upper bound of the bucket holding the q-quantile (0..1); the maximum for q = 1.
     uint64_t quantile(double q) const
@@ -89,7 +89,7 @@ public:
         if (count_ == 0) {
             return 0;
         }
-        const uint64_t rank = static_cast<uint64_t>(q * static_cast<double>(count_));
+        const auto rank = static_cast<uint64_t>(q * static_cast<double>(count_));
         if (rank >= count_) {
             return max_;
         }

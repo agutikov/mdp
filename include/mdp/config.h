@@ -336,8 +336,8 @@ struct config
 
     // The values in effect: max_message_size and max_reassembly_bytes with the
     // 0 defaults resolved.
-    size_t message_size_limit() const { return max_message_size ? max_message_size : max_message_size_for(block_size); }
-    size_t reassembly_limit() const { return max_reassembly_bytes ? max_reassembly_bytes : 4 * message_size_limit(); }
+    size_t message_size_limit() const { return max_message_size != 0 ? max_message_size : max_message_size_for(block_size); }
+    size_t reassembly_limit() const { return max_reassembly_bytes != 0 ? max_reassembly_bytes : 4 * message_size_limit(); }
 
     // The string form is "key=value" pairs separated by newlines or semicolons;
     // blanks around keys and values are ignored and a line starting with '#' is
