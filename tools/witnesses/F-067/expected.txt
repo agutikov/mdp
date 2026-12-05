@@ -1,0 +1,2 @@
+delivery_timeout=1000000000s: accepted; delivery_timeout event within 2 s: no
+delivery_timeout=10000000000s: accepted; delivery_timeout event within 2 s: yes

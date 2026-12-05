@@ -74,3 +74,4 @@ is not a requirement; the stage briefs say what is built.
 | [F-064](F-064-start-after-failed-start.md) | After a `start()` that threw, a second `start()` returns normally and the context is dead | bug (library, lifecycle) | confirmed (`tools/witnesses/F-064`), open: filed by P4a-S3 |
 | [F-065](F-065-retry-limit-maximum-never-ends.md) | `retransmission_retry_limit=4294967295` is accepted and `connect()` never returns | bug (library, hang) | confirmed (`tools/witnesses/F-065`), open: filed by P4a-S3 |
 | [F-066](F-066-delivered-repeats-maximum-is-zero.md) | `delivered_repeats=4294967295` repeats the delivered confirmation never | bug (library) | confirmed (`tools/witnesses/F-066`), open: filed by P4a-S3 |
+| [F-067](F-067-long-duration-wraps.md) | A duration beyond about 292 years is accepted and wraps: `delivery_timeout=10000000000s` expires at once | bug (library, configuration) | confirmed (`tools/witnesses/F-067`), open: filed by P4a-S3 |
