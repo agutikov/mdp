@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
+#include <ranges>
 
 namespace peer {
 
@@ -171,7 +173,7 @@ verdict_result bounded_memory(const run_evidence& e)
     std::vector<std::string> why;
     auto limit = [&](const char* what, uint64_t value, uint64_t bound, const char* key) {
         if (value > bound) {
-            why.push_back(std::string(what) + " " + num(value) + " above " + key + " " + num(bound));
+            why.emplace_back(std::string(what) + " " + num(value) + " above " + key + " " + num(bound));
         }
     };
     // Hard limits on every sample: the gauges against the configured limits.
@@ -202,10 +204,10 @@ verdict_result bounded_memory(const run_evidence& e)
     // count. The allocator keeps the memory of the entries that went, so the memory explained is the high-water mark of
     // the gauge up to the sample, not its present value. An explicit --rss-limit is a limit on the resident memory itself.
     uint64_t held = 0, rss_max = 0, unexplained_max = 0;
-    for (size_t i = 0; i < s.size(); i++) {
-        held = std::max(held, s[i].pending_confirmations * confirmation_entry_bytes);
-        rss_max = std::max(rss_max, s[i].rss_bytes);
-        unexplained_max = std::max(unexplained_max, s[i].rss_bytes - std::min(s[i].rss_bytes, held));
+    for (const sample& x : s) {
+        held = std::max(held, x.pending_confirmations * confirmation_entry_bytes);
+        rss_max = std::max(rss_max, x.rss_bytes);
+        unexplained_max = std::max(unexplained_max, x.rss_bytes - std::min(x.rss_bytes, held));
     }
     if (!s.empty()) {
         const uint64_t first = s.front().rss_bytes;
@@ -227,11 +229,7 @@ verdict_result bounded_memory(const run_evidence& e)
         return make(unavailable,
                     "only " + num(s.size()) + " samples (" + num(fit_min_samples) + " needed): no growth is claimed");
     }
-    uint64_t p0 = s.front().progress, p1 = s.front().progress;
-    for (const auto& x : s) {
-        p0 = std::min(p0, x.progress);
-        p1 = std::max(p1, x.progress);
-    }
+    const auto [p0, p1] = std::ranges::minmax(s | std::views::transform(&sample::progress));
     if (p1 - p0 < fit_min_progress) {
         return make(unavailable,
                     "only " + num(p1 - p0) + " messages of progress (" + num(fit_min_progress) +
@@ -276,15 +274,15 @@ verdict_result eventual_completion(const run_evidence& e)
     }
     std::vector<std::string> why;
     if (!e.drain_completed || !e.library_quiet) {
-        why.push_back(e.drain_completed ? "the drain did not complete (the library was not quiet when stopped)"
-                                        : "the drain did not complete");
+        why.emplace_back(e.drain_completed ? "the drain did not complete (the library was not quiet when stopped)"
+                                           : "the drain did not complete");
     }
     if (e.expect_sources > 0 && !e.expected_sources_met) {
-        why.push_back("fewer sources than expected announced their end");
+        why.emplace_back("fewer sources than expected announced their end");
     }
     auto gauge = [&](const char* name, uint64_t v) {
         if (v) {
-            why.push_back(std::string(name) + " " + num(v) + " at the end of the drain");
+            why.emplace_back(std::string(name) + " " + num(v) + " at the end of the drain");
         }
     };
     gauge("pending_transmissions", e.drain_pending_transmissions);
@@ -298,13 +296,13 @@ verdict_result no_library_failure(const run_evidence& e)
 {
     std::vector<std::string> why;
     if (e.library_failed) {
-        why.push_back("the library stopped with an error");
+        why.emplace_back("the library stopped with an error");
     }
     if (!e.library_errors.empty()) {
         why.push_back(e.library_errors);
     }
     if (e.lib_window_anomalies) {
-        why.push_back(num(e.lib_window_anomalies) + " window anomalies: the library's own state cannot be trusted");
+        why.emplace_back(num(e.lib_window_anomalies) + " window anomalies: the library's own state cannot be trusted");
     }
     return by_reasons(why, "no error, no failed send, no window anomaly");
 }
@@ -330,12 +328,13 @@ verdict_result clock_sane(const run_evidence& e)
         if (std::llabs(skew) > tolerance && std::llabs(skew) > worst) {
             worst = std::llabs(skew);
             why.clear();
-            why.push_back(std::format("the real-time clock stepped {} by {:.3f} ms between samples {} and {} (limit {:.3f} ms)",
-                                      skew < 0 ? "back" : "forward",
-                                      static_cast<double>(std::llabs(skew)) / ns_per_ms_d,
-                                      i - 1,
-                                      i,
-                                      static_cast<double>(tolerance) / ns_per_ms_d));
+            why.emplace_back(
+                std::format("the real-time clock stepped {} by {:.3f} ms between samples {} and {} (limit {:.3f} ms)",
+                            skew < 0 ? "back" : "forward",
+                            static_cast<double>(std::llabs(skew)) / ns_per_ms_d,
+                            i - 1,
+                            i,
+                            static_cast<double>(tolerance) / ns_per_ms_d));
         }
     }
     return by_reasons(why, "no step or backward movement in " + num(s.size()) + " samples");
@@ -403,9 +402,9 @@ int exit_status_of(const verdict_document& d)
 std::string failure_text(const verdict_document& d)
 {
     std::vector<std::string> parts;
-    for (const auto& name : d.failed) {
-        parts.push_back(verdict_by_name(d.verdicts, name).detail);
-    }
+    parts.reserve(d.failed.size());
+    std::ranges::transform(
+        d.failed, std::back_inserter(parts), [&](const std::string& name) { return verdict_by_name(d.verdicts, name).detail; });
     return join(parts, "; ");
 }
 
