@@ -18,6 +18,8 @@
                        (default: such a host runs and every run is marked orientation_only; the runner never changes the profile)
   --cpus LIST          the CPUs to pin to (default: one hardware thread per physical core, the performance cores first)
   --peer P  --bench-dir D  --original-peer P  --build-dir D  --no-build   the programs (default: tools/bench_build.sh)
+  --repo DIR           the checkout the programs were built from (default: this one): its commit and dirty state name the build in every run id, record
+                       and flag. With --peer and --build-dir it names a second build of the same variant; give its runs a --runs-dir of their own
 
 For each run: the `check` commands of tools/env must hold (a run whose check differs or cannot be read is REFUSED; the runner
 never runs `up` or `down`: those are the owner's), then the processes start pinned with taskset, with the collectors attached,
@@ -66,7 +68,7 @@ def parser():
     ap.add_argument("--grace", type=float, default=60.0, help="seconds beyond the duration before a run is declared stuck")
     ap.add_argument("--noise-seconds", type=float, default=0.5, help=argparse.SUPPRESS)
     ap.add_argument("--env-dir", default=hostenv.ENV_DIR, help=argparse.SUPPRESS)
-    ap.add_argument("--repo", help=argparse.SUPPRESS)
+    ap.add_argument("--repo", help="the checkout the programs were built from: it names the build in run ids, records and flags")
     ap.add_argument("--no-record", action="store_true", help="orchestration only: no collectors and no run record (the self-tests use it)")
     return ap
 

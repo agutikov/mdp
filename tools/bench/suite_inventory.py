@@ -58,6 +58,7 @@ def sweep_names():
 
 
 SUITE_RUNS = "suite"  # results/suite/<data directory name>/: suite runs kept by the owner (suite.json, preflight.txt, report/); not files of the manual baseline's report
+SECOND_BUILD = "p4a"  # results/p4a/: two builds side by side (the reports of two runs folders, one per build id); not files of the manual baseline's report
 
 
 def suite_run_folders(results=RESULTS):
@@ -66,11 +67,12 @@ def suite_run_folders(results=RESULTS):
 
 
 def results_files(results=RESULTS):
-    """Every file of results/ outside profiles/ and suite/: the report's own list and what is on disk, relative to results/."""
+    """Every file of results/ outside profiles/, suite/ and p4a/: the report's own list and what is on disk, relative to results/."""
     on_disk = set()
     for dirpath, dirs, files in os.walk(results):
         rel = os.path.relpath(dirpath, results)
-        if rel in ("profiles", SUITE_RUNS) or rel.startswith(("profiles" + os.sep, SUITE_RUNS + os.sep)):
+        apart = ("profiles", SUITE_RUNS, SECOND_BUILD)
+        if rel in apart or rel.startswith(tuple(a + os.sep for a in apart)):
             dirs[:] = []
             continue
         for f in files:

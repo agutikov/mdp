@@ -568,6 +568,18 @@ is set): `verdict_failed` (verdicts), `collector_missing` (collectors), `power_s
 average is recorded for information), `quick_override` (environment), `parallel_override` (environment: the invocation was told, by `--parallel N`, that other items of the suite ran beside it on CPUs of their own; the suite's `--jobs` does it, and only with `--quick` or `--smoke`), `smoke_override` (smoke). A dirty tree is flagged in the fingerprint
 (`fingerprint.git.dirty`) and in the flags.
 
+**A second build of the same variant.** `--repo DIR` names the checkout the programs were built from: that checkout's commit and
+dirty state go into the run ids, the record's fingerprint and the flags, so two builds of `unoptimized` are told apart by their
+build id. Give it a clean clone at the commit with the programs it built, and a runs folder per build; the sweep files, the runner
+and the collectors stay this tree's, so one harness measures both. `report.py` on each folder and `suite.py compare` on the two
+report folders put them side by side (`results/p4a/neutrality.py` does this with the two builds' runs taken alternately).
+
+```
+git clone -q . /tmp/other && git -C /tmp/other checkout -q --detach COMMIT && /tmp/other/tools/bench_build.sh
+python3 tools/bench/run.py reqresp_outstanding_mtu9000 --only variant=unoptimized --repo /tmp/other \
+    --peer /tmp/other/build/bench-release/src/peer/mdp_peer --build-dir /tmp/other/build/bench-release --runs-dir /tmp/other-runs
+```
+
 The original (`result.json`, packets per second, no record) and iperf2 (the pair driver `iperf.py` writes the record) are run too;
 the limit: when the runner is killed with SIGKILL during an iperf run the kernel kills `iperf.py` but not the iperf2 programs it
 started (SIGINT and SIGTERM kill the whole group).
