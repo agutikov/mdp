@@ -38,7 +38,7 @@ digraph datapath {
     o_win [label="sender_window pending_ (kept until the received entry arrives)\ldeadlines: by_deadline_, block_deadlines_; the same shared_ptr\l(a retransmission copies from it again)\l", fillcolor="#fff4d6"];
     o_collect [label="collect_tx (mdp-send, per peer, under mtx)\lbacklog (due retransmissions), swin.take, swin.poll\lresult: tx_item list (shared_ptr, no copy)\l"];
     o_conf [label="rwin.poll: entries due (received, delivered, blocks)\lsstate_prepare_confirmations / heartbeat / closing\l"];
-    o_slots [label="sstate.payload_store + header_store: messages_capacity slots\lsstate.messages, iovecs (header + payload), tags (class, peer)\lowner: mdp-send; reused every round\l", fillcolor="#fff4d6"];
+    o_slots [label="sstate.payload_store + header_store: datagram_slots slots\lsstate.messages, iovecs (header + payload), tags (class, peer)\lowner: mdp-send; reused every round\l", fillcolor="#fff4d6"];
     o_seal [label="sstate_seal: checksum into the header (crc32c)\l"];
     o_batch [label="sender_build_batch: counts decided datagrams;\lwith a filter: slot_datagram copies into sstate.scratch,\lheld: multimap by release time (buffer copy), released\lbatch / batch_tags: the mmsghdr list handed to sendmmsg\l", fillcolor="#f6f6f6"];
     o_k [label="kernel send buffer of sock", shape=cylinder, fillcolor="#e8e8e8"];

@@ -50,7 +50,7 @@ digraph threads {
 
   {rank=same; r_held; s_evict;}
   udp -> r_wait [label="recvmmsg: 1 call takes\n1 .. rstate.slots datagrams", color="#aa5500", fontcolor="#aa5500"];
-  udp -> s_send [dir=back, label="sendmmsg: batch of up to messages_capacity,\nresumed after a partial send", color="#aa5500", fontcolor="#aa5500"];
+  udp -> s_send [dir=back, label="sendmmsg: batch of up to datagram_slots,\nresumed after a partial send", color="#aa5500", fontcolor="#aa5500"];
 
   r_each -> peers [label="lookup / create;\nmtx: rwin, swin, state"];
   r_each -> rxq [label="deliver:\npush_back"];

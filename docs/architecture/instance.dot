@@ -42,7 +42,7 @@ digraph instance {
   sstate [label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
       <TR><TD ALIGN="LEFT"><B>sender_state</B> sstate   owner: mdp-send only, no lock</TD></TR>
-      <TR><TD ALIGN="LEFT">sstate.header_store, sstate.payload_store: messages_capacity slots</TD></TR>
+      <TR><TD ALIGN="LEFT">sstate.header_store, sstate.payload_store: datagram_slots slots</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.messages: vector of mmsghdr; sstate.iovecs: header + payload</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.tags: vector of tx_tag (class, peer, retransmission) per slot</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.scratch: one datagram, what the filter reads</TD></TR>
