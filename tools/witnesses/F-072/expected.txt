@@ -1,0 +1,11 @@
+bounded_memory fail: unexplained memory grows 17.33 MiB over the last third (1160 samples, 1174079 messages), limit 16.00 MiB
+messages received | resident MiB | confirmation entries | delivery queue
+2355412 | 330.2 | 2191325 | 12522
+2502868 | 330.2 | 2143641 | 13067
+2650324 | 330.3 | 2142857 | 25622
+2797780 | 330.3 | 2088610 | 24019
+2945236 | 342.2 | 2097494 | 27004
+3092692 | 344.8 | 2048369 | 43774
+3240148 | 344.0 | 2076794 | 32160
+3387604 | 344.1 | 2077004 | 12134
+3522323 | 344.1 | 1921160 | 0

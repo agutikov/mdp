@@ -158,6 +158,7 @@ F-013 (the original's packets per second against the current build) is explained
 | F-069 | library | a recovery episode can be recorded shorter than the retransmission timeout it began with (filed after P4, by a gate run of the code review) | P4a-S4, witness | open, O-139 |
 | F-070 | test | `reliable` can fail in a sanitizer step: it reads the count of eviction callbacks before the callback has run (filed after P4, by a gate run of the code review; rerun) | P4a-S4, witness | open |
 | F-071 | library | a message can be given up after fewer retransmissions than `retransmission_retry_limit`, or none, when a round of the sender has room for fewer than are due (filed after P4, by P4a-S5) | P4a-S5, witness | open, O-142 |
+| F-072 | library or verdict | a one-way 1 KiB run can fail `bounded_memory` on a late step of the receiver's resident size (filed after P4, by P4a-S6: seen once) | P4a-S6, evidence of the run | open |
 
 Fixed during P4, with a regression test: F-026, F-028, F-032, F-036, F-047, F-048 ([../findings/regressions.md](../findings/regressions.md)); F-047 (the report read the profile tool's folder as a sweep) was found and fixed in this stage; F-048 (a counter of the baselines' responder went down in its series) was found by the gate of S10 and fixed with it.
 The register rows F-006, F-007 and F-009 (findings of the audit against the original) carried a stale status ("confirmed"); they now carry the dispositions of the P1 report.
