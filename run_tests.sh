@@ -106,8 +106,8 @@ tools/check_no_mutations.sh build build/mutation
 step "udp_shim invariance (drop probability 0 changes nothing)"
 python3 tools/udp_shim.py --selftest
 
-step "invariance (original build vs this build, loss-robust, one run each)"
-python3 tools/invariance/run.py --repeat 1
+step "invariance (original build vs this build, loss-robust, one run each, and this build with the size keys all at their smallest and all at their largest value)"
+python3 tools/invariance/run.py --repeat 1 --sizes corners
 
 step "owner-run scripts (tools/env): bash -n, shellcheck (loud skip when absent), --dry-run listings against reviewed goldens, check against canned state; the gate never runs them for real"
 python3 tests/env/test_env_scripts.py

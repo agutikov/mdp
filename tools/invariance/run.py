@@ -35,7 +35,14 @@ builds:
 harness waits for it (confirmations are repeated with backoff by the library),
 then waits for two more prints and requires the relations still hold.
 
-Usage: tools/invariance/run.py [--count N] [--repeat R] [--quiet-ok]
+--sizes adds runs of the current build with the keys that size an instance or
+bound a round (SIZES below) at other values, once each: `corners` all of them at
+the smallest and all at the largest value of their ranges, `all` also each key
+alone at the smallest, a middle and the largest value. Their exact summaries must
+equal the original's too. --build DIR takes helper_peer of another build
+directory (a sanitizer build).
+
+Usage: tools/invariance/run.py [--count N] [--repeat R] [--sizes corners|all] [--build DIR]
 Exit status 0 when every run of both builds meets all conditions and the exact
 summaries of the two builds are equal.
 """
@@ -62,6 +69,28 @@ def fnv(data):
 
 
 EXPECTED_HASH = fnv(GENERATOR_PAYLOAD)
+
+# key: smallest, a middle and the largest value of its range
+SIZES = {
+    "receive_slots": (1, 64, 65536),
+    "send_slots": (1, 64, 65536),
+    "max_data_datagrams_per_peer": (1, 256, 65536),
+    "max_confirmation_datagrams_per_peer": (1, 256, 65536),
+    "max_closing_datagrams_per_peer": (1, 64, 65536),
+    "max_rx_held_datagrams": (1, 64, 16777216),
+    "max_backoff_doublings": (0, 3, 16),
+}
+
+
+def size_runs(which):
+    """[(name, configuration string)] of the runs --sizes adds."""
+    runs = []
+    if which == "all":
+        runs += [("%s=%d" % (k, v), "%s=%d" % (k, v)) for k, values in SIZES.items() for v in values]
+    if which:
+        for name, i in (("all-smallest", 0), ("all-largest", 2)):
+            runs.append((name, ";".join("%s=%d" % (k, values[i]) for k, values in SIZES.items())))
+    return runs
 
 
 def free_port():
@@ -111,8 +140,11 @@ def peer_lines(path):
         return sum(1 for line in f if PEER.match(line))
 
 
-def run_once(peer, tap_so, count, workdir, mode):
+def run_once(peer, tap_so, count, workdir, mode, config=""):
     py, px = free_port(), free_port()
+    for stale in ("x.tap", "y.tap"):
+        if os.path.exists(os.path.join(workdir, stale)):
+            os.remove(os.path.join(workdir, stale))
     ytap, xtap = os.path.join(workdir, "y.tap"), os.path.join(workdir, "x.tap")
     yout, xout = os.path.join(workdir, "y.out"), os.path.join(workdir, "x.out")
     env = dict(os.environ, LD_PRELOAD=tap_so)
@@ -131,6 +163,8 @@ def run_once(peer, tap_so, count, workdir, mode):
         idle = {"MDP_HELPER_IDLE_INSTANCES": "1"} if mode == "helper2" else {}
         if mode == "noretx":  # retransmission disabled on both sides
             idle["MDP_HELPER_CONFIG"] = "retransmission_retry_limit=0"
+        if config:
+            idle["MDP_HELPER_CONFIG"] = config
         if mode != "tap":
             idle["MDP_TAP_BE"] = "1"  # the current build writes network byte order
         load = {"MDP_TAP_LOAD_MESSAGES": str(count)} if mode == "tap" else {"MDP_HELPER_LOAD_MESSAGES": str(count)}
@@ -215,30 +249,37 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--count", type=int, default=2000)
     ap.add_argument("--repeat", type=int, default=3)
+    ap.add_argument("--sizes", choices=("corners", "all"))
+    ap.add_argument("--build", default=os.path.join(ROOT, "build"))
     a = ap.parse_args()
     orig = subprocess.run([os.path.join(ROOT, "tools", "build_original.sh")], check=True,
                           capture_output=True, text=True).stdout.strip().splitlines()[-1]
-    subprocess.run(["ninja", "-C", os.path.join(ROOT, "build")], check=True, capture_output=True)
-    new = os.path.join(ROOT, "build", "tests", "helper_peer")
+    subprocess.run(["ninja", "-C", a.build], check=True, capture_output=True)
+    new = os.path.join(os.path.abspath(a.build), "tests", "helper_peer")
     builds = [("original", orig, "tap"), ("refactored", new, "helper"), ("refactored+idle", new, "helper2"),
               ("no-retransmission", new, "noretx")]
     bad = False
     exacts = {}
     with tempfile.TemporaryDirectory(prefix="invariance-") as wd:
         tap = build_tap(wd)
+        planned = []
         for rep in range(a.repeat):
-            for name, peer, mode in (builds if rep % 2 == 0 else builds[::-1]):
-                r = run_once(peer, tap, a.count, wd, mode)
-                print("%-15s run %d: sent=%d received=%d lost=%d highest=%d X(ccmid,pccmid)=%s Y=%s %s"
-                      % (name, rep + 1, r["sent"], r["received"], r["lost"], r["maxrecv"], r["X"], r["Y"],
-                         "OK" if not r["problems"] else "PROBLEMS: " + "; ".join(r["problems"])), flush=True)
-                bad |= bool(r["problems"])
-                exacts.setdefault(name, set()).add(r["exact"])
-    for name in ("refactored", "refactored+idle", "no-retransmission"):
+            planned += [(rep + 1, name, peer, mode, "") for name, peer, mode in (builds if rep % 2 == 0 else builds[::-1])]
+        planned += [(1, name, new, "helper", config) for name, config in size_runs(a.sizes)]
+        for run, name, peer, mode, config in planned:
+            r = run_once(peer, tap, a.count, wd, mode, config)
+            print("%-15s run %d: sent=%d received=%d lost=%d highest=%d X(ccmid,pccmid)=%s Y=%s %s"
+                  % (name, run, r["sent"], r["received"], r["lost"], r["maxrecv"], r["X"], r["Y"],
+                     "OK" if not r["problems"] else "PROBLEMS: " + "; ".join(r["problems"])), flush=True)
+            bad |= bool(r["problems"])
+            exacts.setdefault(name, set()).add(r["exact"])
+    for name in [n for n in exacts if n != "original"]:
         if exacts["original"] != exacts[name]:
             print("exact summaries differ: original %s vs %s %s" % (exacts["original"], name, exacts[name]))
             bad = True
-    print("invariance: %s" % ("DISAGREE" if bad else "original, refactored, refactored with an idle second instance and refactored without retransmission agree"))
+    sized = " and %d runs at other sizes" % len(size_runs(a.sizes)) if a.sizes else ""
+    print("invariance: %s" % ("DISAGREE" if bad else "original, refactored, refactored with an idle second instance, "
+                              "refactored without retransmission%s agree" % sized))
     sys.exit(1 if bad else 0)
 
 
