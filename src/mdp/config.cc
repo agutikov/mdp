@@ -45,7 +45,7 @@ constexpr int64_t ms_per_s = 1000;
 
 uint64_t parse_number(const std::string& key, const std::string& text, size_t& used)
 {
-    if (text.empty() || !std::isdigit(static_cast<unsigned char>(text[0]))) {
+    if (text.empty() || (std::isdigit(static_cast<unsigned char>(text[0])) == 0)) {
         bad(key, text, "expected a non-negative integer");
     }
     errno = 0;
@@ -298,10 +298,10 @@ std::string trim(const std::string& s)
 {
     size_t b = 0;
     size_t e = s.size();
-    while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) {
+    while (b < e && (std::isspace(static_cast<unsigned char>(s[b])) != 0)) {
         b++;
     }
-    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) {
+    while (e > b && (std::isspace(static_cast<unsigned char>(s[e - 1])) != 0)) {
         e--;
     }
     return s.substr(b, e - b);

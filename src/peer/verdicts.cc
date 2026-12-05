@@ -58,7 +58,7 @@ verdict_result integrity(const run_evidence& e)
         return make(unavailable, "payload verification is off");
     }
     std::vector<std::string> why;
-    if (e.rx_mismatches) {
+    if (e.rx_mismatches != 0U) {
         why.push_back(num(e.rx_mismatches) + " messages failed verification");
     }
     return by_reasons(why, num(e.rx_verified) + " good messages, none failed verification");
@@ -73,10 +73,10 @@ verdict_result unique_delivery(const run_evidence& e)
         return make(unavailable, "payload verification is off: the sequences are not tracked");
     }
     std::vector<std::string> why;
-    if (e.rx_duplicates) {
+    if (e.rx_duplicates != 0U) {
         why.push_back(num(e.rx_duplicates) + " duplicate messages");
     }
-    if (e.rx_missing) {
+    if (e.rx_missing != 0U) {
         why.push_back(num(e.rx_missing) + " messages missing");
     }
     return by_reasons(why, num(e.rx_verified) + " messages, each once, no gap");
@@ -106,7 +106,7 @@ verdict_result loss_accounting(const run_evidence& e)
                       num(e.app_timed_out) + " + ended by a restart " + num(e.app_restarted) + " + refused " +
                       num(e.app_refused) + " + outstanding " + num(e.outstanding_at_stop));
     }
-    if (e.outstanding_at_stop) {
+    if (e.outstanding_at_stop != 0U) {
         why.push_back(num(e.outstanding_at_stop) + " messages still outstanding after the drain");
     } else {
         // Every outcome reached the application: the library counted the same.
@@ -126,13 +126,13 @@ verdict_result loss_accounting(const run_evidence& e)
                           num(e.app_restarted));
         }
     }
-    if (e.app_timed_out) {
+    if (e.app_timed_out != 0U) {
         why.push_back(num(e.app_timed_out) + " messages given up by the library (outcome unknown)");
     }
-    if (e.app_restarted) {
+    if (e.app_restarted != 0U) {
         why.push_back(num(e.app_restarted) + " messages ended by a restart of the peer (outcome unknown)");
     }
-    if (e.app_refused) {
+    if (e.app_refused != 0U) {
         why.push_back(num(e.app_refused) + " messages refused by a closing peer (known not delivered)");
     }
     return by_reasons(why,
@@ -215,14 +215,14 @@ verdict_result bounded_memory(const run_evidence& e)
     }
     if (!s.empty()) {
         const uint64_t first = s.front().rss_bytes;
-        const uint64_t bound = e.rss_limit_bytes ? e.rss_limit_bytes
-                                                 : first + e.rss_slack_bytes + e.limit_reassembly_bytes +
-                                                       ((e.limit_rx_queue + (e.limit_enqueued_messages * peers_max)) *
-                                                        (e.message_bytes_max + per_message_overhead));
-        const uint64_t judged = e.rss_limit_bytes ? rss_max : unexplained_max;
+        const uint64_t bound = (e.rss_limit_bytes != 0U) ? e.rss_limit_bytes
+                                                         : first + e.rss_slack_bytes + e.limit_reassembly_bytes +
+                                                               ((e.limit_rx_queue + (e.limit_enqueued_messages * peers_max)) *
+                                                                (e.message_bytes_max + per_message_overhead));
+        const uint64_t judged = (e.rss_limit_bytes != 0U) ? rss_max : unexplained_max;
         if (judged > bound) {
             why.push_back("resident memory " + mib(static_cast<double>(judged)) +
-                          (e.rss_limit_bytes ? "" : " (less the confirmation entries)") + " above the bound " +
+                          ((e.rss_limit_bytes != 0U) ? "" : " (less the confirmation entries)") + " above the bound " +
                           mib(static_cast<double>(bound)));
         }
     }
@@ -306,7 +306,7 @@ verdict_result no_library_failure(const run_evidence& e)
     if (!e.library_errors.empty()) {
         why.push_back(e.library_errors);
     }
-    if (e.lib_window_anomalies) {
+    if (e.lib_window_anomalies != 0U) {
         why.emplace_back(num(e.lib_window_anomalies) + " window anomalies: the library's own state cannot be trusted");
     }
     return by_reasons(why, "no error, no failed send, no window anomaly");

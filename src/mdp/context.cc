@@ -374,7 +374,7 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
 void context::impl::note_anomalies(mdp_peer& peer)
 {
     uint64_t n = peer.take_anomalies();
-    if (n) {
+    if (n != 0U) {
         add(peer.ctrs.window_anomalies, n);
         add(ctrs.window_anomalies, n);
         SPDLOG_LOGGER_WARN(log,

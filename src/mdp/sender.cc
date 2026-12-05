@@ -218,7 +218,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
         std::lock_guard<std::mutex> lock(peer.mtx);
         expired = peer.rwin.expire(now);
     }
-    if (expired) {
+    if (expired != 0U) {
         add(peer.ctrs.reassemblies_expired, expired);
         add(inst.ctrs.reassemblies_expired, expired);
         SPDLOG_LOGGER_DEBUG(inst.log,
@@ -284,16 +284,16 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
             uint64_t n = m.payload->size();
             const uint64_t len = blocks::block_length(n, p, m.block);
             data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block);
-            if (data) {
+            if (data != nullptr) {
                 std::ranges::copy(m.payload->cspan().subspan(blocks::block_offset(m.block, p), len), data);
             }
         } else {
             data = sstate_prepare_data_msg(sstate, peer, static_cast<uint32_t>(m.payload->size()), m.id);
-            if (data) {
+            if (data != nullptr) {
                 std::ranges::copy(m.payload->cspan(), data);
             }
         }
-        if (data) {
+        if (data != nullptr) {
             sstate.tags[sstate.msg_count - 1].retransmission = m.retransmission;
         }
     }
@@ -491,7 +491,7 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
                 add(tag.peer->ctrs.blocks_sent);
                 add(tag.peer->ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
             }
-            if (tag.retransmitted_entries) {
+            if (tag.retransmitted_entries != 0U) {
                 add(inst.ctrs.retransmissions_confirmation, tag.retransmitted_entries);
                 add(tag.peer->ctrs.retransmissions_confirmation, tag.retransmitted_entries);
             }

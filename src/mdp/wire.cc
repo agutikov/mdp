@@ -287,7 +287,7 @@ size_t parse_bitmap(std::span<const std::byte> payload, size_t offset, uint64_t 
     out.bits = payload.subspan(offset, bytes);
     // the bits from `blocks` on are zero
     for (size_t i = blocks; i < bytes * bits_per_byte; i++) {
-        if (static_cast<uint8_t>(out.bits[i / bits_per_byte]) & (1U << (i % bits_per_byte))) {
+        if ((static_cast<uint8_t>(out.bits[i / bits_per_byte]) & (1U << (i % bits_per_byte))) != 0U) {
             why = malformed_reason::block;
             return 0;
         }

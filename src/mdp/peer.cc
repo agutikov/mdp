@@ -56,7 +56,7 @@ mdp_peer::mdp_peer(peer_id own_id,
     recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), instance_recovery(of_instance),
     swin(sender_params(cfg)), rwin(receiver_params(cfg, std::move(budget))), hold_limit(hold_limit_of(cfg)), my_inc(incarnation)
 {
-    if (recovery && instance_recovery) {
+    if (recovery && (instance_recovery != nullptr)) {
         tap = std::make_unique<recovery_tap>(*recovery, *instance_recovery);
         swin.set_observer(tap.get());
     }

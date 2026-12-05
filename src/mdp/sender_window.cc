@@ -96,7 +96,7 @@ void sender_window::abandon(msg_id id, time_point now, actions& a)
     auto it = pending_.find(id);
     erase_deadlines(id, it->second);
     a.events.push_back(ended(event_kind::timeout, id, it->second));
-    if (obs_) {
+    if (obs_ != nullptr) {
         end_tracking(it->second, false, now);
     }
     pending_.erase(it);
@@ -107,7 +107,7 @@ sender_window::actions sender_window::abandon_all(time_point now, event_kind pen
     actions a;
     for (auto& [id, e] : pending_) {
         a.events.push_back(ended(pending_kind, id, e));
-        if (obs_) {
+        if (obs_ != nullptr) {
             end_tracking(e, false, now);
         }
     }
@@ -200,7 +200,7 @@ sender_window::actions sender_window::take(time_point now, size_t max)
         const time_point previous = dl - backoff(params_.retransmission_timeout, m.attempts[b]);
         m.attempts[b]++;
         m.retries++;
-        if (obs_) {
+        if (obs_ != nullptr) {
             note_retransmission(e, previous, m.attempts[b] == 1, now);
         }
         m.deadline[b] = now + backoff(params_.retransmission_timeout, m.attempts[b]);
@@ -229,7 +229,7 @@ void sender_window::settle(msg_id id, time_point now, actions& a)
     auto it = pending_.find(id);
     erase_deadlines(id, it->second);
     a.events.push_back(ended(event_kind::received, id, it->second));
-    if (obs_) {
+    if (obs_ != nullptr) {
         end_tracking(it->second, true, now);
     }
     pending_.erase(it);
@@ -280,7 +280,7 @@ sender_window::actions sender_window::refuse(std::span<const uint64_t> ids, time
         }
         erase_deadlines(id, it->second);
         a.events.push_back(ended(event_kind::refused_by_peer, id, it->second));
-        if (obs_) {
+        if (obs_ != nullptr) {
             end_tracking(it->second, false, now);
         }
         pending_.erase(it);
@@ -302,7 +302,7 @@ sender_window::actions sender_window::poll(time_point now)
         }
         const time_point previous = e.deadline - backoff(params_.retransmission_timeout, e.attempts);
         e.attempts++;
-        if (obs_) {
+        if (obs_ != nullptr) {
             note_retransmission(e, previous, e.attempts == 1, now);
         }
         e.deadline = now + backoff(params_.retransmission_timeout, e.attempts);

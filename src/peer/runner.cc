@@ -298,7 +298,7 @@ void runner::setup()
     }
     verify_ = opt_.verify;
     stats_interval_ns_ =
-        opt_.stats_interval_ns ? opt_.stats_interval_ns : (bulk ? bulk_stats_interval_ns : iops_stats_interval_ns);
+        (opt_.stats_interval_ns != 0) ? opt_.stats_interval_ns : (bulk ? bulk_stats_interval_ns : iops_stats_interval_ns);
 
     if (opt_.pat == pattern::bi && opt_.dests.empty()) {
         throw std::invalid_argument("--pattern bi needs --dest (both peers send)");
@@ -1163,7 +1163,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     ev.rss_slack_bytes = opt_.rss_slack.value_or(rss_slack_base + (4 * ev.message_bytes_max));
     ev.rss_limit_bytes = opt_.rss_limit;
     const uint64_t load_messages = tx_msgs_ + vt.ok;
-    ev.message_bytes_mean = load_messages ? (tx_bytes_ + vt.ok_bytes) / load_messages : 0;
+    ev.message_bytes_mean = (load_messages != 0U) ? (tx_bytes_ + vt.ok_bytes) / load_messages : 0;
     ev.clock_step_limit_ns = static_cast<uint64_t>(opt_.clock_step_limit_ns);
     {
         std::lock_guard<std::mutex> lock(series_m_);
@@ -1273,7 +1273,7 @@ int runner::run()
             if (gen_done_) {
                 break;
             }
-        } else if (g_interrupted || (listen_end && now >= listen_end) ||
+        } else if (g_interrupted || ((listen_end != 0) && now >= listen_end) ||
                    (opt_.expect_sources > 0 && verifier_.complete(static_cast<uint64_t>(opt_.expect_sources)))) {
             break;
         }

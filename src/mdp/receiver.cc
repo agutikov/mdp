@@ -320,7 +320,7 @@ bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
         SPDLOG_LOGGER_INFO(inst.log, "[peers] {} is closing: new messages to it are refused", to_string(peer->addr));
     }
     inst.publish_events(*peer, a.events, now);
-    if (a.ignored_entries) {
+    if (a.ignored_entries != 0U) {
         add(peer->ctrs.confirmations_ignored, a.ignored_entries);
         add(inst.ctrs.confirmations_ignored, a.ignored_entries);
     }
@@ -376,7 +376,7 @@ bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
     if (!entries.empty()) {
         auto a = peer->on_entries(entries, now);
         inst.publish_events(*peer, a.events, now);
-        if (a.ignored_entries) {
+        if (a.ignored_entries != 0U) {
             add(peer->ctrs.confirmations_ignored, a.ignored_entries);
             add(inst.ctrs.confirmations_ignored, a.ignored_entries);
         }
@@ -385,7 +385,7 @@ bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
     for (const auto& e : block_entries) {
         auto a = peer->on_block_entry(e, now);
         inst.publish_events(*peer, a.events, now);
-        if (a.ignored_entries) {
+        if (a.ignored_entries != 0U) {
             add(peer->ctrs.confirmations_ignored, a.ignored_entries);
             add(inst.ctrs.confirmations_ignored, a.ignored_entries);
         }

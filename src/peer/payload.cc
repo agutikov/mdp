@@ -142,7 +142,7 @@ uint32_t crc32(uint32_t crc, std::span<const std::byte> data)
         p += 8;
         n -= 8;
     }
-    while (n--) {
+    while (n-- != 0) {
         c = t[0][(c ^ std::to_integer<uint32_t>(*p++)) & 0xFFU] ^ (c >> 8U);
     }
     return ~c;

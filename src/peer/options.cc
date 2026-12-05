@@ -33,7 +33,7 @@ std::string lower(std::string s)
 // A number at the start of `text`; `used` is the length of it.
 double leading_number(const std::string& text, size_t& used, const std::string& what)
 {
-    if (text.empty() || (!std::isdigit(static_cast<unsigned char>(text[0])) && text[0] != '.')) {
+    if (text.empty() || ((std::isdigit(static_cast<unsigned char>(text[0])) == 0) && text[0] != '.')) {
         fail("expected a number in " + what + " '" + text + "'");
     }
     char* end = nullptr;
@@ -306,7 +306,7 @@ double rate_spec::messages_per_second(double mean_size, const rate_spec* referen
         case rate_kind::bits_per_s:
             return value / bits_per_byte_d / mean_size;
         case rate_kind::percent:
-            if (!reference || reference->kind == rate_kind::max || reference->kind == rate_kind::percent) {
+            if ((reference == nullptr) || reference->kind == rate_kind::max || reference->kind == rate_kind::percent) {
                 fail("--rate " + text + " needs --reference with a rate (Nmsg/s or Nbps)");
             }
             return reference->messages_per_second(mean_size, nullptr) * value / 100.0;
