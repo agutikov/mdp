@@ -136,7 +136,7 @@ __attribute__((target("sse4.2"))) uint32_t update_x86(uint32_t crc, std::span<co
         p += 8;
         n -= 8;
     }
-    uint32_t c32 = static_cast<uint32_t>(c);
+    auto c32 = static_cast<uint32_t>(c);
     if (n >= 4) {
         uint32_t v = 0;
         std::memcpy(&v, p, 4);

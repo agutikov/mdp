@@ -68,7 +68,7 @@ verdict verifier::check(source_ref from, std::span<const std::byte> in, payload:
         t_.mismatch_other++;
         return verdict::mismatch;
     }
-    if (h.seq < s.next || s.ahead.count(h.seq)) {
+    if (h.seq < s.next || s.ahead.contains(h.seq)) {
         s.duplicates++;
         t_.duplicates++;
         return verdict::duplicate;

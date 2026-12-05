@@ -34,7 +34,7 @@ receiver_window::verdict receiver_window::classify(msg_id id) const
     if (id <= pccmid_) {
         return verdict::stale;
     }
-    return confirmed_.count(id) ? verdict::duplicate : verdict::fresh;
+    return confirmed_.contains(id) ? verdict::duplicate : verdict::fresh;
 }
 
 void receiver_window::set_due(std::map<msg_id, rec>& m, uint8_t type, msg_id id, time_point due)
@@ -47,7 +47,7 @@ void receiver_window::set_due(std::map<msg_id, rec>& m, uint8_t type, msg_id id,
 
 void receiver_window::accept(msg_id id, time_point now)
 {
-    if (confirmed_.count(id) || id <= pccmid_) {
+    if (confirmed_.contains(id) || id <= pccmid_) {
         return;
     }
     unsent_++;
@@ -56,7 +56,7 @@ void receiver_window::accept(msg_id id, time_point now)
 
 void receiver_window::rearm(msg_id id, time_point now)
 {
-    if (confirmed_.count(id)) {
+    if (confirmed_.contains(id)) {
         set_due(confirmed_, wire::entry_received, id, now);
     }
 }
@@ -129,7 +129,7 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b,
     if (b.id <= pccmid_) {
         return block_verdict::stale;
     }
-    if (confirmed_.count(b.id)) {
+    if (confirmed_.contains(b.id)) {
         rearm(b.id, now);
         return block_verdict::duplicate_message;
     }
@@ -239,7 +239,7 @@ void receiver_window::on_watermark(uint64_t w)
 
 void receiver_window::on_delivered(msg_id id, time_point now)
 {
-    if (delivered_.count(id)) {
+    if (delivered_.contains(id)) {
         return;
     }
     unsent_++;

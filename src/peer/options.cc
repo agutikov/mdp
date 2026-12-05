@@ -171,8 +171,8 @@ size_spec size_spec::parse(const std::string& text)
             parts.push_back(item);
         }
     }
-    bool weighted = text.find(':') != std::string::npos;
-    if (!weighted && parts.size() == 1 && parts[0].find('-') != std::string::npos) {
+    bool weighted = text.contains(':');
+    if (!weighted && parts.size() == 1 && parts[0].contains('-')) {
         auto dash = parts[0].find('-');
         s.range_ = true;
         s.lo_ = parse_bytes(parts[0].substr(0, dash));

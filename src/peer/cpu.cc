@@ -65,7 +65,7 @@ thread_cpu thread_cpu_now()
     if (!tasks) {
         return out;
     }
-    const double tick = static_cast<double>(sysconf(_SC_CLK_TCK));
+    const auto tick = static_cast<double>(sysconf(_SC_CLK_TCK));
     while (const dirent* e = readdir(tasks.get())) {
         const std::string_view task{ std::data(e->d_name) };
         if (task.starts_with('.')) {

@@ -339,7 +339,7 @@ void runner::setup()
     std::string text = opt_.config_text;
     std::replace(text.begin(), text.end(), ',', ';');
     cfg_ = mdp::config::from_string(text);
-    auto mentioned = [&](const char* key) { return text.find(key) != std::string::npos; };
+    auto mentioned = [&](const char* key) { return text.contains(key); };
     if (!opt_.log_level.empty()) {
         cfg_.log.level = mdp::parse_log_level(opt_.log_level);
     }
@@ -722,7 +722,7 @@ void runner::generate()
         }
         dests_[pick].credit -= total_weight;
         auto& d = dests_[pick];
-        size_t size = static_cast<size_t>(sizes_.sample(rng));
+        auto size = static_cast<size_t>(sizes_.sample(rng));
 
         payload::header h;
         h.k = request ? payload::kind::request : payload::kind::data;

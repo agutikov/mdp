@@ -134,7 +134,7 @@ void sstate_prepare_confirmations(sender_state& sstate,
         if (words.empty()) {
             return; // an entry larger than a datagram cannot be sent (poll() does not produce one)
         }
-        uint32_t size = static_cast<uint32_t>((words.size() + wire::confirmation_prefix_words) * sizeof(uint64_t));
+        auto size = static_cast<uint32_t>((words.size() + wire::confirmation_prefix_words) * sizeof(uint64_t));
         std::byte* out = sstate_prepare_service_msg(sstate,
                                                     peer.addr,
                                                     wire::service_confirmation,
@@ -180,7 +180,7 @@ void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmat
         if (ids.empty() && (i > 0 || peer.last_notice_sent + inst.cfg.peer_heartbeat_delay > now)) {
             return;
         }
-        const uint32_t size = static_cast<uint32_t>((ids.size() + 1) * sizeof(uint64_t));
+        const auto size = static_cast<uint32_t>((ids.size() + 1) * sizeof(uint64_t));
         std::byte* out = sstate_prepare_service_msg(
             sstate, peer.addr, wire::service_closing, size, tx_tag{ wire::pkt_class::closing, &peer, 0 }, head.answers);
         if (out == nullptr) {

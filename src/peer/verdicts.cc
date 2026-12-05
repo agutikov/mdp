@@ -145,7 +145,7 @@ verdict_result loss_accounting(const run_evidence& e)
 // Least squares line y = a + b x; returns b (0 when x does not vary).
 double slope(const std::vector<double>& x, const std::vector<double>& y)
 {
-    const double n = static_cast<double>(x.size());
+    const auto n = static_cast<double>(x.size());
     double mx = 0;
     double my = 0;
     for (size_t i = 0; i < x.size(); i++) {
@@ -248,7 +248,7 @@ verdict_result bounded_memory(const run_evidence& e)
     std::vector<double> ys;
     double explained_high = 0;
     for (const sample& x : s) {
-        const double explained = static_cast<double>(
+        const auto explained = static_cast<double>(
             ((x.delivery_queue_length + x.pending_transmissions) * (e.message_bytes_mean + per_message_overhead)) +
             x.reassembly_bytes + (x.pending_confirmations * confirmation_entry_bytes));
         explained_high = std::max(explained_high, explained);

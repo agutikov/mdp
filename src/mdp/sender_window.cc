@@ -245,13 +245,13 @@ sender_window::actions sender_window::on_entries(std::span<const uint64_t> entri
         msg_id id = wire::entry_id(word);
         uint8_t type = wire::entry_type(word);
         if (type == wire::entry_received) {
-            if (pending_.count(id)) {
+            if (pending_.contains(id)) {
                 settle(id, now, a);
             } else {
                 a.ignored_entries++;
             }
         } else if (type == wire::entry_delivered) {
-            if (pending_.count(id)) {
+            if (pending_.contains(id)) {
                 settle(id, now, a); // the received entry was lost
             }
             auto it = awaiting_.find(id);
