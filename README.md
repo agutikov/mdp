@@ -34,10 +34,6 @@ In priority order:
 | 5 | `send` and `receive` take whole messages; the payload is an `mdp::buffer`. | No request/response pairing: the application matches answers to requests itself. |
 | 6 | Several contexts per process, each on its own port; statistics per peer; a datagram larger than the MTU is an error, never fragmented (the MTU is checked per peer). | Any datagram from a new address creates a peer (no admission, no authentication); IPv4 only; the path MTU is read, not discovered: a path that shrinks later ends that peer's messages with an error. |
 
-`mdp_peer --pattern reqresp --size 4KiB --outstanding N` runs the reference
-case of goal 1 and reports answered requests per second and round-trip percentiles
-([docs/peer.md](docs/peer.md)).
-
 ## What exists
 
 - A C++23 library (`src/mdp/`, public headers in `include/mdp/`, described in
@@ -74,13 +70,6 @@ case of goal 1 and reports answered requests per second and round-trip percentil
   `reassembly_timeout`. The bitmap fits one datagram, which bounds
   `max_message_size`: 7.8, 127.2 or 510.5 MiB for the three block sizes
   ([docs/protocol.md](docs/protocol.md)).
-- `mdp_peer` (`src/peer/`) is the load generator, receiver and verifier,
-  written against the public headers: destinations with weights, message sizes
-  (fixed, list, range, weighted mix), open-loop (deadline schedule) or closed-loop
-  rate, `iops` and `bulk` profiles, uni-, bi-directional and request-response
-  patterns, payload verification (duplicates, missing, damaged), seeded faults,
-  CPU pinning, a drain phase and a JSON/CSV summary with a versioned schema
-  ([docs/peer.md](docs/peer.md)).
 - `examples/` holds an echo server and client written against the public
   headers only.
 
@@ -102,25 +91,30 @@ case of goal 1 and reports answered requests per second and round-trip percentil
 - A peer that starts again on the same address is recognised by its incarnation (start time and process id, announced in every confirmation): the old state is dropped at once, messages still unconfirmed to the old run end as `peer_restarted` (outcome unknown), ids to it continue, and nothing is sent to a peer before it has answered the instance's incarnation ([docs/protocol.md](docs/protocol.md)). A datagram of the old run that is still on its way when the new run is recognised carries no incarnation and is taken as the new run's. If the clock of a restarted peer stepped back so that its new run looks older, its confirmations are dropped (`stale_incarnation`, warned) until the old state is evicted.
 - IPv4 only.
 
-## Build and run
+## Build
 
 Requires Meson, Ninja, a C++23 compiler and these libraries (names are
-Debian's; Arch: `asio spdlog fmt cli11 glaze`):
+Debian's; Arch: `spdlog fmt glaze`):
 
 | Library | Package | Used for |
 | --- | --- | --- |
-| Asio (standalone headers) | `libasio-dev` | sockets |
 | spdlog with fmt | `libspdlog-dev` | logging; part of the public headers (`mdp::config::log`), so programs that use the library need it too |
-| Glaze | `libglaze-dev` | JSON output (statistics, `mdp_peer` summary); needs C++23; not in the public headers |
-| CLI11 | `libcli11-dev` | the `mdp_peer` command line; not in the public headers |
+| Glaze | `libglaze-dev` | JSON output of the statistics; needs C++23; not in the public headers |
 
 ```
 meson setup build
 ninja -C build
-build/src/peer/mdp_peer --expect-sources 1            # receiver: 0.0.0.0, first free port from 9000
-build/src/peer/mdp_peer --dest 9000 --count 100000     # sender to it
-build/src/peer/mdp_peer --help
+meson test -C build --no-suite heavy
+build/examples/echo_server 127.0.0.1 9000 1 &          # receives one message and answers it
+build/examples/echo_client 127.0.0.1 9000 1
 ```
+
+`meson install -C build` installs the library, the public headers (`include/mdp/`)
+and `mdp.pc`, so another project finds it with `pkg-config` or Meson's
+`dependency('mdp')`; as a Meson subproject the same call finds it. The options
+`tests` and `examples` switch those off.
+
+## Use
 
 ```cpp
 #include "mdp/context.h"
@@ -139,12 +133,12 @@ ctx.stop();              // joins; the destructor does the same
 ## Documentation and tests
 
 [docs/README.md](docs/README.md) lists the pages in reading order.
-`./run_tests.sh` is the check that every statement above is held to: build,
-format, no hardcoded size in the library (`tools/check_sizes.py`), unit, property, integration and peer scenario tests, ASan/UBSan and TSan
-builds, the generators of `docs/config-keys.md`, `docs/stats-schema.json` and
-`docs/peer-summary.md`. `meson test -C build --suite heavy` runs the long
-sweeps. `peer.txt` holds the original design notes for the confirmation scheme.
+`meson test -C build` runs the unit, property and integration tests of the
+library, runs the examples and checks the generated documentation
+(`docs/config-keys.md`, `docs/stats-schema.json`, the pictures of
+`docs/architecture/`) against its sources; `--no-suite heavy` leaves out the
+long sweeps.
 
 ## License
 
-See `LICENSE`.
+GNU LGPL version 3: see `LICENSE`.

@@ -1,3 +1,0 @@
-range / median over the 9 repeats: rate N %; rate per MHz N %
-FAIL: the repeats of this point agree within the sweep's 10 % range / median (N %)
-the frequency does not explain the spread of the rate (N % -> N % when divided by it)

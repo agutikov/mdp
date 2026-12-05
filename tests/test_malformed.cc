@@ -3,7 +3,7 @@
 // datagrams that read out of bounds or used stale header bytes in the original
 // receiver (sizes from the wire larger than the datagram, a datagram shorter
 // than a header), and the empty message that called memcpy with a null
-// pointer. Run under AddressSanitizer and UndefinedBehaviorSanitizer by the gate.
+// pointer. Meant to be run under AddressSanitizer and UndefinedBehaviorSanitizer too.
 #include "check.h"
 
 #include "mdp/context.h"

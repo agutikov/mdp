@@ -1,2 +1,0 @@
-on_error: entered (confirmations_overflow)
-on_error: stats_snapshot() inside it returned

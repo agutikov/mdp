@@ -1,2 +1,0 @@
-responder send thread: more than 80 percent of its samples in receiver_window::poll: yes
-rate with delivered_repeats=1 at least 1.3 times the rate with the default: yes

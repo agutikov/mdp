@@ -1,3 +1,0 @@
-UBSan: null pointer passed as argument 1, which is declared to never be null
-reported in: peer_copy_rcvd_data
-zero-size datagram confirmed: yes

@@ -1,6 +1,0 @@
-at least 100 confirmation latencies measured: yes
-median confirmation latency above 0.3 ms: yes
-median confirmation latency at least 2x the plain echo median: yes
-p90 confirmation latency above 0.8 ms (1 ms loop sleep): yes
-sender to a closed port printed ECONNREFUSED/EAGAIN retries: no
-sender to a closed port keeps sending (no back-off or error): yes

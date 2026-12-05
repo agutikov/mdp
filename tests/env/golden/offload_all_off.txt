@@ -1,2 +1,0 @@
-+ ip netns exec mdp-a ethtool -K mdp-a0 gso off tso off gro off
-+ ip netns exec mdp-b ethtool -K mdp-b0 gso off tso off gro off

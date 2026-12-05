@@ -1,4 +1,0 @@
-sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,noise_bound_source,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
-msgsize_bulk_large,size,4MiB,tcp_framed,unoptimized,1.04999823,yes,5,class bulk,0.0277717183,0.0122002234,range_over_median,5,5,orientation only
-msgsize_bulk_large,size,16MiB,tcp_framed,unoptimized,1.04910614,yes,5,class bulk,0.0303911292,0.00465354945,range_over_median,5,5,orientation only
-msgsize_bulk_large,size,64MiB,tcp_framed,unoptimized,1.06773158,no,5,class bulk,0.0264095032,0.0104415794,range_over_median,5,5,orientation only

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Renders the diagrams of the repository and checks the pages that explain them.
 
-  tools/gen_diagrams.py                 render every *.dot and *.puml under docs/ and plans/ to a .svg next to it,
+  tools/gen_diagrams.py                 render every *.dot and *.puml under docs/ to a .svg next to it,
                                         and write docs/architecture/inventory.md
   tools/gen_diagrams.py --check         fail on a stale stamp, a missing rendering, a rendering that is not what the
                                         installed tool makes of its source (same tool version only), a dead file or
@@ -10,13 +10,13 @@
                                         matches the source, and a thread, mutex, condition variable, socket, queue
                                         or map of src/mdp/ that the inventory does not list
   tools/gen_diagrams.py --root DIR      work on another tree (the tests do)
+  tools/gen_diagrams.py --also DIR      also render and check the diagram sources under DIR (may be repeated)
 
 A rendering carries one XML comment before the <svg> element:
 
   <!-- mdp-diagram source=threads.dot sha256=<hash of the source> tool=dot 16.1.1 -->
 
-Structure pictures are Graphviz `dot` files, sequences are PlantUML files (see the decision on diagram tooling in
-plans/decisions/). Layout differs between tool versions, so a rendering is compared with a fresh one only when the
+Structure pictures are Graphviz `dot` files, sequences are PlantUML files. Layout differs between tool versions, so a rendering is compared with a fresh one only when the
 installed tool is the version named in the stamp; the hash of the source is always compared.
 
 Pages are docs/architecture/*.md. A page has a section
@@ -44,7 +44,7 @@ import subprocess
 import sys
 
 DEFAULT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-DIAGRAM_ROOTS = ("docs", "plans")
+DIAGRAM_ROOTS = ("docs",)
 PAGES_DIR = os.path.join("docs", "architecture")
 INVENTORY = os.path.join("tools", "architecture_inventory.txt")
 INVENTORY_PAGE = os.path.join(PAGES_DIR, "inventory.md")
@@ -136,9 +136,9 @@ def render(source_path):
     return svg[:at] + stamp + svg[at:]
 
 
-def diagram_sources(root):
+def diagram_sources(root, also=()):
     found = []
-    for top in DIAGRAM_ROOTS:
+    for top in DIAGRAM_ROOTS + tuple(also):
         for dirpath, dirnames, filenames in os.walk(os.path.join(root, top)):
             dirnames.sort()
             for name in sorted(filenames):
@@ -151,9 +151,9 @@ def svg_of(source):
     return source.rsplit(".", 1)[0] + ".svg"
 
 
-def check_renderings(root):
+def check_renderings(root, also=()):
     errors, notes = [], []
-    for src in diagram_sources(root):
+    for src in diagram_sources(root, also):
         name = rel(root, src)
         svg = svg_of(src)
         if not os.path.exists(svg):
@@ -370,10 +370,12 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--root", default=DEFAULT_ROOT)
+    ap.add_argument("--also", action="append", default=[], metavar="DIR")
     args = ap.parse_args(argv)
     root = os.path.abspath(args.root)
+    also = [os.path.abspath(d) for d in args.also]
     if not args.check:
-        for src in diagram_sources(root):
+        for src in diagram_sources(root, also):
             with open(svg_of(src), "w", encoding="utf-8") as f:
                 f.write(render(src))
             print(f"rendered {rel(root, svg_of(src))}")
@@ -382,7 +384,7 @@ def main(argv):
                 f.write(inventory_page(root))
             print(f"wrote {INVENTORY_PAGE}")
         return 0
-    errors, notes = check_renderings(root)
+    errors, notes = check_renderings(root, also)
     errors += check_pages(root)
     if os.path.exists(os.path.join(root, INVENTORY)):
         errors += check_inventory(root)

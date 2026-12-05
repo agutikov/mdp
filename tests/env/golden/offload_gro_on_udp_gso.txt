@@ -1,1 +1,0 @@
-+ ip netns exec mdp-b ethtool -K mdp-b0 gro on tx-udp-segmentation on

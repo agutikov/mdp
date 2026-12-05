@@ -1,6 +1,0 @@
-(a) AddressSanitizer: global-buffer-overflow READ in peer_copy_rcvd_data
-(a) peer aborted: yes
-(b) AddressSanitizer: global-buffer-overflow READ in peer_consume_confirmations
-(b) peer aborted: yes
-(c) well-formed datagram, id 0x102030405: confirmed: yes
-(c) 1-byte datagram: confirmed as id 0x1020304ff built from the previous header: yes

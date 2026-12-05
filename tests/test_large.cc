@@ -1,7 +1,7 @@
 // Messages larger than one block over loopback, through seeded packet filters
 // (loss, duplication, reordering): every size against every loss rate and the
 // three block sizes; each case is held to the oracle and the payload is
-// verified byte for byte. The gate runs the reduced grid; `--heavy` the full one
+// verified byte for byte. The default is the reduced grid; `--heavy` is the full one
 // (up to 64 MiB). `--case <size> <loss%> <block_size>` runs one case.
 #include "lossy_harness.h"
 
@@ -41,7 +41,7 @@ int main(int argc, char** argv)
         const double losses[] = { 0, 0.01, 0.10, 0.30 };
         for (size_t size : sizes) {
             for (double loss : losses) {
-                // the gate runs the large sizes at the extreme losses only
+                // the reduced grid has the large sizes at the extreme losses only
                 if (!heavy && size >= (1 << 20) && loss != 0 && loss != 0.30) {
                     continue;
                 }

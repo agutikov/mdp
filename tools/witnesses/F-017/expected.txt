@@ -1,5 +1,0 @@
-runs clean: yes
-responder sent responses: yes
-requester cpu_ns_per_msg is the CPU over messages sent plus received: yes
-responder cpu_ns_per_msg is the CPU over messages sent plus received: yes
-responder cpu_ns_per_msg is the CPU over the requests received only: no

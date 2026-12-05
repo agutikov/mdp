@@ -1,3 +1,0 @@
-report written: yes
-every link of report/sections resolves: yes
-every link of report/report.md resolves: yes

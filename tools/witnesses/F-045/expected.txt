@@ -1,2 +1,0 @@
-data datagram of id 7: parse_mdp says data id 0, parse_current says data id 7
-confirmation: parse_mdp says data, parse_current says service

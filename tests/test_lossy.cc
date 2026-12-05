@@ -1,5 +1,5 @@
 // Reliable delivery under seeded loss, duplication and reordering: two contexts
-// over loopback with packet filters. The reduced matrix runs in the gate; the
+// over loopback with packet filters. The reduced matrix runs by default; the
 // full matrix (100k messages per case) is test_lossy_heavy (suite `heavy`).
 #include "lossy_harness.h"
 

@@ -1,3 +1,0 @@
-sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,noise_bound_source,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
-reqresp_size_boundary,size,4KiB,tcp_framed,unoptimized,4.82004769,no,6,class reqresp,0.0601662529,0.0131322299,range_over_median,4,5,orientation only
-reqresp_size_boundary,size,4160B,tcp_framed,unoptimized,4.58534776,no,6,class reqresp,0.0372005085,0.0331593224,range_over_median,5,5,orientation only

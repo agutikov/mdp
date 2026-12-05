@@ -156,7 +156,7 @@ and larger ones are less than 12.5 % above the true value (a recovery time or a 
 nanoseconds, and larger than 8). The five histograms take 20 KiB per peer and as much for the instance, fixed;
 a sample is a few relaxed atomic additions. The window itself stays a state machine: it hands what it learns to
 an observer, and with no observer it tracks nothing. The scripted faults of `mdp::loss_filter` give these
-metrics known values (see [metrics/06-recovery.md](metrics/06-recovery.md)).
+metrics known values (`tests/test_recovery.cc`).
 
 ## Machine-readable output
 
@@ -194,5 +194,4 @@ holds a level and an optional logger.
   `SPDLOG_ACTIVE_LEVEL` to trace for the library; otherwise they are compiled
   out, `trace` behaves as `debug` and `mdp::trace_compiled()` returns false.
 - At `warn`, a peer whose data is dropped as stale (ids at or below its watermark) is reported at the 1st, 16th, 256th ... drop: "dropped N stale datagrams from X": late retransmissions of messages the peer gave up, or a restarted peer whose clock stepped back so that its new run looks older; `stale_dropped` counts every such drop. A peer recognised as a new run is reported once ("started a new run"); confirmations of an older run of a peer are reported at the 1st, 16th, 256th ... drop ("of an older run"). See `include/mdp/context.h`, "Peers".
-- The library never prints anywhere else; `mdp_peer` takes the level from
-  `MDP_LOG_LEVEL` and prints its once-a-second state from a snapshot.
+- The library never prints anywhere else.

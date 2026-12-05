@@ -3,7 +3,7 @@
 // anything is allocated, blocks over a limit are dropped unconfirmed and
 // counted, a flood of incomplete messages stays at the configured bound and the
 // context recovers (the flood expires, a real transfer then completes).
-// Run under the sanitizers by the gate.
+// Meant to be run under the sanitizers too.
 #include "check.h"
 
 #include "blocks.h"

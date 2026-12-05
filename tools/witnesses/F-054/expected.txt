@@ -1,1 +1,0 @@
-quick window 1s, warm-up 0.5s: the original is killed at 3 s, 4 lines printed: kept lines: 2

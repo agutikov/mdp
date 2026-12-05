@@ -1,3 +1,0 @@
-sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,noise_bound_source,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
-reqresp_topology,topology,1:1,tcp_framed,unoptimized,8.4494916,no,6,class reqresp,0.03734356,0.0496105075,range_over_median,4,5,orientation only
-reqresp_topology,topology,N:1,tcp_framed,unoptimized,2.82324055,no,6,class reqresp,0.00793347506,0.0173097225,range_over_median,5,5,orientation only

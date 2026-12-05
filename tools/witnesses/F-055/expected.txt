@@ -1,2 +1,0 @@
-6 CPUs, profile.py run oneway_senders16 --dry-run (no flag): profile: oneway_senders16: only 6 CPUs are available to the runner, the CPU budget is 8
-6 CPUs, profile.py run oneway_senders16 --dry-run --smoke --parallel 4: configuration oneway_senders16: peers_iops, variant unoptimized, peers=16, repeat 1, CPUs LANE

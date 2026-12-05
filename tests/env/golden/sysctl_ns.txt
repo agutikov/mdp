@@ -1,1 +1,0 @@
-+ ip netns exec mdp-a sysctl -w net.core.rmem_max=8388608

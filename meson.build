@@ -1,21 +1,13 @@
 project('mdp', ['c', 'cpp'],
     version: '0.1',
-    license: 'MIT',
+    license: 'LGPL-3.0-or-later',
+    meson_version: '>=0.63',
     default_options: ['cpp_std=c++23', 'buildtype=release'])
 
 
 thread_dep = dependency('threads')
-#boost_po_dep = dependency('boost', modules: ['program_options'])
-#boost_dep = dependency('boost')
 
 cxx = meson.get_compiler('cpp')
-
-assert(cxx.has_header('asio.hpp'), 'Asio required, please install e.g. "apt install libasio-dev"')
-
-#assert(cxx.has_header('google/dense_hash_set'), 'google sparsehash required, please install e.g. "apt install libsparsehash-dev"')
-
-#judy_lib_dep = declare_dependency(link_args: '-lJudy')
-#assert(cxx.has_header('Judy.h'), 'judy array headers required, please install e.g. "apt install libjudy-dev"')
 
 # Logging goes through spdlog (which brings fmt); it is part of the public
 # headers (config::log), so every user of the library needs it too.
@@ -24,12 +16,10 @@ if not spdlog_dep.found()
     error('spdlog required, please install e.g. "apt install libspdlog-dev"')
 endif
 
-# Glaze (JSON) and CLI11 (the mdp_peer command line) are header-only and never
-# appear in the public headers. Glaze needs C++23.
+# Glaze (JSON) is header-only and never appears in the public headers. It needs C++23.
 assert(cxx.has_header('glaze/glaze.hpp'), 'Glaze required, please install e.g. the "glaze" package')
-assert(cxx.has_header('CLI/CLI.hpp'), 'CLI11 required, please install e.g. "apt install libcli11-dev"')
 
-external_deps = [thread_dep, spdlog_dep]#, judy_lib_dep, boost_dep, boost_po_dep]
+external_deps = [thread_dep, spdlog_dep]
 
 inc = include_directories('include')
 
@@ -37,10 +27,10 @@ inc = include_directories('include')
 werror_args = ['-Werror']
 
 # The warning set the sources of src/ (and the headers of include/ they compile) are held to. src_warnings_clean is
-# the part the compiler reports nothing for: the gate builds with it, as errors (-Dsrc_warnings=gate).
-# src_warnings_open is what the gate leaves out: -Dsrc_warnings=review compiles with both parts and without -Werror
-# for src/, for tools/review.py to count. Third-party headers are system headers and stay quiet, except that g++
-# reports -Wnull-dereference inside Asio's after inlining, so with g++ that flag is left out.
+# the part the compiler reports nothing for: -Dsrc_warnings=gate builds with it, as errors.
+# src_warnings_open is what that leaves out: -Dsrc_warnings=review compiles with both parts and without -Werror
+# for src/, so that the findings can be counted. Third-party headers are system headers and stay quiet, except that g++
+# reports -Wnull-dereference inside third-party code after inlining, so with g++ that flag is left out.
 src_warnings_clean = ['-Wall', '-Wextra', '-Wpedantic', '-Wnon-virtual-dtor', '-Woverloaded-virtual',
     '-Wdouble-promotion', '-Wformat=2', '-Wshadow', '-Wconversion', '-Wsign-conversion', '-Wold-style-cast']
 src_warnings_open = []
@@ -63,21 +53,25 @@ if get_option('mdp_trace')
     trace_args = ['-DMDP_TRACE', '-DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_TRACE']
 endif
 
-# Mutations are compiled in only with -Dmutations=true (tests/mutation); each is inside #ifdef MDP_MUTATIONS.
+# Mutations (deliberate defects, for testing test tools) are compiled in only with -Dmutations=true; each is
+# inside #ifdef MDP_MUTATIONS.
 mutation_args = []
 if get_option('mutations')
     mutation_args = ['-DMDP_MUTATIONS']
 endif
 
-# Programs that use the library (mdp_peer, examples) are compiled against a
+# Programs that use the library (the examples) are compiled against a
 # directory that holds nothing but copies of the public headers
 # (build/include/mdp/*.h), to prove that they need nothing else.
 subdir('include/mdp')
 public_inc_args = ['-I' + meson.current_build_dir() / 'include']
 
 subdir('src/mdp')
-subdir('src/peer')
-subdir('tools/bench')
-subdir('examples')
 
-subdir('tests')
+if get_option('examples')
+    subdir('examples')
+endif
+
+if get_option('tests')
+    subdir('tests')
+endif

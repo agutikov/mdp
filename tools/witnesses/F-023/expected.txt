@@ -1,2 +1,0 @@
-first failing check: tests/test_stop.cc:305: CHECK failed: result
-FAIL: stop() returned false in at least one of 6 x 100 runs of the linger case

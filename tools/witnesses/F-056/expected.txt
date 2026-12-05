@@ -1,1 +1,0 @@
-peer drain timeout 30 s; profile job grace 60 s: the job waits for the peer's own timeout

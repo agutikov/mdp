@@ -1,2 +1,0 @@
-one-way: messages sent between 5.5 s and the end of the run: more than 100000
-request/response: messages sent between 5.5 s and the end of the run: fewer than 100

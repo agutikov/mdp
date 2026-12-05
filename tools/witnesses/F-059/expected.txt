@@ -1,1 +1,0 @@
-result: the check of --redo passed on a busy host

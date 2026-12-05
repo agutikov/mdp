@@ -1,6 +1,0 @@
-sweep,parameter,value,variant,reference,ratio,within_noise,noise_bound_percent,noise_bound_source,spread,reference_spread,spread_statistic,repeats,reference_repeats,status
-reqresp_outstanding_mtu9000,outstanding,1,tcp_framed,unoptimized,7.00156323,yes,700,point tcp_framed/1,0.0542291023,0.0405294637,range_over_median,5,4,result
-reqresp_outstanding_mtu9000,outstanding,16,tcp_framed,unoptimized,3.2321192,no,8,class reqresp,0.041525028,0.0499431452,range_over_median,4,5,result
-reqresp_outstanding_mtu9000,outstanding,256,tcp_framed,unoptimized,1.74701548,no,8,class reqresp,0.0393389118,0.0510194263,range_over_median,5,4,result
-reqresp_outstanding_mtu9000,outstanding,1,udp_mmsg,unoptimized,7.52243089,no,8,class reqresp,0.05242588,0.0405294637,range_over_median,5,4,result
-reqresp_outstanding_mtu9000,outstanding,16,udp_mmsg,unoptimized,4.10094344,no,8,class reqresp,0.0270125375,0.0499431452,range_over_median,4,5,result

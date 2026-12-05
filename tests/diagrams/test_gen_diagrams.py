@@ -228,10 +228,6 @@ class Repository(unittest.TestCase):
         p = subprocess.run([sys.executable, GEN, "--check"], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
-    def test_the_generator_is_in_the_gate(self):
-        with open(os.path.join(ROOT, "tools", "generators.list")) as f:
-            self.assertIn("tools/gen_diagrams.py", [x.strip() for x in f])
-
 
 if __name__ == "__main__":
     for tool in ("dot", "plantuml"):

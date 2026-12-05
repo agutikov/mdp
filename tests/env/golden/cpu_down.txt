@@ -1,2 +1,0 @@
-run as root: cpupower frequency-set -g powersave
-run as root: echo balanced | tee /sys/firmware/acpi/platform_profile

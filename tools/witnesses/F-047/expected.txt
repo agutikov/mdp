@@ -1,3 +1,0 @@
-report over the sweeps alone ends with status 0: yes
-report with a profile folder beside them ends with status 0: yes
-a page for the profile folder is written: no

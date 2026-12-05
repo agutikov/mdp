@@ -1,8 +1,0 @@
-captured datagrams: yes
-header length (datagram length - payload size field): 20
-id field stored little-endian (first 8 bytes == pack('<Q', id)): yes
-crc32 field values on the wire: 0xcccccccc
-magic or version byte: none (flags occupy the top byte of the id word; bits seen: 0x00)
-datagram with crc32 = 0x12345678 (not a checksum of anything): accepted and confirmed: yes
-source lines using the id-space limit: 1 (the definition only)
-set_flags: 39: inline void set_flags(uint8_t flags) { flags_and_id |= ((uint64_t)flags) << 56; }

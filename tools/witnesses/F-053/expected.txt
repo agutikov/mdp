@@ -1,2 +1,0 @@
-the owner's rejected run (series 24522752, peak 23883776): accepted
-a peak that is far too low (series 24522752, peak 8388608): the series reads 24522752 bytes resident, the collectors' peak is 8388608

@@ -1,3 +1,0 @@
-4 KiB blocks: sent more than half of the bytes again: yes
-8 KiB blocks: sent more than half of the bytes again: no
-goodput of the 4 KiB point below a tenth of the 8 KiB point: yes

@@ -5,7 +5,3 @@ build
 logs/
 *.log
 __pycache__/
-runs/
-# the committed raw run records the report is checked on (tests/bench/make_report_fixtures.py)
-!/tests/bench/fixtures/runs/
-.claude/worktrees
