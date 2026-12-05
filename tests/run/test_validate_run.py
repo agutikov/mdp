@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "collect"))
 import fields  # noqa: E402
 import gen_run_schema  # noqa: E402
 import validate_run  # noqa: E402
+import verify_run  # noqa: E402
 
 EXAMPLE = os.path.join(ROOT, "tools", "collect", "example")
 
@@ -255,9 +256,32 @@ class Consistency(unittest.TestCase):
             lambda r: r["peers"][0]["summary"].__setitem__("verification_clean", False))))
 
     def test_collectors_agree_on_memory(self):
-        def small_peak(r):
+        def small_peak(r):  # a peak far below the series, by more than the kernel's counting error of any host this suite runs on (next test)
             r["peers"][0]["collectors"]["process"]["rss_peak_bytes"] = 1000
+            r["peers"][0]["verdicts"]["evidence"]["series"][0]["rss_bytes"] += 1 << 30
         self.assertTrue(any("resident" in e for e in damaged(small_peak)))
+
+    def test_memory_readings_may_differ_by_the_kernels_counting_error(self):
+        """The peer reads /proc/self/statm, the collectors VmHWM of /proc/<pid>/status; the kernel's per-CPU counts make the two differ by up to CPUs x batch pages
+        with nothing wrong (a peak 156 pages under the series maximum of a 24 MiB process was refused), a peak further off is still a disagreement."""
+        import unittest.mock
+        self.assertEqual(verify_run.counting_error(32), 32 * 64 * 4096)
+        self.assertEqual(verify_run.counting_error(4), 4 * 32 * 4096)
+        seen = max(x["rss_bytes"] for x in RECORD["peers"][0]["verdicts"]["evidence"]["series"])
+
+        def peak_at(delta):
+            return lambda r: r["peers"][0]["collectors"]["process"].__setitem__("rss_peak_bytes", seen - delta)
+        counting_error = verify_run.counting_error
+
+        def on_host_of(cpus):
+            return unittest.mock.patch.object(verify_run, "counting_error", lambda n=None: counting_error(cpus))
+        with on_host_of(32):
+            self.assertFalse(any("resident" in e for e in damaged(peak_at(156 * 4096))))
+            self.assertFalse(any("resident" in e for e in damaged(peak_at(2727936))))
+        with on_host_of(4):  # the same figures on a host whose counting error is 512 KiB: a disagreement
+            self.assertTrue(any("resident" in e for e in damaged(peak_at(2727936))))
+            self.assertFalse(any("resident" in e for e in damaged(peak_at(counting_error(4) + int(0.01 * seen)))))
+            self.assertTrue(any("resident" in e for e in damaged(peak_at(counting_error(4) + int(0.03 * seen)))))
 
 
 class Documentation(unittest.TestCase):

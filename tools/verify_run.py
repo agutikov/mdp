@@ -32,7 +32,15 @@ import check_stats_output  # noqa: E402  (the schema checker of the statistics t
 
 SCHEMA = os.path.join(ROOT, "docs", "verdict-schema.json")
 CLAIM = ("integrity", "unique_delivery", "loss_accounting", "eventual_completion", "no_library_failure")
-PAGE = 4096  # slack of a resident-memory comparison, bytes
+PAGE = 4096  # bytes
+
+
+def counting_error(cpus=None):
+    """The most two reads of one process's resident size may differ by with nothing wrong, bytes: the kernel keeps the counts per CPU and folds them into the
+    process's total in batches of `max(32, 2 x CPUs)` pages, and /proc/<pid>/statm (the peer's series) and /proc/<pid>/status (the collectors' peak) add them
+    up differently, so each is off by the counts not yet folded: at most CPUs x batch pages. `cpus` is the host's online CPUs (the host that checks the run)."""
+    n = cpus or os.cpu_count() or 1
+    return n * max(32, 2 * n) * PAGE
 
 
 def load_schema():
@@ -110,7 +118,7 @@ def cross_check(doc, s, collectors=None):
     if proc.get("available") and ev["rss_available"] and ev["series"]:
         seen = max(x["rss_bytes"] for x in ev["series"])
         peak = proc["rss_peak_bytes"]
-        if seen > peak * 1.02 + PAGE:
+        if seen > peak * 1.02 + counting_error():
             bad.append("the series reads %d bytes resident, the collectors' peak is %d" % (seen, peak))
     return bad
 
