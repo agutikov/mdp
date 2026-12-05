@@ -35,7 +35,7 @@ production readiness, Ceph integration.
 | P2 | [p2-metrics](p2-metrics/README.md) | Metric definitions, collection, integrity and correctness verification | P1 |
 | P3 | [p3-bench-infra](p3-bench-infra/README.md) | Baseline peers, environment scripts, runner, collectors, reports | P2 |
 | P4 | [p4-baseline](p4-baseline/README.md) | Unoptimized baseline measurements, TCP/UDP comparison | P3 |
-| P4a | [p4a-code-review](p4a-code-review/README.md) | Code review and refactor to the C++ Core Guidelines before any optimization; diagrams of the current architecture (R-26) | P4 |
+| P4a | [p4a-code-review](p4a-code-review/README.md) | Code review and refactor to the C++ Core Guidelines before any optimization; diagrams of the current architecture (R-26). **Closed** | P4 |
 | P5 | [p5-optimizations](p5-optimizations/README.md) | Isolated optimizations, one at a time, re-measured; thread decomposition design and implementation (R-26) | P4a |
 | P6 | [p6-results](p6-results/README.md) | Report, curves, headroom, roadmap for the next milestone | P5 |
 
@@ -119,6 +119,15 @@ From P4 (closed and accepted by the owner, R-34, [p4-baseline/README.md](p4-base
 - The baseline build is the commit of the report's section 2 (local tag `mdp-unoptimized`, R-37); P4a's last commit is the starting build of P5-S1 (O-105).
 - Harness items listed, not decided: the baselines' fan-out and corrected latency (F-038, F-039), the step-down driver, a pairs topology in the planner, a delay flag for `mdp_peer`.
 - Defaults taken in P4: O-099 .. O-121.
+
+From P4a (closed, [p4a-code-review/README.md](p4a-code-review/README.md); state and sweeps in [../STATUS.md](../STATUS.md)):
+
+- The starting build of P5-S1 (O-105) is named in [p5-optimizations/s1-setup.md](p5-optimizations/s1-setup.md). It was compared with the P4 reference in orientation-only takes ([../../results/p4a/compare.md](../../results/p4a/compare.md)); what they leave open, and the commands for a result state, are O-146.
+- Findings that are not fixed: [F-069](findings/F-069-recovery-shorter-than-timeout.md) (O-139) and [F-070](findings/F-070-eviction-callback-after-peer-count.md), with which the TSan step of the gate can fail (`metrics_runs`, check `recovery_time_bounds`; the test `reliable`), as it can on the older [F-023](findings/F-023-stop-sequence-tsan-flaky.md) and [F-035](findings/F-035-stop-sequence-flaky.md) (`stop_sequence`): such a run is run again and named. [F-071](findings/F-071-retransmission-counted-before-sent.md) (O-142) changes what a loss scenario can show: a message can be given up having been sent fewer times than the retry limit says. [F-072](findings/F-072-one-way-memory-step.md): a one-way 1 KiB run failed `bounded_memory` once.
+- **Unverified** (an observation of S4: no witness, not filed): `stop()` and `receive()` called with a timeout near `std::chrono::milliseconds::max()` are not covered by the fix of F-067, which holds configured durations.
+- Parked by the review: CR-109 to CR-118 (behaviour, O-134), the declaration changes of public headers (O-132, O-133), and what [p4a-code-review/review.md](p4a-code-review/review.md) lists under "Open questions".
+- What the checks of the phase do not reach: the gate runs the invariance of the size keys with all of them smallest and all largest only (`tools/invariance/run.py --sizes all` is by name); no invariance or oracle run sends a closing notice.
+- Defaults taken in P4a: O-128 .. O-146.
 
 ## Findings and open questions
 

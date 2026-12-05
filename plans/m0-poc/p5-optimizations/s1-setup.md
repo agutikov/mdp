@@ -11,6 +11,9 @@ keep or revert that is written before any number is seen.
    the build of step 2 gets a tag of its own (`mdp-unoptimized-peer`). The
    runner accepts `variant=optimized` and `opt-<area>-<n>` once the tag `mdp-optimized` / the delta builds exist
    (the sweep-file parser check of P3-S3 stays).
+   **Starting build** (O-105): commit `8f5e0745f9154e15814f23f6b54eb1ca8e83e628`, the final build of P4a. The later commits of that
+   phase change no file the programs are built from, so the phase's last commit (local tag `m0-p4a-closed`) builds the same programs:
+   `git diff --quiet 8f5e0745f9154e15814f23f6b54eb1ca8e83e628 m0-p4a-closed -- include src meson.build meson_options.txt`.
 2. **Harness side first.** Costs in the benchmark peer itself (performance-issues A-3 pending records in a map per
    peer, A-4 timed waits on the closed-loop path) are part of every measurement, so they are removed before any
    library delta and the affected P4 rows are **re-taken on the unoptimized library with the new peer**: that
