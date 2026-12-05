@@ -4,7 +4,6 @@
 
 #include "instance.h"
 
-#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -255,7 +254,6 @@ std::vector<peer_info> context::peers(peer_selection which) const
             r.push_back(i);
         }
     }
-    std::sort(r.begin(), r.end(), [](const peer_info& a, const peer_info& b) { return a.id < b.id; });
     return r;
 }
 

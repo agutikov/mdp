@@ -220,6 +220,7 @@ public:
     {
     }
 
+    // Every peer, in the order of their ids.
     std::vector<std::shared_ptr<mdp_peer>> get_all_peers();
 
     std::shared_ptr<mdp_peer> get_peer_by_id(mdp::peer_id id);

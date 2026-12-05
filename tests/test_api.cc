@@ -100,6 +100,23 @@ static void peers_and_pinning()
     CHECK_EQ(evictions.load(), 0);
 }
 
+// The list of peers and the statistics name them in the order of their ids.
+static void peers_in_id_order()
+{
+    mdp::context c(loopback_config());
+    for (uint16_t port = 40; port > 20; port--) {
+        c.connect(mdp::endpoint(asio::ip::make_address_v4("127.0.0.1"), port));
+    }
+    const auto listed = c.peers(mdp::peer_selection::all);
+    const auto counted = c.stats_snapshot().peers;
+    CHECK_EQ(listed.size(), 20u);
+    CHECK_EQ(counted.size(), 20u);
+    for (size_t i = 1; i < listed.size() && i < counted.size(); i++) {
+        CHECK(listed[i - 1].id < listed[i].id);
+        CHECK(counted[i - 1].id < counted[i].id);
+    }
+}
+
 static void blacklisting()
 {
     mdp::context a(loopback_config());
@@ -377,6 +394,7 @@ static void concurrent_senders()
 int main()
 {
     peers_and_pinning();
+    peers_in_id_order();
     blacklisting();
     addresses_that_are_not_ipv4();
     durations_of_ages();

@@ -608,7 +608,7 @@ stats context::stats_snapshot() const
         MDP_GAUGES(X)
 #undef X
     }
-    std::sort(s.peers.begin(), s.peers.end(), [](const peer_stats& a, const peer_stats& b) { return a.id < b.id; });
+
     s.peer_count = s.peers.size();
     return s;
 }
