@@ -13,14 +13,15 @@ namespace mdp {
 
 struct atomic_counters
 {
-#define X(name, desc) std::atomic<uint64_t> name{ 0 };
+#define X(name, desc)                                                                                                          \
+    std::atomic<uint64_t> name{ 0 }; // NOLINT(bugprone-macro-parentheses): the argument is a name being declared
     MDP_COUNTERS(X)
 #undef X
 
     counters load() const
     {
         counters c;
-#define X(name, desc) c.name = name.load(std::memory_order_relaxed);
+#define X(name, desc) c.name = name.load(std::memory_order_relaxed); // NOLINT(bugprone-macro-parentheses): a member's name
         MDP_COUNTERS(X)
 #undef X
         return c;
@@ -29,14 +30,15 @@ struct atomic_counters
 
 struct atomic_io_counters
 {
-#define X(name, desc) std::atomic<uint64_t> name{ 0 };
+#define X(name, desc)                                                                                                          \
+    std::atomic<uint64_t> name{ 0 }; // NOLINT(bugprone-macro-parentheses): the argument is a name being declared
     MDP_IO_COUNTERS(X)
 #undef X
 
     io_counters load() const
     {
         io_counters c;
-#define X(name, desc) c.name = name.load(std::memory_order_relaxed);
+#define X(name, desc) c.name = name.load(std::memory_order_relaxed); // NOLINT(bugprone-macro-parentheses): a member's name
         MDP_IO_COUNTERS(X)
 #undef X
         return c;

@@ -13,6 +13,7 @@ namespace mdp {
 namespace {
 
 // Cells of one CSV row, in the column order of stats_csv_writer::header().
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): one line per counter of the table
 void csv_counters(std::string& row, const counters* c)
 {
 #define X(name, desc) row += c ? "," + std::to_string(c->name) : ",";
@@ -102,7 +103,7 @@ void stats_csv_writer::write(const stats& s)
     std::string row = prefix + ",instance,,";
     csv_counters(row, &s.counters);
     csv_gauges(row, s.gauges);
-#define X(name, desc) row += ",";
+#define X(name, desc) row += ',';
     MDP_PEER_GAUGES(X)
 #undef X
 #define X(name, desc) row += "," + std::to_string(s.io.name);
@@ -120,7 +121,7 @@ void stats_csv_writer::write(const stats& s)
 #define X(name, desc) row += "," + std::to_string(p.name);
         MDP_PEER_GAUGES(X)
 #undef X
-#define X(name, desc) row += ",";
+#define X(name, desc) row += ',';
         MDP_IO_COUNTERS(X)
         MDP_SOCKET_SIZES(X)
 #undef X
