@@ -1,26 +1,21 @@
 #include "sampler.h"
 #include "units.h"
 
-#include <time.h>
 #include <unistd.h>
 
-#include <cstdio>
+#include <ctime>
+#include <fstream>
 
 namespace peer {
 
 bool read_resident_bytes(uint64_t& bytes)
 {
-    FILE* f = fopen("/proc/self/statm", "r");
-    if (!f) {
+    std::ifstream f("/proc/self/statm");
+    uint64_t size = 0, resident = 0; // pages
+    if (!(f >> size >> resident)) {
         return false;
     }
-    unsigned long long size = 0, resident = 0;
-    int n = fscanf(f, "%llu %llu", &size, &resident);
-    fclose(f);
-    if (n != 2) {
-        return false;
-    }
-    bytes = static_cast<uint64_t>(resident) * static_cast<uint64_t>(sysconf(_SC_PAGESIZE));
+    bytes = resident * static_cast<uint64_t>(sysconf(_SC_PAGESIZE));
     return true;
 }
 
