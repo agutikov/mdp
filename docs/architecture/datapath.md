@@ -20,7 +20,8 @@
   `sendmmsg` gathers header and payload from the slot with two `iovec` entries into the kernel (copy 3).
   Confirmations are encoded straight into the slot.
 - Slots of both directions are allocated when the context is created and reused; the batch size of a call is the
-  slot count (`receiver_state::slots` for receive, `sender_state::datagram_slots` for send), and per round
+  slot count (`receiver_state::slots` for receive, `sender_state::datagram_slots` for send: the keys
+  `receive_slots` and `send_slots`), and per round
   `mdp-send` takes a bounded number of datagrams of confirmations and of data from each peer.
 - Without a packet filter the dashed boxes are not on the path. With one, a delayed datagram is copied into a
   held buffer and a sent datagram is copied once into `sstate.scratch` for the filter to read.

@@ -227,6 +227,14 @@ never what is delivered. With $B$ = `block_size`:
   constructor: $N_{rx} (B + 20 + 96)$ bytes on x86-64 (about 1.1 MiB at the default
   with 1 KiB blocks, 519 MiB at 65536 slots of 8 KiB); a slot is not written before
   a datagram lands in it.
+- `send_slots`: the datagrams the sender thread prepares in one round and hands to
+  `sendmmsg` (in several calls above 1024). Memory, allocated by the constructor:
+  $N_{tx} (B + 20 + 208) + B + 20$ bytes (about 1.2 MiB at the default with 1 KiB
+  blocks, 526 MiB at 65536 slots of 8 KiB). A round serves the confirmations and
+  heartbeats of every peer, then the data of every peer, in the order of the peers'
+  ids, until the slots are used up: with fewer slots than the busy peers need, the
+  later ones wait for as long as the earlier ones have traffic. Datagrams a packet
+  filter delayed take the slots a round left free.
 
 ## Threads
 

@@ -100,6 +100,7 @@ struct ranged_key
 
 constexpr std::array ranged_keys{
     ranged_key{ .name = "receive_slots", .member = &config::receive_slots, .least = 1, .most = most_slots },
+    ranged_key{ .name = "send_slots", .member = &config::send_slots, .least = 1, .most = most_slots },
 };
 
 // Checks a configuration and returns it with the derived defaults filled in.

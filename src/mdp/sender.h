@@ -43,14 +43,14 @@ struct tx_tag
 
 struct sender_state
 {
-    static constexpr size_t datagram_slots = 1024;              // datagrams prepared in one round
     static constexpr size_t closing_datagrams_per_peer = 4;     // closing notices for one peer in one round
     static constexpr size_t entry_datagrams_per_peer = 32;      // datagrams of confirmation entries for one peer in one round
     static constexpr size_t data_datagrams_per_peer = 32;       // data datagrams for one peer in one round
     static constexpr std::chrono::milliseconds idle_sleep{ 1 }; // the wait of a round with nothing to send
     static constexpr std::chrono::milliseconds eviction_period{ 100 }; // between two looks for idle peers
 
-    size_t msg_count = 0; // datagrams prepared in this round: at most datagram_slots
+    const size_t datagram_slots; // datagrams prepared in one round, at most (config::send_slots)
+    size_t msg_count = 0;        // datagrams prepared in this round
     std::vector<struct mmsghdr> messages;
 
     // Payload of a full datagram (block_size).
@@ -100,11 +100,14 @@ struct sender_state
     ~sender_state() = default;
 
     explicit sender_state(const config& cfg) :
-        messages(datagram_slots), payload_max_size(cfg.block_size), scratch(wire::header_size + cfg.block_size),
-        header_store(datagram_slots * wire::header_size), payload_store(datagram_slots * payload_max_size),
-        iovecs(datagram_slots), tags(datagram_slots),
+        datagram_slots(cfg.send_slots), messages(datagram_slots), payload_max_size(cfg.block_size),
+        scratch(wire::header_size + cfg.block_size), header_store(datagram_slots * wire::header_size),
+        payload_store(datagram_slots * payload_max_size), iovecs(datagram_slots), tags(datagram_slots),
         msg_confirms_capacity((payload_max_size / sizeof(uint64_t)) - wire::confirmation_prefix_words)
     {
+        // As large as a batch gets: no round allocates.
+        batch.reserve(datagram_slots);
+        batch_tags.reserve(datagram_slots);
         for (size_t i = 0; i < datagram_slots; i++) {
             messages[i] = {};
             messages[i].msg_hdr.msg_iov = &iovecs[i].header_iovec;

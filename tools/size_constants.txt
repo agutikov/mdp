@@ -121,11 +121,10 @@ test | src/mdp/context.cc | literal 100 in publish_events x1 | the mutation stal
 
 # --- the ends of the ranges of the keys that size things -------------------------------------------------------------
 range | src/mdp/context.cc | const size_t most_slots = 65536 | the most datagram slots of a thread
-range | src/mdp/context.cc | const std::array ranged_keys = (long), numbers 1 | the table of the ranged keys and their lower ends
+range | src/mdp/context.cc | const std::array ranged_keys = (long), numbers 1 1 | the table of the ranged keys and their lower ends
 
 # --- hardcoded tunables ---------------------------------------------------------------------------------------------
 tunable | src/mdp/receiver.h | const size_t receiver_state::max_held = 100000 | received datagrams a packet filter holds back: key max_rx_held_datagrams
-tunable | src/mdp/sender.h | const size_t sender_state::datagram_slots = 1024 | datagrams of one sender round: key send_slots
 tunable | src/mdp/sender.h | const size_t sender_state::closing_datagrams_per_peer = 4 | key max_closing_datagrams_per_peer
 tunable | src/mdp/sender.h | const size_t sender_state::entry_datagrams_per_peer = 32 | key max_confirmation_datagrams_per_peer
 tunable | src/mdp/sender.h | const size_t sender_state::data_datagrams_per_peer = 32 | key max_data_datagrams_per_peer

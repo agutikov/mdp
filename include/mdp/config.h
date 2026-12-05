@@ -241,7 +241,8 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(latency_histograms, flag, "false", applied, "Time the messages: histograms of the time from send() to the first datagram and to the peer's confirmation, and from a message entering the receive queue to receive(), per peer and for the instance (statistics `latency`); about 16 KiB per peer; off: nothing is stamped or stored") \
     X(message_trace_capacity, count, "0", applied, "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated") \
     X(recovery_histograms, flag, "false", applied, "Measure recovery: distributions of the time between a datagram and its retransmission, of the retransmissions per message and per block, of the recovery time of a loss event and of the reorder distance, per peer and for the instance (statistics `recovery`); about 20 KiB per peer; off: nothing is tracked or stored") \
-    X(receive_slots, count, "1024", applied, "Datagrams one recvmmsg() call takes at most; each slot is block_size + 20 bytes and 96 bytes of records, allocated once with the context (about 1.1 MiB at the default with 1K blocks); 1 to 65536")
+    X(receive_slots, count, "1024", applied, "Datagrams one recvmmsg() call takes at most; each slot is block_size + 20 bytes and 96 bytes of records, allocated once with the context (about 1.1 MiB at the default with 1K blocks); 1 to 65536") \
+    X(send_slots, count, "1024", applied, "Datagrams the sender thread prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 1.2 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536")
 // NOLINTEND(cppcoreguidelines-macro-usage)
 
 // clang-format on
@@ -293,6 +294,8 @@ struct config
     // Datagram slots: allocated once with the context, never resized.
     // Datagrams one recvmmsg() call takes at most (1 to 65536).
     size_t receive_slots = 1024;
+    // Datagrams the sender thread prepares in one round at most (1 to 65536).
+    size_t send_slots = 1024;
     // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
     // CPU the receiver and the sender thread are pinned to (sched affinity of

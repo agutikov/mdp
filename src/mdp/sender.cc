@@ -39,7 +39,7 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
                               // cppcheck-suppress passedByValue ; the tag is a small trivially copyable struct
                               tx_tag tag)
 {
-    if (sstate.msg_count >= sender_state::datagram_slots) {
+    if (sstate.msg_count >= sstate.datagram_slots) {
         return nullptr;
     }
 
@@ -187,7 +187,7 @@ void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmat
 {
     sender_state& sstate = inst.sstate;
     const size_t capacity = (sstate.payload_max_size / sizeof(uint64_t)) - 1;
-    for (size_t i = 0; i < sender_state::closing_datagrams_per_peer && sstate.msg_count < sender_state::datagram_slots; i++) {
+    for (size_t i = 0; i < sender_state::closing_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
         std::vector<uint64_t> ids;
         {
             std::scoped_lock lock(peer.mtx);
@@ -252,7 +252,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     // A few datagrams of entries per peer per round, the peer lock taken
     // for one datagram at a time so that the receiver thread is not starved.
     bool any = false;
-    for (size_t i = 0; i < sender_state::entry_datagrams_per_peer && sstate.msg_count < sender_state::datagram_slots; i++) {
+    for (size_t i = 0; i < sender_state::entry_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
         std::vector<receiver_window::entry_out> entries;
         {
             std::scoped_lock lock(peer.mtx);
@@ -267,7 +267,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     if (any) {
         peer.last_heartbeat_sent = now;
         peer.announced_watermark = head.watermark;
-    } else if (sstate.msg_count >= sender_state::datagram_slots) {
+    } else if (sstate.msg_count >= sstate.datagram_slots) {
         if (hello) {
             peer.hello_due.store(true, std::memory_order_relaxed);
         }
@@ -288,10 +288,10 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
 void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_point now)
 {
     sender_state& sstate = inst.sstate;
-    if (sstate.msg_count >= sender_state::datagram_slots) {
+    if (sstate.msg_count >= sstate.datagram_slots) {
         return;
     }
-    const size_t room = sender_state::datagram_slots - sstate.msg_count;
+    const size_t room = sstate.datagram_slots - sstate.msg_count;
     std::vector<mdp_peer::tx_item> items;
     std::vector<sender_window::event> events;
     peer.collect_tx(now, std::min(room, sender_state::data_datagrams_per_peer), inst.cfg.max_enqueued_packets, items, events);
@@ -405,7 +405,7 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
     }
     // Held datagrams that are due take the free slots.
     size_t used = prepared;
-    while (!sstate.held.empty() && sstate.held.begin()->first <= now && used < sender_state::datagram_slots) {
+    while (!sstate.held.empty() && sstate.held.begin()->first <= now && used < sstate.datagram_slots) {
         sstate.released.push_back(std::move(sstate.held.begin()->second));
         sstate.held.erase(sstate.held.begin());
         const auto& h = sstate.released.back();

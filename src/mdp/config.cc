@@ -297,6 +297,7 @@ std::span<const key_entry> keys()
         MDP_KEY(size, message_trace_capacity),
         MDP_KEY(flag, recovery_histograms),
         MDP_KEY(size, receive_slots),
+        MDP_KEY(size, send_slots),
     });
     return table;
 }
