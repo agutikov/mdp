@@ -23,7 +23,7 @@ struct mdp_peer;
 struct tx_tag
 {
     pkt_class cls = pkt_class::data;
-    mdp_peer* peer = nullptr;
+    mdp_peer* peer = nullptr; // the datagram's peer: never null in a prepared datagram
     uint32_t retransmitted_entries = 0;
     bool retransmission = false; // a data datagram sent again
     bool block = false;          // a block of a message larger than one datagram
@@ -34,7 +34,6 @@ struct sender_state
 
     int messages_capacity = 1024;
     int msg_count = 0;
-    int msg_sent = 0;
     std::vector<struct mmsghdr> messages;
 
     // Payload of a full datagram (block_size).

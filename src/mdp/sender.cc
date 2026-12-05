@@ -436,13 +436,13 @@ static void sender_send_messages(mdp::context::impl& inst, std::chrono::steady_c
     }
 
     const int count = static_cast<int>(sstate.batch.size());
-    sstate.msg_sent = 0;
+    int msg_sent = 0;
     // Send packets
-    while (sstate.msg_sent < count) {
+    while (msg_sent < count) {
         if (inst.stopping()) {
             return;
         }
-        int r = sendmmsg(inst.sock.native_handle(), sstate.batch.data() + sstate.msg_sent, count - sstate.msg_sent, 0);
+        int r = sendmmsg(inst.sock.native_handle(), sstate.batch.data() + msg_sent, count - msg_sent, 0);
         if (r <= 0) {
             int err = errno;
             SPDLOG_LOGGER_DEBUG(inst.log, "[sender] sendmmsg(): r={}, errno={} ({})", r, err, strerror(err));
@@ -454,8 +454,8 @@ static void sender_send_messages(mdp::context::impl& inst, std::chrono::steady_c
                 // The datagram at the head of the batch is larger than the path MTU (the path
                 // changed after the check at connect(), or the check could not tell): it is not
                 // sent and nothing is fragmented. This peer ends, the others go on.
-                sender_refuse_datagram(inst, sstate.batch_tags[sstate.msg_sent], now);
-                sstate.msg_sent++;
+                sender_refuse_datagram(inst, sstate.batch_tags[msg_sent], now);
+                msg_sent++;
                 continue;
             }
             // stop() shuts the socket down to wake the receiver: a send that races it fails with EPIPE; that is not a failure.
@@ -469,41 +469,31 @@ static void sender_send_messages(mdp::context::impl& inst, std::chrono::steady_c
         }
         add(inst.io_ctrs.sendmmsg_calls);
         add(inst.io_ctrs.sendmmsg_datagrams, r);
-        SPDLOG_LOGGER_TRACE(inst.log, "[sender] sendmmsg() sent {} of {}", r, count - sstate.msg_sent);
+        SPDLOG_LOGGER_TRACE(inst.log, "[sender] sendmmsg() sent {} of {}", r, count - msg_sent);
 
         // Count the sent datagrams by class, for the instance and for the peer
-        for (int i = sstate.msg_sent; i < sstate.msg_sent + r; i++) {
-            struct mmsghdr* msg = &sstate.batch[i];
+        for (int i = msg_sent; i < msg_sent + r; i++) {
+            const struct mmsghdr* msg = &sstate.batch[i];
             const tx_tag& tag = sstate.batch_tags[i];
             count_tx(inst.ctrs, tag.cls, msg->msg_len);
-            if (tag.peer) {
-                count_tx(tag.peer->ctrs, tag.cls, msg->msg_len);
-            }
+            count_tx(tag.peer->ctrs, tag.cls, msg->msg_len);
             if (tag.retransmission) {
                 add(inst.ctrs.retransmissions_data);
-                if (tag.peer) {
-                    add(tag.peer->ctrs.retransmissions_data);
-                }
+                add(tag.peer->ctrs.retransmissions_data);
             }
             if (tag.block) {
                 add(inst.ctrs.blocks_sent);
                 add(inst.ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
-                if (tag.peer) {
-                    add(tag.peer->ctrs.blocks_sent);
-                    add(tag.peer->ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
-                }
+                add(tag.peer->ctrs.blocks_sent);
+                add(tag.peer->ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
             }
             if (tag.retransmitted_entries) {
                 add(inst.ctrs.retransmissions_confirmation, tag.retransmitted_entries);
-                if (tag.peer) {
-                    add(tag.peer->ctrs.retransmissions_confirmation, tag.retransmitted_entries);
-                }
+                add(tag.peer->ctrs.retransmissions_confirmation, tag.retransmitted_entries);
             }
-            msg->msg_hdr.msg_flags = 0;
-            msg->msg_len = 0;
         }
 
-        sstate.msg_sent += r;
+        msg_sent += r;
     }
 }
 
