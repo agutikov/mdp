@@ -147,6 +147,14 @@ struct record
     uint64_t size = 0;
 };
 
+// What the streams of the verifier add up to.
+struct stream_counts
+{
+    uint64_t missing = 0;
+    uint64_t ended = 0; // load streams that announced their end (without verification: sources that did)
+    uint64_t sources = 0;
+};
+
 struct response_job
 {
     mdp::peer_id peer = 0;
@@ -166,9 +174,25 @@ public:
 private:
     // setup
     void setup();
+    void derive_pace(bool bulk);
+    void configure_library(bool sender);
+    void derive_answer_sizes();
+    void install_faults();
+    void connect_destinations();
+    void open_series();
+    void announce_start() const;
     void start_threads();
+    // the phases of a run
+    void await_load_end();
+    void drain();
+    void stop_library_and_threads();
     // threads
     void generate();
+    std::optional<int64_t> await_due(int64_t t0, int64_t now, int64_t n, double interval_ns) const;
+    bool await_room(int64_t t0);
+    destination_state& next_destination(double total_weight);
+    bool send_load(destination_state& d, size_t size, int64_t intended, mdp::buffer& scratch);
+    void announce_end(mdp::buffer& scratch);
     void receive_loop();
     void event_loop();
     // handling
@@ -195,6 +219,18 @@ private:
     // end
     void finish();
     summary build_summary(const mdp::stats& st, std::vector<source_row>& rows, verdict_document& verdicts);
+    stream_counts describe_streams(const verifier_totals& vt, std::vector<source_row>& rows) const;
+    void describe_run(summary& s) const;
+    void count_messages(summary& s, const verifier_totals& vt, const stream_counts& n) const;
+    bool measure_rates(summary& s);
+    void measure_costs(summary& s) const;
+    void measure_recovery(summary& s, const mdp::stats& st) const;
+    run_evidence gather_evidence(const summary& s, const mdp::stats& st, const verifier_totals& vt, uint64_t missing_messages);
+    bool write_documents(const summary& s,
+                         const std::vector<source_row>& rows,
+                         const verdict_document& verdicts,
+                         const mdp::stats& st) const;
+    void print_summary(const summary& s, const verdict_document& verdicts) const;
 
     options opt_;
     std::shared_ptr<spdlog::logger> log_;
@@ -291,44 +327,9 @@ void runner::fail(const std::string& why)
     failed_ = true;
 }
 
-void runner::setup()
+// How fast the load goes: the rate, or the bound on what is in flight.
+void runner::derive_pace(bool bulk)
 {
-    log_ = std::make_shared<spdlog::logger>("mdp_peer", std::make_shared<spdlog::sinks::stderr_color_sink_mt>());
-    log_->set_level(spdlog::level::info);
-    if (!opt_.log_level.empty()) {
-        log_->set_level(mdp::parse_log_level(opt_.log_level));
-    }
-
-    bool bulk = opt_.profile == "bulk";
-    const char* default_size = bulk ? "1MiB" : "64";
-    sizes_ = size_spec::parse(opt_.size_text.empty() ? default_size : opt_.size_text);
-    if (sizes_.min() < payload::header_size) {
-        throw std::invalid_argument("--size: a message carries a " + std::to_string(payload::header_size) +
-                                    "-byte test header, so the smallest size is " + std::to_string(payload::header_size));
-    }
-    verify_ = opt_.verify;
-    const int64_t default_interval_ns = bulk ? bulk_stats_interval_ns : iops_stats_interval_ns;
-    stats_interval_ns_ = (opt_.stats_interval_ns != 0) ? opt_.stats_interval_ns : default_interval_ns;
-
-    if (opt_.pat == pattern::bi && opt_.dests.empty()) {
-        throw std::invalid_argument("--pattern bi needs --dest (both peers send)");
-    }
-    bool sender = !opt_.dests.empty();
-    have_count_ = opt_.count.has_value();
-    count_ = opt_.count.value_or(0);
-    have_duration_ = opt_.duration_ns.has_value();
-    duration_ns_ = opt_.duration_ns.value_or(0);
-    if (sender && !have_count_ && !have_duration_) {
-        have_duration_ = true;
-        duration_ns_ = default_duration_ns;
-    }
-    warmup_ns_ = opt_.warmup_ns;
-    if (warmup_ns_ > 0 && (!have_duration_ || warmup_ns_ >= duration_ns_) && sender) {
-        log_->warn("--warmup {}s is ignored: it needs a --duration that is longer",
-                   static_cast<double>(warmup_ns_) / ns_per_s_d);
-        warmup_ns_ = 0;
-    }
-
     rate_spec rate = rate_spec::parse(opt_.rate_text.empty() ? "max" : opt_.rate_text);
     std::optional<rate_spec> ref;
     if (!opt_.reference_text.empty()) {
@@ -344,8 +345,11 @@ void runner::setup()
     } else {
         outstanding_ = iops_outstanding;
     }
+}
 
-    // Library configuration: --config, then the flags.
+// The configuration of the library: --config, then the flags; the sizes of the load must fit it.
+void runner::configure_library(bool sender)
+{
     std::string text = opt_.config_text;
     std::ranges::replace(text, ',', ';');
     cfg_ = mdp::config::from_string(text);
@@ -384,20 +388,32 @@ void runner::setup()
                                     std::to_string(cfg_.block_size) + " carries at most " +
                                     std::to_string(mdp::max_message_size_for(cfg_.block_size)) + ")");
     }
-    if (!opt_.answer_size_text.empty()) {
-        answer_sizes_ = size_spec::parse(opt_.answer_size_text);
-        answer_rng_.seed(opt_.seed ^ answer_seed_salt);
-        if (answer_sizes_->min() < payload::header_size) {
-            throw std::invalid_argument("--answer-size: a message carries a " + std::to_string(payload::header_size) +
-                                        "-byte test header, so the smallest size is " + std::to_string(payload::header_size));
-        }
-        if (answer_sizes_->max() > message_limit) {
-            throw std::invalid_argument("--answer-size has messages of " + std::to_string(answer_sizes_->max()) +
-                                        " bytes, above max_message_size " + std::to_string(message_limit) + " (block size " +
-                                        std::to_string(cfg_.block_size) + " carries at most " +
-                                        std::to_string(mdp::max_message_size_for(cfg_.block_size)) + ")");
-        }
+}
+
+// --answer-size, held to what the configured library carries.
+void runner::derive_answer_sizes()
+{
+    if (opt_.answer_size_text.empty()) {
+        return;
     }
+    const size_t message_limit = cfg_.message_size_limit();
+    answer_sizes_ = size_spec::parse(opt_.answer_size_text);
+    answer_rng_.seed(opt_.seed ^ answer_seed_salt);
+    if (answer_sizes_->min() < payload::header_size) {
+        throw std::invalid_argument("--answer-size: a message carries a " + std::to_string(payload::header_size) +
+                                    "-byte test header, so the smallest size is " + std::to_string(payload::header_size));
+    }
+    if (answer_sizes_->max() > message_limit) {
+        throw std::invalid_argument("--answer-size has messages of " + std::to_string(answer_sizes_->max()) +
+                                    " bytes, above max_message_size " + std::to_string(message_limit) + " (block size " +
+                                    std::to_string(cfg_.block_size) + " carries at most " +
+                                    std::to_string(mdp::max_message_size_for(cfg_.block_size)) + ")");
+    }
+}
+
+// The packet filter the fault flags ask for.
+void runner::install_faults()
+{
     if (opt_.drop_rate > 0 || opt_.dup_rate > 0 || opt_.reorder_rate > 0 || opt_.corrupt_rate > 0 || !opt_.script.empty() ||
         opt_.outage_ns > 0) {
         mdp::loss_filter_config fc;
@@ -412,6 +428,50 @@ void runner::setup()
         filter_ = std::make_unique<mdp::loss_filter>(fc);
         cfg_.filter = filter_->hook();
     }
+}
+
+void runner::setup()
+{
+    log_ = std::make_shared<spdlog::logger>("mdp_peer", std::make_shared<spdlog::sinks::stderr_color_sink_mt>());
+    log_->set_level(spdlog::level::info);
+    if (!opt_.log_level.empty()) {
+        log_->set_level(mdp::parse_log_level(opt_.log_level));
+    }
+
+    bool bulk = opt_.profile == "bulk";
+    const char* default_size = bulk ? "1MiB" : "64";
+    sizes_ = size_spec::parse(opt_.size_text.empty() ? default_size : opt_.size_text);
+    if (sizes_.min() < payload::header_size) {
+        throw std::invalid_argument("--size: a message carries a " + std::to_string(payload::header_size) +
+                                    "-byte test header, so the smallest size is " + std::to_string(payload::header_size));
+    }
+    verify_ = opt_.verify;
+    const int64_t default_interval_ns = bulk ? bulk_stats_interval_ns : iops_stats_interval_ns;
+    stats_interval_ns_ = (opt_.stats_interval_ns != 0) ? opt_.stats_interval_ns : default_interval_ns;
+
+    if (opt_.pat == pattern::bi && opt_.dests.empty()) {
+        throw std::invalid_argument("--pattern bi needs --dest (both peers send)");
+    }
+    bool sender = !opt_.dests.empty();
+    have_count_ = opt_.count.has_value();
+    count_ = opt_.count.value_or(0);
+    have_duration_ = opt_.duration_ns.has_value();
+    duration_ns_ = opt_.duration_ns.value_or(0);
+    if (sender && !have_count_ && !have_duration_) {
+        have_duration_ = true;
+        duration_ns_ = default_duration_ns;
+    }
+    warmup_ns_ = opt_.warmup_ns;
+    if (warmup_ns_ > 0 && (!have_duration_ || warmup_ns_ >= duration_ns_) && sender) {
+        log_->warn("--warmup {}s is ignored: it needs a --duration that is longer",
+                   static_cast<double>(warmup_ns_) / ns_per_s_d);
+        warmup_ns_ = 0;
+    }
+
+    derive_pace(bulk);
+    configure_library(sender);
+    derive_answer_sizes();
+    install_faults();
     cfg_.on_error = [this](const mdp::error& e) { fail("library stopped: " + e.message); };
     cfg_.on_peer_restarted = [this](mdp::peer_id peer, const mdp::endpoint&) { verifier_.forget_peer(peer); };
 }
@@ -663,6 +723,117 @@ bool runner::send_one(mdp::peer_id peer,
     }
 }
 
+// When message number `n` of the load is due (0 in a closed loop), after the wait for it in an open loop; nothing when
+// the generation has run its time.
+std::optional<int64_t> runner::await_due(int64_t t0, int64_t now, int64_t n, double interval_ns) const
+{
+    if (rate_msgs_ > 0) {
+        const int64_t intended = t0 + static_cast<int64_t>(static_cast<double>(n) * interval_ns);
+        if (have_duration_ && intended - t0 >= duration_ns_) {
+            return std::nullopt;
+        }
+        // Wait for the deadline of this message: a sleep until the deadline, never one per message.
+        while ((now = now_ns()) < intended && !stop_gen_ && !failed_) {
+            int64_t gap = intended - now;
+            if (gap > shortest_sleep_ns) {
+                std::this_thread::sleep_for(std::chrono::nanoseconds(gap - sleep_margin_ns));
+            } else {
+                std::this_thread::yield();
+            }
+        }
+        return intended;
+    }
+    if (have_duration_ && now - t0 >= duration_ns_) {
+        return std::nullopt;
+    }
+    return 0;
+}
+
+// Under a bound on what is in flight, waits for room; false when there is none yet.
+bool runner::await_room(int64_t t0)
+{
+    if (outstanding_ <= 0 || inflight_ < outstanding_) {
+        return true;
+    }
+    std::unique_lock<std::mutex> lock(inflight_m_);
+    while (inflight_ >= outstanding_ && !stop_gen_ && !failed_) {
+        inflight_cv_.wait_for(lock, std::chrono::milliseconds(1));
+        if (have_duration_ && now_ns() - t0 >= duration_ns_ && rate_msgs_ <= 0) {
+            break;
+        }
+    }
+    return inflight_ < outstanding_;
+}
+
+// The destination of the next message: smooth weighted round robin, deterministic.
+destination_state& runner::next_destination(double total_weight)
+{
+    size_t pick = 0;
+    for (size_t i = 0; i < dests_.size(); i++) {
+        dests_[i].credit += dests_[i].weight;
+        if (dests_[i].credit > dests_[pick].credit) {
+            pick = i;
+        }
+    }
+    dests_[pick].credit -= total_weight;
+    return dests_[pick];
+}
+
+// One message of the load, due at `intended` (0 in a closed loop), to `d`; false when it was not sent.
+bool runner::send_load(destination_state& d, size_t size, int64_t intended, mdp::buffer& scratch)
+{
+    const bool open = rate_msgs_ > 0;
+    const bool request = opt_.pat == pattern::reqresp;
+    payload::header h;
+    h.k = request ? payload::kind::request : payload::kind::data;
+    h.seq = d.seq + 1;
+    inflight_++;
+    if (request) {
+        std::scoped_lock lock(tm_);
+        req_open_.emplace(std::make_pair(d.peer, h.seq), intended);
+    }
+    if (open) {
+        int64_t lag = now_ns() - intended;
+        if (lag > late_send_ns) {
+            late_sends_++;
+        }
+        uint64_t prev = lag_max_ns_.load();
+        while (std::cmp_greater(lag, prev) && !lag_max_ns_.compare_exchange_weak(prev, static_cast<uint64_t>(lag))) {
+        }
+    }
+    if (!send_one(d.peer, h, size, scratch, true, intended)) {
+        inflight_--;
+        if (request) {
+            std::scoped_lock lock(tm_);
+            req_open_.erase({ d.peer, h.seq });
+        }
+        return false;
+    }
+    d.seq++;
+    tx_msgs_++;
+    tx_bytes_ += size;
+    if (request) {
+        requests_sent_++;
+    }
+    return true;
+}
+
+// Tells every destination where the stream ended.
+void runner::announce_end(mdp::buffer& scratch)
+{
+    for (const auto& d : dests_) {
+        if (failed_) {
+            break;
+        }
+        payload::header h;
+        h.k = payload::kind::eos;
+        h.ref_seq = d.seq;
+        if (send_one(d.peer, h, payload::header_size, scratch, false)) {
+            eos_sent_++;
+        }
+    }
+}
+
 void runner::generate()
 {
     name_this_thread("peer-gen");
@@ -670,9 +841,7 @@ void runner::generate()
     mdp::buffer scratch(sizes_.max());
     const double total_weight =
         std::ranges::fold_left(dests_, 0.0, [](double sum, const destination_state& d) { return sum + d.weight; });
-    const bool open = rate_msgs_ > 0;
-    const double interval_ns = open ? ns_per_s_d / rate_msgs_ : 0;
-    const bool request = opt_.pat == pattern::reqresp;
+    const double interval_ns = rate_msgs_ > 0 ? ns_per_s_d / rate_msgs_ : 0;
 
     int64_t t0 = now_ns();
     gen_start_ns_ = t0;
@@ -687,101 +856,29 @@ void runner::generate()
         if (have_count_ && n >= count_) {
             break;
         }
-        int64_t intended = 0;
-        if (open) {
-            intended = t0 + static_cast<int64_t>(static_cast<double>(n) * interval_ns);
-            if (have_duration_ && intended - t0 >= duration_ns_) {
-                break;
-            }
-            // Wait for the deadline of this message: a sleep until the deadline, never one per message.
-            while ((now = now_ns()) < intended && !stop_gen_ && !failed_) {
-                int64_t gap = intended - now;
-                if (gap > shortest_sleep_ns) {
-                    std::this_thread::sleep_for(std::chrono::nanoseconds(gap - sleep_margin_ns));
-                } else {
-                    std::this_thread::yield();
-                }
-            }
-        } else if (have_duration_ && now - t0 >= duration_ns_) {
+        const std::optional<int64_t> intended = await_due(t0, now, n, interval_ns);
+        if (!intended) {
             break;
         }
-        if (outstanding_ > 0 && inflight_ >= outstanding_) {
-            std::unique_lock<std::mutex> lock(inflight_m_);
-            while (inflight_ >= outstanding_ && !stop_gen_ && !failed_) {
-                inflight_cv_.wait_for(lock, std::chrono::milliseconds(1));
-                if (have_duration_ && now_ns() - t0 >= duration_ns_ && !open) {
-                    break;
-                }
-            }
-            if (inflight_ >= outstanding_) {
-                continue;
-            }
+        if (!await_room(t0)) {
+            continue;
         }
         if (stop_gen_ || failed_) {
             break;
         }
-        // The destination: smooth weighted round robin, deterministic.
-        size_t pick = 0;
-        for (size_t i = 0; i < dests_.size(); i++) {
-            dests_[i].credit += dests_[i].weight;
-            if (dests_[i].credit > dests_[pick].credit) {
-                pick = i;
-            }
-        }
-        dests_[pick].credit -= total_weight;
-        auto& d = dests_[pick];
+        destination_state& d = next_destination(total_weight);
         auto size = static_cast<size_t>(sizes_.sample(rng));
-
-        payload::header h;
-        h.k = request ? payload::kind::request : payload::kind::data;
-        h.seq = d.seq + 1;
-        inflight_++;
-        if (request) {
-            std::scoped_lock lock(tm_);
-            req_open_.emplace(std::make_pair(d.peer, h.seq), open ? intended : 0);
-        }
-        if (open) {
-            int64_t lag = now_ns() - intended;
-            if (lag > late_send_ns) {
-                late_sends_++;
-            }
-            uint64_t prev = lag_max_ns_.load();
-            while (std::cmp_greater(lag, prev) && !lag_max_ns_.compare_exchange_weak(prev, static_cast<uint64_t>(lag))) {
-            }
-        }
-        if (!send_one(d.peer, h, size, scratch, true, open ? intended : 0)) {
-            inflight_--;
-            if (request) {
-                std::scoped_lock lock(tm_);
-                req_open_.erase({ d.peer, h.seq });
-            }
+        if (!send_load(d, size, *intended, scratch)) {
             break;
         }
-        d.seq++;
         n++;
-        tx_msgs_++;
-        tx_bytes_ += size;
-        if (request) {
-            requests_sent_++;
-        }
         sample_series(false);
     }
     gen_end_ns_ = now_ns();
     if (n > 0 && have_duration_ && (!have_count_ || n < count_)) {
         w1_ = take_snapshot(); // the window ends with the generation
     }
-    // Announce the end of the stream to every destination.
-    for (const auto& d : dests_) {
-        if (failed_) {
-            break;
-        }
-        payload::header h;
-        h.k = payload::kind::eos;
-        h.ref_seq = d.seq;
-        if (send_one(d.peer, h, payload::header_size, scratch, false)) {
-            eos_sent_++;
-        }
-    }
+    announce_end(scratch);
     gen_done_ = true;
 }
 
@@ -919,17 +1016,15 @@ void runner::start_threads()
     }
 }
 
-summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& rows, verdict_document& verdicts)
+// The sources the verifier saw, one row each into `rows`.
+stream_counts runner::describe_streams(const verifier_totals& vt, std::vector<source_row>& rows) const
 {
-    summary s;
-    auto vt = verifier_.totals();
     auto streams = verifier_.streams();
-    uint64_t missing = 0;
-    uint64_t ended = 0;
+    stream_counts n;
     std::set<uint32_t> sources;
     for (const auto& [k, ss] : streams) {
-        missing += ss.missing();
-        ended += (ss.eos && k.cls == 0) ? 1 : 0;
+        n.missing += ss.missing();
+        n.ended += (ss.eos && k.cls == 0) ? 1 : 0;
         sources.insert(k.src);
         source_row r;
         r.src = k.src;
@@ -944,9 +1039,15 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
         rows.push_back(r);
     }
     if (!verify_) {
-        ended = vt.eos_sources;
+        n.ended = vt.eos_sources;
     }
+    n.sources = sources.size();
+    return n;
+}
 
+// What the run was asked to do, and how long its parts took.
+void runner::describe_run(summary& s) const
+{
     s.schema = MDP_PEER_SUMMARY_SCHEMA_VERSION;
     s.tool = "mdp_peer";
     s.profile = opt_.profile;
@@ -981,7 +1082,10 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.run_s = t_run;
     s.generation_s = gen_end_ns_ > 0 ? static_cast<double>(gen_end_ns_ - gen_start_ns_) / ns_per_s_d : t_run;
     s.drain_s = gen_end_ns_ > 0 ? static_cast<double>(drain_end_ns_ - gen_end_ns_) / ns_per_s_d : 0;
+}
 
+void runner::count_messages(summary& s, const verifier_totals& vt, const stream_counts& n) const
+{
     s.tx_messages = tx_msgs_;
     s.tx_payload_bytes = tx_bytes_;
     s.tx_confirmed = tx_conf_;
@@ -1006,13 +1110,15 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.rx_mismatch_checksum = vt.mismatch_crc;
     s.rx_mismatch_other = vt.mismatch_other;
     s.rx_duplicates = vt.duplicates;
-    s.rx_missing = missing;
-    s.rx_sources = sources.size();
-    s.rx_sources_ended = ended;
+    s.rx_missing = n.missing;
+    s.rx_sources = n.sources;
+    s.rx_sources_ended = n.ended;
     s.delivered_digest = hex64(vt.digest);
+}
 
-    bool expected_met = opt_.expect_sources == 0 || verifier_.complete(static_cast<uint64_t>(opt_.expect_sources));
-
+// The window of the rates and what was moved in it; true when the rates are counted from what was received.
+bool runner::measure_rates(summary& s)
+{
     // The window of the rates.
     snap a = w0_taken_ ? w0_ : start_snap_;
     snap b = w1_;
@@ -1061,7 +1167,12 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.primary_metric = bulk ? "payload_gbytes_per_s" : "messages_per_s";
     s.primary_value = bulk ? s.payload_gbytes_per_s : s.msgs_per_s;
     s.primary_unit = bulk ? "GB/s" : "msg/s";
+    return from_rx;
+}
 
+// CPU time of the process and its threads, and the application's latencies.
+void runner::measure_costs(summary& s) const
+{
     auto cpu = process_cpu_now();
     s.cpu_user_s = static_cast<double>(cpu.user_ns) / ns_per_s_d;
     s.cpu_system_s = static_cast<double>(cpu.system_ns) / ns_per_s_d;
@@ -1097,7 +1208,11 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     FILL(rtt_hist_, rtt);
     FILL(rtt_intended_hist_, rtt_intended);
 #undef FILL
+}
 
+// What recovering from loss cost, and how the drain ended.
+void runner::measure_recovery(summary& s, const mdp::stats& st) const
+{
     // The library's own counters, taken where it decides to send, before this peer's fault filter.
     if (st.counters.tx_decided_bytes > 0) {
         s.retransmitted_bytes_share = static_cast<double>(st.counters.tx_decided_retransmission_bytes) /
@@ -1116,21 +1231,27 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.reassembly_bytes_peak = reassembly_peak_;
 
     s.drain_completed = drain_completed_ && library_quiet_;
+}
 
-    // The verdicts: the exit status, the failure text and the label of the rates are all derived from them.
+// What the verdicts are a function of.
+run_evidence runner::gather_evidence(const summary& s,
+                                     const mdp::stats& st,
+                                     const verifier_totals& vt,
+                                     uint64_t missing_messages)
+{
     run_evidence ev;
     ev.role = s.role;
     ev.verify = verify_;
     ev.receives_load = s.role != "sender";
     ev.completion_defined = !dests_.empty() || opt_.expect_sources > 0;
     ev.expect_sources = static_cast<uint64_t>(std::max(0, opt_.expect_sources));
-    ev.expected_sources_met = expected_met;
+    ev.expected_sources_met = opt_.expect_sources == 0 || verifier_.complete(static_cast<uint64_t>(opt_.expect_sources));
     ev.rx_messages = rx_messages_;
     ev.rx_verified = vt.ok;
     ev.rx_mismatches = vt.mismatches;
     ev.rx_duplicates = vt.duplicates;
     ev.rx_control = vt.eos_sources;
-    ev.rx_missing = missing;
+    ev.rx_missing = missing_messages;
     ev.app_sent = app_sent_;
     ev.app_confirmed = app_confirmed_;
     ev.app_timed_out = tx_timed_out_;
@@ -1179,7 +1300,22 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
         ev.rss_available = series_.rss_available();
         ev.series = series_.samples();
     }
-    verdicts = evaluate(ev);
+    return ev;
+}
+
+summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& rows, verdict_document& verdicts)
+{
+    summary s;
+    auto vt = verifier_.totals();
+    const stream_counts n = describe_streams(vt, rows);
+    describe_run(s);
+    count_messages(s, vt, n);
+    const bool from_rx = measure_rates(s);
+    measure_costs(s);
+    measure_recovery(s, st);
+
+    // The verdicts: the exit status, the failure text and the label of the rates are all derived from them.
+    verdicts = evaluate(gather_evidence(s, st, vt, n.missing));
     s.failure = failure_text(verdicts);
     s.exit_status = static_cast<uint64_t>(exit_status_of(verdicts));
     s.verification_clean = verify_ && verdicts.verdicts.integrity.status != "fail" &&
@@ -1227,15 +1363,8 @@ void runner::bind_context()
                              std::to_string(last) + " (see --port-base, --port-tries or give --listen a port)");
 }
 
-int runner::run()
+void runner::connect_destinations()
 {
-    setup();
-    (void)std::signal(SIGINT, on_signal); // fails only for a number that is no signal
-    (void)std::signal(SIGTERM, on_signal);
-
-    bind_context();
-    ctx_->start();
-    id_ = opt_.id ? *opt_.id : ctx_->local_endpoint().port();
     for (const auto& d : opt_.dests) {
         destination_state ds;
         ds.name = d.host + ":" + d.port;
@@ -1243,9 +1372,11 @@ int runner::run()
         ds.weight = d.weight;
         dests_.push_back(ds);
     }
-    if (!opt_.cpu_app.empty()) {
-        pin_this_thread(opt_.cpu_app);
-    }
+}
+
+// Throws when the time series cannot be written.
+void runner::open_series()
+{
     if (!opt_.csv_path.empty()) {
         csv_.open(opt_.csv_path);
         if (!csv_) {
@@ -1253,6 +1384,10 @@ int runner::run()
         }
         csv_writer_ = std::make_unique<mdp::stats_csv_writer>(csv_);
     }
+}
+
+void runner::announce_start() const
+{
     if (!opt_.quiet) {
         const char* loop = rate_msgs_ > 0 ? "open loop" : "closed loop";
         say(stdout,
@@ -1265,10 +1400,10 @@ int runner::run()
             verify_ ? "" : ", verification off");
         (void)std::fflush(stdout); // a failed write is let go, see say.h
     }
+}
 
-    run_start_ns_ = now_ns();
-    start_threads();
-
+void runner::await_load_end()
+{
     // Generation phase: until the generator ends (sender), or until the time is
     // up, the expected sources are complete or the user interrupts (receiver).
     const int64_t listen_end = have_duration_ ? run_start_ns_ + duration_ns_ : 0;
@@ -1295,7 +1430,10 @@ int runner::run()
     if (gen_end_ns_ == 0) {
         gen_end_ns_ = now_ns();
     }
+}
 
+void runner::drain()
+{
     // Drain: nothing pending, every announced stream complete.
     int64_t drain_deadline = now_ns() + opt_.drain_timeout_ns;
     drain_completed_ = false;
@@ -1320,14 +1458,10 @@ int runner::run()
     if (const auto e = ctx_->last_error()) {
         fail("library stopped: " + e->message);
     }
-    if (drain_completed_) {
-        finish();
-    }
-    drain_end_ns_ = now_ns();
-    threads_at_end_ = thread_cpu_now();
-    drain_stats_ = ctx_->stats_snapshot();
-    tick(now_ns(), true);
+}
 
+void runner::stop_library_and_threads()
+{
     // Stop the library with its sequence while the application threads still take what it holds: what the library
     // confirmed reaches receive(), what the peers refused reaches poll_events(); then the threads end.
     library_quiet_ = ctx_->stop(stop_budget, stop_budget);
@@ -1338,17 +1472,15 @@ int runner::run()
     if (const auto e = ctx_->last_error(); e && !failed_) {
         fail("library stopped: " + e->message);
     }
-    mdp::stats st = ctx_->stats_snapshot();
-    bool written = true; // every file of the results the command line named
-    if (csv_writer_) {
-        csv_writer_->write(st);
-        csv_.close();
-        written = report_written(csv_, opt_.csv_path);
-    }
+}
 
-    std::vector<source_row> rows;
-    verdict_document verdicts;
-    summary s = build_summary(st, rows, verdicts);
+// Every result file the command line named; false when one of them did not get its text.
+bool runner::write_documents(const summary& s,
+                             const std::vector<source_row>& rows,
+                             const verdict_document& verdicts,
+                             const mdp::stats& st) const
+{
+    bool written = true;
     if (!opt_.verdicts_path.empty()) {
         written = write_results(opt_.verdicts_path, write_verdicts(verdicts) + "\n") && written;
     }
@@ -1358,6 +1490,11 @@ int runner::run()
     if (!opt_.summary_csv_path.empty()) {
         written = write_results(opt_.summary_csv_path, summary_csv_header() + "\n" + summary_csv_row(s) + "\n") && written;
     }
+    return written;
+}
+
+void runner::print_summary(const summary& s, const verdict_document& verdicts) const
+{
     if (!opt_.quiet) {
         say(stdout,
             "\nsummary: profile {}, pattern {}, {}, drain {}\n",
@@ -1394,6 +1531,51 @@ int runner::run()
         }
         (void)std::fflush(stdout); // a failed write is let go, see say.h
     }
+}
+
+int runner::run()
+{
+    setup();
+    (void)std::signal(SIGINT, on_signal); // fails only for a number that is no signal
+    (void)std::signal(SIGTERM, on_signal);
+
+    bind_context();
+    ctx_->start();
+    id_ = opt_.id ? *opt_.id : ctx_->local_endpoint().port();
+    connect_destinations();
+    if (!opt_.cpu_app.empty()) {
+        pin_this_thread(opt_.cpu_app);
+    }
+    open_series();
+    announce_start();
+
+    run_start_ns_ = now_ns();
+    start_threads();
+
+    await_load_end();
+    drain();
+    if (drain_completed_) {
+        finish();
+    }
+    drain_end_ns_ = now_ns();
+    threads_at_end_ = thread_cpu_now();
+    drain_stats_ = ctx_->stats_snapshot();
+    tick(now_ns(), true);
+
+    stop_library_and_threads();
+    mdp::stats st = ctx_->stats_snapshot();
+    bool written = true; // every file of the results the command line named
+    if (csv_writer_) {
+        csv_writer_->write(st);
+        csv_.close();
+        written = report_written(csv_, opt_.csv_path);
+    }
+
+    std::vector<source_row> rows;
+    verdict_document verdicts;
+    summary s = build_summary(st, rows, verdicts);
+    written = write_documents(s, rows, verdicts, st) && written;
+    print_summary(s, verdicts);
     if (!s.failure.empty() && opt_.quiet) {
         say(stderr, "mdp_peer: {}\n", s.failure);
     }
