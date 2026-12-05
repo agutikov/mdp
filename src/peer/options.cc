@@ -7,6 +7,7 @@
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <cmath>
@@ -463,10 +464,16 @@ struct raw_args
 // The keys of the library configuration, as --help lists them.
 std::string config_key_names()
 {
-    std::string names;
-#define X(name, kind, def, status, desc) names += std::string(names.empty() ? "" : ", ") + #name;
-    MDP_CONFIG_KEYS(X)
+#define X(name, kind, def, status, desc) #name,
+    constexpr std::array keys{ MDP_CONFIG_KEYS(X) };
 #undef X
+    std::string names;
+    for (const char* key : keys) {
+        if (!names.empty()) {
+            names += ", ";
+        }
+        names += key;
+    }
     return names;
 }
 

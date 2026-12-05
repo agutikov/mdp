@@ -108,32 +108,40 @@ struct ranged_key
 constexpr std::array ranged_keys{
     ranged_key{ .name = "receive_slots", .member = &config::receive_slots, .least = 1, .most = most_slots },
     ranged_key{ .name = "send_slots", .member = &config::send_slots, .least = 1, .most = most_slots },
-    ranged_key{ .name = "max_data_datagrams_per_peer",
-                .member = &config::max_data_datagrams_per_peer,
-                .least = 1,
-                .most = most_datagrams_per_peer },
-    ranged_key{ .name = "max_confirmation_datagrams_per_peer",
-                .member = &config::max_confirmation_datagrams_per_peer,
-                .least = 1,
-                .most = most_datagrams_per_peer },
-    ranged_key{ .name = "max_closing_datagrams_per_peer",
-                .member = &config::max_closing_datagrams_per_peer,
-                .least = 1,
-                .most = most_datagrams_per_peer },
-    ranged_key{ .name = "max_rx_held_datagrams",
-                .member = &config::max_rx_held_datagrams,
-                .least = 1,
-                .most = most_held_datagrams },
+    ranged_key{
+        .name = "max_data_datagrams_per_peer",
+        .member = &config::max_data_datagrams_per_peer,
+        .least = 1,
+        .most = most_datagrams_per_peer,
+    },
+    ranged_key{
+        .name = "max_confirmation_datagrams_per_peer",
+        .member = &config::max_confirmation_datagrams_per_peer,
+        .least = 1,
+        .most = most_datagrams_per_peer,
+    },
+    ranged_key{
+        .name = "max_closing_datagrams_per_peer",
+        .member = &config::max_closing_datagrams_per_peer,
+        .least = 1,
+        .most = most_datagrams_per_peer,
+    },
+    ranged_key{
+        .name = "max_rx_held_datagrams",
+        .member = &config::max_rx_held_datagrams,
+        .least = 1,
+        .most = most_held_datagrams,
+    },
 };
 
 // Checks a configuration and returns it with the derived defaults filled in.
 config validated(config c)
 {
-    for (const auto& key : ranged_keys) {
-        if (c.*key.member < key.least || c.*key.member > key.most) {
-            throw std::invalid_argument("mdp::config::" + std::string(key.name) + ": must be " + std::to_string(key.least) +
-                                        " to " + std::to_string(key.most));
-        }
+    const auto* const refused = std::ranges::find_if(
+        ranged_keys, [&c](const ranged_key& key) { return c.*key.member < key.least || c.*key.member > key.most; });
+    if (refused != ranged_keys.end()) {
+        throw std::invalid_argument("mdp::config::" + std::string(refused->name) + ": must be " +
+                                    std::to_string(refused->least) + " to " + std::to_string(refused->most));
     }
     if (c.max_backoff_doublings > most_backoff_doublings) {
         throw std::invalid_argument("mdp::config::max_backoff_doublings: must be 0 to " +
