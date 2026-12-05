@@ -2,6 +2,7 @@
 
 #include "cpu.h"
 #include "payload.h"
+#include "say.h"
 #include "series.h"
 #include "state_printer.h"
 #include "summary.h"
@@ -97,7 +98,7 @@ bool report_written(const std::ofstream& f, const std::string& path)
     if (f) {
         return true;
     }
-    fprintf(stderr, "mdp_peer: cannot write %s\n", path.c_str());
+    say(stderr, "mdp_peer: cannot write {}\n", path);
     return false;
 }
 
@@ -1239,13 +1240,14 @@ int runner::run()
         csv_writer_ = std::make_unique<mdp::stats_csv_writer>(csv_);
     }
     if (!opt_.quiet) {
-        printf("mdp_peer %s listening on %s, profile %s, %s, size %s%s\n",
-               pattern_name(opt_.pat),
-               mdp::to_string(ctx_->local_endpoint()).c_str(),
-               opt_.profile.c_str(),
-               dests_.empty() ? "receive only" : (rate_msgs_ > 0 ? "open loop" : "closed loop"),
-               sizes_.text().c_str(),
-               verify_ ? "" : ", verification off");
+        say(stdout,
+            "mdp_peer {} listening on {}, profile {}, {}, size {}{}\n",
+            pattern_name(opt_.pat),
+            mdp::to_string(ctx_->local_endpoint()),
+            opt_.profile,
+            dests_.empty() ? "receive only" : (rate_msgs_ > 0 ? "open loop" : "closed loop"),
+            sizes_.text(),
+            verify_ ? "" : ", verification off");
         fflush(stdout);
     }
 
@@ -1342,40 +1344,43 @@ int runner::run()
         written = write_results(opt_.summary_csv_path, summary_csv_header() + "\n" + summary_csv_row(s) + "\n") && written;
     }
     if (!opt_.quiet) {
-        printf("\nsummary: profile %s, pattern %s, %s, drain %s\n",
-               s.profile.c_str(),
-               s.pattern.c_str(),
-               s.mode.c_str(),
-               s.drain_completed ? "completed" : "NOT completed");
-        printf("  primary: %s = %.6g %s (%s, counted from %s)\n",
-               s.primary_metric.c_str(),
-               s.primary_value,
-               s.primary_unit.c_str(),
-               s.primary_label.c_str(),
-               s.rate_source.c_str());
-        printf("  also:    %.6g msg/s, %.6g GB/s, %.6g Gbit/s over %.3f s\n",
-               s.msgs_per_s,
-               s.payload_gbytes_per_s,
-               s.payload_gbit_per_s,
-               s.window_s);
-        printf("  sent %llu (confirmed %llu, timed out %llu)  received %llu verified %llu  mismatches %llu duplicates %llu "
-               "missing %llu\n",
-               static_cast<unsigned long long>(s.tx_messages),
-               static_cast<unsigned long long>(s.tx_confirmed),
-               static_cast<unsigned long long>(s.tx_timed_out),
-               static_cast<unsigned long long>(s.rx_messages),
-               static_cast<unsigned long long>(s.rx_verified),
-               static_cast<unsigned long long>(s.rx_mismatches),
-               static_cast<unsigned long long>(s.rx_duplicates),
-               static_cast<unsigned long long>(s.rx_missing));
-        printf("  verdicts: %s\n", verdict_line(verdicts).c_str());
+        say(stdout,
+            "\nsummary: profile {}, pattern {}, {}, drain {}\n",
+            s.profile,
+            s.pattern,
+            s.mode,
+            s.drain_completed ? "completed" : "NOT completed");
+        say(stdout,
+            "  primary: {} = {:.6g} {} ({}, counted from {})\n",
+            s.primary_metric,
+            s.primary_value,
+            s.primary_unit,
+            s.primary_label,
+            s.rate_source);
+        say(stdout,
+            "  also:    {:.6g} msg/s, {:.6g} GB/s, {:.6g} Gbit/s over {:.3f} s\n",
+            s.msgs_per_s,
+            s.payload_gbytes_per_s,
+            s.payload_gbit_per_s,
+            s.window_s);
+        say(stdout,
+            "  sent {} (confirmed {}, timed out {})  received {} verified {}  mismatches {} duplicates {} missing {}\n",
+            s.tx_messages,
+            s.tx_confirmed,
+            s.tx_timed_out,
+            s.rx_messages,
+            s.rx_verified,
+            s.rx_mismatches,
+            s.rx_duplicates,
+            s.rx_missing);
+        say(stdout, "  verdicts: {}\n", verdict_line(verdicts));
         if (!s.failure.empty()) {
-            printf("  FAILED: %s\n", s.failure.c_str());
+            say(stdout, "  FAILED: {}\n", s.failure);
         }
         fflush(stdout);
     }
     if (!s.failure.empty() && opt_.quiet) {
-        fprintf(stderr, "mdp_peer: %s\n", s.failure.c_str());
+        say(stderr, "mdp_peer: {}\n", s.failure);
     }
     // Results that are lost are an error of the setup, whatever the verdicts say.
     return written ? static_cast<int>(s.exit_status) : 2;
@@ -1386,18 +1391,18 @@ int evaluate_file(const std::string& path)
 {
     std::ifstream f(path);
     if (!f) {
-        fprintf(stderr, "mdp_peer: cannot read %s\n", path.c_str());
+        say(stderr, "mdp_peer: cannot read {}\n", path);
         return 2;
     }
     std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     run_evidence ev;
     std::string error;
     if (!read_evidence(text, ev, error)) {
-        fprintf(stderr, "mdp_peer: %s: %s\n", path.c_str(), error.c_str());
+        say(stderr, "mdp_peer: {}: {}\n", path, error);
         return 2;
     }
     verdict_document d = evaluate(ev);
-    printf("%s\n", write_verdicts(d).c_str());
+    say(stdout, "{}\n", write_verdicts(d));
     return exit_status_of(d) != 0 || !d.eligible ? 1 : 0;
 }
 
@@ -1412,10 +1417,10 @@ int run(const options& opt)
         runner r(opt);
         return r.run();
     } catch (const std::invalid_argument& e) {
-        fprintf(stderr, "mdp_peer: %s\n", e.what());
+        say(stderr, "mdp_peer: {}\n", e.what());
         return 2;
     } catch (const std::exception& e) {
-        fprintf(stderr, "mdp_peer: %s\n", e.what());
+        say(stderr, "mdp_peer: {}\n", e.what());
         return 2;
     }
 }

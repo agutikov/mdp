@@ -4,8 +4,10 @@
 // packet rates since the previous call, then one line per peer.
 
 #include "mdp/stats.h"
+#include "say.h"
 #include "units.h"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 
@@ -20,9 +22,9 @@ public:
         print_rate("rcvd", s.counters.rx_packets, s.counters.rx_bytes, last_[1], ";  ");
         print_rate("data", s.counters.rx_data_packets, s.counters.rx_data_bytes, last_[2], "\n");
         for (const auto& p : s.peers) {
-            printf("peer %lu %s: ccmid=%lu pccmid=%lu\n", p.id, p.address.c_str(), p.ccmid, p.pccmid);
+            say(stdout, "peer {} {}: ccmid={} pccmid={}\n", p.id, p.address, p.ccmid, p.pccmid);
         }
-        printf("\n");
+        say(stdout, "\n");
     }
 
 private:
@@ -34,21 +36,22 @@ private:
 
     static void print_rate(const char* title, uint64_t pps, uint64_t bps, last& prev, const char* tail)
     {
-        double delta_pps = pps - prev.pps;
-        double delta_bps = bps - prev.bps;
+        const auto delta_pps = static_cast<double>(pps - prev.pps);
+        const auto delta_bps = static_cast<double>(bps - prev.bps);
         prev.pps = pps;
         prev.bps = bps;
 
-        printf("%s: %7.6fM pps %7.3fMiB/s, %8lu %7.3fGiB%s",
-               title,
-               delta_pps / kilo / kilo,
-               delta_bps / kibi / kibi,
-               pps,
-               bps / kibi / kibi / kibi,
-               tail);
+        say(stdout,
+            "{}: {:7.6f}M pps {:7.3f}MiB/s, {:8} {:7.3f}GiB{}",
+            title,
+            delta_pps / kilo / kilo,
+            delta_bps / kibi / kibi,
+            pps,
+            static_cast<double>(bps) / kibi / kibi / kibi,
+            tail);
     }
 
-    last last_[3];
+    std::array<last, 3> last_{}; // sent, received, data received
 };
 
 } // namespace peer

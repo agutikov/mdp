@@ -1,5 +1,6 @@
 #include "options.h"
 #include "runner.h"
+#include "say.h"
 
 #include <cstdio>
 #include <stdexcept>
@@ -10,12 +11,12 @@ int main(int argc, char* argv[])
     try {
         peer::options opt = peer::parse_options(argc, argv, help);
         if (help) {
-            fputs(peer::usage().c_str(), stdout);
+            peer::say(stdout, "{}", peer::usage());
             return 0;
         }
         return peer::run(opt);
     } catch (const std::exception& e) {
-        fprintf(stderr, "mdp_peer: %s\n(see --help)\n", e.what());
+        peer::say(stderr, "mdp_peer: {}\n(see --help)\n", e.what());
         return 2;
     }
 }
