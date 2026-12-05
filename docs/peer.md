@@ -140,7 +140,9 @@ a mismatch, a duplicate or missing message, a message given up by the library (i
 outcome would be unknown) or a count that does not add up, a drain that did not
 complete or an expected source that did not end, memory that grew without bound,
 a library failure, a clock that stepped. It is 1 otherwise (the summary's `failure` gives the
-details of the failed verdicts), 2 for a usage or setup error. A verdict that could not be
+details of the failed verdicts), 2 for a usage or setup error, also when a file of the
+results (`--json`, `--verdicts`, `--summary-csv`, `--csv`) cannot be opened or written:
+it is named on standard error. A verdict that could not be
 judged (verification off, a series too short for a fit) is not a failure: it is reported as
 unavailable and the run is not eligible for goodput claims.
 

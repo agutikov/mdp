@@ -59,6 +59,24 @@ const char* pattern_name(pattern p)
     return p == pattern::uni ? "uni" : p == pattern::bi ? "bi" : "reqresp";
 }
 
+// False, with `path` named on standard error, when something did not get from the closed stream into its file.
+bool report_written(const std::ofstream& f, const std::string& path)
+{
+    if (f) {
+        return true;
+    }
+    fprintf(stderr, "mdp_peer: cannot write %s\n", path.c_str());
+    return false;
+}
+
+bool write_results(const std::string& path, const std::string& text)
+{
+    std::ofstream f(path);
+    f << text;
+    f.close(); // also fails for a file that was never opened
+    return report_written(f, path);
+}
+
 // What the counters said at one moment.
 struct snap
 {
@@ -1272,25 +1290,24 @@ int runner::run()
         fail("library stopped: " + ctx_->last_error()->message);
     }
     mdp::stats st = ctx_->stats_snapshot();
+    bool written = true; // every file of the results the command line named
     if (csv_writer_) {
         csv_writer_->write(st);
         csv_.close();
+        written = report_written(csv_, opt_.csv_path);
     }
 
     std::vector<source_row> rows;
     verdict_document verdicts;
     summary s = build_summary(st, rows, verdicts);
     if (!opt_.verdicts_path.empty()) {
-        std::ofstream f(opt_.verdicts_path);
-        f << write_verdicts(verdicts) << "\n";
+        written = write_results(opt_.verdicts_path, write_verdicts(verdicts) + "\n") && written;
     }
     if (!opt_.json_path.empty()) {
-        std::ofstream f(opt_.json_path);
-        f << summary_to_json(s, rows, mdp::stats_to_json(st)) << "\n";
+        written = write_results(opt_.json_path, summary_to_json(s, rows, mdp::stats_to_json(st)) + "\n") && written;
     }
     if (!opt_.summary_csv_path.empty()) {
-        std::ofstream f(opt_.summary_csv_path);
-        f << summary_csv_header() << "\n" << summary_csv_row(s) << "\n";
+        written = write_results(opt_.summary_csv_path, summary_csv_header() + "\n" + summary_csv_row(s) + "\n") && written;
     }
     if (!opt_.quiet) {
         printf("\nsummary: profile %s, pattern %s, %s, drain %s\n",
@@ -1328,7 +1345,8 @@ int runner::run()
     if (!s.failure.empty() && opt_.quiet) {
         fprintf(stderr, "mdp_peer: %s\n", s.failure.c_str());
     }
-    return static_cast<int>(s.exit_status);
+    // Results that are lost are an error of the setup, whatever the verdicts say.
+    return written ? static_cast<int>(s.exit_status) : 2;
 }
 
 } // namespace

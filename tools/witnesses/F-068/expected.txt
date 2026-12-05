@@ -1,4 +1,4 @@
---json into a directory that does not exist: exit status 0, file written: no, output: none
---verdicts into a directory that does not exist: exit status 0, file written: no, output: none
---summary-csv into a directory that does not exist: exit status 0, file written: no, output: none
+--json into a directory that does not exist: exit status 2, file written: no, output: mdp_peer: cannot write TMP/no-such-directory/out
+--verdicts into a directory that does not exist: exit status 2, file written: no, output: mdp_peer: cannot write TMP/no-such-directory/out
+--summary-csv into a directory that does not exist: exit status 2, file written: no, output: mdp_peer: cannot write TMP/no-such-directory/out
 --csv into a directory that does not exist: exit status 2, file written: no, output: mdp_peer: cannot write TMP/no-such-directory/out

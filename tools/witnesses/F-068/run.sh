@@ -2,6 +2,7 @@
 # F-068 witness (against the current tree): mdp_peer cannot write the files of --json, --verdicts and --summary-csv
 # (their directory does not exist), says nothing and exits 0; the same for --csv is refused with status 2. PEER names the
 # mdp_peer (default build/src/peer/mdp_peer, which must be built); takes about 4 s.
+# Fixed: expected.txt records the behaviour with the fix.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 peer=${PEER:-$root/build/src/peer/mdp_peer}

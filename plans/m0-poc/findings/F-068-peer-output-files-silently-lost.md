@@ -1,7 +1,7 @@
 # F-068 — `mdp_peer` cannot write `--json`, `--verdicts` or `--summary-csv`, says nothing and exits 0
 
-**Kind:** bug (test peer: the run's results are lost and the run reports success). **Status:** confirmed (`tools/witnesses/F-068`),
-open: filed by P4a-S3 (the review), not fixed there.
+**Kind:** bug (test peer: the run's results are lost and the run reports success). **Status:** confirmed (`tools/witnesses/F-068`), filed by P4a-S3, fixed in P4a-S4, regression
+([regressions.md](regressions.md)); the expected output of the witness records the fixed behaviour.
 
 **Reproduction** (after `ninja -C build`):
 
@@ -20,3 +20,7 @@ missing file; a person or a script that trusts the status does not.
 
 **What a fix has to keep.** The status of a run whose files are written; a file that cannot be written is named on standard error
 and the status is not 0. Whether the paths are also opened before the run (as `--csv`) decides when the error is seen.
+
+**Fix (P4a-S4).** The four files are checked after they are closed (`--csv` also before the run, as before): a file that was not opened or not
+written to the end is named on standard error and the exit status is 2. The error of the three is seen when the run ends: they are
+not created before it.

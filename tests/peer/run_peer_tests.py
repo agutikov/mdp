@@ -763,6 +763,13 @@ def command_line():
     refused(["--config", "max_packet_size=1472"], "removed key")
     p = subprocess.run([PEER, "--help"], capture_output=True, text=True, timeout=30)
     check(p.returncode == 0 and "--profile" in p.stdout, "--help")
+    # a file of the results that cannot be opened, or written: named on standard error, exit status 2
+    for flag in ("--json", "--verdicts", "--summary-csv", "--csv"):
+        for path in (os.path.join(WORK, "no-such-directory", "out"), "/dev/full"):
+            p = subprocess.run([PEER, "--listen", LOCAL + ":0", "--duration", "200ms", "--quiet", "--log-level", "error", flag, path],
+                               capture_output=True, text=True, timeout=60)
+            check(p.returncode == 2 and "cannot write " + path in p.stderr,
+                  "unwritable %s %s: exit %s %r" % (flag, path, p.returncode, p.stderr[-200:]))
 
 
 def run_records(scenario_name):
