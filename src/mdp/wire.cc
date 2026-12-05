@@ -176,6 +176,8 @@ uint32_t update_arm(uint32_t crc, std::span<const std::byte> data)
 
 using update_fn = uint32_t (*)(uint32_t, std::span<const std::byte>);
 
+// The choice is read from the processor's feature flags on every call (a load
+// and a test): the library keeps no state of its own for it.
 update_fn choose_update()
 {
 #if defined(MDP_CRC32C_X86)
@@ -188,23 +190,16 @@ update_fn choose_update()
     return update_software;
 }
 
-// The choice is read from the processor's feature flags on every call (a load
-// and a test): the library keeps no state of its own for it.
-update_fn update_best()
-{
-    return choose_update();
-}
-
 } // namespace
 
 bool crc32c_hardware()
 {
-    return update_best() != update_software;
+    return choose_update() != update_software;
 }
 
 uint32_t crc32c(std::span<const std::byte> a, std::span<const std::byte> b)
 {
-    update_fn f = update_best();
+    update_fn f = choose_update();
     return ~f(f(0xFFFFFFFFu, a), b);
 }
 

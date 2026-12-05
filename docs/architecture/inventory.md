@@ -50,7 +50,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 
 | Name | Declared in | What it is | Picture |
 | --- | --- | --- | --- |
-| `storage` | `src/mdp/receiver.h` | receive slots: one buffer of MAX_MSG slots; mdp-recv only | [instance.dot](instance.svg) |
+| `storage` | `src/mdp/receiver.h` | receive slots: one buffer of rstate.slots slots; mdp-recv only | [instance.dot](instance.svg) |
 | `messages` | `src/mdp/receiver.h` | mmsghdr per receive slot, the recvmmsg argument | [instance.dot](instance.svg) |
 | `iovecs` | `src/mdp/receiver.h` | iovec per receive slot | [instance.dot](instance.svg) |
 | `addrs` | `src/mdp/receiver.h` | source address per receive slot | [instance.dot](instance.svg) |

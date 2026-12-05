@@ -142,7 +142,8 @@ struct verdict_set
 
 struct verdict_document
 {
-    uint64_t verdict_schema = MDP_VERDICT_SCHEMA_VERSION;
+    uint64_t verdict_schema =
+        MDP_VERDICT_SCHEMA_VERSION; // unused-symbol-ok: written into the verdict document by Glaze reflection
     bool eligible = false;
     std::vector<std::string> failed;      // names of the verdicts that failed
     std::vector<std::string> unavailable; // names of the verdicts that could not be judged

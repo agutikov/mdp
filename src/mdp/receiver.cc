@@ -494,7 +494,7 @@ static void handle_rcvd_msgs(mdp::context::impl& inst, int rcvd_count)
 static void receiver_thread_task(mdp::context::impl& inst)
 {
     /* Blocking recv. */
-    int r = recvmmsg(inst.sock.native_handle(), &inst.rstate.messages[0], MAX_MSG, MSG_WAITFORONE, NULL);
+    int r = recvmmsg(inst.sock.native_handle(), &inst.rstate.messages[0], receiver_state::slots, MSG_WAITFORONE, NULL);
     // After stop() the socket is shut down: recvmmsg() then returns an empty
     // datagram (or 0); neither is traffic.
     if (inst.stopping()) {

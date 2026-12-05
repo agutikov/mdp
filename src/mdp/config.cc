@@ -174,7 +174,6 @@ bool parse_flag(const std::string& key, const std::string& text)
         return false;
     }
     bad(key, text, "expected true or false");
-    return false;
 }
 
 #define FLAG_KEY(field)                                                                                                        \

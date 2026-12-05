@@ -8,7 +8,6 @@
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
-#include "protocol.h"
 #include "receiver_window.h"
 #include "sender_window.h"
 #include "stat_counters.h"
@@ -127,9 +126,6 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     // Blocks of our message `id` that is pending as blocks (0: none): the bitmap size of its entry.
     uint64_t block_count(mdp::msg_id id);
     mdp::sender_window::actions on_block_entry(const mdp::wire::entry_view& e, mdp::time_point now);
-
-    // Watermark to announce to the peer.
-    uint64_t announce_watermark();
 
     mdp::message_status state_of(mdp::msg_id id);
     std::vector<mdp::message_info> states();

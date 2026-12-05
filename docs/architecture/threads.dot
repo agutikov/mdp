@@ -15,7 +15,7 @@ digraph threads {
       label="thread mdp-recv   receiver_thread (receiver_thread_loop)\nsteps 1-3 repeat while not stopping(); pinned to config::receiver_cpu when set";
       style="rounded,filled"; fillcolor="#e6f0fb"; color="#3366aa"; fontsize=10;
       r_held [label="1  release_held (only when rstate.held is not empty)\l    datagrams a packet filter delayed and that are due\l"];
-      r_wait [label="2  receiver_thread_task: recvmmsg(sock, rstate.messages)\l    BLOCKS until at least one datagram (MSG_WAITFORONE),\l    takes what is queued, up to MAX_MSG slots\l    with a packet filter: a short SO_RCVTIMEO\l", fillcolor="#fff4d6"];
+      r_wait [label="2  receiver_thread_task: recvmmsg(sock, rstate.messages)\l    BLOCKS until at least one datagram (MSG_WAITFORONE),\l    takes what is queued, up to rstate.slots slots\l    with a packet filter: a short SO_RCVTIMEO\l", fillcolor="#fff4d6"];
       r_each [label="3  handle_rcvd_msgs: for each datagram\l    filter_rx (if configured) then handle_datagram:\l    parse, peer_for, handle_data_msg / handle_block_msg /\l    handle_confirm_msg / handle_closing_msg\l"];
       r_held -> r_wait -> r_each;
     }
@@ -49,7 +49,7 @@ digraph threads {
   cb [label="callbacks run on the thread that notices:\lon_peer_restarted: mdp-recv (reset_peer: the caller)\lon_peer_evicted: mdp-send\lon_error (fail): either library thread\lthe packet filter: rx on mdp-recv, tx on mdp-send\l", shape=note, fillcolor="#ffffff"];
 
   {rank=same; r_held; s_evict;}
-  udp -> r_wait [label="recvmmsg: 1 call takes\n1 .. MAX_MSG datagrams", color="#aa5500", fontcolor="#aa5500"];
+  udp -> r_wait [label="recvmmsg: 1 call takes\n1 .. rstate.slots datagrams", color="#aa5500", fontcolor="#aa5500"];
   udp -> s_send [dir=back, label="sendmmsg: batch of up to messages_capacity,\nresumed after a partial send", color="#aa5500", fontcolor="#aa5500"];
 
   r_each -> peers [label="lookup / create;\nmtx: rwin, swin, state"];

@@ -32,14 +32,14 @@ struct config
 };
 } // namespace mdp
 """,
-    "src/mdp/protocol.h": """#pragma once
+    "src/mdp/limits.h": """#pragma once
 constexpr int SLOTS = 1024;
 #define PASTE_u unsigned
 #define FIELD(t) PASTE_##t
 """,
     "src/mdp/lib.h": """#pragma once
 #include "mdp/config.h"
-#include "protocol.h"
+#include "limits.h"
 namespace mdp {
 struct bound
 {
@@ -130,7 +130,7 @@ UNITS = ("src/mdp/lib.cc", "src/mdp/config.cc", "tests/t.cc")
 # what is added to the tree, and what the check must then name: (what, {file: text appended}, the lines it prints);
 # the first file holds the unused symbols, tests/t.cc uses their neighbours
 SEEDS = [
-    ("unused constant", {"src/mdp/protocol.h": "constexpr int CONFIRMATION_BATCH_SIZE = 1270;\n"},
+    ("unused constant", {"src/mdp/limits.h": "constexpr int CONFIRMATION_BATCH_SIZE = 1270;\n"},
      ["unused constant CONFIRMATION_BATCH_SIZE"]),
     ("unused function", {"src/mdp/lib.h": "namespace mdp { int nobody(); }\n"}, ["unused function mdp::nobody"]),
     ("a function only it calls",
@@ -150,9 +150,9 @@ SEEDS = [
      {"src/mdp/lib.h": "namespace mdp { struct pair2 { int idle_field; int busy_field; }; }\n",
       "tests/t.cc": "int f(mdp::pair2& p) { return p.busy_field; }\n"},
      ["unused field mdp::pair2::idle_field"]),
-    ("unused macro", {"src/mdp/protocol.h": "#define NOBODY 1 // NOBODY in a comment, \"NOBODY\" in a string\n"},
+    ("unused macro", {"src/mdp/limits.h": "#define NOBODY 1 // NOBODY in a comment, \"NOBODY\" in a string\n"},
      ["unused macro NOBODY"]),
-    ("a mark without a reason", {"src/mdp/protocol.h": "// unused-symbol-ok:\nconstexpr int bare = 1;\n"},
+    ("a mark without a reason", {"src/mdp/limits.h": "// unused-symbol-ok:\nconstexpr int bare = 1;\n"},
      ["unused constant bare"]),
     ("a like-named symbol of another file", {"src/mdp/config.cc": "namespace { constexpr int SLOTS = 1; }\n"},
      ["unused constant SLOTS"]),

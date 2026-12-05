@@ -32,7 +32,7 @@ queue | src/mdp/sender.h | released | docs/architecture/instance.dot | sstate.re
 ring | src/mdp/timing.h | ring_ | docs/architecture/instance.dot | | the message trace: fixed-size ring of message records, any thread, under trace_ring::mutex_
 
 # ---- datagram slots
-slots | src/mdp/receiver.h | storage | docs/architecture/instance.dot | rstate.storage | receive slots: one buffer of MAX_MSG slots; mdp-recv only
+slots | src/mdp/receiver.h | storage | docs/architecture/instance.dot | rstate.storage | receive slots: one buffer of rstate.slots slots; mdp-recv only
 slots | src/mdp/receiver.h | messages | docs/architecture/instance.dot | rstate.messages | mmsghdr per receive slot, the recvmmsg argument
 slots | src/mdp/receiver.h | iovecs | docs/architecture/instance.dot | rstate.iovecs | iovec per receive slot
 slots | src/mdp/receiver.h | addrs | docs/architecture/instance.dot | rstate.addrs | source address per receive slot

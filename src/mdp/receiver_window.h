@@ -69,8 +69,6 @@ public:
         std::lock_guard<std::mutex> l(m_);
         return messages_;
     }
-    size_t max_bytes() const { return max_bytes_; }
-    size_t max_messages() const { return max_messages_; }
 
 private:
     mutable std::mutex m_;
@@ -198,7 +196,6 @@ public:
     // Entries not yet sent for the first time.
     size_t unsent() const { return unsent_; }
     bool empty() const { return confirmed_.empty() && delivered_.empty() && rasm_.empty() && refused_.empty(); }
-    time_point next_due() const;
 
 private:
     struct rec

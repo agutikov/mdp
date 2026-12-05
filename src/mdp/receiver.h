@@ -4,7 +4,6 @@
 
 #include "mdp/buffer.h"
 #include "mdp/context.h"
-#include "protocol.h"
 #include "stat_counters.h"
 #include "wire.h"
 
@@ -17,7 +16,7 @@
 struct receiver_state
 {
     // One contiguous slot per datagram: the whole datagram, header included.
-    static constexpr int slots = MAX_MSG;
+    static constexpr int slots = 1024; // datagram slots per recvmmsg() call
 
     // Datagrams a packet filter holds back, by release time.
     struct held_datagram

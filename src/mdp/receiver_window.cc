@@ -239,11 +239,10 @@ void receiver_window::on_delivered(msg_id id, time_point now)
 
 std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, size_t max_words)
 {
-    const size_t max = max_words;
     std::vector<entry_out> out;
     // Collect first: sending reschedules the entries.
     std::vector<key> due;
-    for (auto it = by_due_.begin(); it != by_due_.end() && std::get<0>(*it) <= now && due.size() < max; ++it) {
+    for (auto it = by_due_.begin(); it != by_due_.end() && std::get<0>(*it) <= now && due.size() < max_words; ++it) {
         due.push_back(*it);
     }
     for (const key& k : due) {
@@ -267,7 +266,7 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
     }
     // Progress reports of incomplete messages: the whole bitmap of the blocks present,
     // while one fits.
-    size_t words_left = max > out.size() ? max - out.size() : 0;
+    size_t words_left = max_words > out.size() ? max_words - out.size() : 0;
     while (!report_due_.empty() && report_due_.begin()->first <= now) {
         msg_id id = report_due_.begin()->second;
         reassembly& r = rasm_.find(id)->second;
@@ -283,21 +282,6 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
         r.next_report = now + params_.delay;
     }
     return out;
-}
-
-time_point receiver_window::next_due() const
-{
-    time_point t = by_due_.empty() ? time_point::max() : std::get<0>(*by_due_.begin());
-    if (!report_due_.empty()) {
-        t = std::min(t, report_due_.begin()->first);
-    }
-    if (!refused_by_due_.empty()) {
-        t = std::min(t, refused_by_due_.begin()->first);
-    }
-    if (!expiry_.empty()) {
-        t = std::min(t, expiry_.begin()->first);
-    }
-    return t;
 }
 
 } // namespace mdp

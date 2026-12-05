@@ -42,7 +42,6 @@ constexpr size_t header_size = datagram_header_size;
 
 constexpr uint8_t flag_service = 0x80;
 constexpr uint8_t flag_multipart = 0x20;
-constexpr uint8_t flag_cancelled = 0x10;
 constexpr uint8_t flag_service_type_mask = 0x0F;
 constexpr uint8_t service_confirmation = 0x01;
 constexpr uint8_t service_closing = 0x02;

@@ -127,14 +127,4 @@ bool verifier::complete(uint64_t sources) const
     return announced >= sources && deficit <= t_.mismatches;
 }
 
-uint64_t verifier::sources_seen() const
-{
-    std::lock_guard<std::mutex> lock(m_);
-    std::set<uint32_t> srcs;
-    for (const auto& [k, s] : streams_) {
-        srcs.insert(k.src);
-    }
-    return srcs.size();
-}
-
 } // namespace peer

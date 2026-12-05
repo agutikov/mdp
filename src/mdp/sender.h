@@ -4,7 +4,6 @@
 
 #include "mdp/buffer.h"
 #include "mdp/context.h"
-#include "protocol.h"
 #include "stat_counters.h"
 #include "wire.h"
 

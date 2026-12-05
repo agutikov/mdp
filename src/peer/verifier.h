@@ -51,7 +51,6 @@ struct stream_state
         uint64_t e = expected();
         return received >= e ? 0 : e - received;
     }
-    bool complete() const { return eos && received >= eos_count; }
 };
 
 struct verifier_totals
@@ -84,8 +83,6 @@ public:
     // that arrived damaged stands for one that is missing), and at least
     // `sources` sources announced it.
     bool complete(uint64_t sources) const;
-    // Distinct sources (of any class) seen.
-    uint64_t sources_seen() const;
 
 private:
     static uint64_t hash(uint32_t src, int cls, uint64_t seq, uint32_t size);

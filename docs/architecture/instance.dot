@@ -31,7 +31,7 @@ digraph instance {
   rstate [label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
       <TR><TD ALIGN="LEFT"><B>receiver_state</B> rstate   owner: mdp-recv only, no lock</TD></TR>
-      <TR><TD ALIGN="LEFT">rstate.storage: one buffer, MAX_MSG slots of header + block_size</TD></TR>
+      <TR><TD ALIGN="LEFT">rstate.storage: one buffer, rstate.slots slots of header + block_size</TD></TR>
       <TR><TD ALIGN="LEFT">rstate.messages: vector of mmsghdr, one per slot (recvmmsg argument)</TD></TR>
       <TR><TD ALIGN="LEFT">rstate.iovecs: vector of iovec, one per slot</TD></TR>
       <TR><TD ALIGN="LEFT">rstate.addrs: vector of sockaddr_in, the source of each datagram</TD></TR>

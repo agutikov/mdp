@@ -293,12 +293,6 @@ sender_window::actions mdp_peer::on_block_entry(const mdp::wire::entry_view& e, 
     return a;
 }
 
-uint64_t mdp_peer::announce_watermark()
-{
-    std::lock_guard<std::mutex> lock(mtx);
-    return swin.watermark();
-}
-
 uint64_t mdp_peer::take_anomalies()
 {
     std::lock_guard<std::mutex> lock(mtx);
