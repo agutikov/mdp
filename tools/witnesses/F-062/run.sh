@@ -4,6 +4,7 @@
 # driver tries up to 60 moments (usually the first few show it; each attempt takes about 1.5 s and a failed one 6 s more)
 # with a message of 535 MB (the largest of block_size 8192; the driver needs about 1.1 GiB). Builds driver.cc against the
 # library of BUILD (default build/, which must be built).
+# Fixed: expected.txt records the behaviour with the fix.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 build=${BUILD:-$root/build}

@@ -148,7 +148,7 @@ F-013 (the original's packets per second against the current build) is explained
 | F-045 | benchmark tool | `tools/udp_shim.py` reads the original wire format in its trace and strip option | S7 | tool, open |
 | F-046 | library | the responder's confirmation schedule is ordered-container work (96.5 % of its send thread); `delivered_repeats` 1 gives 1.6 times | S8, B-4 | P5 candidate B-4; W-4 |
 | F-061 | library | `on_error` runs under a peer's mutex (`confirmations_overflow`): a callback that asks its context deadlocks (filed after P4, by the code review) | P4a-S3, witness | fixed in P4a-S4 (still in the P4 reference build; [regressions.md](../findings/regressions.md)) |
-| F-062 | library | `send()` accepts a message for a peer evicted meanwhile: never sent, no event, state `unknown` (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
+| F-062 | library | `send()` accepts a message for a peer evicted meanwhile: never sent, no event, state `unknown` (filed after P4, by the code review) | P4a-S3, witness | fixed in P4a-S4 (still in the P4 reference build; [regressions.md](../findings/regressions.md)) |
 | F-063 | library | unblocking a non-IPv4 address with `blacklist()` stops the whole instance (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
 | F-064 | library | a second `start()` after a failed one returns and the context is dead, `failed()` false (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
 | F-065 | library | `retransmission_retry_limit=4294967295`: the first peer record is never made, under the peer table's mutex (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |

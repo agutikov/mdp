@@ -129,6 +129,9 @@ void mdp_peer::reset_run(uint64_t candidate_incarnation, std::vector<sender_wind
 mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messages, size_t max_tracked, mdp::msg_id& id_out)
 {
     std::lock_guard<std::mutex> lock(mtx);
+    if (evicted) {
+        return enqueue_result::evicted;
+    }
     if (out_queue.size() + swin.pending() >= max_messages) {
         return enqueue_result::full;
     }
@@ -331,8 +334,9 @@ bool mdp_peer::evict_if_idle(std::chrono::steady_clock::time_point now, std::chr
         return false;
     }
     std::lock_guard<std::mutex> lock(mtx);
-    if (!out_queue.empty() || !backlog.empty() || !swin.empty() || !rwin.empty() ||
-        delivery_queue_length.load(std::memory_order_relaxed) != 0) {
+    // Pinned and blacklisted are read again: both are set under mtx.
+    if (pinned.load(std::memory_order_relaxed) || blacklisted.load(std::memory_order_relaxed) || !out_queue.empty() ||
+        !backlog.empty() || !swin.empty() || !rwin.empty() || delivery_queue_length.load(std::memory_order_relaxed) != 0) {
         return false;
     }
     evicted = true;

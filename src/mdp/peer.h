@@ -91,6 +91,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         ok,
         full,      // queued + unconfirmed messages reached the limit
         exhausted, // ids passed 2^53
+        evicted,   // the record left the table: nothing would ever send what it queued
     };
     // Queues a message and gives it the next id.
     enqueue_result enqueue(payload_ptr payload, size_t max_messages, size_t max_tracked, mdp::msg_id& id_out);
@@ -199,7 +200,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     std::chrono::steady_clock::time_point last_heartbeat_sent = std::chrono::steady_clock::now(); // sender thread only
 
     // True (and the peer is marked evicted) when it is unpinned, not blacklisted,
-    // silent for `silence` and holds no state at all.
+    // silent for `silence` and holds no state at all. Who gives a record work, pins
+    // it or blacklists it does so under mtx and looks at `evicted` there.
     bool evict_if_idle(std::chrono::steady_clock::time_point now, std::chrono::milliseconds silence);
 
     mdp::peer_stats stats_snapshot();
