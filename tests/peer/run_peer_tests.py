@@ -573,6 +573,38 @@ def verdicts_pair():
 
 
 @scenario
+def sizes():
+    """Every key that sizes an instance or bounds a round at the smallest and at the largest value of its range, on both
+    peers: with faults the same messages arrive once each and are confirmed, and a longer clean run passes every
+    verdict, the memory of the largest slot arrays included. At the smallest a datagram goes per system call and round
+    and nothing backs off: slow, so the retry limit is far above what a lossy run needs."""
+    keys = ("receive_slots", "send_slots", "max_data_datagrams_per_peer", "max_confirmation_datagrams_per_peer",
+            "max_closing_datagrams_per_peer", "max_rx_held_datagrams", "max_backoff_doublings")
+    ends = {"smallest": (1, 1, 1, 1, 1, 1, 0), "largest": (65536, 65536, 65536, 65536, 65536, 16777216, 16)}
+    for name, values in ends.items():
+        sizes = ",".join("%s=%d" % kv for kv in zip(keys, values))
+        cfg = ["--config", "packet_retransmission_timeout=20ms,peer_heartbeat_delay=10ms,retransmission_retry_limit=2000," + sizes]
+        faulty = cfg + ["--drop-rate", "0.05", "--dup-rate", "0.05", "--reorder-rate", "0.05", "--seed", "3", "--linger", "600ms"]
+        r = receiver("sz_f_r_" + name, 1, faulty)
+        s = run_peer("sz_f_s_" + name, faulty + ["--dest", r.dest(), "--count", "500", "--size", "64-3000"])
+        r.wait()
+        clean(s, "%s sizes with faults, sender" % name)
+        clean(r, "%s sizes with faults, receiver" % name)
+        check(r.summary and r.summary["rx_verified"] == 500, "%s sizes with faults: all delivered once" % name)
+        slack = ["--rss-slack", "1GiB"] if SANITIZED else []
+        r = receiver("sz_l_r_" + name, 1, cfg + slack)
+        s = run_peer("sz_l_s_" + name, cfg + slack + ["--dest", r.dest(), "--count", "20000", "--size", "256", "--outstanding", "256"])
+        r.wait()
+        for p, who in ((s, "sender"), (r, "receiver")):
+            clean(p, "%s sizes, long %s" % (name, who))
+            doc = json.load(open(p.verdicts))
+            check(doc["verdicts"]["bounded_memory"]["status"] == "pass",
+                  "%s sizes, long %s: bounded_memory %s" % (name, who, doc["verdicts"]["bounded_memory"]))
+            used = dict(kv.split("=", 1) for kv in p.summary["library_config"].split(";"))
+            check(all(used.get(k) == str(v) for k, v in zip(keys, values)), "%s sizes, %s: the keys in the summary" % (name, who))
+
+
+@scenario
 def corruption():
     # 1024-byte messages (a full block): one datagram each, 1044 bytes, longer than any confirmation of 60 messages.
     base = ["--size", "1024", "--count", "60", "--seed", "3", "--corrupt-rate", "0.3", "--corrupt-min-size", "1044"]
