@@ -12,6 +12,9 @@
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 
+#include <cstdio>
+#include <format>
+#include <limits>
 #include <random>
 #include <string>
 
@@ -534,8 +537,54 @@ void verifier_against_oracle()
 
 } // namespace
 
+template<class... Args>
+std::string printed(const char* format, Args... args)
+{
+    char buf[400];
+    std::snprintf(buf, sizeof(buf), format, args...);
+    return buf;
+}
+
+// The summaries and the verdicts write numbers with std::format: the same text as printf for the conversions used.
+void numbers_as_printf_writes_them()
+{
+    using limits = std::numeric_limits<double>;
+    for (const double v : { 0.0,
+                            -0.0,
+                            1.0,
+                            -1.0,
+                            0.5,
+                            1.0 / 3,
+                            3.14159265358979,
+                            100000.0,
+                            1000000.0,
+                            1234567.0,
+                            123456789.0,
+                            1234567891.0,
+                            1e-4,
+                            1e-5,
+                            1.5e-7,
+                            1e21,
+                            2.5e300,
+                            limits::min(),
+                            limits::denorm_min(),
+                            limits::max(),
+                            limits::infinity(),
+                            -limits::infinity(),
+                            limits::quiet_NaN() }) {
+        CHECK_EQ(std::format("{:g}", v), printed("%g", v));
+        CHECK_EQ(std::format("{:.9g}", v), printed("%.9g", v));
+        CHECK_EQ(std::format("{:.2f}", v), printed("%.2f", v));
+        CHECK_EQ(std::format("{:.3f}", v), printed("%.3f", v));
+    }
+    for (const uint64_t v : { uint64_t{ 0 }, uint64_t{ 1 }, uint64_t{ 0xdeadbeef }, uint64_t{ 1 } << 63, ~uint64_t{ 0 } }) {
+        CHECK_EQ(std::format("{:016x}", v), printed("%016llx", static_cast<unsigned long long>(v)));
+    }
+}
+
 int main()
 {
+    numbers_as_printf_writes_them();
     clean_runs_pass();
     each_rule_fails_alone();
     unavailable_and_not_applicable();

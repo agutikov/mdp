@@ -23,6 +23,7 @@
 #include <csignal>
 #include <cstdio>
 #include <deque>
+#include <format>
 #include <fstream>
 #include <memory>
 #include <mutex>
@@ -82,9 +83,7 @@ void on_signal(int)
 
 std::string hex64(uint64_t v)
 {
-    char buf[20];
-    snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(v));
-    return buf;
+    return std::format("{:016x}", v);
 }
 
 const char* pattern_name(pattern p)
@@ -946,9 +945,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.source_id = id_;
     s.listen = mdp::to_string(ctx_->local_endpoint());
     for (const auto& d : opt_.dests) {
-        char weight[32];
-        snprintf(weight, sizeof(weight), "%g", d.weight);
-        s.destinations += (s.destinations.empty() ? "" : ",") + d.host + ":" + d.port + "@" + weight;
+        s.destinations += (s.destinations.empty() ? "" : ",") + d.host + ":" + d.port + "@" + std::format("{:g}", d.weight);
     }
     s.size_spec = sizes_.text();
     s.rate_spec = opt_.rate_text.empty() ? "max" : opt_.rate_text;

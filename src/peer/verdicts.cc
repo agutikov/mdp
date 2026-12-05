@@ -4,7 +4,7 @@
 #include <glaze/glaze.hpp>
 
 #include <algorithm>
-#include <cstdio>
+#include <format>
 
 namespace peer {
 
@@ -22,9 +22,7 @@ std::string num(uint64_t v)
 
 std::string mib(double bytes)
 {
-    char buf[40];
-    snprintf(buf, sizeof(buf), "%.2f MiB", bytes / static_cast<double>(bytes_per_mib));
-    return buf;
+    return std::format("{:.2f} MiB", bytes / static_cast<double>(bytes_per_mib));
 }
 
 std::string join(const std::vector<std::string>& v, const char* sep)
@@ -332,16 +330,12 @@ verdict_result clock_sane(const run_evidence& e)
         if (std::llabs(skew) > tolerance && std::llabs(skew) > worst) {
             worst = std::llabs(skew);
             why.clear();
-            char buf[160];
-            snprintf(buf,
-                     sizeof(buf),
-                     "the real-time clock stepped %s by %.3f ms between samples %zu and %zu (limit %.3f ms)",
-                     skew < 0 ? "back" : "forward",
-                     static_cast<double>(std::llabs(skew)) / ns_per_ms_d,
-                     i - 1,
-                     i,
-                     static_cast<double>(tolerance) / ns_per_ms_d);
-            why.push_back(buf);
+            why.push_back(std::format("the real-time clock stepped {} by {:.3f} ms between samples {} and {} (limit {:.3f} ms)",
+                                      skew < 0 ? "back" : "forward",
+                                      static_cast<double>(std::llabs(skew)) / ns_per_ms_d,
+                                      i - 1,
+                                      i,
+                                      static_cast<double>(tolerance) / ns_per_ms_d));
         }
     }
     return by_reasons(why, "no step or backward movement in " + num(s.size()) + " samples");

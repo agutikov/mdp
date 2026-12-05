@@ -3,7 +3,7 @@
 #include <glaze/glaze.hpp>
 
 #include <cmath>
-#include <cstdio>
+#include <format>
 
 namespace peer {
 
@@ -14,9 +14,7 @@ std::string number(double v)
     if (!std::isfinite(v)) {
         v = 0;
     }
-    char buf[40];
-    snprintf(buf, sizeof(buf), "%.9g", v);
-    return buf;
+    return std::format("{:.9g}", v);
 }
 
 std::string text(uint64_t v)
