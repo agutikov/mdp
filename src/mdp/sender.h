@@ -14,15 +14,27 @@
 #include <map>
 #include <memory>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #include <vector>
 
+namespace mdp {
+
 struct mdp_peer;
+
+// One datagram of the sender: iovecs of the serialized header and the payload.
+struct mdp_iovecs
+{
+    iovec header_iovec;
+    iovec payload_iovec;
+};
+
+static_assert(sizeof(mdp_iovecs) == 2 * sizeof(iovec), "mdp_iovecs has no padding");
 
 // Class, owning peer and the number of retransmitted confirmation entries of a
 // prepared datagram.
 struct tx_tag
 {
-    pkt_class cls = pkt_class::data;
+    wire::pkt_class cls = wire::pkt_class::data;
     mdp_peer* peer = nullptr; // the datagram's peer: never null in a prepared datagram
     uint32_t retransmitted_entries = 0;
     bool retransmission = false; // a data datagram sent again
@@ -46,11 +58,11 @@ struct sender_state
     int payload_max_size;
 
     // Scratch space for one whole datagram (the packet filter reads datagrams).
-    mdp::buffer scratch;
+    buffer scratch;
 
     // Per datagram slot: its serialized header and its payload area.
-    mdp::buffer header_store;
-    mdp::buffer payload_store;
+    buffer header_store;
+    buffer payload_store;
     std::vector<mdp_iovecs> iovecs;
 
     // What each prepared datagram is, for the counters when it is sent.
@@ -67,7 +79,7 @@ struct sender_state
     {
         std::shared_ptr<mdp_peer> peer;
         tx_tag tag;
-        mdp::buffer datagram;
+        buffer datagram;
     };
     std::multimap<std::chrono::steady_clock::time_point, held_datagram> held;
     std::deque<held_datagram> released;
@@ -76,10 +88,10 @@ struct sender_state
 
     int msg_confirms_capacity;
 
-    std::span<std::byte, mdp::wire::header_size> header_of(int i)
+    std::span<std::byte, wire::header_size> header_of(int i)
     {
-        return std::span<std::byte, mdp::wire::header_size>(
-            header_store.data() + static_cast<size_t>(i) * mdp::wire::header_size, mdp::wire::header_size);
+        return std::span<std::byte, wire::header_size>(header_store.data() + static_cast<size_t>(i) * wire::header_size,
+                                                       wire::header_size);
     }
     std::span<std::byte> payload_area(int i)
     {
@@ -89,14 +101,13 @@ struct sender_state
     sender_state(const sender_state&) = delete;
     sender_state& operator=(const sender_state&) = delete;
 
-    explicit sender_state(const mdp::config& cfg) :
+    explicit sender_state(const config& cfg) :
         messages(messages_capacity), payload_max_size(static_cast<int>(cfg.block_size)),
-        scratch(mdp::wire::header_size + cfg.block_size),
-        header_store(static_cast<size_t>(messages_capacity) * mdp::wire::header_size),
+        scratch(wire::header_size + cfg.block_size), header_store(static_cast<size_t>(messages_capacity) * wire::header_size),
         payload_store(static_cast<size_t>(messages_capacity) * payload_max_size), iovecs(messages_capacity),
         tags(messages_capacity)
     {
-        msg_confirms_capacity = payload_max_size / sizeof(uint64_t) - mdp::wire::confirmation_prefix_words;
+        msg_confirms_capacity = payload_max_size / sizeof(uint64_t) - wire::confirmation_prefix_words;
         for (int i = 0; i < messages_capacity; i++) {
             messages[i] = {};
             messages[i].msg_hdr.msg_iov = &iovecs[i].header_iovec;
@@ -104,9 +115,11 @@ struct sender_state
             iovecs[i].payload_iovec.iov_base = payload_area(i).data();
             iovecs[i].payload_iovec.iov_len = 0;
             iovecs[i].header_iovec.iov_base = header_of(i).data();
-            iovecs[i].header_iovec.iov_len = mdp::wire::header_size;
+            iovecs[i].header_iovec.iov_len = wire::header_size;
         }
     }
 };
 
-void sender_thread_loop(mdp::context::impl& inst);
+void sender_thread_loop(context::impl& inst);
+
+} // namespace mdp

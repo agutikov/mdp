@@ -3,12 +3,11 @@
 #include <algorithm>
 #include <iterator>
 
-using mdp::message_status;
-using mdp::sender_window;
+namespace mdp {
 
 namespace {
 
-sender_window::params sender_params(const mdp::config& c)
+sender_window::params sender_params(const config& c)
 {
     sender_window::params p;
     p.retransmission_timeout = c.packet_retransmission_timeout;
@@ -18,9 +17,9 @@ sender_window::params sender_params(const mdp::config& c)
     return p;
 }
 
-mdp::receiver_window::params receiver_params(const mdp::config& c, std::shared_ptr<mdp::reassembly_budget> budget)
+receiver_window::params receiver_params(const config& c, std::shared_ptr<reassembly_budget> budget)
 {
-    mdp::receiver_window::params p;
+    receiver_window::params p;
     p.delay = c.peer_heartbeat_delay;
     p.max_retries = c.delivered_repeats;
     p.max_message_size = c.max_message_size;
@@ -33,31 +32,31 @@ mdp::receiver_window::params receiver_params(const mdp::config& c, std::shared_p
 // What a message to a silent peer takes to run out of retransmissions: the sum of the waits. The waits stop
 // doubling after backoff_cap_exponent of them, so the sum is a product, whatever the retry limit; it saturates
 // where a time point of now plus the sum still is one.
-std::chrono::steady_clock::duration hold_limit_of(const mdp::config& c)
+std::chrono::steady_clock::duration hold_limit_of(const config& c)
 {
     constexpr auto most = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::duration::max() / 2);
     const int64_t waits = int64_t{ c.retransmission_retry_limit } + 1;
-    const int64_t doubling = std::min<int64_t>(waits, mdp::backoff_cap_exponent);
-    const int64_t units = (int64_t{ 1 } << doubling) - 1 + (waits - doubling) * int64_t{ mdp::backoff_cap_factor };
+    const int64_t doubling = std::min<int64_t>(waits, backoff_cap_exponent);
+    const int64_t units = (int64_t{ 1 } << doubling) - 1 + (waits - doubling) * int64_t{ backoff_cap_factor };
     const auto base = c.packet_retransmission_timeout;
     return base > most / units ? most : base * units;
 }
 
 } // namespace
 
-mdp_peer::mdp_peer(mdp::peer_id id,
-                   const mdp::endpoint& addr,
-                   const mdp::config& cfg,
-                   std::shared_ptr<mdp::reassembly_budget> budget,
+mdp_peer::mdp_peer(peer_id id,
+                   const endpoint& addr,
+                   const config& cfg,
+                   std::shared_ptr<reassembly_budget> budget,
                    uint64_t incarnation,
-                   mdp::recovery_set* instance_recovery) :
+                   recovery_set* instance_recovery) :
     id(id), addr(addr), created_ns(std::chrono::steady_clock::now().time_since_epoch().count()),
-    latency(cfg.latency_histograms ? std::make_unique<mdp::latency_set>() : nullptr),
-    recovery(cfg.recovery_histograms ? std::make_unique<mdp::recovery_set>() : nullptr), instance_recovery(instance_recovery),
+    latency(cfg.latency_histograms ? std::make_unique<latency_set>() : nullptr),
+    recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), instance_recovery(instance_recovery),
     swin(sender_params(cfg)), rwin(receiver_params(cfg, std::move(budget))), hold_limit(hold_limit_of(cfg)), my_inc(incarnation)
 {
     if (recovery && instance_recovery) {
-        tap = std::make_unique<mdp::recovery_tap>(*recovery, *instance_recovery);
+        tap = std::make_unique<recovery_tap>(*recovery, *instance_recovery);
         swin.set_observer(tap.get());
     }
 }
@@ -125,11 +124,11 @@ bool mdp_peer::refuse_path(std::vector<sender_window::event>& events)
 void mdp_peer::reset_run(uint64_t candidate_incarnation, std::vector<sender_window::event>& events)
 {
     std::lock_guard<std::mutex> lock(mtx);
-    my_inc = mdp::wire::next_incarnation(candidate_incarnation, my_inc);
+    my_inc = wire::next_incarnation(candidate_incarnation, my_inc);
     drop_run_state(events);
 }
 
-mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messages, size_t max_tracked, mdp::msg_id& id_out)
+mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messages, size_t max_tracked, msg_id& id_out)
 {
     std::lock_guard<std::mutex> lock(mtx);
     if (evicted) {
@@ -138,7 +137,7 @@ mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messa
     if (out_queue.size() + swin.pending() >= max_messages) {
         return enqueue_result::full;
     }
-    if (last_id + 1 > mdp::wire::id_limit) {
+    if (last_id + 1 > wire::id_limit) {
         id_exhausted.store(true);
         return enqueue_result::exhausted;
     }
@@ -152,7 +151,7 @@ mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messa
     return enqueue_result::ok;
 }
 
-void mdp_peer::set_state(mdp::msg_id id, message_status from, message_status to)
+void mdp_peer::set_state(msg_id id, message_status from, message_status to)
 {
     if (id >= tracked_base && id - tracked_base < tracked.size()) {
         auto& st = tracked[id - tracked_base];
@@ -190,7 +189,7 @@ void mdp_peer::apply(const std::vector<sender_window::event>& events)
     }
 }
 
-void mdp_peer::collect_tx(mdp::time_point now,
+void mdp_peer::collect_tx(time_point now,
                           size_t room,
                           size_t max_span,
                           std::vector<tx_item>& items,
@@ -257,7 +256,7 @@ void mdp_peer::collect_tx(mdp::time_point now,
 
 sender_window::actions mdp_peer::on_closing_notice(const observation& o,
                                                    std::span<const uint64_t> ids,
-                                                   mdp::time_point now,
+                                                   time_point now,
                                                    bool& first)
 {
     std::lock_guard<std::mutex> lock(mtx);
@@ -271,7 +270,7 @@ sender_window::actions mdp_peer::on_closing_notice(const observation& o,
     return a;
 }
 
-sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, mdp::time_point now)
+sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, time_point now)
 {
     std::lock_guard<std::mutex> lock(mtx);
     auto a = swin.on_entries(entries, now);
@@ -279,13 +278,13 @@ sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, m
     return a;
 }
 
-uint64_t mdp_peer::block_count(mdp::msg_id id)
+uint64_t mdp_peer::block_count(msg_id id)
 {
     std::lock_guard<std::mutex> lock(mtx);
     return swin.block_count(id);
 }
 
-sender_window::actions mdp_peer::on_block_entry(const mdp::wire::entry_view& e, mdp::time_point now)
+sender_window::actions mdp_peer::on_block_entry(const wire::entry_view& e, time_point now)
 {
     std::lock_guard<std::mutex> lock(mtx);
     auto a = swin.on_block_entry(e.id, e.bits, now);
@@ -301,7 +300,7 @@ uint64_t mdp_peer::take_anomalies()
     return n;
 }
 
-message_status mdp_peer::state_of(mdp::msg_id id)
+message_status mdp_peer::state_of(msg_id id)
 {
     std::lock_guard<std::mutex> lock(mtx);
     if (id >= tracked_base && id - tracked_base < tracked.size()) {
@@ -310,10 +309,10 @@ message_status mdp_peer::state_of(mdp::msg_id id)
     return message_status::unknown;
 }
 
-std::vector<mdp::message_info> mdp_peer::states()
+std::vector<message_info> mdp_peer::states()
 {
     std::lock_guard<std::mutex> lock(mtx);
-    std::vector<mdp::message_info> r;
+    std::vector<message_info> r;
     r.reserve(tracked.size());
     for (size_t i = 0; i < tracked.size(); i++) {
         r.push_back({ tracked_base + i, tracked[i] });
@@ -340,11 +339,11 @@ bool mdp_peer::evict_if_idle(std::chrono::steady_clock::time_point now, std::chr
     return true;
 }
 
-mdp::peer_stats mdp_peer::stats_snapshot()
+peer_stats mdp_peer::stats_snapshot()
 {
-    mdp::peer_stats s;
+    peer_stats s;
     s.id = id;
-    s.address = mdp::to_string(addr);
+    s.address = to_string(addr);
     s.counters = ctrs.load();
     if (latency) {
         s.latency = latency->summary();
@@ -377,21 +376,21 @@ std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers()
     return all_peers;
 }
 
-std::shared_ptr<mdp_peer> peer_table::get_peer_by_id(mdp::peer_id id)
+std::shared_ptr<mdp_peer> peer_table::get_peer_by_id(peer_id id)
 {
     std::lock_guard<std::mutex> lock(peer_mutex_);
     auto it = peer_by_id_.find(id);
     return it == peer_by_id_.end() ? nullptr : it->second;
 }
 
-std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const mdp::endpoint& addr)
+std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const endpoint& addr)
 {
     std::lock_guard<std::mutex> lock(peer_mutex_);
     auto it = peer_by_addr_.find(addr);
     return it == peer_by_addr_.end() ? nullptr : it->second;
 }
 
-std::shared_ptr<mdp_peer> peer_table::get_or_create_peer(const mdp::endpoint& addr, bool* created)
+std::shared_ptr<mdp_peer> peer_table::get_or_create_peer(const endpoint& addr, bool* created)
 {
     std::lock_guard<std::mutex> lock(peer_mutex_);
     auto it = peer_by_addr_.find(addr);
@@ -422,3 +421,5 @@ size_t peer_table::size()
     std::lock_guard<std::mutex> lock(peer_mutex_);
     return peer_by_addr_.size();
 }
+
+} // namespace mdp

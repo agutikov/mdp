@@ -33,7 +33,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <sys/uio.h>
 #include <vector>
 
 namespace mdp::wire {
@@ -304,12 +303,3 @@ struct parsed
 parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_checksum, size_t block_size);
 
 } // namespace mdp::wire
-
-// One datagram of the sender: iovecs of the serialized header and the payload.
-struct mdp_iovecs
-{
-    iovec header_iovec;
-    iovec payload_iovec;
-};
-
-static_assert(sizeof(mdp_iovecs) == 2 * sizeof(iovec), "mdp_iovecs has no padding");

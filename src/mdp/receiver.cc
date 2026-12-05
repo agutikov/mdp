@@ -9,7 +9,7 @@
 #include <optional>
 #include <string>
 
-using namespace mdp;
+namespace mdp {
 
 // A warning that repeats is logged at the 1st, 16th, 256th ... occurrence.
 static constexpr uint64_t warning_repeat_factor = 16;
@@ -19,7 +19,7 @@ static constexpr uint64_t warning_repeat_factor = 16;
 static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, const wire::parsed& p, size_t len)
 {
     std::shared_ptr<mdp_peer> peer;
-    if (p.cls == pkt_class::malformed) {
+    if (p.cls == wire::pkt_class::malformed) {
         peer = inst.peers.get_peer_by_addr(addr);
         if (peer) {
             count_rx(peer->ctrs, p.cls, p.why, len);
@@ -29,7 +29,7 @@ static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& a
     // A closing instance takes no new peers and has nothing to say to a stranger; a closing notice
     // from an address that is not a peer is of no use to anybody.
     peer = inst.peers.get_peer_by_addr(addr);
-    if (!peer && p.cls == pkt_class::closing) {
+    if (!peer && p.cls == wire::pkt_class::closing) {
         return nullptr;
     }
     if (!peer && inst.closing.load(std::memory_order_acquire)) {
@@ -251,7 +251,7 @@ static void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wi
                        "previous run: its confirmations are dropped until the old state is evicted (peer_heartbeat_timeout)",
                        peer.stale_inc_seen,
                        to_string(peer.addr),
-                       p.cls == pkt_class::closing ? p.closing_incarnation() : p.incarnation(),
+                       p.cls == wire::pkt_class::closing ? p.closing_incarnation() : p.incarnation(),
                        p.answers(),
                        peer.peer_inc,
                        peer.my_inc);
@@ -402,18 +402,18 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
     wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32c, inst.cfg.block_size);
     count_rx(inst.ctrs, p.cls, p.why, datagram.size());
     SPDLOG_LOGGER_TRACE(inst.log, "[receiver] rx {} bytes class {} from {}", datagram.size(), (int)p.cls, to_string(addr));
-    if (p.cls == pkt_class::other) {
+    if (p.cls == wire::pkt_class::other) {
         return;
     }
     for (;;) {
         auto peer = peer_for(inst, addr, p, datagram.size());
-        if (!peer || p.cls == pkt_class::malformed || peer->blacklisted.load(std::memory_order_relaxed)) {
+        if (!peer || p.cls == wire::pkt_class::malformed || peer->blacklisted.load(std::memory_order_relaxed)) {
             return;
         }
-        bool done = p.cls == pkt_class::data
+        bool done = p.cls == wire::pkt_class::data
                         ? (p.h.flags == wire::flag_multipart ? handle_block_msg(inst, peer, p) : handle_data_msg(inst, peer, p))
-                    : p.cls == pkt_class::closing ? handle_closing_msg(inst, peer, p)
-                                                  : handle_confirm_msg(inst, peer, p);
+                    : p.cls == wire::pkt_class::closing ? handle_closing_msg(inst, peer, p)
+                                                        : handle_confirm_msg(inst, peer, p);
         if (done) {
             return;
         }
@@ -421,7 +421,7 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
 }
 
 // A packet filter judges a received datagram: what remains to be done now.
-static void filter_rx(mdp::context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
+static void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
 {
     auto now = std::chrono::steady_clock::now();
     auto v = inst.cfg.filter(filter_direction::rx, addr, datagram);
@@ -461,7 +461,7 @@ static void filter_rx(mdp::context::impl& inst, const endpoint& addr, std::span<
 }
 
 // Datagrams a packet filter held back and that are due.
-static void release_held(mdp::context::impl& inst)
+static void release_held(context::impl& inst)
 {
     auto& held = inst.rstate.held;
     auto now = std::chrono::steady_clock::now();
@@ -472,7 +472,7 @@ static void release_held(mdp::context::impl& inst)
     }
 }
 
-static void handle_rcvd_msgs(mdp::context::impl& inst, int rcvd_count)
+static void handle_rcvd_msgs(context::impl& inst, int rcvd_count)
 {
     int i;
     for (i = 0; i < rcvd_count; i++) {
@@ -493,7 +493,7 @@ static void handle_rcvd_msgs(mdp::context::impl& inst, int rcvd_count)
     }
 }
 
-static void receiver_thread_task(mdp::context::impl& inst)
+static void receiver_thread_task(context::impl& inst)
 {
     /* Blocking recv. */
     int r = recvmmsg(inst.sock.native_handle(), &inst.rstate.messages[0], receiver_state::slots, MSG_WAITFORONE, NULL);
@@ -507,7 +507,7 @@ static void receiver_thread_task(mdp::context::impl& inst)
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
             return;
         }
-        inst.fail({ mdp::error_code::receive_failed, err, "recvmmsg() failed: " + std::string(strerror(err)) });
+        inst.fail({ error_code::receive_failed, err, "recvmmsg() failed: " + std::string(strerror(err)) });
         return;
     }
 
@@ -516,7 +516,7 @@ static void receiver_thread_task(mdp::context::impl& inst)
     handle_rcvd_msgs(inst, r);
 }
 
-void receiver_thread_loop(mdp::context::impl& inst)
+void receiver_thread_loop(context::impl& inst)
 {
     while (!inst.stopping()) {
         if (!inst.rstate.held.empty()) {
@@ -525,3 +525,5 @@ void receiver_thread_loop(mdp::context::impl& inst)
         receiver_thread_task(inst);
     }
 }
+
+} // namespace mdp

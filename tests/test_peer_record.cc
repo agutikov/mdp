@@ -19,9 +19,9 @@
 
 using namespace std::chrono_literals;
 
-static std::shared_ptr<mdp_peer> idle_record(const mdp::config& cfg)
+static std::shared_ptr<mdp::mdp_peer> idle_record(const mdp::config& cfg)
 {
-    return std::make_shared<mdp_peer>(
+    return std::make_shared<mdp::mdp_peer>(
         0,
         mdp::resolve("127.0.0.1", "9"),
         cfg,
@@ -37,7 +37,7 @@ static void evicted_record_takes_no_message()
     const auto payload = std::make_shared<const mdp::buffer>(100);
     CHECK(p->evict_if_idle(std::chrono::steady_clock::now() + 1h, 1s));
     mdp::msg_id id = 0;
-    CHECK(p->enqueue(payload, 10, 10, id) == mdp_peer::enqueue_result::evicted);
+    CHECK(p->enqueue(payload, 10, 10, id) == mdp::mdp_peer::enqueue_result::evicted);
     CHECK_EQ(id, mdp::msg_id{ 0 });
     CHECK(p->out_queue.empty());
 }
@@ -47,7 +47,7 @@ static void queued_message_keeps_the_record()
     const mdp::config cfg;
     auto p = idle_record(cfg);
     mdp::msg_id id = 0;
-    CHECK(p->enqueue(std::make_shared<const mdp::buffer>(100), 10, 10, id) == mdp_peer::enqueue_result::ok);
+    CHECK(p->enqueue(std::make_shared<const mdp::buffer>(100), 10, 10, id) == mdp::mdp_peer::enqueue_result::ok);
     CHECK(!p->evict_if_idle(std::chrono::steady_clock::now() + 1h, 1s));
 }
 
@@ -99,7 +99,7 @@ int main()
     held_as_long_as_the_retransmissions_take();
     evicted_record_takes_no_message();
     queued_message_keeps_the_record();
-    marked_while_the_check_waits([](mdp_peer& p) { p.pinned = true; });
-    marked_while_the_check_waits([](mdp_peer& p) { p.blacklisted = true; });
+    marked_while_the_check_waits([](mdp::mdp_peer& p) { p.pinned = true; });
+    marked_while_the_check_waits([](mdp::mdp_peer& p) { p.blacklisted = true; });
     return CHECK_RESULT();
 }
