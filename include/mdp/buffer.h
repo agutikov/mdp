@@ -26,13 +26,17 @@ public:
     buffer() = default;
 
     /// A buffer of `size` bytes; the contents are not initialised.
-    explicit buffer(size_t size) : data_(size ? new std::byte[size] : nullptr), size_(size), capacity_(size) {}
+    explicit buffer(size_t size) :
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays): the owned array of bytes (see data_)
+        data_(size > 0 ? std::make_unique_for_overwrite<std::byte[]>(size) : nullptr), size_(size), capacity_(size)
+    {
+    }
 
     /// A buffer holding a copy of `bytes`: the one explicit copy.
     explicit buffer(std::span<const std::byte> bytes) : buffer(bytes.size())
     {
         if (!bytes.empty()) {
-            std::copy(bytes.begin(), bytes.end(), data_.get());
+            std::ranges::copy(bytes, data_.get());
         }
     }
 
@@ -75,6 +79,7 @@ public:
     }
 
 private:
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): an owned array of bytes whose size is known at run time
     std::unique_ptr<std::byte[]> data_;
     size_t size_ = 0;
     size_t capacity_ = 0;
