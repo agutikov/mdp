@@ -462,6 +462,7 @@ void count_sent(context::impl& inst, size_t first, size_t n)
 
 void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
+    // cppcheck-suppress constVariableReference ; sendmmsg() takes the batch non-const
     sender_state& sstate = inst.sstate;
     sstate_seal(inst);
     sender_build_batch(inst, now);

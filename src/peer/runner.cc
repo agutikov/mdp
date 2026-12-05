@@ -1483,7 +1483,7 @@ bool runner::write_documents(const summary& s,
 {
     bool written = true;
     if (!opt_.verdicts_path.empty()) {
-        written = write_results(opt_.verdicts_path, write_verdicts(verdicts) + "\n") && written;
+        written = write_results(opt_.verdicts_path, write_verdicts(verdicts) + "\n");
     }
     if (!opt_.json_path.empty()) {
         written = write_results(opt_.json_path, summary_to_json(s, rows, mdp::stats_to_json(st)) + "\n") && written;
