@@ -5,6 +5,7 @@
 #include "series.h"
 #include "state_printer.h"
 #include "summary.h"
+#include "units.h"
 #include "verdicts.h"
 #include "verifier.h"
 
@@ -34,6 +35,38 @@ namespace peer {
 namespace {
 
 using steady = std::chrono::steady_clock;
+
+// What the profiles set when the command line does not.
+constexpr int64_t bulk_stats_interval_ns = ns_per_s;
+constexpr int64_t iops_stats_interval_ns = 100 * ns_per_ms;
+constexpr int64_t default_duration_ns = 10 * ns_per_s;
+constexpr int bulk_outstanding = 4;
+constexpr int iops_outstanding = 4096;
+
+// The threads of the application.
+constexpr size_t events_per_poll = 4096;
+constexpr size_t messages_per_receive = 256;
+constexpr std::chrono::milliseconds idle_wait{ 2 };      // a turn of a loop that found nothing to do
+constexpr std::chrono::milliseconds linger_step{ 5 };    // a turn of the wait after the drain
+constexpr std::chrono::milliseconds stop_budget{ 2000 }; // each part of the library's stop sequence
+constexpr int64_t interrupted_drain_ns = 2 * ns_per_s;   // what is left of a drain once the user interrupts
+constexpr int64_t gauge_sample_ns = 20 * ns_per_ms;      // between two looks at the gauges that have a peak
+
+// Open loop: a wait longer than this is slept, but for a margin; a message that leaves this late is counted.
+constexpr int64_t shortest_sleep_ns = 300 * ns_per_us;
+constexpr int64_t sleep_margin_ns = 150 * ns_per_us;
+constexpr int64_t late_send_ns = ns_per_ms;
+
+constexpr uint64_t mismatches_logged = 10;                   // verification failures that are logged one by one
+constexpr uint64_t answer_seed_salt = 0x9e3779b97f4a7c15ULL; // separates the answer sizes' draws from the load's
+constexpr uint64_t rss_slack_base = 16 * bytes_per_mib;      // of the memory verdict, beside four messages
+
+// The percentiles a histogram is reported at.
+constexpr double p50_rank = 0.5;
+constexpr double p90_rank = 0.9;
+constexpr double p95_rank = 0.95;
+constexpr double p99_rank = 0.99;
+constexpr double p999_rank = 0.999;
 
 int64_t now_ns()
 {
@@ -262,7 +295,8 @@ void runner::setup()
                                     "-byte test header, so the smallest size is " + std::to_string(payload::header_size));
     }
     verify_ = opt_.verify;
-    stats_interval_ns_ = opt_.stats_interval_ns ? opt_.stats_interval_ns : (bulk ? 1'000'000'000 : 100'000'000);
+    stats_interval_ns_ =
+        opt_.stats_interval_ns ? opt_.stats_interval_ns : (bulk ? bulk_stats_interval_ns : iops_stats_interval_ns);
 
     if (opt_.pat == pattern::bi && opt_.dests.empty()) {
         throw std::invalid_argument("--pattern bi needs --dest (both peers send)");
@@ -274,11 +308,12 @@ void runner::setup()
     duration_ns_ = opt_.duration_ns.value_or(0);
     if (sender && !have_count_ && !have_duration_) {
         have_duration_ = true;
-        duration_ns_ = 10'000'000'000;
+        duration_ns_ = default_duration_ns;
     }
     warmup_ns_ = opt_.warmup_ns;
     if (warmup_ns_ > 0 && (!have_duration_ || warmup_ns_ >= duration_ns_) && sender) {
-        log_->warn("--warmup {}s is ignored: it needs a --duration that is longer", static_cast<double>(warmup_ns_) / 1e9);
+        log_->warn("--warmup {}s is ignored: it needs a --duration that is longer",
+                   static_cast<double>(warmup_ns_) / ns_per_s_d);
         warmup_ns_ = 0;
     }
 
@@ -293,9 +328,9 @@ void runner::setup()
     } else if (opt_.outstanding) {
         outstanding_ = *opt_.outstanding;
     } else if (bulk) {
-        outstanding_ = 4;
+        outstanding_ = bulk_outstanding;
     } else {
-        outstanding_ = 4096;
+        outstanding_ = iops_outstanding;
     }
 
     // Library configuration: --config, then the flags.
@@ -339,7 +374,7 @@ void runner::setup()
     }
     if (!opt_.answer_size_text.empty()) {
         answer_sizes_ = size_spec::parse(opt_.answer_size_text);
-        answer_rng_.seed(opt_.seed ^ 0x9e3779b97f4a7c15ULL);
+        answer_rng_.seed(opt_.seed ^ answer_seed_salt);
         if (answer_sizes_->min() < payload::header_size) {
             throw std::invalid_argument("--answer-size: a message carries a " + std::to_string(payload::header_size) +
                                         "-byte test header, so the smallest size is " + std::to_string(payload::header_size));
@@ -355,7 +390,7 @@ void runner::setup()
         opt_.outage_ns > 0) {
         mdp::loss_filter_config fc;
         fc.tx_script = opt_.script;
-        fc.tx_outage = std::chrono::microseconds(opt_.outage_ns / 1000);
+        fc.tx_outage = std::chrono::microseconds(opt_.outage_ns / ns_per_us);
         fc.seed = opt_.seed;
         fc.tx_drop = opt_.drop_rate;
         fc.tx_duplicate = opt_.dup_rate;
@@ -447,7 +482,7 @@ void runner::tick(int64_t now, bool force)
     maybe_begin_window(now);
     sample_series(force);
     if (now >= next_sample_ns_ || force) {
-        next_sample_ns_ = now + 20'000'000;
+        next_sample_ns_ = now + gauge_sample_ns;
         auto st = ctx_->stats_snapshot();
         uint64_t peak = reassembly_peak_.load();
         while (st.gauges.reassembly_bytes > peak && !reassembly_peak_.compare_exchange_weak(peak, st.gauges.reassembly_bytes)) {
@@ -460,7 +495,7 @@ void runner::tick(int64_t now, bool force)
         }
     }
     if ((now >= next_print_ns_ || force) && !opt_.quiet) {
-        next_print_ns_ = now + 1'000'000'000;
+        next_print_ns_ = now + ns_per_s;
         printer_.print(ctx_->stats_snapshot());
         fflush(stdout);
     }
@@ -566,7 +601,7 @@ void runner::event_loop()
     std::vector<mdp::event> ev;
     for (;;) {
         ev.clear();
-        ctx_->poll_events(ev, 4096, std::chrono::milliseconds(2));
+        ctx_->poll_events(ev, events_per_poll, idle_wait);
         for (const auto& e : ev) {
             on_event(e);
         }
@@ -626,7 +661,7 @@ void runner::generate()
         total_weight += d.weight;
     }
     const bool open = rate_msgs_ > 0;
-    const double interval_ns = open ? 1e9 / rate_msgs_ : 0;
+    const double interval_ns = open ? ns_per_s_d / rate_msgs_ : 0;
     const bool request = opt_.pat == pattern::reqresp;
 
     int64_t t0 = now_ns();
@@ -651,8 +686,8 @@ void runner::generate()
             // Wait for the deadline of this message: a sleep until the deadline, never one per message.
             while ((now = now_ns()) < intended && !stop_gen_ && !failed_) {
                 int64_t gap = intended - now;
-                if (gap > 300'000) {
-                    std::this_thread::sleep_for(std::chrono::nanoseconds(gap - 150'000));
+                if (gap > shortest_sleep_ns) {
+                    std::this_thread::sleep_for(std::chrono::nanoseconds(gap - sleep_margin_ns));
                 } else {
                     std::this_thread::yield();
                 }
@@ -697,7 +732,7 @@ void runner::generate()
         }
         if (open) {
             int64_t lag = now_ns() - intended;
-            if (lag > 1'000'000) {
+            if (lag > late_send_ns) {
                 late_sends_++;
             }
             uint64_t prev = lag_max_ns_.load();
@@ -797,7 +832,7 @@ void runner::on_message(const mdp::received_message& m)
     payload::header h;
     verdict v = verifier_.check(m.peer, m.payload.cspan(), h);
     if (v == verdict::mismatch) {
-        if (mismatch_logged_++ < 10) {
+        if (mismatch_logged_++ < mismatches_logged) {
             log_->warn("verification failed: message {} from peer {} ({} bytes)", m.id, m.peer, m.payload.size());
         }
         return;
@@ -853,7 +888,7 @@ void runner::receive_loop()
             idle = jobs_.empty();
         }
         batch.clear();
-        ctx_->receive(batch, 256, idle ? std::chrono::milliseconds(2) : std::chrono::milliseconds(0));
+        ctx_->receive(batch, messages_per_receive, idle ? idle_wait : std::chrono::milliseconds(0));
         for (const auto& m : batch) {
             on_message(m);
         }
@@ -930,13 +965,13 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
         }
         s.library_config = c;
     }
-    s.requested_duration_s = have_duration_ ? static_cast<double>(duration_ns_) / 1e9 : 0;
+    s.requested_duration_s = have_duration_ ? static_cast<double>(duration_ns_) / ns_per_s_d : 0;
     s.requested_count = static_cast<uint64_t>(count_);
-    s.warmup_s = w0_taken_ && w0_.t > start_snap_.t ? static_cast<double>(w0_.t - start_snap_.t) / 1e9 : 0;
-    double t_run = static_cast<double>(drain_end_ns_ - run_start_ns_) / 1e9;
+    s.warmup_s = w0_taken_ && w0_.t > start_snap_.t ? static_cast<double>(w0_.t - start_snap_.t) / ns_per_s_d : 0;
+    double t_run = static_cast<double>(drain_end_ns_ - run_start_ns_) / ns_per_s_d;
     s.run_s = t_run;
-    s.generation_s = gen_end_ns_ > 0 ? static_cast<double>(gen_end_ns_ - gen_start_ns_) / 1e9 : t_run;
-    s.drain_s = gen_end_ns_ > 0 ? static_cast<double>(drain_end_ns_ - gen_end_ns_) / 1e9 : 0;
+    s.generation_s = gen_end_ns_ > 0 ? static_cast<double>(gen_end_ns_ - gen_start_ns_) / ns_per_s_d : t_run;
+    s.drain_s = gen_end_ns_ > 0 ? static_cast<double>(drain_end_ns_ - gen_end_ns_) / ns_per_s_d : 0;
 
     s.tx_messages = tx_msgs_;
     s.tx_payload_bytes = tx_bytes_;
@@ -948,7 +983,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.tx_refused = tx_refused_;
     s.send_queue_full_retries = queue_full_retries_;
     s.late_sends = late_sends_;
-    s.schedule_lag_max_us = static_cast<double>(lag_max_ns_) / 1e3;
+    s.schedule_lag_max_us = static_cast<double>(lag_max_ns_) / ns_per_us_d;
     s.requests_sent = requests_sent_;
     s.responses_received = responses_received_;
     s.requests_timed_out = requests_timed_out_;
@@ -985,7 +1020,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     if (!a.taken) { // a receiver that never saw a message
         a = b;
     }
-    double win = static_cast<double>(b.t - a.t) / 1e9;
+    double win = static_cast<double>(b.t - a.t) / ns_per_s_d;
     s.window_s = win > 0 ? win : 0;
     uint64_t d_rx = b.rx_ok - a.rx_ok, d_rx_bytes = b.rx_bytes - a.rx_bytes;
     uint64_t d_tx = b.tx_conf - a.tx_conf, d_tx_bytes = b.tx_conf_bytes - a.tx_conf_bytes;
@@ -994,8 +1029,8 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.rate_source = from_rx ? "rx_verified" : "tx_confirmed";
     if (win > 0) {
         s.msgs_per_s = static_cast<double>(msgs) / win;
-        s.payload_gbytes_per_s = static_cast<double>(bytes) / win / 1e9;
-        s.payload_gbit_per_s = s.payload_gbytes_per_s * 8;
+        s.payload_gbytes_per_s = static_cast<double>(bytes) / win / bytes_per_gb;
+        s.payload_gbit_per_s = s.payload_gbytes_per_s * bits_per_byte_d;
         s.tx_packets_per_s = static_cast<double>(b.lib_tx_packets - a.lib_tx_packets) / win;
         s.rx_packets_per_s = static_cast<double>(b.lib_rx_packets - a.lib_rx_packets) / win;
         // A message is one send() or one receive() of the application: the load sent, the responses sent, the
@@ -1016,8 +1051,8 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     s.primary_unit = bulk ? "GB/s" : "msg/s";
 
     auto cpu = process_cpu_now();
-    s.cpu_user_s = static_cast<double>(cpu.user_ns) / 1e9;
-    s.cpu_system_s = static_cast<double>(cpu.system_ns) / 1e9;
+    s.cpu_user_s = static_cast<double>(cpu.user_ns) / ns_per_s_d;
+    s.cpu_system_s = static_cast<double>(cpu.system_ns) / ns_per_s_d;
     s.cpu_threads_known = threads_at_end_.known;
     s.cpu_recv_thread_s = threads_at_end_.recv_s;
     s.cpu_send_thread_s = threads_at_end_.send_s;
@@ -1034,13 +1069,13 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
                    auto& p999,
                    auto& max) {
         count = h.count();
-        mean = h.mean() / 1e3;
-        p50 = static_cast<double>(h.quantile(0.5)) / 1e3;
-        p90 = static_cast<double>(h.quantile(0.9)) / 1e3;
-        p95 = static_cast<double>(h.quantile(0.95)) / 1e3;
-        p99 = static_cast<double>(h.quantile(0.99)) / 1e3;
-        p999 = static_cast<double>(h.quantile(0.999)) / 1e3;
-        max = static_cast<double>(h.max()) / 1e3;
+        mean = h.mean() / ns_per_us_d;
+        p50 = static_cast<double>(h.quantile(p50_rank)) / ns_per_us_d;
+        p90 = static_cast<double>(h.quantile(p90_rank)) / ns_per_us_d;
+        p95 = static_cast<double>(h.quantile(p95_rank)) / ns_per_us_d;
+        p99 = static_cast<double>(h.quantile(p99_rank)) / ns_per_us_d;
+        p999 = static_cast<double>(h.quantile(p999_rank)) / ns_per_us_d;
+        max = static_cast<double>(h.max()) / ns_per_us_d;
     };
 #define FILL(hist, p)                                                                                                          \
     fill(hist, s.p##_count, s.p##_us_mean, s.p##_us_p50, s.p##_us_p90, s.p##_us_p95, s.p##_us_p99, s.p##_us_p999, s.p##_us_max)
@@ -1063,7 +1098,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
         const int64_t slow = slow_completion_ns_;
         if (last_drop > 0 && slow > 0) {
             s.request_recovery_known = true;
-            s.request_recovery_ms = static_cast<double>(slow - last_drop) / 1e6;
+            s.request_recovery_ms = static_cast<double>(slow - last_drop) / ns_per_ms_d;
         }
     }
     s.reassembly_bytes_peak = reassembly_peak_;
@@ -1122,7 +1157,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     ev.limit_incomplete_messages = cfg_.max_incomplete_messages;
     ev.limit_enqueued_messages = cfg_.max_enqueued_messages;
     ev.message_bytes_max = max_message_bytes_;
-    ev.rss_slack_bytes = opt_.rss_slack.value_or(uint64_t{ 16 } * 1024 * 1024 + 4 * ev.message_bytes_max);
+    ev.rss_slack_bytes = opt_.rss_slack.value_or(rss_slack_base + 4 * ev.message_bytes_max);
     ev.rss_limit_bytes = opt_.rss_limit;
     const uint64_t load_messages = tx_msgs_ + vt.ok;
     ev.message_bytes_mean = load_messages ? (tx_bytes_ + vt.ok_bytes) / load_messages : 0;
@@ -1151,7 +1186,7 @@ void runner::finish()
     auto linger_end = now_ns() + opt_.linger_ns;
     while (now_ns() < linger_end && !failed_) {
         tick(now_ns(), false);
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(linger_step);
     }
 }
 
@@ -1238,7 +1273,7 @@ int runner::run()
                    (opt_.expect_sources > 0 && verifier_.complete(static_cast<uint64_t>(opt_.expect_sources)))) {
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        std::this_thread::sleep_for(idle_wait);
     }
     if (gen_thread_.joinable()) {
         gen_thread_.join();
@@ -1263,10 +1298,10 @@ int runner::run()
             drain_completed_ = true;
             break;
         }
-        if (now >= drain_deadline || (g_interrupted && now >= drain_deadline - opt_.drain_timeout_ns + 2'000'000'000)) {
+        if (now >= drain_deadline || (g_interrupted && now >= drain_deadline - opt_.drain_timeout_ns + interrupted_drain_ns)) {
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        std::this_thread::sleep_for(idle_wait);
     }
     if (ctx_->failed()) {
         fail("library stopped: " + ctx_->last_error()->message);
@@ -1281,7 +1316,7 @@ int runner::run()
 
     // Stop the library with its sequence while the application threads still take what it holds: what the library
     // confirmed reaches receive(), what the peers refused reaches poll_events(); then the threads end.
-    library_quiet_ = ctx_->stop(std::chrono::milliseconds(2000), std::chrono::milliseconds(2000));
+    library_quiet_ = ctx_->stop(stop_budget, stop_budget);
     stop_rx_ = true;
     rx_thread_.join();
     stop_evt_ = true;

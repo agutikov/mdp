@@ -1,4 +1,5 @@
 #include "verdicts.h"
+#include "units.h"
 
 #include <glaze/glaze.hpp>
 
@@ -22,7 +23,7 @@ std::string num(uint64_t v)
 std::string mib(double bytes)
 {
     char buf[40];
-    snprintf(buf, sizeof(buf), "%.2f MiB", bytes / (1024.0 * 1024.0));
+    snprintf(buf, sizeof(buf), "%.2f MiB", bytes / static_cast<double>(bytes_per_mib));
     return buf;
 }
 
@@ -336,10 +337,10 @@ verdict_result clock_sane(const run_evidence& e)
                      sizeof(buf),
                      "the real-time clock stepped %s by %.3f ms between samples %zu and %zu (limit %.3f ms)",
                      skew < 0 ? "back" : "forward",
-                     static_cast<double>(std::llabs(skew)) / 1e6,
+                     static_cast<double>(std::llabs(skew)) / ns_per_ms_d,
                      i - 1,
                      i,
-                     static_cast<double>(tolerance) / 1e6);
+                     static_cast<double>(tolerance) / ns_per_ms_d);
             why.push_back(buf);
         }
     }

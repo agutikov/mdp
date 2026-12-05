@@ -85,6 +85,7 @@ enum class pattern
 
 struct options
 {
+    // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the default of the flag, shown by --help
     std::string listen_host = "0.0.0.0";
     std::optional<int> listen_port; // none: the first free port from port_base
     int port_base = 9000;
@@ -133,6 +134,7 @@ struct options
     std::optional<uint64_t> rss_slack; // bytes; default 16 MiB plus 4 largest messages
     uint64_t rss_limit = 0;            // bytes; 0: derived from the configured limits
     int64_t clock_step_limit_ns = 50'000'000;
+    // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 };
 
 // Throws std::invalid_argument with a message for the user. Sets `help` when

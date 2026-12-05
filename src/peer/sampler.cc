@@ -1,4 +1,5 @@
 #include "sampler.h"
+#include "units.h"
 
 #include <time.h>
 #include <unistd.h>
@@ -23,19 +24,24 @@ bool read_resident_bytes(uint64_t& bytes)
     return true;
 }
 
+// The real-time clock is read on both sides of the monotonic one, again (a few times) until the two readings
+// are this close.
+static constexpr int clock_read_attempts = 5;
+static constexpr uint64_t close_clock_read_ns = 100'000;
+
 static uint64_t to_ns(const timespec& t)
 {
-    return static_cast<uint64_t>(t.tv_sec) * 1'000'000'000ull + static_cast<uint64_t>(t.tv_nsec);
+    return static_cast<uint64_t>(t.tv_sec) * ns_per_s + static_cast<uint64_t>(t.tv_nsec);
 }
 
 void read_clocks(uint64_t& mono_ns, uint64_t& real_ns)
 {
     timespec r1{}, m{}, r2{};
-    for (int attempt = 0; attempt < 5; attempt++) {
+    for (int attempt = 0; attempt < clock_read_attempts; attempt++) {
         clock_gettime(CLOCK_REALTIME, &r1);
         clock_gettime(CLOCK_MONOTONIC, &m);
         clock_gettime(CLOCK_REALTIME, &r2);
-        if (to_ns(r2) - to_ns(r1) < 100'000) {
+        if (to_ns(r2) - to_ns(r1) < close_clock_read_ns) {
             break;
         }
     }

@@ -4,6 +4,7 @@
 // packet rates since the previous call, then one line per peer.
 
 #include "mdp/stats.h"
+#include "units.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -38,10 +39,10 @@ private:
 
         printf("%s: %7.6fM pps %7.3fMiB/s, %8lu %7.3fGiB%s",
                title,
-               delta_pps / 1000.0 / 1000.0,
-               delta_bps / 1024.0 / 1024.0,
+               delta_pps / peer::kilo / peer::kilo,
+               delta_bps / peer::kibi / peer::kibi,
                pps,
-               bps / 1024.0 / 1024.0 / 1024.0,
+               bps / peer::kibi / peer::kibi / peer::kibi,
                tail);
     }
 

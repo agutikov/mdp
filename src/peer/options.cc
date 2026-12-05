@@ -1,5 +1,7 @@
 #include "options.h"
 
+#include "units.h"
+
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
@@ -47,7 +49,7 @@ int64_t parse_int(const std::string& text, const std::string& what)
 {
     char* end = nullptr;
     errno = 0;
-    long long v = std::strtoll(text.c_str(), &end, 10);
+    long long v = std::strtoll(text.c_str(), &end, 10); // NOLINT(cppcoreguidelines-avoid-magic-numbers): radix
     if (text.empty() || *end != 0 || errno != 0) {
         fail("expected an integer for " + what + ", got '" + text + "'");
     }
@@ -64,6 +66,9 @@ double parse_double(const std::string& text, const std::string& what)
     return v;
 }
 
+constexpr double seconds_per_minute = 60;
+constexpr size_t most_digits = 15; // a whole number of that many digits is exact also in a double
+
 } // namespace
 
 uint64_t parse_bytes(const std::string& text)
@@ -79,7 +84,7 @@ uint64_t parse_bytes(const std::string& text)
         fail("bad size '" + text + "': " + e.what());
     }
     double bytes = std::strtod(v.c_str(), nullptr);
-    if (bytes < 1 || bytes > 4294967295.0) {
+    if (bytes < 1 || bytes > std::numeric_limits<uint32_t>::max()) {
         fail("size '" + text + "' out of range (1 B .. 4 GiB - 1)");
     }
     return static_cast<uint64_t>(bytes);
@@ -90,15 +95,15 @@ int64_t parse_duration_ns(const std::string& text)
     size_t used = 0;
     double v = leading_number(text, used, "duration");
     std::string suffix = lower(text.substr(used));
-    double ns = 1e9;
+    double ns = ns_per_s_d;
     if (suffix.empty() || suffix == "s") {
-        ns = 1e9;
+        ns = ns_per_s_d;
     } else if (suffix == "ms") {
-        ns = 1e6;
+        ns = ns_per_ms_d;
     } else if (suffix == "us") {
-        ns = 1e3;
+        ns = ns_per_us_d;
     } else if (suffix == "m") {
-        ns = 60e9;
+        ns = seconds_per_minute * ns_per_s_d;
     } else {
         fail("unknown duration suffix in '" + text + "' (us, ms, s, m)");
     }
@@ -124,11 +129,11 @@ mdp::fault_rule parse_fault_rule(const std::string& text)
     }
     std::string rest = text.substr(at + 1);
     if (const size_t plus = rest.find('+'); plus != std::string::npos) {
-        r.delay = std::chrono::microseconds(parse_duration_ns(rest.substr(plus + 1)) / 1000);
+        r.delay = std::chrono::microseconds(parse_duration_ns(rest.substr(plus + 1)) / ns_per_us);
         rest.resize(plus);
     }
     auto number = [&](const std::string& s, const char* what) {
-        if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos || s.size() > 15) {
+        if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos || s.size() > most_digits) {
             fail("fault rule '" + text + "': " + what + " must be a whole number");
         }
         return static_cast<uint64_t>(std::stoull(s));
@@ -270,7 +275,7 @@ rate_spec rate_spec::parse(const std::string& text)
     if (!rest.empty() && (rest[0] == 'k' || rest[0] == 'm' || rest[0] == 'g') && rest != "msg/s") {
         // k, M, G of the decimal system ("m" alone is mega here; "msg/s" starts with m as well)
         if (rest.rfind("msg/s", 0) != 0) {
-            mult = rest[0] == 'k' ? 1e3 : rest[0] == 'm' ? 1e6 : 1e9;
+            mult = rest[0] == 'k' ? 1e3 : rest[0] == 'm' ? 1e6 : 1e9; // NOLINT(cppcoreguidelines-avoid-magic-numbers): k, M, G
             rest = rest.substr(1);
         }
     }
@@ -299,7 +304,7 @@ double rate_spec::messages_per_second(double mean_size, const rate_spec* referen
         case rate_kind::messages_per_s:
             return value;
         case rate_kind::bits_per_s:
-            return value / 8.0 / mean_size;
+            return value / bits_per_byte_d / mean_size;
         case rate_kind::percent:
             if (!reference || reference->kind == rate_kind::max || reference->kind == rate_kind::percent) {
                 fail("--rate " + text + " needs --reference with a rate (Nmsg/s or Nbps)");
@@ -352,7 +357,7 @@ static void parse_listen(const std::string& text, options& o)
             fail("--listen '" + text + "': expected HOST:PORT, :PORT or HOST");
         }
         int64_t v = parse_int(port, "the --listen port");
-        if (v < 0 || v > 65535) {
+        if (v < 0 || v > std::numeric_limits<uint16_t>::max()) {
             fail("--listen '" + text + "': the port must be 0..65535");
         }
         o.listen_port = static_cast<int>(v);
@@ -459,11 +464,11 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
     app->add_option("--port-base", o.port_base, "First port tried when --listen has no port")
         ->group(identity)
         ->capture_default_str()
-        ->check(CLI::Range(1, 65535));
+        ->check(CLI::Range(1, int{ std::numeric_limits<uint16_t>::max() }));
     app->add_option("--port-tries", o.port_tries, "How many consecutive ports are tried from --port-base")
         ->group(identity)
         ->capture_default_str()
-        ->check(CLI::Range(1, 65535));
+        ->check(CLI::Range(1, int{ std::numeric_limits<uint16_t>::max() }));
     app->add_option("--config", o.config_text, "Library configuration: key=value pairs separated by , or ;")->group(identity);
     app->add_option("--sockbuf", o.sockbuf, "Kernel send and receive buffer of the socket (SIZE)")
         ->group(identity)
@@ -473,7 +478,7 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
                     "Payload of a full datagram: 1KiB (MTU 1500), 4KiB or 8KiB (MTU 9000); both peers the same")
         ->group(identity)
         ->transform(bytes)
-        ->check(CLI::IsMember({ 1024, 4096, 8192 }));
+        ->check(CLI::IsMember({ 1024, 4096, 8192 })); // NOLINT(cppcoreguidelines-avoid-magic-numbers): the block sizes
     app->add_option("--id", o.id, "Source number carried in the payload (default: the port)")
         ->group(identity)
         ->check(CLI::NonNegativeNumber);
@@ -554,7 +559,7 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
            "--stats-interval", o.stats_interval_ns, "Interval of the statistics samples (at least 1ms; default: the profile's)")
         ->group(reporting)
         ->transform(duration)
-        ->check(CLI::Range(int64_t{ 1'000'000 }, std::numeric_limits<int64_t>::max()));
+        ->check(CLI::Range(ns_per_ms, std::numeric_limits<int64_t>::max()));
     app->add_option("--csv", o.csv_path, "Statistics time series")->group(reporting);
     app->add_option("--json", o.json_path, "Summary of the run (JSON)")->group(reporting);
     app->add_option("--summary-csv", o.summary_csv_path, "Summary of the run, one CSV row")->group(reporting);
@@ -622,8 +627,9 @@ options parse_options(int argc, const char* const argv[], bool& help)
         return o;
     } catch (const CLI::ParseError& e) {
         std::string what = e.what();
-        if (what.rfind("mdp_peer: ", 0) == 0) {
-            what = what.substr(10);
+        const std::string prefix = "mdp_peer: ";
+        if (what.rfind(prefix, 0) == 0) {
+            what = what.substr(prefix.size());
         }
         fail(what);
     }

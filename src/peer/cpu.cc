@@ -1,4 +1,5 @@
 #include "cpu.h"
+#include "units.h"
 
 #include <dirent.h>
 #include <pthread.h>
@@ -33,12 +34,16 @@ void name_this_thread(const char* name)
     pthread_setname_np(pthread_self(), name);
 }
 
+// The CPU times of /proc/self/task/*/stat (fields 14 and 15), counted from the field after the command name (3).
+constexpr int utime_token = 11;
+constexpr int stime_token = 12;
+
 process_cpu process_cpu_now()
 {
     rusage ru{};
     getrusage(RUSAGE_SELF, &ru);
     auto ns = [](const timeval& t) {
-        return static_cast<uint64_t>(t.tv_sec) * 1'000'000'000ull + static_cast<uint64_t>(t.tv_usec) * 1000;
+        return static_cast<uint64_t>(t.tv_sec) * ns_per_s + static_cast<uint64_t>(t.tv_usec) * ns_per_us;
     };
     return { ns(ru.ru_utime), ns(ru.ru_stime) };
 }
@@ -69,9 +74,9 @@ thread_cpu thread_cpu_now()
         std::string tok;
         uint64_t utime = 0, stime = 0;
         for (int i = 0; rest >> tok; i++) { // tok 0 is field 3 (state)
-            if (i == 11) {
+            if (i == utime_token) {
                 utime = std::stoull(tok);
-            } else if (i == 12) {
+            } else if (i == stime_token) {
                 stime = std::stoull(tok);
                 break;
             }
