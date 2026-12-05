@@ -281,8 +281,7 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
         if (1 + r.bits.size() / wire::word_bytes > words_left) {
             break;
         }
-        auto bits = std::make_shared<buffer>(r.bits.cspan());
-        entry_out e{ wire::make_entry(wire::entry_blocks, id), false, std::move(bits) };
+        entry_out e{ wire::make_entry(wire::entry_blocks, id), false, buffer(r.bits.cspan()) };
         words_left -= e.words();
         out.push_back(std::move(e));
         report_due_.erase(report_due_.begin());

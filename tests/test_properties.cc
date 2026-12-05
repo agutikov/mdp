@@ -82,7 +82,8 @@ struct packet
     std::vector<uint64_t> entries;
     uint32_t total = 0; // block_data: size of the message
     uint32_t block = 0;
-    std::vector<receiver_window::entry_out> blocks = {}; // confirmation: blocks entries
+    // confirmation: blocks entries (shared: the model of the network copies packets)
+    std::vector<std::pair<uint64_t, std::shared_ptr<const mdp::buffer>>> blocks = {};
 };
 
 struct outcome
@@ -270,7 +271,7 @@ outcome run(uint64_t seed, const scenario& sc)
                 case packet::confirmation:
                     sender_events(S.on_entries(p.entries, T(now)));
                     for (auto& e : p.blocks) {
-                        sender_events(S.on_block_entry(wire::entry_id(e.word), e.bits->cspan(), T(now)));
+                        sender_events(S.on_block_entry(wire::entry_id(e.first), e.second->cspan(), T(now)));
                     }
                     break;
             }
@@ -336,7 +337,7 @@ outcome run(uint64_t seed, const scenario& sc)
             packet p{ packet::confirmation, 0, 0, {} };
             for (auto& e : entries) {
                 if (e.bits) {
-                    p.blocks.push_back(e);
+                    p.blocks.emplace_back(e.word, std::make_shared<const mdp::buffer>(std::move(*e.bits)));
                 } else {
                     p.entries.push_back(e.word);
                 }

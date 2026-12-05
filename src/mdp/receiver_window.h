@@ -28,6 +28,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <span>
 #include <tuple>
@@ -135,7 +136,7 @@ public:
         uint64_t word = 0;   // wire::make_entry
         bool repeat = false; // not the first send of this entry
         // Blocks entry (type wire::entry_blocks): the bitmap of all blocks.
-        std::shared_ptr<const buffer> bits = nullptr;
+        std::optional<buffer> bits = std::nullopt;
 
         size_t words() const { return bits ? 1 + bits->size() / wire::word_bytes : 1; }
     };

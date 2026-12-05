@@ -244,7 +244,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
             break;
         }
         any = true;
-        sstate_prepare_confirmations(sstate, peer, head, entries);
+        sstate_prepare_confirmations(sstate, peer, head, std::move(entries));
     }
     if (any) {
         peer.last_heartbeat_sent = now;
