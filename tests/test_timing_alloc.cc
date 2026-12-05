@@ -98,7 +98,7 @@ constexpr size_t mode_count = sizeof(modes) / sizeof(modes[0]);
 static uint64_t instance_sites(const mode& m, uint64_t& timed)
 {
     mdp::context::impl in(config_of(m.histograms, m.trace, m.recovery));
-    auto peer = in.peers.get_or_create_peer(mdp::resolve("127.0.0.1", "9"));
+    auto peer = in.peers.get_or_create_peer(mdp::resolve("127.0.0.1", "9")).peer;
     const auto now = std::chrono::steady_clock::now();
     std::vector<mdp::sender_window::event> events;
     for (uint64_t id = 1; id <= 100; id++) {

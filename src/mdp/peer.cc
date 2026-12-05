@@ -254,20 +254,17 @@ void mdp_peer::collect_tx(time_point now,
     }
 }
 
-sender_window::actions mdp_peer::on_closing_notice(const observation& o,
-                                                   std::span<const uint64_t> ids,
-                                                   time_point now,
-                                                   bool& first)
+mdp_peer::closing_notice mdp_peer::on_closing_notice(const observation& o, std::span<const uint64_t> ids, time_point now)
 {
     std::lock_guard<std::mutex> lock(mtx);
-    first = !closing;
+    closing_notice notice;
+    notice.first = !closing;
     closing = true;
-    sender_window::actions a;
     if (o.answered) {
-        a = swin.refuse(ids, now);
-        apply(a.events);
+        notice.actions = swin.refuse(ids, now);
+        apply(notice.actions.events);
     }
-    return a;
+    return notice;
 }
 
 sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, time_point now)
@@ -391,23 +388,17 @@ std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const endpoint& addr) con
     return it == peer_by_addr_.end() ? nullptr : it->second;
 }
 
-std::shared_ptr<mdp_peer> peer_table::get_or_create_peer(const endpoint& addr, bool* created)
+peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr)
 {
     std::lock_guard<std::mutex> lock(peer_mutex_);
     auto it = peer_by_addr_.find(addr);
     if (it != peer_by_addr_.end()) {
-        if (created) {
-            *created = false;
-        }
-        return it->second;
+        return { it->second, false };
     }
     auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_, budget_, incarnation_, recovery_);
     peer_by_addr_.emplace(addr, peer);
     peer_by_id_.emplace(peer->id, peer);
-    if (created) {
-        *created = true;
-    }
-    return peer;
+    return { peer, true };
 }
 
 void peer_table::erase(const std::shared_ptr<mdp_peer>& peer)

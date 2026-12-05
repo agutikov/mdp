@@ -179,7 +179,12 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     // A closing notice from the peer (`o` is what observe() said about it): the peer is marked closing, and
     // when the notice answers this run the pending messages it names end as refused. Events are returned.
-    sender_window::actions on_closing_notice(const observation& o, std::span<const uint64_t> ids, time_point now, bool& first);
+    struct closing_notice
+    {
+        sender_window::actions actions;
+        bool first = false; // the first notice of this run of the peer
+    };
+    closing_notice on_closing_notice(const observation& o, std::span<const uint64_t> ids, time_point now);
 
     // The path to the peer cannot carry a datagram: every message that is queued, sent or waiting
     // for a delivered confirmation ends (events are appended; the pending and queued ones with
@@ -223,8 +228,13 @@ public:
 
     std::shared_ptr<mdp_peer> get_peer_by_addr(const endpoint& addr) const;
 
-    // `created` (optional) tells whether the peer is new.
-    std::shared_ptr<mdp_peer> get_or_create_peer(const endpoint& addr, bool* created = nullptr);
+    // A record of the table, and whether the call made it.
+    struct lookup
+    {
+        std::shared_ptr<mdp_peer> peer;
+        bool created = false;
+    };
+    lookup get_or_create_peer(const endpoint& addr);
 
     // Removes an evicted peer from the table.
     void erase(const std::shared_ptr<mdp_peer>& peer);

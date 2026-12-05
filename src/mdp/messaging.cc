@@ -128,17 +128,17 @@ sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte>
 
 // The record of `address`, made if there is none, with `change` applied to it under its mutex. A record that
 // is being evicted is not changed: the sender thread removes it from the table right after marking it, and the
-// new record is taken then. `created` tells whether the returned record is new.
+// new record is taken then.
 template<class F>
-std::shared_ptr<mdp_peer> change_peer(context::impl& in, const endpoint& address, bool& created, F change)
+peer_table::lookup change_peer(context::impl& in, const endpoint& address, F change)
 {
     for (;;) {
-        auto peer = in.peers.get_or_create_peer(address, &created);
+        peer_table::lookup found = in.peers.get_or_create_peer(address);
         {
-            std::lock_guard<std::mutex> lock(peer->mtx);
-            if (!peer->evicted) {
-                change(*peer);
-                return peer;
+            std::lock_guard<std::mutex> lock(found.peer->mtx);
+            if (!found.peer->evicted) {
+                change(*found.peer);
+                return found;
             }
         }
         std::this_thread::yield();
@@ -198,8 +198,7 @@ peer_id context::connect(const endpoint& address)
                         *mtu,
                         datagram);
     }
-    bool created = false;
-    auto peer = change_peer(*impl_, address, created, [&](mdp_peer& p) {
+    const auto [peer, created] = change_peer(*impl_, address, [&](mdp_peer& p) {
         p.path_mtu.store(mtu.value_or(0), std::memory_order_relaxed);
         p.mtu_refused.store(false, std::memory_order_relaxed);
         p.pinned.store(true, std::memory_order_relaxed);
@@ -223,8 +222,7 @@ bool context::disconnect(peer_id peer)
 void context::blacklist(const endpoint& address, bool blocked)
 {
     require_v4(address, "blacklist");
-    bool created = false;
-    change_peer(*impl_, address, created, [&](mdp_peer& p) { p.blacklisted.store(blocked, std::memory_order_relaxed); });
+    change_peer(*impl_, address, [&](mdp_peer& p) { p.blacklisted.store(blocked, std::memory_order_relaxed); });
 }
 
 bool context::reset_peer(const endpoint& address)

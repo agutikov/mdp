@@ -43,9 +43,9 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
         }
         return nullptr;
     }
-    bool created = false;
-    peer = inst.peers.get_or_create_peer(addr, &created);
-    if (created) {
+    const peer_table::lookup found = inst.peers.get_or_create_peer(addr);
+    peer = found.peer;
+    if (found.created) {
         SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", to_string(addr));
         inst.check_new_peer(*peer);
     }
@@ -311,8 +311,7 @@ bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
     }
     std::vector<uint64_t> ids;
     p.for_each_refused([&](uint64_t id) { ids.push_back(id); });
-    bool first = false;
-    auto a = peer->on_closing_notice(o, ids, now, first);
+    const auto [a, first] = peer->on_closing_notice(o, ids, now);
     if (first) {
         SPDLOG_LOGGER_INFO(inst.log, "[peers] {} is closing: new messages to it are refused", to_string(peer->addr));
     }
