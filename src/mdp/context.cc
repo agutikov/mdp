@@ -483,7 +483,7 @@ void context::start()
     impl_->started = true;
 }
 
-bool context::impl::quiescent()
+bool context::impl::quiescent() const
 {
     const bool lingering = closing.load(std::memory_order_acquire);
     // NOLINTNEXTLINE(readability-use-anyofallof): each peer is looked at under its own lock

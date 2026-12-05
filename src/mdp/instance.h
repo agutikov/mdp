@@ -134,7 +134,7 @@ struct context::impl
 
     // True when nothing is waiting to be sent or confirmed (see "Stopping" in context.h). With `closing` the
     // peers' watermarks must also have passed everything confirmed or refused to them.
-    bool quiescent();
+    bool quiescent() const;
 
     // Starts closing: new peers and new ids are refused, every peer is told.
     void begin_closing();
