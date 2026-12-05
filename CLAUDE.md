@@ -34,6 +34,7 @@ What the code or git already records is written nowhere else.
 | Mutations of the verification tests (test build only, never in the default build) | `src/mdp/mutation.h`, `src/peer/mutation.h`, `tests/mutation/`, `tools/check_no_mutations.sh` |
 | Process and kernel collectors, environment fingerprint (P3 imports `fingerprint.py`) | `tools/collect/`, self-tests `tests/collect/` |
 | Counting `operator new` (test build only; `-Dcount_allocs=true`) | `tests/count_new.h`, `tests/collect/count_allocs_preload.cc` |
+| Review checks of the sources: clang-tidy configuration (every disabled check with its reason), runner, the lists of checks that still have findings, unused-symbol check; the compiler warning sets are `src_warnings_*` of `meson.build` | `.clang-tidy`, `tools/review.py`, `tools/review.toml`, `tools/check_unused_symbols.py`; self-test `tests/review/` |
 | Reference every mode is held to (ideal reliable channel, brute force) | `tests/oracle/oracle.h` |
 | Examples (public headers only) | `examples/` |
 | Owner's ideas (authoritative on intent, keep quotes) | `plans/ideas/` |
@@ -55,6 +56,7 @@ ninja -C build               # build
 build/src/peer/mdp_peer --help   # flags; docs/peer.md
 ./run_tests.sh               # the gate: build, format, tests, ASan/UBSan, TSan, release voice, generators
 meson test -C build --suite heavy   # heavier sweeps, by name, not per commit
+tools/review.py all          # review checks of src/ include/: warnings (g++, clang++), clang-tidy, cppcheck, unused symbols; one by one by name; --gate is what the gate holds
 tools/build_original.sh      # builds the mdp-original tag in build/original; prints its mdp_peer path (BUILDTYPE=release for benchmarks)
 tools/bench_build.sh         # benchmark build of the tree (BUILDTYPE, default release) in build/bench-*; prints its mdp_peer path
 meson setup build/mutation -Dmutations=true && meson test -C build/mutation mutation   # each mutation caught by its verdict

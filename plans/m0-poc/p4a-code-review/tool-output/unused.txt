@@ -1,0 +1,44 @@
+include/mdp/buffer.h:58: only tests use function mdp::buffer::capacity
+include/mdp/buffer.h:59: only tests use function mdp::buffer::empty
+include/mdp/buffer.h:68: only tests use function mdp::buffer::resize
+include/mdp/config.h:61: only tests use function mdp::trace_compiled
+include/mdp/config.h:116: only tests use field mdp::mtu_error::code
+include/mdp/config.h:208: only tests use macro MDP_CONFIG_KEYS
+include/mdp/config.h:341: only tests use function mdp::config::to_dict
+include/mdp/context.h:189: only tests use function mdp::context::incarnation
+include/mdp/context.h:201: only tests use function mdp::context::message_trace
+include/mdp/context.h:203: only tests use function mdp::context::peer_count
+include/mdp/context.h:216: only tests use function mdp::context::disconnect
+include/mdp/context.h:220: only tests use function mdp::context::blacklist
+include/mdp/context.h:229: only tests use function mdp::context::reset_peer
+include/mdp/context.h:231: only tests use function mdp::context::peers
+include/mdp/context.h:232: only tests use function mdp::context::peer
+include/mdp/context.h:244: only tests use function mdp::context::send
+include/mdp/context.h:248: only tests use function mdp::context::send_batch
+include/mdp/context.h:269: only tests use function mdp::context::message_state
+include/mdp/context.h:272: only tests use function mdp::context::message_states
+include/mdp/context.h:275: only tests use function mdp::context::message_states
+include/mdp/filter.h:116: only tests use function mdp::loss_filter::rx_counts
+src/mdp/receiver_window.h:62: only tests use function mdp::reassembly_budget::bytes
+src/mdp/receiver_window.h:67: only tests use function mdp::reassembly_budget::messages
+src/mdp/sender_window.h:180: only tests use function mdp::sender_window::block_wanted
+src/mdp/sender_window.h:188: only tests use function mdp::sender_window::awaiting_delivery
+src/mdp/sender_window.h:194: only tests use function mdp::sender_window::next_deadline
+src/mdp/sender_window.h:197: only tests use function mdp::sender_window::blocks_unsent
+src/mdp/wire.h:270: only tests use function mdp::wire::parsed::for_each_word_entry
+check_unused_symbols: 28 symbols that only tests/ uses
+include/mdp/config.h:248: unused configuration field mdp::config::peer_start_heartbeat_timeout
+include/mdp/config.h:251: unused configuration field mdp::config::max_confirmation_delay
+include/mdp/messages.h:103: unused function mdp::to_string
+include/mdp/stats.h:366: unused function mdp::to_string
+src/mdp/peer.h:131: unused function mdp_peer::announce_watermark
+src/mdp/protocol.h:5: unused constant CONFIRMATION_BATCH_SIZE
+src/mdp/receiver_window.h:72: unused function mdp::reassembly_budget::max_bytes
+src/mdp/receiver_window.h:73: unused function mdp::reassembly_budget::max_messages
+src/mdp/receiver_window.h:201: unused function mdp::receiver_window::next_due
+src/mdp/wire.h:45: unused constant mdp::wire::flag_cancelled
+src/peer/verdicts.h:145: unused field peer::verdict_document::verdict_schema
+src/peer/verifier.h:54: unused function peer::stream_state::complete
+src/peer/verifier.h:88: unused function peer::verifier::sources_seen
+check_unused_symbols: tools/witnesses/F-006/two_instances.cc does not parse with the library's flags: its words count as uses
+check_unused_symbols: FAIL: 13 unused (1804 symbols of include/ and src/, 95 units parsed, 1 files that do not parse searched by words, 0 marked unused-symbol-ok)
