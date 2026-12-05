@@ -86,9 +86,31 @@ constexpr std::array<duration_key, 5> duration_keys{
     },
 };
 
+// The most datagram slots a thread can be given.
+constexpr size_t most_slots = 65536;
+
+// The keys that size the datagram slots and bound what is done in one round, with the ends of their ranges.
+struct ranged_key
+{
+    const char* name = nullptr;
+    size_t config::* member = nullptr;
+    size_t least = 0;
+    size_t most = 0;
+};
+
+constexpr std::array ranged_keys{
+    ranged_key{ .name = "receive_slots", .member = &config::receive_slots, .least = 1, .most = most_slots },
+};
+
 // Checks a configuration and returns it with the derived defaults filled in.
 config validated(config c)
 {
+    for (const auto& key : ranged_keys) {
+        if (c.*key.member < key.least || c.*key.member > key.most) {
+            throw std::invalid_argument("mdp::config::" + std::string(key.name) + ": must be " + std::to_string(key.least) +
+                                        " to " + std::to_string(key.most));
+        }
+    }
     if (!c.listen.address().is_v4()) {
         throw std::invalid_argument("mdp::config::listen: only IPv4 is supported");
     }

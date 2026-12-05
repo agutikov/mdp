@@ -180,6 +180,12 @@ unavailable and the run is not eligible for goodput claims.
   filter drops counts, a duplicate it makes does not. `reassembly_bytes_peak`
   is the highest `reassembly_bytes` gauge in samples taken every 20 ms.
 
+## Library configuration
+
+`--config` takes any key of the library ([config-keys.md](config-keys.md); `--help` lists them) as `key=value`
+pairs. Among them are the sizes of the instance: `receive_slots` (datagrams one receive call takes). Each side
+has its own: they change speed and memory, not what is delivered, and the two peers need not agree.
+
 ## CPU placement
 
 `--cpu-sender` and `--cpu-receiver` set the library keys `sender_cpu` and

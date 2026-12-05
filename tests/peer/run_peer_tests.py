@@ -763,6 +763,10 @@ def command_line():
     refused(["--config", "max_packet_size=1472"], "removed key")
     p = subprocess.run([PEER, "--help"], capture_output=True, text=True, timeout=30)
     check(p.returncode == 0 and "--profile" in p.stdout, "--help")
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "config-keys.md")) as f:
+        keys = [line.split("`")[1] for line in f if line.startswith("| `")]
+    words = set(p.stdout.replace(",", " ").split())
+    check(keys and all(k in words for k in keys), "--help lists every library key: missing %s" % [k for k in keys if k not in words])
     # a file of the results that cannot be opened, or written: named on standard error, exit status 2
     for flag in ("--json", "--verdicts", "--summary-csv", "--csv"):
         for path in (os.path.join(WORK, "no-such-directory", "out"), "/dev/full"):

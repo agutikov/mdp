@@ -17,8 +17,6 @@ namespace mdp {
 
 struct receiver_state
 {
-    // One contiguous slot per datagram: the whole datagram, header included.
-    static constexpr size_t slots = 1024;       // datagram slots per recvmmsg() call
     static constexpr size_t max_held = 100'000; // datagrams a packet filter holds back at most
 
     // Datagrams a packet filter holds back, by release time.
@@ -29,6 +27,9 @@ struct receiver_state
     };
     std::multimap<std::chrono::steady_clock::time_point, held_datagram> held;
 
+    // One contiguous slot per datagram: the whole datagram, header included. As many as config::receive_slots,
+    // the most one recvmmsg() call takes.
+    const size_t slots;
     std::vector<struct mmsghdr> messages;
     std::vector<struct sockaddr_in> addrs;
     std::vector<struct iovec> iovecs;
@@ -37,8 +38,8 @@ struct receiver_state
                       // malformed
 
     explicit receiver_state(const config& cfg) :
-        messages(slots), addrs(slots), iovecs(slots), storage(slots * (datagram_header_size + cfg.block_size)),
-        slot_size(datagram_header_size + cfg.block_size)
+        slots(cfg.receive_slots), messages(slots), addrs(slots), iovecs(slots),
+        storage(slots * (datagram_header_size + cfg.block_size)), slot_size(datagram_header_size + cfg.block_size)
     {
         for (size_t i = 0; i < slots; i++) {
             messages[i] = {};

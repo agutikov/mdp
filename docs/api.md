@@ -216,6 +216,18 @@ same way.
 `message_state(peer, id)` reports where a message is; the last
 `max_tracked_messages` ids per peer are tracked, older ones read `unknown`.
 
+## Sizes and bounds
+
+The sizes of an instance are configuration keys, fixed when the context is made
+(ranges and defaults: [config-keys.md](config-keys.md); a value outside its range
+is `std::invalid_argument` from the constructor). They change speed and memory,
+never what is delivered. With $B$ = `block_size`:
+
+- `receive_slots`: the datagrams one receive call takes. Memory, allocated by the
+  constructor: $N_{rx} (B + 20 + 96)$ bytes on x86-64 (about 1.1 MiB at the default
+  with 1 KiB blocks, 519 MiB at 65536 slots of 8 KiB); a slot is not written before
+  a datagram lands in it.
+
 ## Threads
 
 Every member function of `context` can be called from any thread. Calls on the

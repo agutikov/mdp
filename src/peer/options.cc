@@ -1,5 +1,6 @@
 #include "options.h"
 
+#include "mdp/config.h"
 #include "mdp/filter.h"
 #include "units.h"
 
@@ -459,6 +460,16 @@ struct raw_args
     std::vector<std::string> script;
 };
 
+// The keys of the library configuration, as --help lists them.
+std::string config_key_names()
+{
+    std::string names;
+#define X(name, kind, def, status, desc) names += std::string(names.empty() ? "" : ", ") + #name;
+    MDP_CONFIG_KEYS(X)
+#undef X
+    return names;
+}
+
 std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
 {
     auto app = std::make_unique<CLI::App>("mdp_peer: load generator, receiver and verifier for MDP", "mdp_peer");
@@ -488,7 +499,9 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
         ->group(identity)
         ->capture_default_str()
         ->check(CLI::Range(1, int{ std::numeric_limits<uint16_t>::max() }));
-    app->add_option("--config", o.config_text, "Library configuration: key=value pairs separated by , or ;")->group(identity);
+    app->add_option(
+           "--config", o.config_text, "Library configuration: key=value pairs separated by , or ;. Keys: " + config_key_names())
+        ->group(identity);
     app->add_option("--sockbuf", o.sockbuf, "Kernel send and receive buffer of the socket (SIZE)")
         ->group(identity)
         ->transform(bytes);

@@ -533,7 +533,7 @@ void receiver_thread_task(context::impl& inst)
     /* Blocking recv. */
     const int r = recvmmsg(inst.sock.native_handle(),
                            inst.rstate.messages.data(),
-                           static_cast<unsigned int>(receiver_state::slots),
+                           static_cast<unsigned int>(inst.rstate.slots),
                            MSG_WAITFORONE,
                            nullptr);
     // After stop() the socket is shut down: recvmmsg() then returns an empty

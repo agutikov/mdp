@@ -8,7 +8,7 @@
   joined by `context::stop`. Nothing else runs inside the library: no timer thread, and no thread runs the asio
   `io_context` (it only holds the socket handle). Everything else is the caller's own threads.
 - `mdp-recv` waits in `recvmmsg` on the one UDP socket, and takes whatever is queued, up to `receiver_state::slots` datagrams per
-  call. It handles each datagram where it stands: parse, find or create the peer, update that peer's windows under
+  call (the key `receive_slots`). It handles each datagram where it stands: parse, find or create the peer, update that peer's windows under
   the peer lock, queue a message for the application, publish events. It sends nothing itself.
 - `mdp-send` never waits on a condition. It runs rounds: evict idle peers, prepare the confirmations that are due,
   prepare the data and retransmissions that are due, then `sendmmsg`. A round that prepared nothing sleeps one

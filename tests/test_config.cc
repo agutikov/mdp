@@ -4,6 +4,8 @@
 
 #include "mdp/context.h"
 
+#include <array>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -49,7 +51,8 @@ static void round_trip()
                        "max_tracked_messages=20\n"
                        "max_pending_events=30\n"
                        "socket_receive_buffer=4M\n"
-                       "socket_send_buffer=1G\n";
+                       "socket_send_buffer=1G\n"
+                       "receive_slots=2K\n";
     mdp::config c = mdp::config::from_string(text);
     CHECK_EQ(mdp::to_string(c.listen), std::string("127.0.0.1:4242"));
     CHECK(c.log.level == spdlog::level::debug);
@@ -70,6 +73,7 @@ static void round_trip()
     CHECK_EQ(c.max_pending_events, 30u);
     CHECK_EQ(c.socket_receive_buffer, size_t(4) << 20);
     CHECK_EQ(c.socket_send_buffer, size_t(1) << 30);
+    CHECK_EQ(c.receive_slots, 2048u);
 
     std::string out = c.to_string();
     CHECK_EQ(mdp::config::from_string(out).to_string(), out);
@@ -188,11 +192,58 @@ static void derived_defaults()
     CHECK_EQ(c.reassembly_limit(), 5000u);
 }
 
+// The keys that size an instance or bound what it does in one round: the defaults, the ends of their ranges, which
+// the context accepts, and the text of the refusal of what is outside them.
+struct size_key
+{
+    const char* name;
+    const char* value; // the default
+    uint64_t least;
+    uint64_t most;
+};
+
+static constexpr std::array size_keys{
+    size_key{ "receive_slots", "1024", 1, 65536 },
+};
+
+// The text of the exception a context refuses a configuration with; empty: accepted.
+static std::string refusal(const std::string& key, uint64_t value)
+{
+    mdp::config c = mdp::config::from_string(key + "=" + std::to_string(value));
+    c.listen = mdp::resolve("127.0.0.1", "0");
+    try {
+        mdp::context ctx(c);
+    } catch (const std::invalid_argument& e) {
+        return e.what();
+    }
+    return {};
+}
+
+static void sizes()
+{
+    const auto defaults = mdp::config().to_dict();
+    for (const auto& k : size_keys) {
+        const std::string name = k.name;
+        CHECK_EQ(defaults.at(name), std::string(k.value));
+        const std::string text =
+            "mdp::config::" + name + ": must be " + std::to_string(k.least) + " to " + std::to_string(k.most);
+        CHECK_EQ(refusal(name, k.least), std::string());
+        CHECK_EQ(refusal(name, k.most), std::string());
+        CHECK_EQ(refusal(name, k.most + 1), text);
+        if (k.least > 0) {
+            CHECK_EQ(refusal(name, k.least - 1), text);
+        }
+        CHECK(throws_invalid([&] { mdp::config::from_string(name + "=-1"); }));
+        CHECK(throws_invalid([&] { mdp::config::from_string(name + "=many"); }));
+    }
+}
+
 int main()
 {
     derived_defaults();
     round_trip();
     key_list_is_the_parsers();
     refused();
+    sizes();
     return CHECK_RESULT();
 }
