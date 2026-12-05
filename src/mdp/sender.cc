@@ -40,7 +40,8 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
     // fill UDP destination address
     // The address belongs to a peer record; only the sender thread removes records
     // (idle eviction), never while a batch is being built or sent.
-    msg->msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(addr.data())); // the kernel only reads it
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): sendmmsg() takes a mutable name it only reads
+    msg->msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(addr.data()));
     msg->msg_hdr.msg_namelen = static_cast<socklen_t>(addr.size());
 
     wire::encode_header(h, sstate.header_of(slot));

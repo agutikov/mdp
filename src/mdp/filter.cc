@@ -11,10 +11,11 @@ namespace mdp {
 
 struct loss_filter::state
 {
+    // NOLINTNEXTLINE(bugprone-random-generator-seed): rng is seeded from the configuration, below
     struct direction
     {
         std::mutex m;
-        std::mt19937_64 rng; // NOLINT(bugprone-random-generator-seed): seeded from the configuration, below
+        std::mt19937_64 rng;
         std::atomic<uint64_t> seen{ 0 }, dropped{ 0 }, duplicated{ 0 }, delayed{ 0 }, corrupted{ 0 };
         std::atomic<int64_t> first_drop_ns{ 0 }, last_drop_ns{ 0 };
         double drop = 0, duplicate = 0, reorder = 0, corrupt = 0;

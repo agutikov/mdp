@@ -148,6 +148,7 @@ struct response_job
 class runner
 {
 public:
+    // NOLINTNEXTLINE(bugprone-random-generator-seed): answer_rng_ is seeded from --seed before it is used
     explicit runner(const options& o) : opt_(o), verifier_(o.verify) {}
 
     void bind_context();
@@ -882,7 +883,7 @@ void runner::receive_loop()
     name_this_thread("peer-rx");
     std::vector<mdp::received_message> batch;
     for (;;) {
-        bool idle;
+        bool idle = false;
         {
             std::lock_guard<std::mutex> lock(jobs_m_);
             idle = jobs_.empty();
@@ -1287,7 +1288,7 @@ int runner::run()
     while (!failed_ && !ctx_->failed()) {
         int64_t now = now_ns();
         tick(now, false);
-        bool jobs_empty;
+        bool jobs_empty = false;
         {
             std::lock_guard<std::mutex> lock(jobs_m_);
             jobs_empty = jobs_.empty();

@@ -564,7 +564,8 @@ bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milli
     if (sequence) {
         // The socket is closed: the kernel drops what arrives from now on.
         asio::error_code ec;
-        (void)in.sock.close(ec); // nothing can be done about an error of closing at stop
+        // NOLINTNEXTLINE(bugprone-unused-return-value): nothing can be done about an error of closing at stop
+        (void)in.sock.close(ec);
         SPDLOG_LOGGER_INFO(in.log, "[context] stop: network closed, waiting for the application to take the received messages");
         // 3. The application part: until receive() took every queued message, or the budget ends; the rest is dropped.
         {

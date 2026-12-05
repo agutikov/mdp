@@ -16,7 +16,10 @@ int main(int argc, char* argv[])
         }
         return peer::run(opt);
     } catch (const std::exception& e) {
-        peer::say(stderr, "mdp_peer: {}\n(see --help)\n", e.what());
+        // Nothing here can throw: there is no handler above.
+        (void)std::fputs("mdp_peer: ", stderr);
+        (void)std::fputs(e.what(), stderr);
+        (void)std::fputs("\n(see --help)\n", stderr);
         return 2;
     }
 }

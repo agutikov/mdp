@@ -96,7 +96,7 @@ std::chrono::milliseconds parse_duration(const std::string& key, const std::stri
     size_t used = 0;
     uint64_t v = parse_number(key, text, used);
     std::string unit = text.substr(used);
-    uint64_t mult;
+    uint64_t mult = 0;
     if (unit == "ms") {
         mult = 1;
     } else if (unit == "s") {
@@ -216,8 +216,10 @@ constexpr key_entry flag_key(const char* name)
 }
 
 // The entry of a member of config under the member's name.
-#define MDP_KEY(kind, field)                                                                                                   \
-    kind##_key<&config::field>(#field) // NOLINT(cppcoreguidelines-macro-usage): the name is the member's
+// NOLINTBEGIN(cppcoreguidelines-macro-usage,bugprone-macro-parentheses): the field is a name in a qualified name and in
+// a string, where neither a function nor parentheses can stand
+#define MDP_KEY(kind, field) kind##_key<&config::field>(#field)
+// NOLINTEND(cppcoreguidelines-macro-usage,bugprone-macro-parentheses)
 
 std::span<const key_entry> keys()
 {
