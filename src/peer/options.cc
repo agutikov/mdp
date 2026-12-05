@@ -251,7 +251,8 @@ double size_spec::mean() const
     if (range_) {
         return (static_cast<double>(lo_) + static_cast<double>(hi_)) / 2;
     }
-    double total = 0, sum = 0;
+    double total = 0;
+    double sum = 0;
     for (const auto& i : items_) {
         total += i.weight;
         sum += i.weight * static_cast<double>(i.size);
@@ -375,7 +376,8 @@ std::vector<int> parse_cpu_list(const std::string& text)
         if (dash == std::string::npos) {
             cpus.push_back(static_cast<int>(parse_int(item, "a CPU number")));
         } else {
-            int64_t a = parse_int(item.substr(0, dash), "a CPU number"), b = parse_int(item.substr(dash + 1), "a CPU number");
+            int64_t a = parse_int(item.substr(0, dash), "a CPU number");
+            int64_t b = parse_int(item.substr(dash + 1), "a CPU number");
             for (int64_t c = a; c <= b; c++) {
                 cpus.push_back(static_cast<int>(c));
             }

@@ -280,7 +280,8 @@ std::span<const key_entry> keys()
 
 std::string trim(const std::string& s)
 {
-    size_t b = 0, e = s.size();
+    size_t b = 0;
+    size_t e = s.size();
     while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) {
         b++;
     }

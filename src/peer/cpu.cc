@@ -76,14 +76,16 @@ thread_cpu thread_cpu_now()
         if (!std::getline(f, line)) {
             continue;
         }
-        auto open = line.find('('), close = line.rfind(')');
+        auto open = line.find('(');
+        auto close = line.rfind(')');
         if (open == std::string::npos || close == std::string::npos) {
             continue;
         }
         std::string comm = line.substr(open + 1, close - open - 1);
         std::istringstream rest(line.substr(close + 2));
         std::string tok;
-        uint64_t utime = 0, stime = 0;
+        uint64_t utime = 0;
+        uint64_t stime = 0;
         for (int i = 0; rest >> tok; i++) { // tok 0 is field 3 (state)
             if (i == utime_token) {
                 utime = std::stoull(tok);

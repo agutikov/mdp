@@ -146,14 +146,16 @@ verdict_result loss_accounting(const run_evidence& e)
 double slope(const std::vector<double>& x, const std::vector<double>& y)
 {
     const double n = static_cast<double>(x.size());
-    double mx = 0, my = 0;
+    double mx = 0;
+    double my = 0;
     for (size_t i = 0; i < x.size(); i++) {
         mx += x[i];
         my += y[i];
     }
     mx /= n;
     my /= n;
-    double sxx = 0, sxy = 0;
+    double sxx = 0;
+    double sxy = 0;
     for (size_t i = 0; i < x.size(); i++) {
         sxx += (x[i] - mx) * (x[i] - mx);
         sxy += (x[i] - mx) * (y[i] - my);
@@ -203,7 +205,9 @@ verdict_result bounded_memory(const run_evidence& e)
     // repeats of what the application took) is explained by its gauge: its size follows the rate, not a configured
     // count. The allocator keeps the memory of the entries that went, so the memory explained is the high-water mark of
     // the gauge up to the sample, not its present value. An explicit --rss-limit is a limit on the resident memory itself.
-    uint64_t held = 0, rss_max = 0, unexplained_max = 0;
+    uint64_t held = 0;
+    uint64_t rss_max = 0;
+    uint64_t unexplained_max = 0;
     for (const sample& x : s) {
         held = std::max(held, x.pending_confirmations * confirmation_entry_bytes);
         rss_max = std::max(rss_max, x.rss_bytes);
@@ -240,7 +244,8 @@ verdict_result bounded_memory(const run_evidence& e)
     // high-water mark of the gauges' memory up to it, not its present value: a queue that drains does not return its
     // memory to the system, and the memory it kept must not read as growth.
     const double pivot = static_cast<double>(p0) + (2.0 * static_cast<double>(p1 - p0) / 3.0);
-    std::vector<double> xs, ys;
+    std::vector<double> xs;
+    std::vector<double> ys;
     double explained_high = 0;
     for (const sample& x : s) {
         const double explained = static_cast<double>(

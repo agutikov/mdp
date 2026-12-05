@@ -117,7 +117,8 @@ bool verifier::complete(uint64_t sources) const
     if (!verify_) {
         return t_.eos_sources >= sources;
     }
-    uint64_t announced = 0, deficit = 0;
+    uint64_t announced = 0;
+    uint64_t deficit = 0;
     for (const auto& [k, s] : streams_) {
         if (s.eos) {
             announced++;

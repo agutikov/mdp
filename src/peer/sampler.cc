@@ -11,7 +11,8 @@ namespace peer {
 bool read_resident_bytes(uint64_t& bytes)
 {
     std::ifstream f("/proc/self/statm");
-    uint64_t size = 0, resident = 0; // pages
+    uint64_t size = 0;
+    uint64_t resident = 0; // pages
     if (!(f >> size >> resident)) {
         return false;
     }
@@ -35,7 +36,9 @@ uint64_t to_ns(const timespec& t)
 
 void read_clocks(uint64_t& mono_ns, uint64_t& real_ns)
 {
-    timespec r1{}, m{}, r2{};
+    timespec r1{};
+    timespec m{};
+    timespec r2{};
     for (int attempt = 0; attempt < clock_read_attempts; attempt++) {
         clock_gettime(CLOCK_REALTIME, &r1);
         clock_gettime(CLOCK_MONOTONIC, &m);

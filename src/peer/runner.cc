@@ -917,7 +917,8 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     summary s;
     auto vt = verifier_.totals();
     auto streams = verifier_.streams();
-    uint64_t missing = 0, ended = 0;
+    uint64_t missing = 0;
+    uint64_t ended = 0;
     std::set<uint32_t> sources;
     for (const auto& [k, ss] : streams) {
         missing += ss.missing();
@@ -1021,10 +1022,13 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     }
     double win = static_cast<double>(b.t - a.t) / ns_per_s_d;
     s.window_s = win > 0 ? win : 0;
-    uint64_t d_rx = b.rx_ok - a.rx_ok, d_rx_bytes = b.rx_bytes - a.rx_bytes;
-    uint64_t d_tx = b.tx_conf - a.tx_conf, d_tx_bytes = b.tx_conf_bytes - a.tx_conf_bytes;
+    uint64_t d_rx = b.rx_ok - a.rx_ok;
+    uint64_t d_rx_bytes = b.rx_bytes - a.rx_bytes;
+    uint64_t d_tx = b.tx_conf - a.tx_conf;
+    uint64_t d_tx_bytes = b.tx_conf_bytes - a.tx_conf_bytes;
     bool from_rx = d_rx > 0 || (d_tx == 0);
-    uint64_t msgs = from_rx ? d_rx : d_tx, bytes = from_rx ? d_rx_bytes : d_tx_bytes;
+    uint64_t msgs = from_rx ? d_rx : d_tx;
+    uint64_t bytes = from_rx ? d_rx_bytes : d_tx_bytes;
     s.rate_source = from_rx ? "rx_verified" : "tx_confirmed";
     if (win > 0) {
         s.msgs_per_s = static_cast<double>(msgs) / win;
