@@ -93,9 +93,9 @@ public:
 
     struct transmission
     {
-        msg_id id;
+        msg_id id = 0;
         payload_ptr payload;
-        uint32_t attempt; // poll(): 1 is the first retransmission; take(): 0 is a first transmission
+        uint32_t attempt = 0; // poll(): 1 is the first retransmission; take(): 0 is a first transmission
         uint32_t block = 0;
         bool multipart = false;
     };
@@ -116,8 +116,8 @@ public:
     // for the second confirmation, which is not timed).
     struct event
     {
-        event_kind kind;
-        msg_id id;
+        event_kind kind = event_kind::received;
+        msg_id id = 0;
         time_point queued_at{}; // the send() call (zero: not known to the window)
         time_point first_tx{};  // the message was taken for its first transmission
         uint64_t size = 0;      // payload bytes
@@ -246,7 +246,7 @@ private:
     time_point episode_start_{};
     bool episode_failed_ = false;
     void note_retransmission(entry& e, time_point previous, bool first_of_datagram, time_point now);
-    void end_tracking(entry& e, bool confirmed, time_point now);
+    void end_tracking(const entry& e, bool confirmed, time_point now);
 
     void settle(msg_id id, time_point now, actions& a); // pending -> awaiting_delivery
     void erase_deadlines(msg_id id, entry& e);

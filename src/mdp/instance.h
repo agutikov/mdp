@@ -33,9 +33,9 @@ inline uint64_t mint_incarnation()
 struct rx_entry
 {
     std::shared_ptr<mdp_peer> peer;
-    msg_id id;
+    msg_id id = 0;
     mdp::buffer payload;
-    uint64_t generation;                           // the run of the peer it came from (mdp_peer::generation)
+    uint64_t generation = 0;                       // the run of the peer it came from (mdp_peer::generation)
     std::chrono::steady_clock::time_point entered; // when it entered the queue; set only when the timing is on
 };
 

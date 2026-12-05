@@ -74,7 +74,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     struct queued_message
     {
-        msg_id id;
+        msg_id id = 0;
         payload_ptr payload;
         time_point queued_at;
     };
@@ -99,9 +99,9 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     struct tx_item
     {
-        msg_id id;
+        msg_id id = 0;
         payload_ptr payload;
-        bool retransmission;
+        bool retransmission = false;
         bool multipart = false; // one block of the message, not the whole message
         uint32_t block = 0;
     };

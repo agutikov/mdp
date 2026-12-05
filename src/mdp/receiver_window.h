@@ -106,9 +106,9 @@ public:
     // or the rest of the message for the last block).
     struct block_in
     {
-        msg_id id;
-        uint32_t total;
-        uint32_t block;
+        msg_id id = 0;
+        uint32_t total = 0;
+        uint32_t block = 0;
         std::span<const std::byte> data;
     };
 
@@ -132,8 +132,8 @@ public:
 
     struct entry_out
     {
-        uint64_t word; // wire::make_entry
-        bool repeat;   // not the first send of this entry
+        uint64_t word = 0;   // wire::make_entry
+        bool repeat = false; // not the first send of this entry
         // Blocks entry (type wire::entry_blocks): the bitmap of all blocks.
         std::shared_ptr<const buffer> bits = nullptr;
 

@@ -300,10 +300,10 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
     struct taken_message
     {
         std::shared_ptr<mdp_peer> peer;
-        msg_id id;
-        uint64_t generation;
+        msg_id id = 0;
+        uint64_t generation = 0;
         std::chrono::steady_clock::time_point entered;
-        uint64_t size;
+        uint64_t size = 0;
     };
     std::vector<taken_message> taken;
     {

@@ -25,7 +25,7 @@ void sender_window::note_retransmission(entry& e, time_point previous, bool firs
     episode_start_ = std::min(episode_start_, previous);
 }
 
-void sender_window::end_tracking(entry& e, bool confirmed, time_point now)
+void sender_window::end_tracking(const entry& e, bool confirmed, time_point now)
 {
     if (e.blocks) {
         for (uint32_t b = 0; b < e.blocks->next_new; b++) {
