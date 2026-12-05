@@ -195,8 +195,12 @@ $/ 2^d$ (`[context] packet_retransmission_timeout: 49275000000ms and longer coun
 | the oracle under loss, duplication and reordering with each key at the smallest, a middle and the largest value, and all smallest, all largest | `tests/test_sizes.cc` (`same_answer_at_every_value`) |
 | the hold of a message to a silent peer at 0, 3, 6 and 16 doublings | `tests/test_peer_record.cc` |
 | the warnings that follow `max_backoff_doublings` | `tests/test_logging.cc` |
-| the invariance scenario against the original build at the same values | `tools/invariance/run.py --sizes` |
+| the invariance scenario against the original build at the same values, also on sanitizer builds | `tools/invariance/run.py --sizes`, `--build build/asan` |
 | verdicts of `mdp_peer` with all keys smallest and largest | `tests/peer/run_peer_tests.py` (`sizes`) |
+
+The oracle and invariance runs refuse no message, so no closing notice is sent in them: at their values
+`max_closing_datagrams_per_peer` is shown only to change nothing else; what it bounds is held by the round test of
+`tests/test_sizes.cc`.
 
 Small values are slow, not wrong: one slot is one datagram per `recvmmsg` or per round of the sender; without doublings
 every wait is the base, so a silent peer is given up sooner (2.2 s at the defaults) and a lossy path sees more
