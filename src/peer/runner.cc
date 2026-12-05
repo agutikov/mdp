@@ -1302,8 +1302,8 @@ int runner::run()
         }
         std::this_thread::sleep_for(idle_wait);
     }
-    if (ctx_->failed()) {
-        fail("library stopped: " + ctx_->last_error()->message);
+    if (const auto e = ctx_->last_error()) {
+        fail("library stopped: " + e->message);
     }
     if (drain_completed_) {
         finish();
@@ -1320,8 +1320,8 @@ int runner::run()
     rx_thread_.join();
     stop_evt_ = true;
     evt_thread_.join();
-    if (ctx_->failed() && !failed_) {
-        fail("library stopped: " + ctx_->last_error()->message);
+    if (const auto e = ctx_->last_error(); e && !failed_) {
+        fail("library stopped: " + e->message);
     }
     mdp::stats st = ctx_->stats_snapshot();
     bool written = true; // every file of the results the command line named
