@@ -1156,7 +1156,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     ev.limit_incomplete_messages = cfg_.max_incomplete_messages;
     ev.limit_enqueued_messages = cfg_.max_enqueued_messages;
     ev.message_bytes_max = max_message_bytes_;
-    ev.rss_slack_bytes = opt_.rss_slack.value_or(rss_slack_base + 4 * ev.message_bytes_max);
+    ev.rss_slack_bytes = opt_.rss_slack.value_or(rss_slack_base + (4 * ev.message_bytes_max));
     ev.rss_limit_bytes = opt_.rss_limit;
     const uint64_t load_messages = tx_msgs_ + vt.ok;
     ev.message_bytes_mean = load_messages ? (tx_bytes_ + vt.ok_bytes) / load_messages : 0;

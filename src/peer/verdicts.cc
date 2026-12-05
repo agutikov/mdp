@@ -213,8 +213,8 @@ verdict_result bounded_memory(const run_evidence& e)
         const uint64_t first = s.front().rss_bytes;
         const uint64_t bound = e.rss_limit_bytes ? e.rss_limit_bytes
                                                  : first + e.rss_slack_bytes + e.limit_reassembly_bytes +
-                                                       (e.limit_rx_queue + e.limit_enqueued_messages * peers_max) *
-                                                           (e.message_bytes_max + per_message_overhead);
+                                                       ((e.limit_rx_queue + (e.limit_enqueued_messages * peers_max)) *
+                                                        (e.message_bytes_max + per_message_overhead));
         const uint64_t judged = e.rss_limit_bytes ? rss_max : unexplained_max;
         if (judged > bound) {
             why.push_back("resident memory " + mib(static_cast<double>(judged)) +
@@ -239,13 +239,13 @@ verdict_result bounded_memory(const run_evidence& e)
     // entries) is taken off. The allocator keeps the memory of what went, so what is explained at a sample is the
     // high-water mark of the gauges' memory up to it, not its present value: a queue that drains does not return its
     // memory to the system, and the memory it kept must not read as growth.
-    const double pivot = static_cast<double>(p0) + 2.0 * static_cast<double>(p1 - p0) / 3.0;
+    const double pivot = static_cast<double>(p0) + (2.0 * static_cast<double>(p1 - p0) / 3.0);
     std::vector<double> xs, ys;
     double explained_high = 0;
     for (const sample& x : s) {
-        const double explained = static_cast<double>((x.delivery_queue_length + x.pending_transmissions) *
-                                                         (e.message_bytes_mean + per_message_overhead) +
-                                                     x.reassembly_bytes + x.pending_confirmations * confirmation_entry_bytes);
+        const double explained = static_cast<double>(
+            ((x.delivery_queue_length + x.pending_transmissions) * (e.message_bytes_mean + per_message_overhead)) +
+            x.reassembly_bytes + (x.pending_confirmations * confirmation_entry_bytes));
         explained_high = std::max(explained_high, explained);
         if (static_cast<double>(x.progress) < pivot) {
             continue;
@@ -324,7 +324,7 @@ verdict_result clock_sane(const run_evidence& e)
             break;
         }
         const int64_t skew = dr - dm;
-        const int64_t tolerance = static_cast<int64_t>(e.clock_step_limit_ns) + dm / 1000;
+        const int64_t tolerance = static_cast<int64_t>(e.clock_step_limit_ns) + (dm / 1000);
         if (std::llabs(skew) > tolerance && std::llabs(skew) > worst) {
             worst = std::llabs(skew);
             why.clear();

@@ -168,7 +168,7 @@ void sstate_prepare_heartbeat(context::impl& inst, mdp_peer& peer, const confirm
 void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmation_head& head, time_point now)
 {
     sender_state& sstate = inst.sstate;
-    const size_t capacity = sstate.payload_max_size / sizeof(uint64_t) - 1;
+    const size_t capacity = (sstate.payload_max_size / sizeof(uint64_t)) - 1;
     for (size_t i = 0; i < sender_state::closing_datagrams_per_peer && sstate.msg_count < sender_state::datagram_slots; i++) {
         std::vector<uint64_t> ids;
         {

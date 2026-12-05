@@ -28,7 +28,7 @@ constexpr uint64_t close_clock_read_ns = 100'000;
 
 uint64_t to_ns(const timespec& t)
 {
-    return static_cast<uint64_t>(t.tv_sec) * ns_per_s + static_cast<uint64_t>(t.tv_nsec);
+    return (static_cast<uint64_t>(t.tv_sec) * ns_per_s) + static_cast<uint64_t>(t.tv_nsec);
 }
 
 } // namespace

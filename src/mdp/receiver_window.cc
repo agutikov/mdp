@@ -279,7 +279,7 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
     while (!report_due_.empty() && report_due_.begin()->first <= now) {
         msg_id id = report_due_.begin()->second;
         reassembly& r = rasm_.find(id)->second;
-        if (1 + r.bits.size() / wire::word_bytes > words_left) {
+        if (1 + (r.bits.size() / wire::word_bytes) > words_left) {
             break;
         }
         entry_out e{ wire::make_entry(wire::entry_blocks, id), false, buffer(r.bits.cspan()) };

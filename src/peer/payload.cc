@@ -80,8 +80,8 @@ uint64_t mix(uint64_t x)
 // The fill word number i of a message.
 uint64_t fill_word(const header& h, uint64_t i)
 {
-    return mix((static_cast<uint64_t>(h.src) << 32U ^ h.seq) * 0x9E3779B97F4A7C15ULL +
-               static_cast<uint64_t>(h.k) * 0xD6E8FEB86659FD93ULL + i);
+    return mix(((static_cast<uint64_t>(h.src) << 32U ^ h.seq) * 0x9E3779B97F4A7C15ULL) +
+               (static_cast<uint64_t>(h.k) * 0xD6E8FEB86659FD93ULL) + i);
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 

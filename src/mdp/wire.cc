@@ -228,7 +228,7 @@ void encode_confirmation(std::span<std::byte> out, uint64_t watermark, uint64_t 
     put_u64(out.subspan<0, word_bytes>(), watermark);
     put_u64(out.subspan<word_bytes, word_bytes>(), incarnation);
     for (size_t i = 0; i < entries.size(); i++) {
-        put_u64(out.subspan(confirmation_prefix_bytes + word_bytes * i).first<word_bytes>(), entries[i]);
+        put_u64(out.subspan(confirmation_prefix_bytes + (word_bytes * i)).first<word_bytes>(), entries[i]);
     }
 }
 
@@ -236,7 +236,7 @@ void encode_closing(std::span<std::byte> out, uint64_t incarnation, std::span<co
 {
     put_u64(out.subspan<0, word_bytes>(), incarnation);
     for (size_t i = 0; i < ids.size(); i++) {
-        put_u64(out.subspan(closing_prefix_bytes + word_bytes * i).first<word_bytes>(), make_entry(entry_refused, ids[i]));
+        put_u64(out.subspan(closing_prefix_bytes + (word_bytes * i)).first<word_bytes>(), make_entry(entry_refused, ids[i]));
     }
 }
 
@@ -325,7 +325,7 @@ malformed_reason judge_data(parsed& r, size_t block_size)
     if (block) {
         const uint64_t count = (uint64_t{ r.h.size } + block_size - 1) / block_size;
         if (r.h.size <= block_size || r.h.block >= count ||
-            r.payload.size() != (r.h.block + 1 < count ? block_size : r.h.size - (count - 1) * block_size)) {
+            r.payload.size() != (r.h.block + 1 < count ? block_size : r.h.size - ((count - 1) * block_size))) {
             return malformed_reason::block;
         }
     } else if (r.h.size == 0) {

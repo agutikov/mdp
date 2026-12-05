@@ -32,8 +32,8 @@ struct loss_filter::state
 loss_filter::loss_filter(const loss_filter_config& cfg) : st_(std::make_shared<state>())
 {
     st_->cfg = cfg;
-    st_->tx.rng.seed(cfg.seed * 2 + 1);
-    st_->rx.rng.seed(cfg.seed * 2 + 2);
+    st_->tx.rng.seed((cfg.seed * 2) + 1);
+    st_->rx.rng.seed((cfg.seed * 2) + 2);
     st_->tx.drop = cfg.tx_drop;
     st_->tx.duplicate = cfg.tx_duplicate;
     st_->tx.reorder = cfg.tx_reorder;
@@ -126,7 +126,7 @@ filter_verdict draw_faults(auto& d, const loss_filter_config& cfg, std::span<con
         chance(d.corrupt)) {
         d.corrupted++;
         size_t payload_bits = (datagram.size() - datagram_header_size) * wire::bits_per_byte;
-        v.corrupt_bit = static_cast<int64_t>(datagram_header_size * wire::bits_per_byte +
+        v.corrupt_bit = static_cast<int64_t>((datagram_header_size * wire::bits_per_byte) +
                                              std::uniform_int_distribution<size_t>(0, payload_bits - 1)(d.rng));
     }
     v.delay = cfg.delay + s.delay;

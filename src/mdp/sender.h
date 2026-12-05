@@ -89,7 +89,7 @@ struct sender_state
 
     std::span<std::byte, wire::header_size> header_of(size_t i)
     {
-        return std::span<std::byte, wire::header_size>(header_store.data() + i * wire::header_size, wire::header_size);
+        return std::span<std::byte, wire::header_size>(header_store.data() + (i * wire::header_size), wire::header_size);
     }
     std::span<std::byte> payload_area(size_t i) { return payload_store.span().subspan(i * payload_max_size, payload_max_size); }
 
@@ -103,7 +103,7 @@ struct sender_state
         messages(datagram_slots), payload_max_size(cfg.block_size), scratch(wire::header_size + cfg.block_size),
         header_store(datagram_slots * wire::header_size), payload_store(datagram_slots * payload_max_size),
         iovecs(datagram_slots), tags(datagram_slots),
-        msg_confirms_capacity(payload_max_size / sizeof(uint64_t) - wire::confirmation_prefix_words)
+        msg_confirms_capacity((payload_max_size / sizeof(uint64_t)) - wire::confirmation_prefix_words)
     {
         for (size_t i = 0; i < datagram_slots; i++) {
             messages[i] = {};
