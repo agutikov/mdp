@@ -8,7 +8,7 @@ Single place for state. Rules files carry none of it.
 | M0 PoC | P1a refinements (libraries, peer bind, F-012/F-013, size model, checksum, buffer design) | **closed** (report: [p1a-refinements/report.md](m0-poc/p1a-refinements/report.md)) |
 | M0 PoC | P2 metrics and correctness | **closed** (report: [p2-metrics/report.md](m0-poc/p2-metrics/report.md)) |
 | M0 PoC | P3 benchmark infrastructure | **closed** (report: [p3-bench-infra/report.md](m0-poc/p3-bench-infra/report.md); the owner-run environment cycle and the `performance` profile are pending) |
-| M0 PoC | P4 unoptimized baseline | **closed** (S1 to S14; [phase README](m0-poc/p4-baseline/README.md) "Close (S14)"); owner steps left: the full run of the suite (O-120) and the acceptance or revision of [report.md](m0-poc/p4-baseline/report.md) |
+| M0 PoC | P4 unoptimized baseline | **closed and accepted by the owner** (R-34; S1 to S14; [phase README](m0-poc/p4-baseline/README.md) "Close (S14)"); the full run of the suite was not taken (O-120) and is carried to P5-S1 |
 | M0 PoC | P5 minimal optimizations | planned, not started |
 | M0 PoC | P6 results | planned, not started |
 | M1–M6 | see [roadmap.md](roadmap.md) | outline only |
