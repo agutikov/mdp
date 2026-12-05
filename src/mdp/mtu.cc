@@ -1,8 +1,8 @@
 #include "mtu.h"
 
-#include <cerrno>
 #include <cstring>
 #include <ifaddrs.h>
+#include <memory>
 #include <net/if.h>
 #include <netinet/in.h>
 #include <string>
@@ -39,22 +39,23 @@ std::optional<size_t> system_interface_mtu(const endpoint& address)
         return std::nullopt;
     }
     const auto wanted = address.address().to_v4().to_bytes();
-    ifaddrs* list = nullptr;
-    if (::getifaddrs(&list) != 0) {
+    ifaddrs* first = nullptr;
+    if (::getifaddrs(&first) != 0) {
         return std::nullopt;
     }
+    const std::unique_ptr<ifaddrs, decltype(&::freeifaddrs)> list(first, &::freeifaddrs);
     std::string name;
-    for (const ifaddrs* a = list; a != nullptr; a = a->ifa_next) {
+    for (const ifaddrs* a = list.get(); a != nullptr; a = a->ifa_next) {
         if (a->ifa_addr == nullptr || a->ifa_addr->sa_family != AF_INET) {
             continue;
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the kernel's address records, by their family
         const auto* in = reinterpret_cast<const sockaddr_in*>(a->ifa_addr);
         if (std::memcmp(&in->sin_addr, wanted.data(), wanted.size()) == 0) {
             name = a->ifa_name;
             break;
         }
     }
-    ::freeifaddrs(list);
     if (name.empty() || name.size() >= IFNAMSIZ) {
         return std::nullopt;
     }
@@ -63,7 +64,9 @@ std::optional<size_t> system_interface_mtu(const endpoint& address)
         return std::nullopt;
     }
     ifreq req{};
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay): the kernel's interface
     std::memcpy(req.ifr_name, name.c_str(), name.size());
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): the kernel's interface
     if (::ioctl(s.fd, SIOCGIFMTU, &req) != 0 || req.ifr_mtu <= 0) {
         return std::nullopt;
     }
