@@ -28,22 +28,23 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
                               uint32_t block,
                               tx_tag tag)
 {
-    if (sstate.msg_count >= sstate.messages_capacity) {
+    if (sstate.msg_count >= sender_state::datagram_slots) {
         return nullptr;
     }
 
-    if (payload_len > static_cast<uint32_t>(sstate.payload_max_size)) {
+    if (payload_len > sstate.payload_max_size) {
         return nullptr; // callers cut larger messages into blocks
     }
 
-    int slot = sstate.msg_count;
+    const size_t slot = sstate.msg_count;
     struct mmsghdr* msg = &(sstate.messages[slot]);
 
     // fill UDP destination address
     // The address belongs to a peer record; only the sender thread removes records
     // (idle eviction), never while a batch is being built or sent.
-    msg->msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(addr.data())); // the kernel only reads it
-    msg->msg_hdr.msg_namelen = addr.size();
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): sendmmsg() takes a mutable name it only reads
+    msg->msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(addr.data()));
+    msg->msg_hdr.msg_namelen = static_cast<socklen_t>(addr.size());
 
     wire::header h;
     h.flags = flags;
@@ -102,7 +103,7 @@ void sstate_seal(context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
     bool enabled = inst.cfg.checksum == checksum_mode::crc32c;
-    for (int i = 0; i < sstate.msg_count; i++) {
+    for (size_t i = 0; i < sstate.msg_count; i++) {
         wire::seal(sstate.header_of(i),
                    std::span<const std::byte>(static_cast<const std::byte*>(sstate.iovecs[i].payload_iovec.iov_base),
                                               sstate.iovecs[i].payload_iovec.iov_len),
@@ -124,8 +125,7 @@ void sstate_prepare_confirmations(sender_state& sstate,
     while (next < entries.size()) {
         std::vector<uint64_t> words;
         uint32_t repeats = 0;
-        while (next < entries.size() &&
-               words.size() + entries[next].words() <= static_cast<size_t>(sstate.msg_confirms_capacity)) {
+        while (next < entries.size() && words.size() + entries[next].words() <= sstate.msg_confirms_capacity) {
             const auto& e = entries[next++];
             if (e.bits) {
                 wire::append_blocks_entry(words, wire::entry_id(e.word), e.bits->cspan());
@@ -171,8 +171,8 @@ void sstate_prepare_heartbeat(context::impl& inst, mdp_peer& peer, const confirm
 void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmation_head& head, time_point now)
 {
     sender_state& sstate = inst.sstate;
-    const size_t capacity = static_cast<size_t>(sstate.payload_max_size) / sizeof(uint64_t) - 1;
-    for (int i = 0; i < sender_state::closing_datagrams_per_peer && sstate.msg_count < sstate.messages_capacity; i++) {
+    const size_t capacity = sstate.payload_max_size / sizeof(uint64_t) - 1;
+    for (size_t i = 0; i < sender_state::closing_datagrams_per_peer && sstate.msg_count < sender_state::datagram_slots; i++) {
         std::vector<uint64_t> ids;
         {
             std::lock_guard<std::mutex> lock(peer.mtx);
@@ -204,8 +204,8 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     sender_state& sstate = inst.sstate;
     // Taken before the incarnations are read: news that arrives meanwhile sets it again.
     const bool hello = peer.hello_due.exchange(false, std::memory_order_relaxed);
-    confirmation_head head;
-    bool peer_closing;
+    confirmation_head head{};
+    bool peer_closing = false;
     {
         std::lock_guard<std::mutex> lock(peer.mtx);
         head = { peer.swin.watermark(), peer.my_inc, peer.peer_inc };
@@ -216,7 +216,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     inst.note_anomalies(peer);
 
     // Incomplete messages that got no new block for too long are released.
-    size_t expired;
+    size_t expired = 0;
     {
         std::lock_guard<std::mutex> lock(peer.mtx);
         expired = peer.rwin.expire(now);
@@ -234,7 +234,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     // A few datagrams of entries per peer per round, the peer lock taken
     // for one datagram at a time so that the receiver thread is not starved.
     bool any = false;
-    for (int i = 0; i < sender_state::entry_datagrams_per_peer && sstate.msg_count < sstate.messages_capacity; i++) {
+    for (size_t i = 0; i < sender_state::entry_datagrams_per_peer && sstate.msg_count < sender_state::datagram_slots; i++) {
         std::vector<receiver_window::entry_out> entries;
         {
             std::lock_guard<std::mutex> lock(peer.mtx);
@@ -249,7 +249,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     if (any) {
         peer.last_heartbeat_sent = now;
         peer.announced_watermark = head.watermark;
-    } else if (sstate.msg_count >= sstate.messages_capacity) {
+    } else if (sstate.msg_count >= sender_state::datagram_slots) {
         if (hello) {
             peer.hello_due.store(true, std::memory_order_relaxed);
         }
@@ -270,18 +270,18 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
 void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_point now)
 {
     sender_state& sstate = inst.sstate;
-    int room = sstate.messages_capacity - sstate.msg_count;
-    if (room <= 0) {
+    if (sstate.msg_count >= sender_state::datagram_slots) {
         return;
     }
+    const size_t room = sender_state::datagram_slots - sstate.msg_count;
     std::vector<mdp_peer::tx_item> items;
     std::vector<sender_window::event> events;
     peer.collect_tx(now, std::min(room, sender_state::data_datagrams_per_peer), inst.cfg.max_enqueued_packets, items, events);
     inst.publish_events(peer, events, now);
     inst.note_anomalies(peer);
-    const uint64_t p = static_cast<uint64_t>(sstate.payload_max_size);
+    const uint64_t p = sstate.payload_max_size;
     for (auto& m : items) {
-        std::byte* data;
+        std::byte* data = nullptr;
         if (m.multipart) {
             // One copy of the block's slice into the datagram.
             uint64_t n = m.payload->size();
@@ -303,7 +303,7 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
 }
 
 // Copies datagram `i` of the prepared slots (header and payload) into `out`.
-std::span<const std::byte> slot_datagram(sender_state& sstate, int i, std::span<std::byte> out)
+std::span<const std::byte> slot_datagram(sender_state& sstate, size_t i, std::span<std::byte> out)
 {
     auto h = sstate.header_of(i);
     size_t payload = sstate.iovecs[i].payload_iovec.iov_len;
@@ -341,8 +341,8 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
     sstate.batch.clear();
     sstate.batch_tags.clear();
     sstate.released.clear();
-    const int prepared = sstate.msg_count;
-    for (int i = 0; i < prepared; i++) {
+    const size_t prepared = sstate.msg_count;
+    for (size_t i = 0; i < prepared; i++) {
         // The decision to send, counted before the filter judges the datagram.
         count_decided(inst.ctrs, sstate.tags[i], wire::header_size + sstate.iovecs[i].payload_iovec.iov_len);
         count_decided(sstate.tags[i].peer->ctrs, sstate.tags[i], wire::header_size + sstate.iovecs[i].payload_iovec.iov_len);
@@ -385,8 +385,8 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
         sstate.batch_tags.push_back(sstate.tags[i]);
     }
     // Held datagrams that are due take the free slots.
-    int used = prepared;
-    while (!sstate.held.empty() && sstate.held.begin()->first <= now && used < sstate.messages_capacity) {
+    size_t used = prepared;
+    while (!sstate.held.empty() && sstate.held.begin()->first <= now && used < sender_state::datagram_slots) {
         sstate.released.push_back(std::move(sstate.held.begin()->second));
         sstate.held.erase(sstate.held.begin());
         auto& h = sstate.released.back();
@@ -398,8 +398,9 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
         struct mmsghdr m = {};
         m.msg_hdr.msg_iov = &sstate.iovecs[used].header_iovec;
         m.msg_hdr.msg_iovlen = 2;
-        m.msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(h.peer->addr.data())); // the kernel only reads it
-        m.msg_hdr.msg_namelen = h.peer->addr.size();
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): sendmmsg() takes a mutable name it only reads
+        m.msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(h.peer->addr.data()));
+        m.msg_hdr.msg_namelen = static_cast<socklen_t>(h.peer->addr.size());
         sstate.batch.push_back(m);
         sstate.batch_tags.push_back(h.tag);
         used++;
@@ -438,14 +439,15 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
         return;
     }
 
-    const int count = static_cast<int>(sstate.batch.size());
-    int msg_sent = 0;
+    const size_t count = sstate.batch.size();
+    size_t msg_sent = 0;
     // Send packets
     while (msg_sent < count) {
         if (inst.stopping()) {
             return;
         }
-        int r = sendmmsg(inst.sock.native_handle(), sstate.batch.data() + msg_sent, count - msg_sent, 0);
+        const int r =
+            sendmmsg(inst.sock.native_handle(), sstate.batch.data() + msg_sent, static_cast<unsigned int>(count - msg_sent), 0);
         if (r <= 0) {
             int err = errno;
             SPDLOG_LOGGER_DEBUG(
@@ -471,12 +473,13 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
             inst.fail({ error_code::send_failed, err, "sendmmsg() failed: " + std::generic_category().message(err) });
             return;
         }
+        const auto sent = static_cast<size_t>(r);
         add(inst.io_ctrs.sendmmsg_calls);
-        add(inst.io_ctrs.sendmmsg_datagrams, r);
+        add(inst.io_ctrs.sendmmsg_datagrams, sent);
         SPDLOG_LOGGER_TRACE(inst.log, "[sender] sendmmsg() sent {} of {}", r, count - msg_sent);
 
         // Count the sent datagrams by class, for the instance and for the peer
-        for (int i = msg_sent; i < msg_sent + r; i++) {
+        for (size_t i = msg_sent; i < msg_sent + sent; i++) {
             const struct mmsghdr* msg = &sstate.batch[i];
             const tx_tag& tag = sstate.batch_tags[i];
             count_tx(inst.ctrs, tag.cls, msg->msg_len);
@@ -497,7 +500,7 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
             }
         }
 
-        msg_sent += r;
+        msg_sent += sent;
     }
 }
 

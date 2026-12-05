@@ -433,7 +433,7 @@ void place_thread(std::thread& t, const char* name, int cpu)
     if (cpu >= CPU_SETSIZE) {
         throw std::system_error(EINVAL, std::generic_category(), "cpu " + std::to_string(cpu) + " for " + name);
     }
-    CPU_SET(cpu, &set);
+    CPU_SET(static_cast<size_t>(cpu), &set);
     int err = pthread_setaffinity_np(t.native_handle(), sizeof(set), &set);
     if (err != 0) {
         throw std::system_error(

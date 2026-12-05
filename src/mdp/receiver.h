@@ -18,7 +18,7 @@ namespace mdp {
 struct receiver_state
 {
     // One contiguous slot per datagram: the whole datagram, header included.
-    static constexpr int slots = 1024;          // datagram slots per recvmmsg() call
+    static constexpr size_t slots = 1024;       // datagram slots per recvmmsg() call
     static constexpr size_t max_held = 100'000; // datagrams a packet filter holds back at most
 
     // Datagrams a packet filter holds back, by release time.
@@ -37,11 +37,10 @@ struct receiver_state
                       // malformed
 
     explicit receiver_state(const config& cfg) :
-        messages(slots), addrs(slots), iovecs(slots),
-        storage(static_cast<size_t>(slots) * (datagram_header_size + cfg.block_size)),
+        messages(slots), addrs(slots), iovecs(slots), storage(slots * (datagram_header_size + cfg.block_size)),
         slot_size(datagram_header_size + cfg.block_size)
     {
-        for (int i = 0; i < slots; i++) {
+        for (size_t i = 0; i < slots; i++) {
             messages[i] = {};
             iovecs[i].iov_base = slot(i).data();
             iovecs[i].iov_len = slot_size;
@@ -59,7 +58,7 @@ struct receiver_state
     receiver_state& operator=(receiver_state&&) = delete;
     ~receiver_state() = default;
 
-    std::span<std::byte> slot(int i) { return storage.span().subspan(static_cast<size_t>(i) * slot_size, slot_size); }
+    std::span<std::byte> slot(size_t i) { return storage.span().subspan(i * slot_size, slot_size); }
 };
 
 // Validates, counts and dispatches one received datagram.

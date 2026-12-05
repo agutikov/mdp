@@ -479,9 +479,9 @@ void release_held(context::impl& inst)
     }
 }
 
-void handle_rcvd_msgs(context::impl& inst, int rcvd_count)
+void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
 {
-    for (int i = 0; i < rcvd_count; i++) {
+    for (size_t i = 0; i < rcvd_count; i++) {
         struct mmsghdr* msg = &inst.rstate.messages[i];
 
         endpoint addr = from_msghdr(&msg->msg_hdr);
@@ -502,7 +502,11 @@ void handle_rcvd_msgs(context::impl& inst, int rcvd_count)
 void receiver_thread_task(context::impl& inst)
 {
     /* Blocking recv. */
-    int r = recvmmsg(inst.sock.native_handle(), inst.rstate.messages.data(), receiver_state::slots, MSG_WAITFORONE, nullptr);
+    const int r = recvmmsg(inst.sock.native_handle(),
+                           inst.rstate.messages.data(),
+                           static_cast<unsigned int>(receiver_state::slots),
+                           MSG_WAITFORONE,
+                           nullptr);
     // After stop() the socket is shut down: recvmmsg() then returns an empty
     // datagram (or 0); neither is traffic.
     if (inst.stopping()) {
@@ -517,9 +521,10 @@ void receiver_thread_task(context::impl& inst)
         return;
     }
 
+    const auto received = static_cast<size_t>(r);
     add(inst.io_ctrs.recvmmsg_calls);
-    add(inst.io_ctrs.recvmmsg_datagrams, r);
-    handle_rcvd_msgs(inst, r);
+    add(inst.io_ctrs.recvmmsg_datagrams, received);
+    handle_rcvd_msgs(inst, received);
 }
 
 } // namespace
