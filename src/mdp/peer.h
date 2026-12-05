@@ -120,7 +120,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     // without being sent, and its watermark is announced at every advance. Cleared when the peer restarts.
     bool closing = false;
     uint64_t announced_watermark = 0; // the watermark of the last service datagram prepared for the peer (sender thread only)
-    std::chrono::steady_clock::time_point last_notice_sent{}; // our last closing notice to the peer (sender thread only)
+    std::chrono::steady_clock::time_point last_notice_sent; // our last closing notice to the peer (sender thread only)
 
     // The entries of a confirmation from the peer; events to publish are returned.
     sender_window::actions on_entries(std::span<const uint64_t> entries, time_point now);

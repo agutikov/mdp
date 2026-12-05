@@ -83,7 +83,7 @@ struct sender_state
     std::multimap<std::chrono::steady_clock::time_point, held_datagram> held;
     std::deque<held_datagram> released;
 
-    std::chrono::steady_clock::time_point next_eviction_check{};
+    std::chrono::steady_clock::time_point next_eviction_check;
 
     size_t msg_confirms_capacity; // words of entries that a confirmation datagram holds
 

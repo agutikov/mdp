@@ -118,10 +118,13 @@ public:
     {
         event_kind kind = event_kind::received;
         msg_id id = 0;
+        // NOLINTBEGIN(readability-redundant-member-init): an event is made with these members left out, which
+        // -Wmissing-field-initializers refuses without an initialiser here
         time_point queued_at{}; // the send() call (zero: not known to the window)
         time_point first_tx{};  // the message was taken for its first transmission
-        uint64_t size = 0;      // payload bytes
-        uint32_t retries = 0;   // data datagrams of the message sent again (its blocks together)
+        // NOLINTEND(readability-redundant-member-init)
+        uint64_t size = 0;    // payload bytes
+        uint32_t retries = 0; // data datagrams of the message sent again (its blocks together)
     };
 
     struct actions
@@ -243,7 +246,7 @@ private:
     // had to be sent again.
     recovery_observer* obs_ = nullptr;
     size_t retried_pending_ = 0;
-    time_point episode_start_{};
+    time_point episode_start_;
     bool episode_failed_ = false;
     void note_retransmission(entry& e, time_point previous, bool first_of_datagram, time_point now);
     void end_tracking(const entry& e, bool confirmed, time_point now);
