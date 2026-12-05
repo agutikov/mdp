@@ -17,7 +17,7 @@ answer is filed first (register row and witness) and fixed in its own commit, ne
 | --- | --- | --- |
 | [S1 Architecture diagrams](s1-architecture-diagrams.md) | The current implementation drawn (Q-015): threads, loops, queues, maps, sockets, locks; plus first sketches of split architectures for the P5 design. | `docs/architecture/`, sketches under P5 |
 | [S2 Review tooling](s2-review-tooling.md) | Which checks run (compiler warnings, `clang-tidy` Core Guidelines set, `cppcheck`, an unused-symbol check) and how they join the gate, with every disabled rule explained. | Configuration, baseline report of findings |
-| [S3 Review](s3-review.md) | Module by module, reading plus the tools' output: a list of items, each classed mechanical, API-touching, behaviour-touching or wrong answer. | `review.md`, findings filed |
+| [S3 Review](s3-review.md) | Module by module, reading plus the tools' output: a list of items, each classed mechanical, API-touching, behaviour-touching or wrong answer. | [`review.md`](review.md), findings filed |
 | [S4 Refactor](s4-refactor.md) | The mechanical items, in commits of one kind each, every one proven by invariance; `protocol.h` removed (R-26(a), O-106). | Refactored tree |
 | [S5 Configurable sizes](s5-configurable-sizes.md) | R-28: every size, count, capacity and bound that is not fixed by the wire format becomes a configuration key (defaults unchanged, ranges validated, memory cost stated); a gate step fails on a new hardcoded size. | Keys, `sizes.md`, `tools/check_sizes.py` |
 | [S6 Close](s6-close.md) | Gate, heavy suite, mutation, sanitizers; neutrality against the P4 reference build; the new starting build id for P5. | Report, STATUS |
