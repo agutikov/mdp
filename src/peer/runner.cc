@@ -231,6 +231,7 @@ private:
     std::deque<response_job> jobs_;
     mutable std::mutex jobs_m_;
     std::map<mdp::peer_id, uint64_t> resp_seq_;
+    mdp::buffer answer_scratch_; // the answer being built (flush_jobs: the receive thread only)
 
     // counters (atomics: written by one thread, read by others)
     std::atomic<uint64_t> tx_msgs_{ 0 }, tx_bytes_{ 0 }, tx_conf_{ 0 }, tx_conf_bytes_{ 0 }, tx_delivered_{ 0 },
@@ -778,7 +779,6 @@ void runner::generate()
 
 void runner::flush_jobs()
 {
-    static thread_local mdp::buffer scratch;
     for (;;) {
         response_job job;
         {
@@ -788,8 +788,8 @@ void runner::flush_jobs()
             }
             job = jobs_.front();
         }
-        if (scratch.size() < job.size) {
-            scratch = mdp::buffer(job.size);
+        if (answer_scratch_.size() < job.size) {
+            answer_scratch_ = mdp::buffer(job.size);
         }
         payload::header h;
         h.k = payload::kind::response;
@@ -798,8 +798,8 @@ void runner::flush_jobs()
         h.ref_seq = job.ref_seq;
         h.ref_ts = job.ref_ts;
         h.send_ts = static_cast<uint64_t>(now_ns());
-        payload::build(scratch.span().first(job.size), h, verify_);
-        mdp::sent_message sm = ctx_->send(job.peer, scratch.cspan().first(job.size));
+        payload::build(answer_scratch_.span().first(job.size), h, verify_);
+        mdp::sent_message sm = ctx_->send(job.peer, answer_scratch_.cspan().first(job.size));
         if (sm.status == mdp::send_status::queue_full) {
             return; // tried again at the next round
         }
@@ -1416,9 +1416,6 @@ int run(const options& opt)
     try {
         runner r(opt);
         return r.run();
-    } catch (const std::invalid_argument& e) {
-        say(stderr, "mdp_peer: {}\n", e.what());
-        return 2;
     } catch (const std::exception& e) {
         say(stderr, "mdp_peer: {}\n", e.what());
         return 2;
