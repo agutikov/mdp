@@ -137,7 +137,7 @@ peer_table::lookup change_peer(context::impl& in, const endpoint& address, F cha
     for (;;) {
         peer_table::lookup found = in.peers.get_or_create_peer(address);
         {
-            std::lock_guard<std::mutex> lock(found.peer->mtx);
+            std::scoped_lock lock(found.peer->mtx);
             if (!found.peer->evicted) {
                 change(*found.peer);
                 return found;
@@ -333,7 +333,7 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
         if (impl_->trace) {
             impl_->trace->record({ record_kind::received, peer->id, id, size, to_ns(entered), 0, to_ns(now) });
         }
-        std::lock_guard<std::mutex> lock(peer->mtx);
+        std::scoped_lock lock(peer->mtx);
         // A message of an earlier run of the peer is not confirmed: its ids belong to that run.
         if (generation == peer->generation) {
             peer->rwin.on_delivered(id, now);

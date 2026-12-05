@@ -122,7 +122,7 @@ mdp_peer::observation mdp_peer::observe(uint64_t author, uint64_t answers, std::
 bool mdp_peer::refuse_path(std::vector<sender_window::event>& events)
 {
     const bool first = !mtu_refused.exchange(true, std::memory_order_relaxed);
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     auto a = swin.abandon_all(std::chrono::steady_clock::now(), sender_window::event_kind::datagram_exceeds_mtu);
     apply(a.events);
     events.insert(events.end(), a.events.begin(), a.events.end());
@@ -136,14 +136,14 @@ bool mdp_peer::refuse_path(std::vector<sender_window::event>& events)
 
 void mdp_peer::reset_run(uint64_t candidate_incarnation, std::vector<sender_window::event>& events)
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     my_inc = wire::next_incarnation(candidate_incarnation, my_inc);
     drop_run_state(events);
 }
 
 mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messages, size_t max_tracked, msg_id& id_out)
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     if (evicted) {
         return enqueue_result::evicted;
     }
@@ -208,7 +208,7 @@ void mdp_peer::collect_tx(time_point now,
                           std::vector<tx_item>& items,
                           std::vector<sender_window::event>& events)
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     // The peer is closing: what is queued for it is not sent, it ends refused (known not delivered).
     end_queued(message_status::refused_by_peer,
                sender_window::event_kind::refused_by_peer,
@@ -263,7 +263,7 @@ void mdp_peer::collect_tx(time_point now,
 
 mdp_peer::closing_notice mdp_peer::on_closing_notice(const observation& o, std::span<const uint64_t> ids, time_point now)
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     closing_notice notice;
     notice.first = !closing;
     closing = true;
@@ -276,7 +276,7 @@ mdp_peer::closing_notice mdp_peer::on_closing_notice(const observation& o, std::
 
 sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, time_point now)
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     auto a = swin.on_entries(entries, now);
     apply(a.events);
     return a;
@@ -284,13 +284,13 @@ sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, t
 
 uint64_t mdp_peer::block_count(msg_id message)
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     return swin.block_count(message);
 }
 
 sender_window::actions mdp_peer::on_block_entry(const wire::entry_view& e, time_point now)
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     auto a = swin.on_block_entry(e.id, e.bits, now);
     apply(a.events);
     return a;
@@ -298,7 +298,7 @@ sender_window::actions mdp_peer::on_block_entry(const wire::entry_view& e, time_
 
 uint64_t mdp_peer::take_anomalies()
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     uint64_t n = swin.anomalies() - anomalies_reported;
     anomalies_reported = swin.anomalies();
     return n;
@@ -306,7 +306,7 @@ uint64_t mdp_peer::take_anomalies()
 
 message_status mdp_peer::state_of(msg_id message)
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     if (message >= tracked_base && message - tracked_base < tracked.size()) {
         return tracked[message - tracked_base];
     }
@@ -315,7 +315,7 @@ message_status mdp_peer::state_of(msg_id message)
 
 std::vector<message_info> mdp_peer::states()
 {
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     std::vector<message_info> r;
     r.reserve(tracked.size());
     for (size_t i = 0; i < tracked.size(); i++) {
@@ -333,7 +333,7 @@ bool mdp_peer::evict_if_idle(std::chrono::steady_clock::time_point now, std::chr
     if (to_ns(now) - last < std::chrono::duration_cast<std::chrono::nanoseconds>(silence).count()) {
         return false;
     }
-    std::lock_guard<std::mutex> lock(mtx);
+    std::scoped_lock lock(mtx);
     // Pinned and blacklisted are read again: both are set under mtx.
     if (pinned.load(std::memory_order_relaxed) || blacklisted.load(std::memory_order_relaxed) || !out_queue.empty() ||
         !backlog.empty() || !swin.empty() || !rwin.empty() || delivery_queue_length.load(std::memory_order_relaxed) != 0) {
@@ -356,7 +356,7 @@ peer_stats mdp_peer::stats_snapshot()
         s.recovery = recovery->summary();
     }
     {
-        std::lock_guard<std::mutex> lock(mtx);
+        std::scoped_lock lock(mtx);
         s.gauges.pending_transmissions = swin.pending();
         s.gauges.pending_confirmations = rwin.confirmed() + rwin.delivered();
         s.gauges.incomplete_messages = rwin.incomplete();
@@ -374,7 +374,7 @@ std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers() const
 {
     std::vector<std::shared_ptr<mdp_peer>> all_peers;
 
-    std::lock_guard<std::mutex> lock(peer_mutex_);
+    std::scoped_lock lock(peer_mutex_);
     std::ranges::transform(peer_by_id_, std::back_inserter(all_peers), [](const auto& p) { return p.second; });
 
     return all_peers;
@@ -382,21 +382,21 @@ std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers() const
 
 std::shared_ptr<mdp_peer> peer_table::get_peer_by_id(peer_id id) const
 {
-    std::lock_guard<std::mutex> lock(peer_mutex_);
+    std::scoped_lock lock(peer_mutex_);
     auto it = peer_by_id_.find(id);
     return it == peer_by_id_.end() ? nullptr : it->second;
 }
 
 std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const endpoint& addr) const
 {
-    std::lock_guard<std::mutex> lock(peer_mutex_);
+    std::scoped_lock lock(peer_mutex_);
     auto it = peer_by_addr_.find(addr);
     return it == peer_by_addr_.end() ? nullptr : it->second;
 }
 
 peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr)
 {
-    std::lock_guard<std::mutex> lock(peer_mutex_);
+    std::scoped_lock lock(peer_mutex_);
     auto it = peer_by_addr_.find(addr);
     if (it != peer_by_addr_.end()) {
         return { it->second, false };
@@ -409,14 +409,14 @@ peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr)
 
 void peer_table::erase(const std::shared_ptr<mdp_peer>& peer)
 {
-    std::lock_guard<std::mutex> lock(peer_mutex_);
+    std::scoped_lock lock(peer_mutex_);
     peer_by_addr_.erase(peer->addr);
     peer_by_id_.erase(peer->id);
 }
 
 size_t peer_table::size() const
 {
-    std::lock_guard<std::mutex> lock(peer_mutex_);
+    std::scoped_lock lock(peer_mutex_);
     return peer_by_addr_.size();
 }
 

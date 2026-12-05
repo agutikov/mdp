@@ -155,7 +155,7 @@ packet_filter loss_filter::hook() const
     auto st = st_;
     return [st](filter_direction dir, const endpoint&, std::span<const std::byte> datagram) {
         auto& d = dir == filter_direction::tx ? st->tx : st->rx;
-        std::lock_guard<std::mutex> lock(d.m);
+        std::scoped_lock lock(d.m);
         d.seen++;
         const script_verdict s = run_script(d, datagram);
         if (s.drop) {

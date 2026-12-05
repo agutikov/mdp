@@ -18,7 +18,7 @@ uint64_t verifier::hash(uint32_t src, int cls, uint64_t seq, uint32_t size)
 verdict verifier::check(source_ref from, std::span<const std::byte> in, payload::header& h)
 {
     auto problem = payload::check(in, verify_, h);
-    std::lock_guard<std::mutex> lock(m_);
+    std::scoped_lock lock(m_);
     t_.messages++;
     if (problem != payload::problem::none) {
         t_.mismatches++;
@@ -95,25 +95,25 @@ verdict verifier::check(source_ref from, std::span<const std::byte> in, payload:
 
 void verifier::forget_peer(source_ref from)
 {
-    std::lock_guard<std::mutex> lock(m_);
+    std::scoped_lock lock(m_);
     peer_src_.erase(from);
 }
 
 verifier_totals verifier::totals() const
 {
-    std::lock_guard<std::mutex> lock(m_);
+    std::scoped_lock lock(m_);
     return t_;
 }
 
 std::map<stream_key, stream_state> verifier::streams() const
 {
-    std::lock_guard<std::mutex> lock(m_);
+    std::scoped_lock lock(m_);
     return streams_;
 }
 
 bool verifier::complete(uint64_t sources) const
 {
-    std::lock_guard<std::mutex> lock(m_);
+    std::scoped_lock lock(m_);
     if (!verify_) {
         return t_.eos_sources >= sources;
     }

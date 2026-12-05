@@ -46,7 +46,7 @@ public:
     // One more message of `bytes`; false (nothing changes) when a limit would be exceeded.
     bool reserve(size_t bytes)
     {
-        std::lock_guard<std::mutex> l(m_);
+        std::scoped_lock l(m_);
         if (messages_ >= max_messages_ || bytes > max_bytes_ - std::min(bytes_, max_bytes_)) {
             return false;
         }
@@ -56,18 +56,18 @@ public:
     }
     void release(size_t bytes)
     {
-        std::lock_guard<std::mutex> l(m_);
+        std::scoped_lock l(m_);
         messages_--;
         bytes_ -= bytes;
     }
     size_t bytes() const
     {
-        std::lock_guard<std::mutex> l(m_);
+        std::scoped_lock l(m_);
         return bytes_;
     }
     size_t messages() const
     {
-        std::lock_guard<std::mutex> l(m_);
+        std::scoped_lock l(m_);
         return messages_;
     }
 

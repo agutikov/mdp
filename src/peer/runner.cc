@@ -286,7 +286,7 @@ private:
 
 void runner::fail(const std::string& why)
 {
-    std::lock_guard<std::mutex> lock(fail_m_);
+    std::scoped_lock lock(fail_m_);
     failures_.push_back(why);
     failed_ = true;
 }
@@ -455,7 +455,7 @@ void runner::maybe_begin_window(int64_t now)
     if (now < at) {
         return;
     }
-    std::lock_guard<std::mutex> lock(snap_m_);
+    std::scoped_lock lock(snap_m_);
     if (!w0_taken_.load()) {
         w0_ = take_snapshot();
         w0_taken_.store(true, std::memory_order_release);
@@ -515,7 +515,7 @@ void runner::tick(int64_t now, bool force)
 
 size_t runner::pending() const
 {
-    std::lock_guard<std::mutex> lock(tm_);
+    std::scoped_lock lock(tm_);
     return pending_count_ + req_open_.size();
 }
 
@@ -567,7 +567,7 @@ void runner::handle_terminal(mdp::peer_id peer, const record& r, mdp::event_type
 
 void runner::track(mdp::peer_id peer, mdp::msg_id id, const record& r)
 {
-    std::lock_guard<std::mutex> lock(tm_);
+    std::scoped_lock lock(tm_);
     auto early = early_.find(peer);
     if (early != early_.end()) {
         auto e = early->second.find(id);
@@ -594,7 +594,7 @@ void runner::on_event(const mdp::event& e)
         default:
             break;
     }
-    std::lock_guard<std::mutex> lock(tm_);
+    std::scoped_lock lock(tm_);
     auto& map = pending_[e.peer];
     auto it = map.find(e.id);
     if (it == map.end()) {
@@ -737,7 +737,7 @@ void runner::generate()
         h.seq = d.seq + 1;
         inflight_++;
         if (request) {
-            std::lock_guard<std::mutex> lock(tm_);
+            std::scoped_lock lock(tm_);
             req_open_.emplace(std::make_pair(d.peer, h.seq), open ? intended : 0);
         }
         if (open) {
@@ -752,7 +752,7 @@ void runner::generate()
         if (!send_one(d.peer, h, size, scratch, true, open ? intended : 0)) {
             inflight_--;
             if (request) {
-                std::lock_guard<std::mutex> lock(tm_);
+                std::scoped_lock lock(tm_);
                 req_open_.erase({ d.peer, h.seq });
             }
             break;
@@ -790,7 +790,7 @@ void runner::flush_jobs()
     for (;;) {
         response_job job;
         {
-            std::lock_guard<std::mutex> lock(jobs_m_);
+            std::scoped_lock lock(jobs_m_);
             if (jobs_.empty()) {
                 return;
             }
@@ -826,7 +826,7 @@ void runner::flush_jobs()
         track(job.peer, sm.id, r);
         responses_sent_++;
         response_bytes_ += job.size;
-        std::lock_guard<std::mutex> lock(jobs_m_);
+        std::scoped_lock lock(jobs_m_);
         jobs_.pop_front();
     }
 }
@@ -864,7 +864,7 @@ void runner::on_message(const mdp::received_message& m)
             while (now > latest && !slow_completion_ns_.compare_exchange_weak(latest, now)) {
             }
         }
-        std::lock_guard<std::mutex> lock(tm_);
+        std::scoped_lock lock(tm_);
         auto open_request = req_open_.find({ m.peer, h.ref_seq });
         if (open_request != req_open_.end()) {
             if (open_request->second != 0) {
@@ -879,7 +879,7 @@ void runner::on_message(const mdp::received_message& m)
     }
     oneway_hist_.record(static_cast<uint64_t>(std::max<int64_t>(0, now - static_cast<int64_t>(h.send_ts))));
     if (h.k == payload::kind::request) {
-        std::lock_guard<std::mutex> lock(jobs_m_);
+        std::scoped_lock lock(jobs_m_);
         const size_t answer = answer_sizes_ ? static_cast<size_t>(answer_sizes_->sample(answer_rng_)) : m.payload.size();
         jobs_.push_back({ m.peer, h.seq, h.send_ts, answer });
     }
@@ -892,7 +892,7 @@ void runner::receive_loop()
     for (;;) {
         bool idle = false;
         {
-            std::lock_guard<std::mutex> lock(jobs_m_);
+            std::scoped_lock lock(jobs_m_);
             idle = jobs_.empty();
         }
         batch.clear();
@@ -1137,7 +1137,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     ev.app_restarted = tx_peer_restarted_;
     ev.app_refused = tx_refused_;
     {
-        std::lock_guard<std::mutex> lock(tm_);
+        std::scoped_lock lock(tm_);
         ev.outstanding_at_stop = pending_count_;
     }
     ev.requests_sent = requests_sent_;
@@ -1156,7 +1156,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     ev.drain_delivery_queue_length = drain_stats_.gauges.delivery_queue_length;
     ev.library_failed = ctx_->failed();
     {
-        std::lock_guard<std::mutex> lock(fail_m_);
+        std::scoped_lock lock(fail_m_);
         std::set<std::string> seen;
         for (const auto& f : failures_) {
             if (seen.insert(f).second) {
@@ -1175,7 +1175,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
     ev.message_bytes_mean = (load_messages != 0U) ? (tx_bytes_ + vt.ok_bytes) / load_messages : 0;
     ev.clock_step_limit_ns = static_cast<uint64_t>(opt_.clock_step_limit_ns);
     {
-        std::lock_guard<std::mutex> lock(series_m_);
+        std::scoped_lock lock(series_m_);
         ev.rss_available = series_.rss_available();
         ev.series = series_.samples();
     }
@@ -1304,7 +1304,7 @@ int runner::run()
         tick(now, false);
         bool jobs_empty = false;
         {
-            std::lock_guard<std::mutex> lock(jobs_m_);
+            std::scoped_lock lock(jobs_m_);
             jobs_empty = jobs_.empty();
         }
         bool streams_done = opt_.expect_sources == 0 || verifier_.complete(static_cast<uint64_t>(opt_.expect_sources));

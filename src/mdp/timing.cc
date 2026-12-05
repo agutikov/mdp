@@ -63,14 +63,14 @@ void trace_ring::record(const message_record& r)
     if (ring_.empty()) {
         return;
     }
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     ring_[records_ % ring_.size()] = r;
     records_++;
 }
 
 size_t trace_ring::read(std::vector<message_record>& out) const
 {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     const uint64_t held = std::min<uint64_t>(records_, ring_.size());
     const uint64_t first = records_ - held;
     out.reserve(out.size() + held);
@@ -82,7 +82,7 @@ size_t trace_ring::read(std::vector<message_record>& out) const
 
 trace_stats trace_ring::summary() const
 {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     trace_stats s;
     s.capacity = ring_.size();
     s.records = records_;

@@ -243,7 +243,7 @@ void context::impl::check_new_peer(mdp_peer& peer)
 void context::impl::push_event(event_type type, peer_id peer, msg_id id)
 {
     {
-        std::lock_guard<std::mutex> lock(event_mutex);
+        std::scoped_lock lock(event_mutex);
         if (events.size() >= cfg.max_pending_events) {
             events.pop_front();
             if (!events_overflow_warned) {
@@ -267,7 +267,7 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
     }
 #endif
     {
-        std::lock_guard<std::mutex> lock(rx_mutex);
+        std::scoped_lock lock(rx_mutex);
         if (rx_queue.size() >= cfg.max_rx_queue) {
             if (!rx_full_warned) {
                 rx_full_warned = true;
@@ -391,10 +391,10 @@ void context::impl::request_stop()
     // above and the notification: a waiter tests stop_flag under its mutex, so it either sees the flag or is already
     // waiting when the notification comes.
     {
-        std::lock_guard<std::mutex> lock(rx_mutex);
+        std::scoped_lock lock(rx_mutex);
     }
     {
-        std::lock_guard<std::mutex> lock(event_mutex);
+        std::scoped_lock lock(event_mutex);
     }
     rx_cv.notify_all();
     event_cv.notify_all();
@@ -405,7 +405,7 @@ void context::impl::request_stop()
 void context::impl::fail(error e)
 {
     {
-        std::lock_guard<std::mutex> lock(error_mutex);
+        std::scoped_lock lock(error_mutex);
         if (first_error) {
             return;
         }
@@ -451,7 +451,7 @@ void place_thread(std::thread& t, const char* name, int cpu)
 
 void context::start()
 {
-    std::lock_guard<std::mutex> lock(impl_->lifecycle_mutex);
+    std::scoped_lock lock(impl_->lifecycle_mutex);
     if (impl_->started || impl_->stopped) {
         throw std::logic_error("mdp::context::start(): already started or stopped");
     }
@@ -489,7 +489,7 @@ bool context::impl::quiescent()
         if (peer->blacklisted.load(std::memory_order_relaxed)) {
             continue;
         }
-        std::lock_guard<std::mutex> lock(peer->mtx);
+        std::scoped_lock lock(peer->mtx);
         if (!peer->out_queue.empty() || !peer->backlog.empty() || peer->swin.pending() != 0 || peer->rwin.unsent() != 0) {
             return false;
         }
@@ -516,7 +516,7 @@ uint64_t context::impl::drop_unread()
 {
     std::deque<rx_entry> left;
     {
-        std::lock_guard<std::mutex> lock(rx_mutex);
+        std::scoped_lock lock(rx_mutex);
         left.swap(rx_queue);
     }
     for (auto& e : left) {
@@ -541,7 +541,7 @@ bool context::stop(std::chrono::milliseconds drain_timeout)
 
 bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milliseconds application_timeout)
 {
-    std::lock_guard<std::mutex> lock(impl_->lifecycle_mutex);
+    std::scoped_lock lock(impl_->lifecycle_mutex);
     impl& in = *impl_;
     // The sequence of "Stopping" in context.h; without a budget the threads stop at once.
     const bool sequence =
@@ -595,13 +595,13 @@ uint64_t context::incarnation() const
 
 bool context::failed() const
 {
-    std::lock_guard<std::mutex> lock(impl_->error_mutex);
+    std::scoped_lock lock(impl_->error_mutex);
     return impl_->first_error.has_value();
 }
 
 std::optional<error> context::last_error() const
 {
-    std::lock_guard<std::mutex> lock(impl_->error_mutex);
+    std::scoped_lock lock(impl_->error_mutex);
     return impl_->first_error;
 }
 

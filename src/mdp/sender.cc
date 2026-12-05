@@ -172,7 +172,7 @@ void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmat
     for (size_t i = 0; i < sender_state::closing_datagrams_per_peer && sstate.msg_count < sender_state::datagram_slots; i++) {
         std::vector<uint64_t> ids;
         {
-            std::lock_guard<std::mutex> lock(peer.mtx);
+            std::scoped_lock lock(peer.mtx);
             ids = peer.rwin.poll_refused(now, capacity);
         }
         if (ids.empty() && (i > 0 || peer.last_notice_sent + inst.cfg.peer_heartbeat_delay > now)) {
@@ -202,7 +202,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     confirmation_head head{};
     bool peer_closing = false;
     {
-        std::lock_guard<std::mutex> lock(peer.mtx);
+        std::scoped_lock lock(peer.mtx);
         head = { peer.swin.watermark(), peer.my_inc, peer.peer_inc };
         peer_closing = peer.closing;
     }
@@ -213,7 +213,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     // Incomplete messages that got no new block for too long are released.
     size_t expired = 0;
     {
-        std::lock_guard<std::mutex> lock(peer.mtx);
+        std::scoped_lock lock(peer.mtx);
         expired = peer.rwin.expire(now);
     }
     if (expired != 0U) {
@@ -232,7 +232,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     for (size_t i = 0; i < sender_state::entry_datagrams_per_peer && sstate.msg_count < sender_state::datagram_slots; i++) {
         std::vector<receiver_window::entry_out> entries;
         {
-            std::lock_guard<std::mutex> lock(peer.mtx);
+            std::scoped_lock lock(peer.mtx);
             entries = peer.rwin.poll(now, sstate.msg_confirms_capacity);
         }
         if (entries.empty()) {

@@ -246,7 +246,7 @@ void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wire::par
                             inst.incarnation);
         return;
     }
-    std::lock_guard<std::mutex> lock(peer.mtx);
+    std::scoped_lock lock(peer.mtx);
     if (++peer.stale_inc_seen < peer.stale_inc_warn_at) {
         return;
     }
@@ -275,7 +275,7 @@ bool observe_datagram(context::impl& inst,
 {
     std::vector<sender_window::event> ended;
     {
-        std::lock_guard<std::mutex> lock(peer->mtx);
+        std::scoped_lock lock(peer->mtx);
         if (peer->evicted) {
             return false;
         }
@@ -366,7 +366,7 @@ bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
     }
     // Consumer side (the peer sent the data): its watermark
     {
-        std::lock_guard<std::mutex> lock(peer->mtx);
+        std::scoped_lock lock(peer->mtx);
         if (peer->evicted) {
             return false;
         }
