@@ -46,7 +46,7 @@ Linux 7.3.4-3-MANJARO, loopback MTU 65536, GCC 16.2.1 `-O3` release (`tools/benc
 the page says "identical", and `tools/baseline_builds.py --check` (a generator of the gate, `tools/generators.list`) fails if a commit enters `results/` whose library differs or the page is stale.
 Checked here by `git diff` as well: `git diff --quiet <commit> HEAD -- src include` holds for each of the 13 commits, for `0224c51` (the profile jobs' build) and for `a97251c` (their publication), and `git diff --stat 5ad1091 HEAD -- src include` is empty.
 The baselines (`tcp_framed`, `udp_mmsg`) changed once (F-036, commit `7641146`: a response stream per requester; rows with several requesters of the baselines are from that commit on). **Reference for P5: commit `5ad1091fd181949ea313d01b187d5c60195a03c4`**
-(`git archive 5ad1091fd181 | tar -x -C DIR; tools/bench_build.sh`); the build is "unoptimized" in the sweep files. No tag was made (O-071: the owner tags); to tag it: `git tag mdp-unoptimized 5ad1091fd181949ea313d01b187d5c60195a03c4` (the name is a proposal).
+(`git archive 5ad1091fd181 | tar -x -C DIR; tools/bench_build.sh`); the build is "unoptimized" in the sweep files. The local tag `mdp-unoptimized` names it (R-37; pushing it is the owner's).
 P4a's refactor changes the starting build of P5 and re-takes the reference rows (O-105); these are the rows P5-S1 compares against.
 
 ## 3. Curves and tables (by reference; the primary workload first)
@@ -215,7 +215,6 @@ Ledger rows that still need the owner, and what each blocks (the defaults stand 
 | --- | --- | --- |
 | O-060, O-100, O-097 | the `performance` profile and governor | every number being a result; the retake of section 7 |
 | O-067 (O-061, O-089) | the environment cycle | every row of the first table of section 7; H1 and H4 against TCP; the crossover under loss and round trip |
-| O-071 | tag of the baseline build | P5's reference being a tag (section 2 has the commit and the command) |
 | O-090 | pacing of the raw UDP senders through the shim, or the runner's limit | the raw UDP loss curves (F-020) |
 | O-098 (F-023, F-035) | how `stop()` settles | the gate's sanitizer steps being reliable for P5 |
 | O-095 | cap or shorten the delivered-entry retention | memory growth at high rates (M1) |

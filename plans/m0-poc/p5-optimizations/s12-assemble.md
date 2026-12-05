@@ -6,7 +6,7 @@ alone and cumulative, and what is left written from the profiles.
 ## Work
 
 1. Cumulative build: apply the kept deltas in order, on `devel` (they already are); the commit is the `optimized`
-   build id; the tag `mdp-optimized` is the owner's (O-071), the command is printed; sweep files may then list
+   build id; the stage tags it `mdp-optimized` locally (R-37); sweep files may then list
    `optimized`.
 2. **Per-delta table**: each delta alone (against `unoptimized-peer`) and cumulative, per target metric and per
    must-not-move row, with spread, so interactions are visible; rejected candidates listed with their

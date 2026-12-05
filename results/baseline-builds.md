@@ -43,7 +43,7 @@ a0411596e25e92bf050efa93013de142e719368a
 5ad1091fd181949ea313d01b187d5c60195a03c4
 ```
 
-**Reference for P5**: commit `5ad1091fd181949ea313d01b187d5c60195a03c4` (the newest of them); `git archive 5ad1091fd181 | tar -x -C DIR` and `tools/bench_build.sh` give the unoptimized build; any commit of the list gives the same `src/` and `include/`. No tag is made by the agent (the owner tags, O-071).
+**Reference for P5**: commit `5ad1091fd181949ea313d01b187d5c60195a03c4` (the newest of them); `git archive 5ad1091fd181 | tar -x -C DIR` and `tools/bench_build.sh` give the unoptimized build; any commit of the list gives the same `src/` and `include/`. The local tag `mdp-unoptimized` names the reference (R-37).
 
 The profile jobs (`results/profiles/`, no run table) were taken on builds of the working tree before their first publication, commit `a97251c6fb71`; its library trees are equal to the trees above.
 

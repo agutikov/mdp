@@ -69,6 +69,6 @@ text = '''
 the page says "identical", and `tools/baseline_builds.py --check` (a generator of the gate, `tools/generators.list`) fails if a commit enters `results/` whose library differs or the page is stale.
 Checked here by `git diff` as well: `git diff --quiet <commit> HEAD -- src include` holds for each of the 13 commits, for `0224c51` (the profile jobs' build) and for `a97251c` (their publication), and `git diff --stat 5ad1091 HEAD -- src include` is empty.
 The baselines (`tcp_framed`, `udp_mmsg`) changed once (F-036, commit `7641146`: a response stream per requester; rows with several requesters of the baselines are from that commit on). **Reference for P5: commit `5ad1091fd181949ea313d01b187d5c60195a03c4`**
-(`git archive 5ad1091fd181 | tar -x -C DIR; tools/bench_build.sh`); the build is "unoptimized" in the sweep files. No tag was made (O-071: the owner tags); to tag it: `git tag mdp-unoptimized 5ad1091fd181949ea313d01b187d5c60195a03c4` (the name is a proposal).
+(`git archive 5ad1091fd181 | tar -x -C DIR; tools/bench_build.sh`); the build is "unoptimized" in the sweep files. The local tag `mdp-unoptimized` names it (R-37; pushing it is the owner's).
 P4a's refactor changes the starting build of P5 and re-takes the reference rows (O-105); these are the rows P5-S1 compares against.
 '''

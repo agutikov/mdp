@@ -112,7 +112,7 @@ def render(repo, results):
     w("```")
     w("")
     w("**Reference for P5**: commit `%s` (the newest of them); `git archive %s | tar -x -C DIR` and `tools/bench_build.sh` give the "
-      "unoptimized build; any commit of the list gives the same `src/` and `include/`. No tag is made by the agent (the owner tags, O-071)."
+      "unoptimized build; any commit of the list gives the same `src/` and `include/`. The local tag `mdp-unoptimized` names the reference (R-37)."
       % (ident[ref]["full"], ident[ref]["full"][:12]))
     w("")
     first = git(repo, "log", "--diff-filter=A", "--format=%H", "--", PROFILES_PROBE, check=False)

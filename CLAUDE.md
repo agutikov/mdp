@@ -142,6 +142,8 @@ tools/compare_original/run.py --repeats 3   # original vs current, pinned, relea
 
 - A stage brief: goal, files in scope, exit criteria, and which sweeps run
   **after the last data/corpus edit**.
+- A closed phase and every version the plans compare against get a local
+  annotated tag (R-37); pushing tags is the owner's.
 - A stage the owner has started runs to its exit criteria, one stage at a
   time, in a subagent/worktree on its own branch, merged back; plan and
   process edits commit directly on the working branch. Stop only for a real

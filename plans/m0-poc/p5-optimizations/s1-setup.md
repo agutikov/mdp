@@ -7,8 +7,8 @@ keep or revert that is written before any number is seen.
 ## Work
 
 1. **Baseline freeze.** Record the unoptimized build id (the P4 baseline commit, `plans/m0-poc/p4-baseline/report.md`) and
-   check that `tools/bench_build.sh` at that commit reproduces it. The tag `mdp-unoptimized` is the owner's to
-   create (O-071; agents never tag): the stage prints the command and keeps working from the commit hash. The
+   check that `tools/bench_build.sh` at that commit reproduces it. The local tag `mdp-unoptimized` names it (R-37);
+   the build of step 2 gets a tag of its own (`mdp-unoptimized-peer`). The
    runner accepts `variant=optimized` and `opt-<area>-<n>` once the tag `mdp-optimized` / the delta builds exist
    (the sweep-file parser check of P3-S3 stays).
 2. **Harness side first.** Costs in the benchmark peer itself (performance-issues A-3 pending records in a map per
@@ -24,7 +24,7 @@ keep or revert that is written before any number is seen.
    scenarios of `tests/oracle/` and `tools/invariance/`, including loss through the filter, reordering,
    duplication, restart, stop): the delivered set, the delivered bytes (hashes) and the verdicts are identical
    (Q-003, CLAUDE.md "prove a change right by invariance"). One command; exit status is the answer.
-5. **The suite** (P4-S10 to S14, R-27; the guide is [tools/bench/README.md](../../../tools/bench/README.md), "The benchmark suite", section 7; design [suite-design.md](../p4-baseline/suite-design.md) section 7): the baseline re-take and every later full re-take are suite runs, and the comparison of two builds is its `compare`; this stage adds only what the suite lacks (below), never a second way to run everything.
+5. **The suite**, as [S0](s0-suite-time.md) leaves it (P4-S10 to S14, R-27; the guide is [tools/bench/README.md](../../../tools/bench/README.md), "The benchmark suite", section 7; design [suite-design.md](../p4-baseline/suite-design.md) section 7): the baseline re-take and every later full re-take are suite runs, and the comparison of two builds is its `compare`; this stage adds only what the suite lacks (below), never a second way to run everything.
    * **Baseline re-take** (`unoptimized-peer`): build the tree after the peer change (`tools/bench_build.sh`), commit, then `./run_benchmarks.sh all --label unoptimized-peer --reference <the commit the annotations were written against> --peer <its mdp_peer>`. The baselines (`tcp_framed`, `udp_mmsg`) share the peer's payload, verifier and summary code, so a change there changes them too: when the peer change touches code the baselines share, the re-take is the full run (every variant); when it does not, `--variants unoptimized` takes the library's rows only and `compare` reads the baselines from the P4 directory. The directory is kept in `results/suite/` (guide section 10).
    * **The P4 baseline as the other side of every delta**: the owner's full run of the suite on the P4 build (O-120, [suite-proof.md](../p4-baseline/suite-proof.md) section 6; kept in `results/suite/<directory>/`) or, until it exists, the committed `results/` folder (the manual baseline, orientation only, two power states: `compare` leaves the points of another state out unless `--across-states`).
    * **Every delta**: `./run_benchmarks.sh run --variants unoptimized --label opt-<area>-<n> --peer <path>` on the delta's build (a `--group` or `--item` selection where the delta can move only part of the rows; the must-not-move rows are in the selection), `report DATA`, then `./run_benchmarks.sh compare DATA <baseline directory> --out <file>`: the delta table of the decision rule is read from it (exit 1 means a point outside the noise bound, not a failure).

@@ -32,6 +32,7 @@ waits for its own ruling (as O-036 did).
 
 | Stage | Brief | Output |
 | --- | --- | --- |
+| [S0 Suite time](s0-suite-time.md) | R-36: the full pass of the suite inside the owner's budget with its coverage kept (fixed cost per run, runs never read, adaptive repeats). | Suite changes |
 | [S1 Setup](s1-setup.md) | Baseline freeze, harness-side costs removed and the baseline re-taken with the benchmark suite (`unoptimized-peer`; `compare` is the delta tool of every later stage), microbenchmark harness, invariance command, interleaved A/B comparison, the keep rule. | Tools; baseline rows |
 | [S2 Candidates](s2-candidates.md) | Candidate briefs from the P4-S8 ranked list only (the decomposition of S5-S6 is judged on the same list); assignment to slots; wire/API/dependency candidates become ledger rows. Plans only. | `candidates/`, ordered slot list |
 | [S3 One confirmation](s3-one-confirmation.md) | W-4: the second confirmation removed, `delivered` named (Q-014, R-24). First: it changes every later profile. | `opt-confirm-1` |
