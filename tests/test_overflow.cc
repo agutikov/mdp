@@ -1,7 +1,8 @@
 // More than max_pending_confirmations unacknowledged confirmations for one peer: the instance
-// reports confirmations_overflow to its owner (the process keeps running).
+// reports confirmations_overflow to its owner (the process keeps running), and the callback that
+// tells it may call into the context.
 //
-// A raw UDP socket plays a peer that sends distinct data messages and never
+// For the report a raw UDP socket plays a peer that sends distinct data messages and never
 // acknowledges the confirmations it gets back.
 #include "check.h"
 
@@ -11,7 +12,12 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <span>
+#include <string>
 #include <sys/socket.h>
 #include <thread>
 #include <unistd.h>
@@ -19,8 +25,45 @@
 
 using namespace std::chrono_literals;
 
+// config::on_error asks its own context for the statistics, which locks every peer: the library holds none of those
+// locks while it calls. The failure is raised by the receiver thread for the confirmations of one peer.
+static void callback_may_ask_the_context()
+{
+    std::atomic<bool> returned{ false };
+    mdp::context* victim = nullptr;
+    mdp::config rc;
+    rc.listen = mdp::resolve("127.0.0.1", "0");
+    rc.max_pending_confirmations = 1;
+    rc.on_error = [&](const mdp::error& e) {
+        CHECK(e.code == mdp::error_code::confirmations_overflow);
+        CHECK(victim->stats_snapshot().peers.size() == 1);
+        returned = true;
+    };
+    mdp::config sc;
+    sc.listen = mdp::resolve("127.0.0.1", "0");
+    mdp::context sender(sc);
+    auto receiver = std::make_unique<mdp::context>(rc);
+    victim = receiver.get();
+    sender.start();
+    receiver->start();
+    const auto peer = sender.connect(receiver->local_endpoint());
+    const std::string text(100, 'x');
+    for (int i = 0; i < 50; i++) {
+        sender.send(peer, std::as_bytes(std::span(text)));
+    }
+    const auto deadline = std::chrono::steady_clock::now() + 60s;
+    while (!returned && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(10ms);
+    }
+    if (!returned) {
+        std::fprintf(stderr, "on_error did not return from a call into its context\n");
+        std::_Exit(EXIT_FAILURE); // a receiver thread that locked itself out cannot be joined
+    }
+}
+
 int main()
 {
+    callback_may_ask_the_context();
     std::atomic<int> handler_calls{ 0 };
     mdp::config cfg;
     cfg.listen = mdp::resolve("127.0.0.1", "0");

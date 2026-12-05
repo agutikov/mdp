@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <string>
 
 using namespace mdp;
@@ -48,8 +49,9 @@ static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& a
     return peer;
 }
 
-// What follows a message that was queued for the application (under the peer lock).
-static void message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
+// What follows a message that was queued for the application (under the peer lock). Returns the failure of the
+// instance that this message brings, if any: the caller reports it with fail() once the peer lock is released.
+static std::optional<error> message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
 {
     if (id < peer.max_id_seen) {
         add(peer.ctrs.reordered_seen);
@@ -63,11 +65,12 @@ static void message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
     }
     // More pending confirmations than allowed: the peer does not acknowledge.
     if (peer.rwin.confirmed() > inst.cfg.max_pending_confirmations) {
-        inst.fail({ error_code::confirmations_overflow,
-                    0,
-                    "confirmations are not trimming: over " + std::to_string(inst.cfg.max_pending_confirmations) +
-                        " pending for a peer" });
+        return error{ error_code::confirmations_overflow,
+                      0,
+                      "confirmations are not trimming: over " + std::to_string(inst.cfg.max_pending_confirmations) +
+                          " pending for a peer" };
     }
+    return std::nullopt;
 }
 
 // A message or block at or below the peer's watermark was dropped (under the
@@ -110,7 +113,8 @@ static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer
     auto now = std::chrono::steady_clock::now();
     add(peer->ctrs.blocks_received);
     add(inst.ctrs.blocks_received);
-    std::lock_guard<std::mutex> lock(peer->mtx);
+    std::optional<error> failure;
+    std::unique_lock<std::mutex> lock(peer->mtx);
     if (peer->evicted) {
         return false;
     }
@@ -129,7 +133,7 @@ static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer
         case bv::accepted:
             break;
         case bv::completed:
-            message_accepted(inst, *peer, id);
+            failure = message_accepted(inst, *peer, id);
             break;
         case bv::duplicate_block:
             count(&atomic_counters::blocks_duplicate);
@@ -161,6 +165,10 @@ static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer
             refuse_new(inst, *peer, id, now);
             break;
     }
+    lock.unlock();
+    if (failure) {
+        inst.fail(std::move(*failure));
+    }
     return true;
 }
 
@@ -169,7 +177,7 @@ static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer
 static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     auto now = std::chrono::steady_clock::now();
-    std::lock_guard<std::mutex> lock(peer->mtx);
+    std::unique_lock<std::mutex> lock(peer->mtx);
     if (peer->evicted) {
         return false;
     }
@@ -205,7 +213,11 @@ static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>
         return true;
     }
     peer->rwin.accept(p.h.id, now);
-    message_accepted(inst, *peer, p.h.id);
+    std::optional<error> failure = message_accepted(inst, *peer, p.h.id);
+    lock.unlock();
+    if (failure) {
+        inst.fail(std::move(*failure));
+    }
     return true;
 }
 

@@ -1,6 +1,7 @@
 # F-061 — `config::on_error` is called while the receiver holds a peer's mutex: a callback that asks its context for anything of that peer never returns
 
-**Kind:** bug (library, deadlock). **Status:** confirmed (`tools/witnesses/F-061`), open: filed by P4a-S3 (the review), not fixed there.
+**Kind:** bug (library, deadlock). **Status:** confirmed (`tools/witnesses/F-061`), filed by P4a-S3, fixed in P4a-S4, regression
+([regressions.md](regressions.md)); the expected output of the witness records the fixed behaviour.
 
 **Reproduction** (after `ninja -C build`):
 
@@ -20,3 +21,6 @@ these mutexes; "Errors": the callback is how a failure is told). The other two c
 
 **What a fix has to keep.** The failure and its text as they are, the first error still the one recorded; the call moved to after
 the peer's lock is released.
+
+**Fix (P4a-S4).** `message_accepted()` returns the failure instead of raising it; the two callers call `context::impl::fail()` after releasing the peer's mutex.
+The error, its text and which error is recorded first are unchanged.

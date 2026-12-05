@@ -2,6 +2,7 @@
 # F-061 witness (against the current tree): config::on_error is called by the receiver thread while it holds the peer's
 # mutex when the failure is confirmations_overflow, so a callback that calls stats_snapshot() never returns. Builds
 # driver.cc against the library of BUILD (default build/, which must be built); takes about 5 s.
+# Fixed: expected.txt records the behaviour with the fix.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 build=${BUILD:-$root/build}
