@@ -32,13 +32,13 @@
 
 29 points, 0 outside the bound or without a median.
 
-| build | sweep | run records | runs with a message given up (`tx_timed_out`) | runs with a retransmission | retransmissions, all runs | data datagrams decided, all runs |
+| build | sweep | run records | runs with a message given up (`tx_timed_out`) | runs with a data datagram sent again | data datagrams sent again, all runs | datagrams the senders decided to send, all runs |
 | --- | --- | --- | --- | --- | --- | --- |
 | ref | `reqresp_outstanding_mtu9000` | 65 | 0 | 6 | 3219 | 80637743 |
-| ref | `reqresp_outstanding_mtu1500` | 65 | 0 | 15 | 6157754 | 236499621 |
+| ref | `reqresp_outstanding_mtu1500` | 65 | 0 | 15 | 3078877 | 236499621 |
 | ref | `msgsize_iops` | 10 | 0 | 5 | 133216 | 42478128 |
-| ref | `msgsize_bulk` | 5 | 0 | 1 | 2630 | 95855744 |
+| ref | `msgsize_bulk` | 5 | 0 | 1 | 1315 | 95855744 |
 | new | `reqresp_outstanding_mtu9000` | 65 | 0 | 8 | 1797 | 80528509 |
-| new | `reqresp_outstanding_mtu1500` | 65 | 0 | 15 | 6161181 | 234957453 |
+| new | `reqresp_outstanding_mtu1500` | 65 | 0 | 15 | 3080591 | 234957453 |
 | new | `msgsize_iops` | 10 | 0 | 5 | 127751 | 41907546 |
-| new | `msgsize_bulk` | 5 | 0 | 1 | 592 | 96255101 |
+| new | `msgsize_bulk` | 5 | 0 | 1 | 296 | 96255101 |

@@ -213,7 +213,7 @@ def table(a):
 
 def given_up(runs):
     """What the records of the runs say about messages given up and sent again (a retransmission counts when it is decided, F-071)."""
-    print("| build | sweep | run records | runs with a message given up (`tx_timed_out`) | runs with a retransmission | retransmissions, all runs | data datagrams decided, all runs |")
+    print("| build | sweep | run records | runs with a message given up (`tx_timed_out`) | runs with a data datagram sent again | data datagrams sent again, all runs | datagrams the senders decided to send, all runs |")
     print("| --- | --- | --- | --- | --- | --- | --- |")
     for side in ("ref", "new"):
         for sweep, _ in SWEEPS:
@@ -226,7 +226,7 @@ def given_up(runs):
                 sums = [p["summary"] for p in rec["peers"]]
                 gave += any(s["tx_timed_out"] > 0 or s["requests_timed_out"] > 0 for s in sums)
                 counters = [s["stats"]["counters"] for s in sums]
-                n = sum(c["retransmissions_data"] + c["blocks_retransmitted"] for c in counters)
+                n = sum(c["tx_decided_retransmission_packets"] for c in counters)
                 retx += n
                 retx_runs += n > 0
                 decided += sum(c["tx_decided_packets"] for c in counters)
