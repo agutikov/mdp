@@ -1,7 +1,8 @@
 // A minimal echo client: sends `count` messages to an echo server, one at a
-// time, and waits for each one to come back. Data is not reliable yet, so a
-// message that is not echoed within 200 ms is sent again (at most 5 times).
-// Exits with 0 when every message was echoed.
+// time, and waits for each one to come back. The library retransmits what is
+// lost, but this client waits only 200 ms for an echo: when none came by then it
+// sends the same body again as a new message (5 sends in all), so the server may
+// see a body more than once. Exits with 0 when every message was echoed.
 //
 //   echo_client <server ip> <server port> <count>
 #include "mdp/context.h"
