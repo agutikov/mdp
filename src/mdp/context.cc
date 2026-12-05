@@ -37,7 +37,7 @@ namespace {
 // time point plus the wait still is one. The two waits that the back-off doubles are held lower by the largest
 // factor it applies.
 constexpr std::chrono::milliseconds longest_wait = std::chrono::hours(24 * 365 * 100);
-constexpr std::chrono::milliseconds longest_backoff_base = longest_wait / (1u << backoff_cap_exponent);
+constexpr std::chrono::milliseconds longest_backoff_base = longest_wait / backoff_cap_factor;
 
 struct duration_key
 {
@@ -99,9 +99,15 @@ config validated(const config& in)
     return c;
 }
 
+constexpr size_t largest_socket_buffer = size_t{ 1 } << 30; // a larger configured socket buffer is asked for as this
+
+// A socket with a packet filter returns from a receive after this long, so that the thread releases what the
+// filter held back.
+constexpr suseconds_t filtered_receive_timeout_us = 1000;
+
 int clamp_buffer(size_t n)
 {
-    return static_cast<int>(std::min<size_t>(n, 1u << 30));
+    return static_cast<int>(std::min(n, largest_socket_buffer));
 }
 
 } // namespace
@@ -145,7 +151,7 @@ context::impl::impl(config c) :
     socket_sizes.max_datagram_on_wire = max_datagram_on_wire(cfg.block_size);
     if (cfg.filter) {
         // The receiver thread releases datagrams the filter held back: it must wake up.
-        timeval tv{ 0, 1000 };
+        timeval tv{ 0, filtered_receive_timeout_us };
         ::setsockopt(sock.native_handle(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     }
     auto base = cfg.log.logger;
@@ -164,10 +170,11 @@ context::impl::impl(config c) :
     if (auto mtu = lookup_mtu(std::nullopt)) {
         socket_sizes.interface_mtu = *mtu;
         if (!datagram_fits_mtu(*mtu, cfg.block_size)) {
-            const std::string text =
-                "the largest datagram is " + std::to_string(max_datagram_on_wire(cfg.block_size)) + " bytes (block_size " +
-                std::to_string(cfg.block_size) + ", 20 header, 28 IPv4 and UDP) but the MTU of " + to_string(local) + " is " +
-                std::to_string(*mtu) + ": IP would fragment it, which is refused; use a smaller block_size or raise the MTU";
+            const std::string text = "the largest datagram is " + std::to_string(max_datagram_on_wire(cfg.block_size)) +
+                                     " bytes (block_size " + std::to_string(cfg.block_size) + ", " +
+                                     std::to_string(datagram_header_size) + " header, " + std::to_string(ip_udp_header_size) +
+                                     " IPv4 and UDP) but the MTU of " + to_string(local) + " is " + std::to_string(*mtu) +
+                                     ": IP would fragment it, which is refused; use a smaller block_size or raise the MTU";
             SPDLOG_LOGGER_ERROR(log, "[context] {}", text);
             throw mtu_error("mdp::context: " + text, *mtu, max_datagram_on_wire(cfg.block_size));
         }
@@ -189,7 +196,7 @@ context::impl::impl(config c) :
                            want,
                            got);
     }
-    if (cfg.reassembly_timeout < 64 * cfg.packet_retransmission_timeout) {
+    if (cfg.reassembly_timeout < backoff_cap_factor * cfg.packet_retransmission_timeout) {
         SPDLOG_LOGGER_WARN(log,
                            "[context] reassembly_timeout ({}ms) is below 64 times packet_retransmission_timeout ({}ms): "
                            "a large message that stalls that long may not complete",

@@ -39,6 +39,8 @@ namespace {
     throw std::invalid_argument("config key '" + key + "' = '" + value + "': " + why);
 }
 
+constexpr int64_t ms_per_s = 1000;
+
 uint64_t parse_number(const std::string& key, const std::string& text, size_t& used)
 {
     if (text.empty() || !std::isdigit(static_cast<unsigned char>(text[0]))) {
@@ -46,7 +48,7 @@ uint64_t parse_number(const std::string& key, const std::string& text, size_t& u
     }
     errno = 0;
     char* end = nullptr;
-    unsigned long long v = std::strtoull(text.c_str(), &end, 10);
+    unsigned long long v = std::strtoull(text.c_str(), &end, 10); // NOLINT(cppcoreguidelines-avoid-magic-numbers): radix
     if (errno == ERANGE) {
         bad(key, text, "out of range");
     }
@@ -70,6 +72,7 @@ size_t parse_size(const std::string& key, const std::string& text)
     uint64_t v = parse_number(key, text, used);
     std::string suffix = text.substr(used);
     uint64_t mult = 1;
+    // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the powers of 1024 that the suffixes stand for
     if (suffix == "K") {
         mult = 1ull << 10;
     } else if (suffix == "M") {
@@ -79,6 +82,7 @@ size_t parse_size(const std::string& key, const std::string& text)
     } else if (!suffix.empty()) {
         bad(key, text, "expected bytes with an optional K, M or G suffix");
     }
+    // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
     if (v > std::numeric_limits<uint64_t>::max() / mult) {
         bad(key, text, "out of range");
     }
@@ -94,11 +98,11 @@ std::chrono::milliseconds parse_duration(const std::string& key, const std::stri
     if (unit == "ms") {
         mult = 1;
     } else if (unit == "s") {
-        mult = 1000;
+        mult = ms_per_s;
     } else {
         bad(key, text, "expected a duration like 100ms or 2s");
     }
-    if (v > static_cast<uint64_t>(std::numeric_limits<int64_t>::max() / 1000)) {
+    if (v > static_cast<uint64_t>(std::numeric_limits<int64_t>::max() / ms_per_s)) {
         bad(key, text, "out of range");
     }
     return std::chrono::milliseconds(static_cast<int64_t>(v * mult));
@@ -107,8 +111,8 @@ std::chrono::milliseconds parse_duration(const std::string& key, const std::stri
 std::string format_duration(std::chrono::milliseconds d)
 {
     int64_t ms = d.count();
-    if (ms % 1000 == 0) {
-        return std::to_string(ms / 1000) + "s";
+    if (ms % ms_per_s == 0) {
+        return std::to_string(ms / ms_per_s) + "s";
     }
     return std::to_string(ms) + "ms";
 }
@@ -125,7 +129,7 @@ endpoint parse_endpoint(const std::string& key, const std::string& text)
         bad(key, text, "expected an IPv4 address before the port");
     }
     uint64_t port = parse_count(key, text.substr(colon + 1));
-    if (port > 65535) {
+    if (port > std::numeric_limits<uint16_t>::max()) {
         bad(key, text, "port out of range");
     }
     return endpoint(addr, static_cast<uint16_t>(port));
@@ -137,7 +141,7 @@ int parse_cpu(const std::string& key, const std::string& text)
         return -1;
     }
     uint64_t n = parse_count(key, text);
-    if (n > 65535) {
+    if (n > std::numeric_limits<uint16_t>::max()) {
         bad(key, text, "expected a CPU number or 'any'");
     }
     return static_cast<int>(n);

@@ -12,8 +12,6 @@
 #include <string>
 #include <thread>
 
-using namespace std::chrono_literals;
-
 // Prepares one datagram slot; returns where the caller writes the payload (the
 // checksum is stored just before sending).
 std::byte* sstate_prepare_msg(sender_state& sstate,
@@ -169,7 +167,7 @@ static void sstate_prepare_closing(mdp::context::impl& inst, mdp_peer& peer, con
 {
     sender_state& sstate = inst.sstate;
     const size_t capacity = static_cast<size_t>(sstate.payload_max_size) / sizeof(uint64_t) - 1;
-    for (int i = 0; i < 4 && sstate.msg_count < sstate.messages_capacity; i++) {
+    for (int i = 0; i < sender_state::closing_datagrams_per_peer && sstate.msg_count < sstate.messages_capacity; i++) {
         std::vector<uint64_t> ids;
         {
             std::lock_guard<std::mutex> lock(peer.mtx);
@@ -228,10 +226,10 @@ static void sender_prepare_service_messages(mdp::context::impl& inst, mdp_peer& 
                             inst.cfg.reassembly_timeout.count());
     }
 
-    // At most 32 datagrams of entries per peer per round, the peer lock taken
+    // A few datagrams of entries per peer per round, the peer lock taken
     // for one datagram at a time so that the receiver thread is not starved.
     bool any = false;
-    for (int i = 0; i < 32 && sstate.msg_count < sstate.messages_capacity; i++) {
+    for (int i = 0; i < sender_state::entry_datagrams_per_peer && sstate.msg_count < sstate.messages_capacity; i++) {
         std::vector<mdp::receiver_window::entry_out> entries;
         {
             std::lock_guard<std::mutex> lock(peer.mtx);
@@ -273,7 +271,7 @@ static void sender_prepare_data_messages(mdp::context::impl& inst, mdp_peer& pee
     }
     std::vector<mdp_peer::tx_item> items;
     std::vector<mdp::sender_window::event> events;
-    peer.collect_tx(now, std::min(room, 32), inst.cfg.max_enqueued_packets, items, events);
+    peer.collect_tx(now, std::min(room, sender_state::data_datagrams_per_peer), inst.cfg.max_enqueued_packets, items, events);
     inst.publish_events(peer, events, now);
     inst.note_anomalies(peer);
     const uint64_t p = static_cast<uint64_t>(sstate.payload_max_size);
@@ -432,7 +430,7 @@ static void sender_send_messages(mdp::context::impl& inst, std::chrono::steady_c
     sstate_seal(inst);
     sender_build_batch(inst, now);
     if (sstate.batch.empty()) {
-        std::this_thread::sleep_for(1ms); // TODO: Look for a better way :)
+        std::this_thread::sleep_for(sender_state::idle_sleep); // TODO: Look for a better way :)
         return;
     }
 
@@ -506,7 +504,7 @@ static void sender_evict_idle_peers(mdp::context::impl& inst, std::chrono::stead
     if (now < sstate.next_eviction_check) {
         return;
     }
-    sstate.next_eviction_check = now + 100ms;
+    sstate.next_eviction_check = now + sender_state::eviction_period;
     for (auto& peer : inst.peers.get_all_peers()) {
         if (!peer->evict_if_idle(now, inst.cfg.peer_heartbeat_timeout)) {
             continue;

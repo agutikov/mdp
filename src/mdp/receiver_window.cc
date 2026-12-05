@@ -6,10 +6,18 @@
 
 namespace mdp {
 
+namespace {
+
+// The budget of a window that is given none.
+constexpr size_t private_budget_bytes = size_t{ 64 } * 1024 * 1024;
+constexpr size_t private_budget_messages = 1024;
+
+} // namespace
+
 receiver_window::receiver_window(params p) : params_(std::move(p)), budget_(params_.budget)
 {
     if (!budget_) {
-        budget_ = std::make_shared<reassembly_budget>(size_t{ 64 } << 20, 1024);
+        budget_ = std::make_shared<reassembly_budget>(private_budget_bytes, private_budget_messages);
     }
 }
 

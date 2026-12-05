@@ -11,6 +11,9 @@
 
 using namespace mdp;
 
+// A warning that repeats is logged at the 1st, 16th, 256th ... occurrence.
+static constexpr uint64_t warning_repeat_factor = 16;
+
 // Counts a datagram for the peer it came from, creating the peer for well-formed
 // datagrams only: a malformed datagram is attributed to a peer that exists.
 static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, const wire::parsed& p, size_t len)
@@ -84,7 +87,7 @@ static void note_stale(context::impl& inst, mdp_peer& peer)
     if (++peer.stale_seen < peer.stale_warn_at) {
         return;
     }
-    peer.stale_warn_at *= 16;
+    peer.stale_warn_at *= warning_repeat_factor;
     SPDLOG_LOGGER_WARN(inst.log,
                        "[receiver] dropped {} stale datagrams from {} (ids at or below its watermark {}): late "
                        "retransmissions of messages it gave up, or a restarted peer whose clock stepped back "
@@ -241,7 +244,7 @@ static void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wi
     if (++peer.stale_inc_seen < peer.stale_inc_warn_at) {
         return;
     }
-    peer.stale_inc_warn_at *= 16;
+    peer.stale_inc_warn_at *= warning_repeat_factor;
     SPDLOG_LOGGER_WARN(inst.log,
                        "[receiver] dropped {} confirmations from {} of an older run: it announces incarnation {} and answers "
                        "{}, we know its incarnation {} and announce {}. A peer whose clock stepped back looks older than its "
@@ -434,9 +437,8 @@ static void filter_rx(mdp::context::impl& inst, const endpoint& addr, std::span<
         add(inst.ctrs.filter_corrupted);
     }
     auto& held = inst.rstate.held;
-    constexpr size_t max_held = 100'000;
     auto later = [&](std::chrono::microseconds d) {
-        if (held.size() >= max_held) {
+        if (held.size() >= receiver_state::max_held) {
             add(inst.ctrs.filter_rx_dropped);
             return;
         }

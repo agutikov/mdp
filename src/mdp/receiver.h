@@ -16,7 +16,8 @@
 struct receiver_state
 {
     // One contiguous slot per datagram: the whole datagram, header included.
-    static constexpr int slots = 1024; // datagram slots per recvmmsg() call
+    static constexpr int slots = 1024;          // datagram slots per recvmmsg() call
+    static constexpr size_t max_held = 100'000; // datagrams a packet filter holds back at most
 
     // Datagrams a packet filter holds back, by release time.
     struct held_datagram

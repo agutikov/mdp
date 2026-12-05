@@ -40,6 +40,7 @@ using time_point = std::chrono::steady_clock::time_point;
 // Wait after the k-th transmission of a message (or after the k-th send of an
 // entry): base * 2^min(k, backoff_cap_exponent).
 constexpr unsigned backoff_cap_exponent = 6;
+constexpr uint32_t backoff_cap_factor = 1u << backoff_cap_exponent;
 
 inline std::chrono::milliseconds backoff(std::chrono::milliseconds base, uint32_t k)
 {
@@ -76,9 +77,11 @@ public:
 
     struct params
     {
+        // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): defaults of a window built without a configuration
         std::chrono::milliseconds retransmission_timeout{ 200 };
         uint32_t max_retries = 10;
         std::chrono::milliseconds delivery_timeout{ 60'000 };
+        // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
         // Payload of a full datagram: a message larger than this is sent as blocks.
         uint64_t block_size = std::numeric_limits<uint64_t>::max();
     };

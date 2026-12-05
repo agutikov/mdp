@@ -31,8 +31,14 @@ struct tx_tag
 
 struct sender_state
 {
+    static constexpr size_t datagram_slots = 1024;              // datagrams prepared in one round
+    static constexpr int closing_datagrams_per_peer = 4;        // closing notices for one peer in one round
+    static constexpr int entry_datagrams_per_peer = 32;         // datagrams of confirmation entries for one peer in one round
+    static constexpr int data_datagrams_per_peer = 32;          // data datagrams for one peer in one round
+    static constexpr std::chrono::milliseconds idle_sleep{ 1 }; // the wait of a round with nothing to send
+    static constexpr std::chrono::milliseconds eviction_period{ 100 }; // between two looks for idle peers
 
-    int messages_capacity = 1024;
+    int messages_capacity = static_cast<int>(datagram_slots);
     int msg_count = 0;
     std::vector<struct mmsghdr> messages;
 

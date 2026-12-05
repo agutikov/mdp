@@ -83,13 +83,15 @@ class receiver_window
 public:
     struct params
     {
+        // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): defaults of a window built without a configuration
         std::chrono::milliseconds delay{ 100 }; // base of the entry back-off; period of block reports
         uint32_t max_retries = 10;              // repeats of a delivered entry
         // Reassembly.
-        size_t block_size = 1024; // payload of a full datagram
-        size_t max_message_size = 8 * (1024 - 24) * 1024;
+        size_t block_size = block_size_small; // payload of a full datagram
+        size_t max_message_size = max_message_size_for(block_size_small);
         std::chrono::milliseconds reassembly_timeout{ 30'000 };
         std::shared_ptr<reassembly_budget> budget; // null: a private one (64 MiB, 1024 messages)
+        // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
     };
 
     enum class verdict
