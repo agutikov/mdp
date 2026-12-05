@@ -9,6 +9,9 @@ namespace peer::payload {
 
 namespace {
 
+constexpr unsigned bits_per_byte = 8;
+
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): CRC-32 (IEEE, reflected polynomial 0xEDB88320), slicing by eight
 using crc_tables = std::array<std::array<uint32_t, 256>, 8>;
 
 const crc_tables& tables()
@@ -31,26 +34,27 @@ const crc_tables& tables()
     }();
     return t;
 }
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
 void put64(std::byte* p, uint64_t v)
 {
-    for (int i = 0; i < 8; i++) {
-        p[i] = static_cast<std::byte>(v >> (8 * i));
+    for (size_t i = 0; i < word64_bytes; i++) {
+        p[i] = static_cast<std::byte>(v >> (bits_per_byte * i));
     }
 }
 
 void put32(std::byte* p, uint32_t v)
 {
-    for (int i = 0; i < 4; i++) {
-        p[i] = static_cast<std::byte>(v >> (8 * i));
+    for (size_t i = 0; i < word32_bytes; i++) {
+        p[i] = static_cast<std::byte>(v >> (bits_per_byte * i));
     }
 }
 
 uint64_t get64(const std::byte* p)
 {
     uint64_t v = 0;
-    for (int i = 0; i < 8; i++) {
-        v |= static_cast<uint64_t>(static_cast<uint8_t>(p[i])) << (8 * i);
+    for (size_t i = 0; i < word64_bytes; i++) {
+        v |= static_cast<uint64_t>(static_cast<uint8_t>(p[i])) << (bits_per_byte * i);
     }
     return v;
 }
@@ -58,12 +62,13 @@ uint64_t get64(const std::byte* p)
 uint32_t get32(const std::byte* p)
 {
     uint32_t v = 0;
-    for (int i = 0; i < 4; i++) {
-        v |= static_cast<uint32_t>(static_cast<uint8_t>(p[i])) << (8 * i);
+    for (size_t i = 0; i < word32_bytes; i++) {
+        v |= static_cast<uint32_t>(static_cast<uint8_t>(p[i])) << (bits_per_byte * i);
     }
     return v;
 }
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the constants of splitmix64, and an odd multiplier for the kind
 uint64_t mix(uint64_t x)
 {
     x += 0x9E3779B97F4A7C15ull;
@@ -78,16 +83,17 @@ uint64_t fill_word(const header& h, uint64_t i)
     return mix((static_cast<uint64_t>(h.src) << 32 ^ h.seq) * 0x9E3779B97F4A7C15ull +
                static_cast<uint64_t>(h.k) * 0xD6E8FEB86659FD93ull + i);
 }
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
 void write_fill(std::span<std::byte> body, const header& h)
 {
     uint64_t i = 0;
     size_t off = 0;
-    for (; off + 8 <= body.size(); off += 8, i++) {
+    for (; off + word64_bytes <= body.size(); off += word64_bytes, i++) {
         put64(body.data() + off, fill_word(h, i));
     }
     if (off < body.size()) {
-        std::byte tail[8];
+        std::byte tail[word64_bytes];
         put64(tail, fill_word(h, i));
         std::memcpy(body.data() + off, tail, body.size() - off);
     }
@@ -97,13 +103,13 @@ bool fill_ok(std::span<const std::byte> body, const header& h)
 {
     uint64_t i = 0;
     size_t off = 0;
-    for (; off + 8 <= body.size(); off += 8, i++) {
+    for (; off + word64_bytes <= body.size(); off += word64_bytes, i++) {
         if (get64(body.data() + off) != fill_word(h, i)) {
             return false;
         }
     }
     if (off < body.size()) {
-        std::byte tail[8];
+        std::byte tail[word64_bytes];
         put64(tail, fill_word(h, i));
         return std::memcmp(body.data() + off, tail, body.size() - off) == 0;
     }
@@ -113,15 +119,15 @@ bool fill_ok(std::span<const std::byte> body, const header& h)
 // The checksum of the whole payload, the crc field read as zero.
 uint32_t payload_crc(std::span<const std::byte> in)
 {
-    constexpr size_t crc_off = header_size - 4;
-    static const std::byte zero[4] = {};
-    uint32_t c = crc32(0, in.first(crc_off));
-    c = crc32(c, std::span<const std::byte>(zero, 4));
+    static const std::byte zero[word32_bytes] = {};
+    uint32_t c = crc32(0, in.first(offset_crc));
+    c = crc32(c, std::span<const std::byte>(zero, word32_bytes));
     return crc32(c, in.subspan(header_size));
 }
 
 } // namespace
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): CRC-32, slicing by eight
 uint32_t crc32(uint32_t crc, std::span<const std::byte> data)
 {
     const auto& t = tables();
@@ -141,26 +147,29 @@ uint32_t crc32(uint32_t crc, std::span<const std::byte> data)
     }
     return ~c;
 }
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
 void build(std::span<std::byte> out, header h, bool verify)
 {
     h.size = static_cast<uint32_t>(out.size());
     h.crc = 0;
     std::byte* p = out.data();
-    put64(p, h.magic);
-    put32(p + 8, static_cast<uint32_t>(h.k));
-    put32(p + 12, h.src);
-    put64(p + 16, h.seq);
-    put64(p + 24, h.send_ts);
-    put64(p + 32, h.ref_seq);
-    put64(p + 40, h.ref_ts);
-    put32(p + 48, h.size);
-    put32(p + 52, 0);
+    put64(p + offset_magic, h.magic);
+    put32(p + offset_kind, static_cast<uint32_t>(h.k));
+    put32(p + offset_src, h.src);
+    put64(p + offset_seq, h.seq);
+    put64(p + offset_send_ts, h.send_ts);
+    put64(p + offset_ref_seq, h.ref_seq);
+    put64(p + offset_ref_ts, h.ref_ts);
+    put32(p + offset_size, h.size);
+    put32(p + offset_crc, 0);
     if (verify) {
         write_fill(out.subspan(header_size), h);
-        put32(p + 52, payload_crc(out));
+        put32(p + offset_crc, payload_crc(out));
 #ifdef MDP_MUTATIONS
-        if (mutation::active("corrupt_after_crc") && h.k != kind::eos && h.seq % 7 == 0 && out.size() > header_size) {
+        constexpr uint64_t corrupted_every = 7;
+        if (mutation::active("corrupt_after_crc") && h.k != kind::eos && h.seq % corrupted_every == 0 &&
+            out.size() > header_size) {
             out[header_size] ^= std::byte{ 1 }; // after the checksum was computed
         }
 #endif
@@ -173,18 +182,18 @@ problem check(std::span<const std::byte> in, bool verify, header& h)
         return problem::too_short;
     }
     const std::byte* p = in.data();
-    h.magic = get64(p);
+    h.magic = get64(p + offset_magic);
     if (h.magic != magic) {
         return problem::bad_magic;
     }
-    h.k = static_cast<kind>(get32(p + 8));
-    h.src = get32(p + 12);
-    h.seq = get64(p + 16);
-    h.send_ts = get64(p + 24);
-    h.ref_seq = get64(p + 32);
-    h.ref_ts = get64(p + 40);
-    h.size = get32(p + 48);
-    h.crc = get32(p + 52);
+    h.k = static_cast<kind>(get32(p + offset_kind));
+    h.src = get32(p + offset_src);
+    h.seq = get64(p + offset_seq);
+    h.send_ts = get64(p + offset_send_ts);
+    h.ref_seq = get64(p + offset_ref_seq);
+    h.ref_ts = get64(p + offset_ref_ts);
+    h.size = get32(p + offset_size);
+    h.crc = get32(p + offset_crc);
     if (h.k != kind::data && h.k != kind::request && h.k != kind::response && h.k != kind::eos) {
         return problem::bad_kind;
     }

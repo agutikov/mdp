@@ -11,7 +11,20 @@
 namespace peer::payload {
 
 inline constexpr uint64_t magic = 0x3152455045504d44ull; // "MDPEPER1", little endian
-inline constexpr size_t header_size = 56;
+
+// Where the fields of the header start (bytes); each is little endian.
+inline constexpr size_t offset_magic = 0;
+inline constexpr size_t offset_kind = 8;
+inline constexpr size_t offset_src = 12;
+inline constexpr size_t offset_seq = 16;
+inline constexpr size_t offset_send_ts = 24;
+inline constexpr size_t offset_ref_seq = 32;
+inline constexpr size_t offset_ref_ts = 40;
+inline constexpr size_t offset_size = 48;
+inline constexpr size_t offset_crc = 52;
+inline constexpr size_t word32_bytes = 4;
+inline constexpr size_t word64_bytes = 8;
+inline constexpr size_t header_size = offset_crc + word32_bytes;
 
 enum class kind : uint32_t
 {

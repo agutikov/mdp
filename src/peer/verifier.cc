@@ -4,6 +4,7 @@
 
 namespace peer {
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the fields side by side, mixed with the constants of splitmix64
 uint64_t verifier::hash(uint32_t src, int cls, uint64_t seq, uint32_t size)
 {
     uint64_t x = (static_cast<uint64_t>(src) << 32 | static_cast<uint64_t>(cls) << 31 | size) * 0x9E3779B97F4A7C15ull;
@@ -12,6 +13,7 @@ uint64_t verifier::hash(uint32_t src, int cls, uint64_t seq, uint32_t size)
     x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
     return x ^ (x >> 31);
 }
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
 verdict verifier::check(source_ref from, std::span<const std::byte> in, payload::header& h)
 {
