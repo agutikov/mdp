@@ -95,7 +95,7 @@ public:
         // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
     };
 
-    enum class verdict
+    enum class verdict : uint8_t
     {
         fresh,     // not seen: queue it, then accept()
         duplicate, // seen, its confirmation is pending: drop, rearm()
@@ -113,7 +113,7 @@ public:
         std::span<const std::byte> data;
     };
 
-    enum class block_verdict
+    enum class block_verdict : uint8_t
     {
         accepted,          // stored (or a first block that started the message)
         completed,         // the last block: delivered, confirmed (a plain received entry is due)

@@ -26,6 +26,7 @@ inline constexpr size_t word32_bytes = 4;
 inline constexpr size_t word64_bytes = 8;
 inline constexpr size_t header_size = offset_crc + word32_bytes;
 
+// NOLINTNEXTLINE(performance-enum-size): the four bytes of the field, so that no other value of them reads as a kind
 enum class kind : uint32_t
 {
     data = 1,     // a message of the load (patterns uni and bi)
@@ -54,7 +55,7 @@ uint32_t crc32(uint32_t crc, std::span<const std::byte> data);
 // (header.size is set to out.size()). out.size() must be at least header_size.
 void build(std::span<std::byte> out, header h, bool verify);
 
-enum class problem
+enum class problem : uint8_t
 {
     none,
     too_short,

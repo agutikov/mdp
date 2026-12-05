@@ -100,7 +100,7 @@ public:
         bool multipart = false;
     };
 
-    enum class event_kind
+    enum class event_kind : uint8_t
     {
         received,             // received-confirmed
         delivered,            // delivered-confirmed

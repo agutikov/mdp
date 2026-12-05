@@ -49,7 +49,7 @@ private:
     uint64_t lo_ = 0, hi_ = 0;
 };
 
-enum class rate_kind
+enum class rate_kind : uint8_t
 {
     max,
     messages_per_s,
@@ -76,7 +76,7 @@ struct destination
     double weight = 1;
 };
 
-enum class pattern
+enum class pattern : uint8_t
 {
     uni,
     bi,

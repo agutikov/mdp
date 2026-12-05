@@ -18,6 +18,7 @@
 namespace mdp {
 
 // The kinds of mdp::latencies, in the order of MDP_LATENCY_KINDS.
+// NOLINTNEXTLINE(performance-enum-size): its values index arrays
 enum class latency_kind : size_t
 {
 #define X(name, desc) name,
@@ -43,6 +44,7 @@ private:
 };
 
 // The distributions of a recovery_set: MDP_RECOVERY_TIMES, then MDP_RECOVERY_COUNTS, in their order.
+// NOLINTNEXTLINE(performance-enum-size): its values index arrays
 enum class recovery_kind : size_t
 {
 #define X(name, desc) name,

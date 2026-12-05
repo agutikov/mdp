@@ -97,7 +97,7 @@ struct header
 };
 
 // Class of a datagram (see mdp/stats.h) and why a malformed one is.
-enum class pkt_class
+enum class pkt_class : uint8_t
 {
     data,
     confirmation,
@@ -107,7 +107,7 @@ enum class pkt_class
     malformed,
 };
 
-enum class malformed_reason
+enum class malformed_reason : uint8_t
 {
     none,
     short_header,
@@ -209,7 +209,7 @@ size_t parse_bitmap(std::span<const std::byte> payload, size_t offset, uint64_t 
 void append_blocks_entry(std::vector<uint64_t>& words, uint64_t id, std::span<const std::byte> bits);
 
 // How for_each_entry() ended.
-enum class walk
+enum class walk : uint8_t
 {
     complete,        // every entry was visited
     unknown_message, // a blocks entry for a message the reader has no bitmap size for: the rest is not read

@@ -18,7 +18,7 @@ namespace peer {
 // What the receiver tells one sender by: the library peer number for mdp_peer, a connection or an address for the others.
 using source_ref = uint64_t;
 
-enum class verdict
+enum class verdict : uint8_t
 {
     ok,        // a good message; `h` is its header
     control,   // an end-of-stream marker (good)

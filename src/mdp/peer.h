@@ -88,7 +88,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     std::deque<sender_window::transmission> backlog; // retransmissions waiting for a datagram slot
     uint64_t anomalies_reported = 0;
 
-    enum class enqueue_result
+    enum class enqueue_result : uint8_t
     {
         ok,
         full,      // queued + unconfirmed messages reached the limit
