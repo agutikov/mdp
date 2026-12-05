@@ -264,8 +264,8 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
         }
         out.push_back({ wire::make_entry(type, id), r.sends > 0 });
         r.sends++;
-        // sends - 1 repeats are done; max_retries + 1 would wrap for the largest value.
-        if (type == wire::entry_delivered && r.sends - 1 >= params_.max_retries) {
+        // sends - 1 repeats are done; delivered_repeats + 1 would wrap for the largest value.
+        if (type == wire::entry_delivered && r.sends - 1 >= params_.delivered_repeats) {
             m.erase(id);
             continue;
         }

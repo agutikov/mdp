@@ -38,7 +38,7 @@ static receiver_window::params rp(uint32_t retries = 3)
 {
     receiver_window::params p;
     p.delay = ms(100);
-    p.max_retries = retries;
+    p.delivered_repeats = retries;
     return p;
 }
 

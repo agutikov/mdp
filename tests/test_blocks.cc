@@ -282,7 +282,7 @@ static receiver_window::params rparams(size_t max_msgs = 1024, size_t max_bytes 
 {
     receiver_window::params p;
     p.delay = ms(100);
-    p.max_retries = 3;
+    p.delivered_repeats = 3;
     p.block_size = P;
     p.max_message_size = 1u << 20;
     p.reassembly_timeout = ms(1000);

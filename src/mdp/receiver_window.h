@@ -85,7 +85,7 @@ public:
     {
         // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): defaults of a window built without a configuration
         std::chrono::milliseconds delay{ 100 }; // base of the entry back-off; period of block reports
-        uint32_t max_retries = 10;              // repeats of a delivered entry
+        uint32_t delivered_repeats = 10;        // repeats of a delivered entry
         // Reassembly.
         size_t block_size = block_size_small; // payload of a full datagram
         size_t max_message_size = max_message_size_for(block_size_small);

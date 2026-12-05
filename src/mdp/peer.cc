@@ -21,7 +21,7 @@ receiver_window::params receiver_params(const config& c, std::shared_ptr<reassem
 {
     receiver_window::params p;
     p.delay = c.peer_heartbeat_delay;
-    p.max_retries = c.delivered_repeats;
+    p.delivered_repeats = c.delivered_repeats;
     p.max_message_size = c.max_message_size;
     p.block_size = c.block_size;
     p.reassembly_timeout = c.reassembly_timeout;

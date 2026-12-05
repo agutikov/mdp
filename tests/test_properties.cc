@@ -127,7 +127,7 @@ outcome run(uint64_t seed, const scenario& sc)
     sender_window S(sparams);
     receiver_window::params rparams;
     rparams.delay = ms(sc.delay);
-    rparams.max_retries = 8;
+    rparams.delivered_repeats = 8;
     rparams.max_message_size = 1u << 20;
     rparams.block_size = sc.block_payload ? sc.block_payload : 1024;
     rparams.reassembly_timeout = ms(100000000); // expiry is tested apart: a released message cannot complete
