@@ -17,15 +17,13 @@ namespace mdp {
 
 namespace {
 
-// Prepares one datagram slot; returns where the caller writes the payload (the
-// checksum is stored just before sending).
+// Prepares one datagram slot for a datagram with the header `h` and `payload_len` bytes of payload; returns where the
+// caller writes the payload (the checksum is stored just before sending).
 std::byte* sstate_prepare_msg(sender_state& sstate,
                               const endpoint& addr,
-                              uint32_t size_field,
+                              const wire::header& h,
                               uint32_t payload_len,
-                              uint8_t flags,
-                              uint64_t id,
-                              uint32_t block,
+                              // cppcheck-suppress passedByValue ; the tag is a small trivially copyable struct
                               tx_tag tag)
 {
     if (sstate.msg_count >= sender_state::datagram_slots) {
@@ -42,15 +40,9 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
     // fill UDP destination address
     // The address belongs to a peer record; only the sender thread removes records
     // (idle eviction), never while a batch is being built or sent.
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): sendmmsg() takes a mutable name it only reads
-    msg->msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(addr.data()));
+    msg->msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(addr.data())); // the kernel only reads it
     msg->msg_hdr.msg_namelen = static_cast<socklen_t>(addr.size());
 
-    wire::header h;
-    h.flags = flags;
-    h.id = id;
-    h.size = size_field;
-    h.block = block;
     wire::encode_header(h, sstate.header_of(slot));
 
     sstate.iovecs[slot].payload_iovec.iov_len = payload_len;
@@ -62,7 +54,8 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
 
 std::byte* sstate_prepare_data_msg(sender_state& sstate, mdp_peer& peer, uint32_t size, uint64_t msg_id)
 {
-    return sstate_prepare_msg(sstate, peer.addr, size, size, 0, msg_id, 0, tx_tag{ wire::pkt_class::data, &peer, 0 });
+    return sstate_prepare_msg(
+        sstate, peer.addr, { .id = msg_id, .size = size }, size, tx_tag{ wire::pkt_class::data, &peer, 0 });
 }
 
 // One block of a message of `total` bytes; `len` is the block's payload (the block size,
@@ -76,7 +69,8 @@ std::byte* sstate_prepare_block_msg(sender_state& sstate,
 {
     tx_tag tag{ wire::pkt_class::data, &peer, 0 };
     tag.block = true;
-    return sstate_prepare_msg(sstate, peer.addr, total, len, wire::flag_multipart, msg_id, block, tag);
+    return sstate_prepare_msg(
+        sstate, peer.addr, { .flags = wire::flag_multipart, .id = msg_id, .size = total, .block = block }, len, tag);
 }
 
 // `answers` is the incarnation of the receiver's run that the confirmation answers (header id field).
@@ -84,10 +78,12 @@ std::byte* sstate_prepare_service_msg(sender_state& sstate,
                                       const endpoint& addr,
                                       uint8_t type,
                                       uint32_t size,
+                                      // cppcheck-suppress passedByValue ; the tag is a small trivially copyable struct
                                       tx_tag tag,
                                       uint64_t answers)
 {
-    return sstate_prepare_msg(sstate, addr, size, size, wire::flag_service | type, answers, 0, tag);
+    const auto flags = static_cast<uint8_t>(wire::flag_service | type);
+    return sstate_prepare_msg(sstate, addr, { .flags = flags, .id = answers, .size = size }, size, tag);
 }
 
 // What a confirmation of one peer carries besides its entries.
