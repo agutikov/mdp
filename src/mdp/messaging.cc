@@ -311,9 +311,11 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
         while (taken.size() < max && !impl_->rx_queue.empty()) {
             rx_entry& e = impl_->rx_queue.front();
             const uint64_t size = e.payload.size();
-            out.push_back({ .peer = e.peer->id,
-                            .id = e.id,
-                            .payload = std::move(e.payload) }); // the queue entry owns it: handed over, not copied
+            out.push_back({
+                .peer = e.peer->id,
+                .id = e.id,
+                .payload = std::move(e.payload),
+            }); // the queue entry owns it: handed over, not copied
             add(e.peer->ctrs.messages_delivered);
             add(impl_->ctrs.messages_delivered);
             taken.push_back(
@@ -334,13 +336,15 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
             peer->latency->record(latency_kind::receive_wait, wait);
         }
         if (impl_->trace) {
-            impl_->trace->record({ .kind = record_kind::received,
-                                   .peer = peer->id,
-                                   .id = id,
-                                   .size = size,
-                                   .sent_ns = to_ns(entered),
-                                   .first_tx_ns = 0,
-                                   .end_ns = to_ns(now) });
+            impl_->trace->record({
+                .kind = record_kind::received,
+                .peer = peer->id,
+                .id = id,
+                .size = size,
+                .sent_ns = to_ns(entered),
+                .first_tx_ns = 0,
+                .end_ns = to_ns(now),
+            });
         }
         std::scoped_lock lock(peer->mtx);
         // A message of an earlier run of the peer is not confirmed: its ids belong to that run.

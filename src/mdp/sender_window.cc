@@ -6,12 +6,14 @@ namespace mdp {
 
 sender_window::event sender_window::ended(event_kind kind, msg_id id, const entry& e)
 {
-    return { .kind = kind,
-             .id = id,
-             .queued_at = e.queued_at,
-             .first_tx = e.first_tx,
-             .size = e.payload->size(),
-             .retries = e.blocks ? e.blocks->retries : e.attempts };
+    return {
+        .kind = kind,
+        .id = id,
+        .queued_at = e.queued_at,
+        .first_tx = e.first_tx,
+        .size = e.payload->size(),
+        .retries = e.blocks ? e.blocks->retries : e.attempts,
+    };
 }
 
 void sender_window::note_retransmission(entry& e, time_point previous, bool first_of_datagram, time_point now)

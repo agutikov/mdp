@@ -52,9 +52,11 @@ constexpr std::array<duration_key, 5> duration_keys{
     {
         { .name = "peer_heartbeat_delay", .member = &config::peer_heartbeat_delay, .longest = longest_backoff_base },
         { .name = "peer_heartbeat_timeout", .member = &config::peer_heartbeat_timeout, .longest = longest_wait },
-        { .name = "packet_retransmission_timeout",
-          .member = &config::packet_retransmission_timeout,
-          .longest = longest_backoff_base },
+        {
+            .name = "packet_retransmission_timeout",
+            .member = &config::packet_retransmission_timeout,
+            .longest = longest_backoff_base,
+        },
         { .name = "delivery_timeout", .member = &config::delivery_timeout, .longest = longest_wait },
         { .name = "reassembly_timeout", .member = &config::reassembly_timeout, .longest = longest_wait },
     },

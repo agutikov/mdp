@@ -503,9 +503,11 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
             }
 
             SPDLOG_LOGGER_ERROR(inst.log, "[sender] sendmmsg() failed, stopping the instance");
-            inst.fail({ .code = error_code::send_failed,
-                        .sys_errno = err,
-                        .message = "sendmmsg() failed: " + std::generic_category().message(err) });
+            inst.fail({
+                .code = error_code::send_failed,
+                .sys_errno = err,
+                .message = "sendmmsg() failed: " + std::generic_category().message(err),
+            });
             return;
         }
         const auto sent = static_cast<size_t>(r);
@@ -553,9 +555,11 @@ void sender_thread_task(context::impl& inst)
     for (const auto& peer : peers) {
         // cppcheck-suppress useStlAlgorithm ; the loop reads as the check it is
         if (peer->id_exhausted.load(std::memory_order_relaxed)) {
-            inst.fail({ .code = error_code::id_space_exhausted,
-                        .sys_errno = 0,
-                        .message = "message ids to " + to_string(peer->addr) + " passed 2^53" });
+            inst.fail({
+                .code = error_code::id_space_exhausted,
+                .sys_errno = 0,
+                .message = "message ids to " + to_string(peer->addr) + " passed 2^53",
+            });
             return;
         }
     }

@@ -244,11 +244,13 @@ void mdp_peer::collect_tx(time_point now,
         apply(t.events);
         events.insert(events.end(), t.events.begin(), t.events.end());
         for (auto& x : t.retransmit) {
-            items.push_back({ .id = x.id,
-                              .payload = std::move(x.payload),
-                              .retransmission = x.attempt > 0,
-                              .multipart = true,
-                              .block = x.block });
+            items.push_back({
+                .id = x.id,
+                .payload = std::move(x.payload),
+                .retransmission = x.attempt > 0,
+                .multipart = true,
+                .block = x.block,
+            });
             room--;
         }
         if (room == 0 || out_queue.empty() || swin.last_sent() - swin.watermark() >= max_span) {

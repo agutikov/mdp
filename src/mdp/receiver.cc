@@ -529,9 +529,11 @@ void receiver_thread_task(context::impl& inst)
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
             return;
         }
-        inst.fail({ .code = error_code::receive_failed,
-                    .sys_errno = err,
-                    .message = "recvmmsg() failed: " + std::generic_category().message(err) });
+        inst.fail({
+            .code = error_code::receive_failed,
+            .sys_errno = err,
+            .message = "recvmmsg() failed: " + std::generic_category().message(err),
+        });
         return;
     }
 
