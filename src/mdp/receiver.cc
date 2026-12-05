@@ -73,10 +73,10 @@ std::optional<error> message_accepted(context::impl& inst, mdp_peer& peer, uint6
     // More pending confirmations than allowed: the peer does not acknowledge.
     if (peer.rwin.confirmed() > inst.cfg.max_pending_confirmations) {
         return error{
-            error_code::confirmations_overflow,
-            0,
-            "confirmations are not trimming: over " + std::to_string(inst.cfg.max_pending_confirmations) +
-                " pending for a peer",
+            .code = error_code::confirmations_overflow,
+            .sys_errno = 0,
+            .message = "confirmations are not trimming: over " + std::to_string(inst.cfg.max_pending_confirmations) +
+                       " pending for a peer",
         };
     }
     return std::nullopt;
@@ -130,7 +130,7 @@ bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer
     using bv = receiver_window::block_verdict;
     const msg_id id = p.h.id;
     auto v = peer->rwin.add_block(
-        { id, p.h.size, p.h.block, p.payload },
+        { .id = id, .total = p.h.size, .block = p.h.block, .data = p.payload },
         now,
         [&](buffer& complete) { return inst.deliver(peer, id, std::move(complete)); },
         !inst.closing.load(std::memory_order_acquire));
@@ -461,7 +461,7 @@ void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::b
             add(inst.ctrs.filter_rx_dropped);
             return;
         }
-        held.emplace(now + d, receiver_state::held_datagram{ addr, buffer(datagram) });
+        held.emplace(now + d, receiver_state::held_datagram{ .addr = addr, .datagram = buffer(datagram) });
         add(inst.ctrs.filter_delayed);
     };
     if (v.duplicate) {
@@ -529,7 +529,9 @@ void receiver_thread_task(context::impl& inst)
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
             return;
         }
-        inst.fail({ error_code::receive_failed, err, "recvmmsg() failed: " + std::generic_category().message(err) });
+        inst.fail({ .code = error_code::receive_failed,
+                    .sys_errno = err,
+                    .message = "recvmmsg() failed: " + std::generic_category().message(err) });
         return;
     }
 

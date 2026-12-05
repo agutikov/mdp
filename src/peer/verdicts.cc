@@ -38,7 +38,7 @@ std::string join(const std::vector<std::string>& v, const char* sep)
 
 verdict_result make(const char* status, std::string detail)
 {
-    return { status, std::move(detail) };
+    return { .status = status, .detail = std::move(detail) };
 }
 
 // A verdict that fails with these reasons, or passes with `ok`.
@@ -241,7 +241,7 @@ verdict_result bounded_memory(const run_evidence& e)
     }
     if (why.size() > 4) { // the same defect in every sample: say it once more briefly
         why.resize(4);
-        why.push_back("and more samples above their limits");
+        why.emplace_back("and more samples above their limits");
     }
     // The resident memory: a hard bound, then growth of what the gauges do not explain.
     if (!e.rss_available) {

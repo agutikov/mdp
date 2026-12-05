@@ -978,7 +978,7 @@ void runner::on_message(const mdp::received_message& m)
     if (h.k == payload::kind::request) {
         std::scoped_lock lock(jobs_m_);
         const size_t answer = answer_sizes_ ? static_cast<size_t>(answer_sizes_->sample(answer_rng_)) : m.payload.size();
-        jobs_.push_back({ m.peer, h.seq, h.send_ts, answer });
+        jobs_.push_back({ .peer = m.peer, .ref_seq = h.seq, .ref_ts = h.send_ts, .size = answer });
     }
 }
 

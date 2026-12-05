@@ -55,7 +55,7 @@ process_cpu process_cpu_now()
     auto ns = [](const timeval& t) {
         return (static_cast<uint64_t>(t.tv_sec) * ns_per_s) + (static_cast<uint64_t>(t.tv_usec) * ns_per_us);
     };
-    return { ns(ru.ru_utime), ns(ru.ru_stime) };
+    return { .user_ns = ns(ru.ru_utime), .system_ns = ns(ru.ru_stime) };
 }
 
 thread_cpu thread_cpu_now()

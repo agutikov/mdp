@@ -73,7 +73,7 @@ void mdp_peer::end_queued(message_status status,
         out_queue.pop_front();
         swin.skip(m.id);
         set_state(m.id, message_status::queued, status);
-        events.push_back({ kind, m.id, m.queued_at, {}, m.payload->size() });
+        events.push_back({ .kind = kind, .id = m.id, .queued_at = m.queued_at, .first_tx = {}, .size = m.payload->size() });
     }
 }
 
@@ -155,7 +155,7 @@ mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messa
         return enqueue_result::exhausted;
     }
     id_out = ++last_id;
-    out_queue.push_back({ id_out, std::move(payload), std::chrono::steady_clock::now() });
+    out_queue.push_back({ .id = id_out, .payload = std::move(payload), .queued_at = std::chrono::steady_clock::now() });
     tracked.push_back(message_status::queued);
     while (tracked.size() > max_tracked) {
         tracked.pop_front();
@@ -232,7 +232,7 @@ void mdp_peer::collect_tx(time_point now,
 
     while (room > 0 && !backlog.empty()) {
         auto& t = backlog.front();
-        items.push_back({ t.id, std::move(t.payload), true });
+        items.push_back({ .id = t.id, .payload = std::move(t.payload), .retransmission = true });
         backlog.pop_front();
         room--;
     }
@@ -244,7 +244,11 @@ void mdp_peer::collect_tx(time_point now,
         apply(t.events);
         events.insert(events.end(), t.events.begin(), t.events.end());
         for (auto& x : t.retransmit) {
-            items.push_back({ x.id, std::move(x.payload), x.attempt > 0, true, x.block });
+            items.push_back({ .id = x.id,
+                              .payload = std::move(x.payload),
+                              .retransmission = x.attempt > 0,
+                              .multipart = true,
+                              .block = x.block });
             room--;
         }
         if (room == 0 || out_queue.empty() || swin.last_sent() - swin.watermark() >= max_span) {
@@ -255,7 +259,7 @@ void mdp_peer::collect_tx(time_point now,
         swin.on_sent(m.id, m.payload, now, m.queued_at);
         set_state(m.id, message_status::queued, message_status::sent);
         if (!swin.is_multipart(m.payload->size())) {
-            items.push_back({ m.id, std::move(m.payload), false });
+            items.push_back({ .id = m.id, .payload = std::move(m.payload), .retransmission = false });
             room--;
         }
     }
@@ -319,7 +323,7 @@ std::vector<message_info> mdp_peer::states()
     std::vector<message_info> r;
     r.reserve(tracked.size());
     for (size_t i = 0; i < tracked.size(); i++) {
-        r.push_back({ tracked_base + i, tracked[i] });
+        r.push_back({ .id = tracked_base + i, .status = tracked[i] });
     }
     return r;
 }
@@ -399,12 +403,12 @@ peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr)
     std::scoped_lock lock(peer_mutex_);
     auto it = peer_by_addr_.find(addr);
     if (it != peer_by_addr_.end()) {
-        return { it->second, false };
+        return { .peer = it->second, .created = false };
     }
     auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_, budget_, incarnation_, recovery_);
     peer_by_addr_.emplace(addr, peer);
     peer_by_id_.emplace(peer->id, peer);
-    return { peer, true };
+    return { .peer = peer, .created = true };
 }
 
 void peer_table::erase(const std::shared_ptr<mdp_peer>& peer)

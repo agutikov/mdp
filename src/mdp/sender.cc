@@ -55,8 +55,11 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
 
 std::byte* sstate_prepare_data_msg(sender_state& sstate, mdp_peer& peer, uint32_t size, uint64_t msg_id)
 {
-    return sstate_prepare_msg(
-        sstate, peer.addr, { .id = msg_id, .size = size }, size, tx_tag{ wire::pkt_class::data, &peer, 0 });
+    return sstate_prepare_msg(sstate,
+                              peer.addr,
+                              { .id = msg_id, .size = size },
+                              size,
+                              tx_tag{ .cls = wire::pkt_class::data, .peer = &peer, .retransmitted_entries = 0 });
 }
 
 // One block of a message of `total` bytes; `len` is the block's payload (the block size,
@@ -68,7 +71,7 @@ std::byte* sstate_prepare_block_msg(sender_state& sstate,
                                     uint64_t msg_id,
                                     uint32_t block)
 {
-    tx_tag tag{ wire::pkt_class::data, &peer, 0 };
+    tx_tag tag{ .cls = wire::pkt_class::data, .peer = &peer, .retransmitted_entries = 0 };
     tag.block = true;
     return sstate_prepare_msg(
         sstate, peer.addr, { .flags = wire::flag_multipart, .id = msg_id, .size = total, .block = block }, len, tag);
@@ -135,12 +138,13 @@ void sstate_prepare_confirmations(sender_state& sstate,
             return; // an entry larger than a datagram cannot be sent (poll() does not produce one)
         }
         auto size = static_cast<uint32_t>((words.size() + wire::confirmation_prefix_words) * sizeof(uint64_t));
-        std::byte* out = sstate_prepare_service_msg(sstate,
-                                                    peer.addr,
-                                                    wire::service_confirmation,
-                                                    size,
-                                                    tx_tag{ wire::pkt_class::confirmation, &peer, repeats },
-                                                    head.answers);
+        std::byte* out = sstate_prepare_service_msg(
+            sstate,
+            peer.addr,
+            wire::service_confirmation,
+            size,
+            tx_tag{ .cls = wire::pkt_class::confirmation, .peer = &peer, .retransmitted_entries = repeats },
+            head.answers);
         if (out == nullptr) {
             return;
         }
@@ -150,12 +154,13 @@ void sstate_prepare_confirmations(sender_state& sstate,
 
 void sstate_prepare_heartbeat(context::impl& inst, mdp_peer& peer, const confirmation_head& head)
 {
-    std::byte* out = sstate_prepare_service_msg(inst.sstate,
-                                                peer.addr,
-                                                wire::service_confirmation,
-                                                wire::confirmation_prefix_bytes,
-                                                tx_tag{ wire::pkt_class::heartbeat, &peer, 0 },
-                                                head.answers);
+    std::byte* out =
+        sstate_prepare_service_msg(inst.sstate,
+                                   peer.addr,
+                                   wire::service_confirmation,
+                                   wire::confirmation_prefix_bytes,
+                                   tx_tag{ .cls = wire::pkt_class::heartbeat, .peer = &peer, .retransmitted_entries = 0 },
+                                   head.answers);
     if (out != nullptr) {
         wire::encode_confirmation(
             std::span<std::byte>(out, wire::confirmation_prefix_bytes), head.watermark, head.incarnation, {});
@@ -179,8 +184,13 @@ void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmat
             return;
         }
         const auto size = static_cast<uint32_t>((ids.size() + 1) * sizeof(uint64_t));
-        std::byte* out = sstate_prepare_service_msg(
-            sstate, peer.addr, wire::service_closing, size, tx_tag{ wire::pkt_class::closing, &peer, 0 }, head.answers);
+        std::byte* out =
+            sstate_prepare_service_msg(sstate,
+                                       peer.addr,
+                                       wire::service_closing,
+                                       size,
+                                       tx_tag{ .cls = wire::pkt_class::closing, .peer = &peer, .retransmitted_entries = 0 },
+                                       head.answers);
         if (out == nullptr) {
             return;
         }
@@ -203,7 +213,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     bool peer_closing = false;
     {
         std::scoped_lock lock(peer.mtx);
-        head = { peer.swin.watermark(), peer.my_inc, peer.peer_inc };
+        head = { .watermark = peer.swin.watermark(), .incarnation = peer.my_inc, .answers = peer.peer_inc };
         peer_closing = peer.closing;
     }
     // A peer that is closing waits for our watermark to pass what it confirmed or refused: tell it at every advance.
@@ -313,7 +323,8 @@ void hold(context::impl& inst,
           std::span<const std::byte> datagram,
           std::chrono::steady_clock::time_point due)
 {
-    inst.sstate.held.emplace(due, sender_state::held_datagram{ peer.shared_from_this(), tag, buffer(datagram) });
+    inst.sstate.held.emplace(
+        due, sender_state::held_datagram{ .peer = peer.shared_from_this(), .tag = tag, .datagram = buffer(datagram) });
     add(inst.ctrs.filter_delayed);
 }
 
@@ -492,7 +503,9 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
             }
 
             SPDLOG_LOGGER_ERROR(inst.log, "[sender] sendmmsg() failed, stopping the instance");
-            inst.fail({ error_code::send_failed, err, "sendmmsg() failed: " + std::generic_category().message(err) });
+            inst.fail({ .code = error_code::send_failed,
+                        .sys_errno = err,
+                        .message = "sendmmsg() failed: " + std::generic_category().message(err) });
             return;
         }
         const auto sent = static_cast<size_t>(r);
@@ -540,7 +553,9 @@ void sender_thread_task(context::impl& inst)
     for (const auto& peer : peers) {
         // cppcheck-suppress useStlAlgorithm ; the loop reads as the check it is
         if (peer->id_exhausted.load(std::memory_order_relaxed)) {
-            inst.fail({ error_code::id_space_exhausted, 0, "message ids to " + to_string(peer->addr) + " passed 2^53" });
+            inst.fail({ .code = error_code::id_space_exhausted,
+                        .sys_errno = 0,
+                        .message = "message ids to " + to_string(peer->addr) + " passed 2^53" });
             return;
         }
     }

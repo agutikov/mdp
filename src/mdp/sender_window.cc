@@ -6,7 +6,12 @@ namespace mdp {
 
 sender_window::event sender_window::ended(event_kind kind, msg_id id, const entry& e)
 {
-    return { kind, id, e.queued_at, e.first_tx, e.payload->size(), e.blocks ? e.blocks->retries : e.attempts };
+    return { .kind = kind,
+             .id = id,
+             .queued_at = e.queued_at,
+             .first_tx = e.first_tx,
+             .size = e.payload->size(),
+             .retries = e.blocks ? e.blocks->retries : e.attempts };
 }
 
 void sender_window::note_retransmission(entry& e, time_point previous, bool first_of_datagram, time_point now)
@@ -112,7 +117,7 @@ sender_window::actions sender_window::abandon_all(time_point now, event_kind pen
         }
     }
     for (const auto& [id, deadline] : awaiting_) {
-        a.events.push_back({ event_kind::delivery_timeout, id });
+        a.events.push_back({ .kind = event_kind::delivery_timeout, .id = id });
     }
     pending_.clear();
     by_deadline_.clear();
@@ -205,7 +210,7 @@ sender_window::actions sender_window::take(time_point now, size_t max)
         }
         m.deadline[b] = now + backoff(params_.retransmission_timeout, m.attempts[b]);
         block_deadlines_.insert({ m.deadline[b], id, b });
-        a.retransmit.push_back({ id, e.payload, m.attempts[b], b, true });
+        a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = m.attempts[b], .block = b, .multipart = true });
         budget--;
     }
     while (budget > 0 && !emit_queue_.empty()) {
@@ -218,7 +223,7 @@ sender_window::actions sender_window::take(time_point now, size_t max)
         uint32_t b = m.next_new++;
         m.deadline[b] = now + params_.retransmission_timeout;
         block_deadlines_.insert({ m.deadline[b], it->first, b });
-        a.retransmit.push_back({ it->first, it->second.payload, 0, b, true });
+        a.retransmit.push_back({ .id = it->first, .payload = it->second.payload, .attempt = 0, .block = b, .multipart = true });
         budget--;
     }
     return a;
@@ -258,7 +263,7 @@ sender_window::actions sender_window::on_entries(std::span<const uint64_t> entri
             if (it != awaiting_.end()) {
                 awaiting_by_deadline_.erase({ it->second, id });
                 awaiting_.erase(it);
-                a.events.push_back({ event_kind::delivered, id });
+                a.events.push_back({ .kind = event_kind::delivered, .id = id });
             } else {
                 a.ignored_entries++;
             }
@@ -307,13 +312,13 @@ sender_window::actions sender_window::poll(time_point now)
         }
         e.deadline = now + backoff(params_.retransmission_timeout, e.attempts);
         by_deadline_.insert({ e.deadline, id });
-        a.retransmit.push_back({ id, e.payload, e.attempts });
+        a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = e.attempts });
     }
     while (!awaiting_by_deadline_.empty() && awaiting_by_deadline_.begin()->first <= now) {
         msg_id id = awaiting_by_deadline_.begin()->second;
         awaiting_by_deadline_.erase(awaiting_by_deadline_.begin());
         awaiting_.erase(id);
-        a.events.push_back({ event_kind::delivery_timeout, id });
+        a.events.push_back({ .kind = event_kind::delivery_timeout, .id = id });
     }
     return a;
 }

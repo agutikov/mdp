@@ -50,11 +50,13 @@ struct duration_key
 // The duration keys the library waits for (the reserved ones are not read).
 constexpr std::array<duration_key, 5> duration_keys{
     {
-        { "peer_heartbeat_delay", &config::peer_heartbeat_delay, longest_backoff_base },
-        { "peer_heartbeat_timeout", &config::peer_heartbeat_timeout, longest_wait },
-        { "packet_retransmission_timeout", &config::packet_retransmission_timeout, longest_backoff_base },
-        { "delivery_timeout", &config::delivery_timeout, longest_wait },
-        { "reassembly_timeout", &config::reassembly_timeout, longest_wait },
+        { .name = "peer_heartbeat_delay", .member = &config::peer_heartbeat_delay, .longest = longest_backoff_base },
+        { .name = "peer_heartbeat_timeout", .member = &config::peer_heartbeat_timeout, .longest = longest_wait },
+        { .name = "packet_retransmission_timeout",
+          .member = &config::packet_retransmission_timeout,
+          .longest = longest_backoff_base },
+        { .name = "delivery_timeout", .member = &config::delivery_timeout, .longest = longest_wait },
+        { .name = "reassembly_timeout", .member = &config::reassembly_timeout, .longest = longest_wait },
     },
 };
 
@@ -153,7 +155,7 @@ context::impl::impl(config c) :
     socket_sizes.max_datagram_on_wire = max_datagram_on_wire(cfg.block_size);
     if (cfg.filter) {
         // The receiver thread releases datagrams the filter held back: it must wake up.
-        timeval tv{ 0, filtered_receive_timeout_us };
+        timeval tv{ .tv_sec = 0, .tv_usec = filtered_receive_timeout_us };
         ::setsockopt(sock.native_handle(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     }
     auto base = cfg.log.logger;
@@ -251,7 +253,7 @@ void context::impl::push_event(event_type type, peer_id peer, msg_id id)
                 SPDLOG_LOGGER_WARN(log, "[events] events are not polled fast enough: dropping the oldest");
             }
         }
-        events.push_back({ type, peer, id });
+        events.push_back({ .type = type, .peer = peer, .id = id });
     }
     event_cv.notify_all();
 }
@@ -276,11 +278,11 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
             return false;
         }
         rx_queue.push_back({
-            peer,
-            id,
-            std::move(payload),
-            peer->generation,
-            stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{},
+            .peer = peer,
+            .id = id,
+            .payload = std::move(payload),
+            .generation = peer->generation,
+            .entered = stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{},
         });
         peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
     }
@@ -300,13 +302,13 @@ void context::impl::time_outcome(mdp_peer& peer, const sender_window::event& e, 
     }
     if (trace) {
         trace->record({
-            kind,
-            peer.id,
-            e.id,
-            e.size,
-            to_ns(e.queued_at),
-            e.first_tx == time_point{} ? 0 : to_ns(e.first_tx),
-            to_ns(now),
+            .kind = kind,
+            .peer = peer.id,
+            .id = e.id,
+            .size = e.size,
+            .sent_ns = to_ns(e.queued_at),
+            .first_tx_ns = e.first_tx == time_point{} ? 0 : to_ns(e.first_tx),
+            .end_ns = to_ns(now),
         });
     }
 }

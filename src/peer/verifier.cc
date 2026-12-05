@@ -69,7 +69,7 @@ verdict verifier::check(source_ref from, std::span<const std::byte> in, payload:
         t_.mismatch_other++;
         return verdict::mismatch;
     }
-    stream_key key{ h.src, h.k == payload::kind::response ? 1 : 0 };
+    stream_key key{ .src = h.src, .cls = h.k == payload::kind::response ? 1 : 0 };
     stream_state& s = streams_[key];
     if (h.k == payload::kind::eos) {
         if (s.eos) {

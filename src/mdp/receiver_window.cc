@@ -263,7 +263,7 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
         if (r.sends == 0) {
             unsent_--;
         }
-        out.push_back({ wire::make_entry(type, id), r.sends > 0 });
+        out.push_back({ .word = wire::make_entry(type, id), .repeat = r.sends > 0 });
         r.sends++;
         // sends - 1 repeats are done; delivered_repeats + 1 would wrap for the largest value.
         if (type == wire::entry_delivered && r.sends - 1 >= params_.delivered_repeats) {
@@ -282,7 +282,7 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
         if (1 + (r.bits.size() / wire::word_bytes) > words_left) {
             break;
         }
-        entry_out e{ wire::make_entry(wire::entry_blocks, id), false, buffer(r.bits.cspan()) };
+        entry_out e{ .word = wire::make_entry(wire::entry_blocks, id), .repeat = false, .bits = buffer(r.bits.cspan()) };
         words_left -= e.words();
         out.push_back(std::move(e));
         report_due_.erase(report_due_.begin());
