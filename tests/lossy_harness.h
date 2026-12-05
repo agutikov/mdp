@@ -41,6 +41,7 @@ struct test_case
     // Messages of exactly this size (0: sizes between 9 and max_size, a function of the tag).
     size_t fixed_size = 0;
     uint32_t delivered_repeats = 20;
+    uint32_t retry_limit = 80;
     // Configuration of both contexts in addition to the common one ("key=value" lines).
     std::string config;
 };
@@ -92,11 +93,11 @@ inline mdp::config node_config(const test_case& c, uint64_t seed_offset, mdp::lo
 {
     mdp::config cfg = mdp::config::from_string("packet_retransmission_timeout=10ms\n"
                                                "peer_heartbeat_delay=5ms\n"
-                                               "retransmission_retry_limit=80\n"
                                                "delivery_timeout=60s\n"
                                                "log_level=warn\n" +
                                                c.config);
     cfg.delivered_repeats = c.delivered_repeats;
+    cfg.retransmission_retry_limit = c.retry_limit;
     cfg.listen = mdp::resolve("127.0.0.1", "0");
     cfg.max_rx_queue = rx_queue;
     (void)seed_offset;

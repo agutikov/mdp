@@ -326,5 +326,38 @@ int main()
         }
     }
 
+    // what follows max_backoff_doublings: where a doubled duration counts as never, and the factor the warning
+    // about a short reassembly_timeout names
+    {
+        auto warnings = [](const std::string& keys) {
+            auto sink = std::make_shared<capture_sink>();
+            mdp::config cfg = mdp::config::from_string(keys);
+            cfg.listen = mdp::resolve("127.0.0.1", "0");
+            cfg.socket_receive_buffer = cfg.socket_send_buffer = small_buffer;
+            cfg.log = config_for(sink, spdlog::level::warn);
+            const mdp::context c(cfg);
+            std::string all;
+            for (auto& r : sink->take()) {
+                if (r.payload.rfind("[context] ", 0) == 0) {
+                    all += r.payload + "\n";
+                }
+            }
+            return all;
+        };
+        const std::string never = "packet_retransmission_timeout=10000000000s;reassembly_timeout=10000000000s";
+        CHECK(warnings(never).find("[context] packet_retransmission_timeout: 49275000000ms and longer count as never") !=
+              std::string::npos);
+        CHECK(warnings(never + ";max_backoff_doublings=16")
+                  .find("[context] packet_retransmission_timeout: 48120117ms and longer count as never") != std::string::npos);
+        const std::string stalls = "reassembly_timeout=1000ms";
+        CHECK(warnings(stalls).find(
+                  "[context] reassembly_timeout (1000ms) is below 64 times packet_retransmission_timeout (200ms)") !=
+              std::string::npos);
+        CHECK(warnings(stalls + ";max_backoff_doublings=3")
+                  .find("[context] reassembly_timeout (1000ms) is below 8 times packet_retransmission_timeout (200ms)") !=
+              std::string::npos);
+        CHECK_EQ(warnings(stalls + ";max_backoff_doublings=2"), std::string());
+    }
+
     return CHECK_RESULT();
 }

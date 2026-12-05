@@ -252,7 +252,13 @@ static void sizes()
             CHECK_EQ(refusal(name, k.least - 1), text);
         }
         CHECK(throws_invalid([&] { mdp::config::from_string(name + "=-1"); }));
-        CHECK(throws_invalid([&] { mdp::config::from_string(name + "=many"); }));
+        std::string why;
+        try {
+            mdp::config::from_string(name + "=many");
+        } catch (const std::invalid_argument& e) {
+            why = e.what();
+        }
+        CHECK_EQ(why, "config key '" + name + "' = 'many': expected a non-negative integer");
     }
 }
 
