@@ -40,7 +40,8 @@ bound a round (SIZES below) at other values, once each: `corners` all of them at
 the smallest and all at the largest value of their ranges, `all` also each key
 alone at the smallest, a middle and the largest value. Their exact summaries must
 equal the original's too. --build DIR takes helper_peer of another build
-directory (a sanitizer build).
+directory (a sanitizer build); a sanitizer report in the output of either helper
+fails the run (leaks are not looked for: the helpers are killed).
 
 Usage: tools/invariance/run.py [--count N] [--repeat R] [--sizes corners|all] [--build DIR]
 Exit status 0 when every run of both builds meets all conditions and the exact
@@ -69,6 +70,8 @@ def fnv(data):
 
 
 EXPECTED_HASH = fnv(GENERATOR_PAYLOAD)
+
+SANITIZER_REPORT = re.compile(r"(WARNING|ERROR): \w*Sanitizer|: runtime error: ")
 
 # key: smallest, a middle and the largest value of its range
 SIZES = {
@@ -147,7 +150,9 @@ def run_once(peer, tap_so, count, workdir, mode, config=""):
             os.remove(os.path.join(workdir, stale))
     ytap, xtap = os.path.join(workdir, "y.tap"), os.path.join(workdir, "x.tap")
     yout, xout = os.path.join(workdir, "y.out"), os.path.join(workdir, "x.out")
-    env = dict(os.environ, LD_PRELOAD=tap_so)
+    # the tap is preloaded ahead of the runtime of an AddressSanitizer build, which refuses that unless told
+    asan = ":".join(filter(None, [os.environ.get("ASAN_OPTIONS"), "verify_asan_link_order=0"]))
+    env = dict(os.environ, LD_PRELOAD=tap_so, ASAN_OPTIONS=asan)
     procs = []
 
     def start(argv, tap, out, extra):
@@ -207,7 +212,13 @@ def run_once(peer, tap_so, count, workdir, mode, config=""):
             except ProcessLookupError:
                 pass
             p.wait()
-    return summarize(read_tap(xtap), read_tap(ytap), count, ok, maxrecv, xp, yp)
+    r = summarize(read_tap(xtap), read_tap(ytap), count, ok, maxrecv, xp, yp)
+    for who, out in (("X", xout), ("Y", yout)):
+        with open(out, errors="replace") as f:
+            found = [line.strip() for line in f if SANITIZER_REPORT.search(line)]
+        if found:
+            r["problems"].append("%s: sanitizer report: %s" % (who, found[0]))
+    return r
 
 
 def summarize(xrows, yrows, count, converged, maxrecv, xp, yp):
