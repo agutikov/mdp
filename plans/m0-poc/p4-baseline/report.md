@@ -149,6 +149,7 @@ F-013 (the original's packets per second against the current build) is explained
 | F-046 | library | the responder's confirmation schedule is ordered-container work (96.5 % of its send thread); `delivered_repeats` 1 gives 1.6 times | S8, B-4 | P5 candidate B-4; W-4 |
 | F-061 | library | `on_error` runs under a peer's mutex (`confirmations_overflow`): a callback that asks its context deadlocks (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
 | F-062 | library | `send()` accepts a message for a peer evicted meanwhile: never sent, no event, state `unknown` (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
+| F-063 | library | unblocking a non-IPv4 address with `blacklist()` stops the whole instance (filed after P4, by the code review) | P4a-S3, witness | P4a, its own fix commit (O-131) |
 
 Fixed during P4, with a regression test: F-026, F-028, F-032, F-036, F-047, F-048 ([../findings/regressions.md](../findings/regressions.md)); F-047 (the report read the profile tool's folder as a sweep) was found and fixed in this stage; F-048 (a counter of the baselines' responder went down in its series) was found by the gate of S10 and fixed with it.
 The register rows F-006, F-007 and F-009 (findings of the audit against the original) carried a stale status ("confirmed"); they now carry the dispositions of the P1 report.

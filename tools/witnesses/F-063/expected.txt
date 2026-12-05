@@ -1,0 +1,4 @@
+blacklist([::1]:9, true): accepted, peers 1
+  within 3 s: failed() false
+blacklist([::1]:9, false): accepted, peers 1
+  within 3 s: failed() true (sendmmsg() failed: Address family not supported by protocol)
