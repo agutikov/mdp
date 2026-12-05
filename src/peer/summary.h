@@ -5,9 +5,14 @@
 // below is the schema; docs/peer-summary-schema.json is generated from it by
 // tools/gen_peer_schema.py. Its fields are the "summary" of the run record (docs/run-record.md).
 
+#include "field_types.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
+
+// NOLINTBEGIN(cppcoreguidelines-macro-usage,modernize-macro-to-enum): the schema version and the field table are the one
+// definition that the code and the generator of the schema read
 
 // Changes with any field added, removed or renamed.
 #define MDP_PEER_SUMMARY_SCHEMA_VERSION 3
@@ -113,20 +118,19 @@
     X(exit_status, u, "status", "", "Process exit status: 0 unless a verdict failed (the verdicts of the run, written by --verdicts)") \
     X(failure, s, "text", "", "The details of the failed verdicts (semicolon separated), empty when the exit status is 0")
 
+// NOLINTEND(cppcoreguidelines-macro-usage,modernize-macro-to-enum)
 // clang-format on
 
 namespace peer {
 
+// NOLINTBEGIN(readability-redundant-member-init): the braces also zero the numbers
 struct summary
 {
-#define MDP_FIELD_u uint64_t
-#define MDP_FIELD_d double
-#define MDP_FIELD_s std::string
-#define MDP_FIELD_b bool
 #define X(name, type, unit, scope, desc) MDP_FIELD_##type name{};
     MDP_PEER_SUMMARY_FIELDS(X)
 #undef X
 };
+// NOLINTEND(readability-redundant-member-init)
 
 // A stream of one source, for the "sources" array of the JSON document.
 struct source_row

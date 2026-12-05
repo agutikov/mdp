@@ -48,6 +48,9 @@ Checks:
   - '-cppcoreguidelines-non-private-member-variables-in-classes'  # misc-non-private-member-variables-in-classes
 
 CheckOptions:
+  # X is the argument of the field tables (the X macros of stats.h, summary.h, verdicts.h): defined, expanded by one
+  # table and #undef'd in place.
+  cppcoreguidelines-macro-usage.AllowedRegexp: '^X$'
   # Core Guidelines C.2: a struct whose members vary independently (configuration, statistics, wire records) keeps
   # them public. What is reported is a class that mixes public data with private state.
   misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true

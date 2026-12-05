@@ -18,9 +18,14 @@
 // The field lists below are the schema; docs/verdict-schema.json and docs/metrics/13-verdicts.md are generated
 // from them by tools/gen_verdict_docs.py.
 
+#include "field_types.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
+
+// NOLINTBEGIN(cppcoreguidelines-macro-usage,modernize-macro-to-enum): the schema version and the field tables are the one
+// definition that the code and the generator of the schema read
 
 // Changes with any field added, removed or renamed.
 #define MDP_VERDICT_SCHEMA_VERSION 1
@@ -85,7 +90,7 @@
     X(clock_step_limit_ns, u, "Largest difference between the steps of the real-time and the monotonic clock between two samples, nanoseconds (plus 0.1 % of the interval)") \
     X(rss_available, b, "The resident memory was readable (/proc/self/statm); false: rss_bytes of the samples are 0 and mean nothing")
 
-// X(name, type, description): one sample of the series; taken every 256 messages of progress (or at the latest
+// X(name, type, description): one sample of the series; taken every 1024 messages of progress (or at the latest
 // every 50 ms), fewer than 4096 kept (every second sample is dropped when full, and the stride doubles).
 #define MDP_SAMPLE_FIELDS(X) \
     X(mono_ns, u, "Monotonic clock, nanoseconds") \
@@ -99,6 +104,7 @@
     X(pending_confirmations, u, "Gauge pending_confirmations (all peers): the entries the library keeps to confirm what it received and to repeat what the application took") \
     X(peers, u, "Peers of the instance")
 
+// NOLINTEND(cppcoreguidelines-macro-usage,modernize-macro-to-enum)
 // clang-format on
 
 namespace peer {
@@ -108,12 +114,9 @@ namespace peer {
 // hands out 64. `confirmation_cost` (tests) holds this number to the library's own structure.
 constexpr uint64_t confirmation_entry_bytes = 128;
 
+// NOLINTBEGIN(readability-redundant-member-init): the braces also zero the numbers
 struct sample
 {
-#define MDP_FIELD_u uint64_t
-#define MDP_FIELD_d double
-#define MDP_FIELD_s std::string
-#define MDP_FIELD_b bool
 #define X(name, type, desc) MDP_FIELD_##type name{};
     MDP_SAMPLE_FIELDS(X)
 #undef X
@@ -126,6 +129,7 @@ struct run_evidence
 #undef X
     std::vector<sample> series;
 };
+// NOLINTEND(readability-redundant-member-init)
 
 struct verdict_result
 {
