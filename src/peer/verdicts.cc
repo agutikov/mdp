@@ -169,6 +169,53 @@ constexpr uint64_t fit_min_progress = 1024;
 // What one message in a queue or in flight costs besides its payload: its record in the queue and in the peer's tables.
 constexpr uint64_t per_message_overhead = 256;
 
+// Growth of the resident memory that the gauges do not explain, once the hard bounds held; `rss_max` is the peak.
+verdict_result memory_growth(const run_evidence& e, uint64_t rss_max)
+{
+    const auto& s = e.series;
+    if (s.size() < fit_min_samples) {
+        return make(unavailable,
+                    "only " + num(s.size()) + " samples (" + num(fit_min_samples) + " needed): no growth is claimed");
+    }
+    const auto [p0, p1] = std::ranges::minmax(s | std::views::transform(&sample::progress));
+    if (p1 - p0 < fit_min_progress) {
+        return make(unavailable,
+                    "only " + num(p1 - p0) + " messages of progress (" + num(fit_min_progress) +
+                        " needed): no growth is claimed");
+    }
+    // The last third of the progress. What the gauges explain (messages queued or in flight, reassembly, confirmation
+    // entries) is taken off. The allocator keeps the memory of what went, so what is explained at a sample is the
+    // high-water mark of the gauges' memory up to it, not its present value: a queue that drains does not return its
+    // memory to the system, and the memory it kept must not read as growth.
+    const double pivot = static_cast<double>(p0) + (2.0 * static_cast<double>(p1 - p0) / 3.0);
+    std::vector<double> xs;
+    std::vector<double> ys;
+    double explained_high = 0;
+    for (const sample& x : s) {
+        const auto explained = static_cast<double>(
+            ((x.delivery_queue_length + x.pending_transmissions) * (e.message_bytes_mean + per_message_overhead)) +
+            x.reassembly_bytes + (x.pending_confirmations * confirmation_entry_bytes));
+        explained_high = std::max(explained_high, explained);
+        if (static_cast<double>(x.progress) < pivot) {
+            continue;
+        }
+        xs.push_back(static_cast<double>(x.progress));
+        ys.push_back(static_cast<double>(x.rss_bytes) - explained_high);
+    }
+    const double span = xs.empty() ? 0 : std::ranges::max(xs) - std::ranges::min(xs);
+    if (xs.size() < 3 || span <= 0) {
+        return make(unavailable, "no progress over the last third of the run: no growth is claimed");
+    }
+    const double growth = slope(xs, ys) * span;
+    const std::string measured = "unexplained memory grows " + mib(growth) + " over the last third (" + num(xs.size()) +
+                                 " samples, " + num(static_cast<uint64_t>(span)) + " messages), limit " +
+                                 mib(static_cast<double>(e.rss_slack_bytes));
+    if (growth > static_cast<double>(e.rss_slack_bytes)) {
+        return make(fail, measured);
+    }
+    return make(pass, measured + "; peak " + mib(static_cast<double>(rss_max)));
+}
+
 verdict_result bounded_memory(const run_evidence& e)
 {
     const auto& s = e.series;
@@ -229,47 +276,7 @@ verdict_result bounded_memory(const run_evidence& e)
     if (!why.empty()) {
         return make(fail, join(why, "; "));
     }
-    if (s.size() < fit_min_samples) {
-        return make(unavailable,
-                    "only " + num(s.size()) + " samples (" + num(fit_min_samples) + " needed): no growth is claimed");
-    }
-    const auto [p0, p1] = std::ranges::minmax(s | std::views::transform(&sample::progress));
-    if (p1 - p0 < fit_min_progress) {
-        return make(unavailable,
-                    "only " + num(p1 - p0) + " messages of progress (" + num(fit_min_progress) +
-                        " needed): no growth is claimed");
-    }
-    // The last third of the progress. What the gauges explain (messages queued or in flight, reassembly, confirmation
-    // entries) is taken off. The allocator keeps the memory of what went, so what is explained at a sample is the
-    // high-water mark of the gauges' memory up to it, not its present value: a queue that drains does not return its
-    // memory to the system, and the memory it kept must not read as growth.
-    const double pivot = static_cast<double>(p0) + (2.0 * static_cast<double>(p1 - p0) / 3.0);
-    std::vector<double> xs;
-    std::vector<double> ys;
-    double explained_high = 0;
-    for (const sample& x : s) {
-        const auto explained = static_cast<double>(
-            ((x.delivery_queue_length + x.pending_transmissions) * (e.message_bytes_mean + per_message_overhead)) +
-            x.reassembly_bytes + (x.pending_confirmations * confirmation_entry_bytes));
-        explained_high = std::max(explained_high, explained);
-        if (static_cast<double>(x.progress) < pivot) {
-            continue;
-        }
-        xs.push_back(static_cast<double>(x.progress));
-        ys.push_back(static_cast<double>(x.rss_bytes) - explained_high);
-    }
-    const double span = xs.empty() ? 0 : std::ranges::max(xs) - std::ranges::min(xs);
-    if (xs.size() < 3 || span <= 0) {
-        return make(unavailable, "no progress over the last third of the run: no growth is claimed");
-    }
-    const double growth = slope(xs, ys) * span;
-    const std::string measured = "unexplained memory grows " + mib(growth) + " over the last third (" + num(xs.size()) +
-                                 " samples, " + num(static_cast<uint64_t>(span)) + " messages), limit " +
-                                 mib(static_cast<double>(e.rss_slack_bytes));
-    if (growth > static_cast<double>(e.rss_slack_bytes)) {
-        return make(fail, measured);
-    }
-    return make(pass, measured + "; peak " + mib(static_cast<double>(rss_max)));
+    return memory_growth(e, rss_max);
 }
 
 verdict_result eventual_completion(const run_evidence& e)
