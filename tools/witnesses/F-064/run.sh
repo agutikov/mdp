@@ -3,6 +3,7 @@
 # returns normally although the context is dead: the stop flag of the failed attempt is still set, the new threads exit
 # at once, send() answers `stopped` and failed() is false. Builds driver.cc against the library of BUILD (default
 # build/, which must be built); takes about 3 s.
+# Fixed: expected.txt records the behaviour with the fix.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 build=${BUILD:-$root/build}

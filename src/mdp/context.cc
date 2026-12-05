@@ -418,6 +418,8 @@ void context::start()
         impl_->sender_thread = std::thread(sender_thread_loop, std::ref(*impl_));
         place_thread(impl_->sender_thread, "mdp-send", impl_->cfg.sender_cpu);
     } catch (...) {
+        // The socket is shut down with the threads: the context cannot be started any more.
+        impl_->stopped = true;
         impl_->request_stop();
         impl_->receiver_thread.join();
         if (impl_->sender_thread.joinable()) {

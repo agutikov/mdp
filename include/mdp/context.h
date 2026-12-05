@@ -14,8 +14,9 @@
  *                     mdp::mtu_error when the interface it is bound to cannot
  *                     carry the largest datagram (see "Datagram size and the MTU")
  *   c.start();        starts the two threads; throws std::logic_error if
- *                     already started, std::system_error if a thread cannot
- *                     be created
+ *                     already started or stopped, std::system_error if a
+ *                     thread cannot be created or pinned. A start() that fails
+ *                     after a thread was running leaves the context stopped.
  *   c.stop();         stops both threads and joins them; idempotent; returns
  *                     after the threads have exited. A stopped context
  *                     cannot be started again. stop(timeout) first runs the

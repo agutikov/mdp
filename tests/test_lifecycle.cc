@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <stdexcept>
+#include <system_error>
 
 static mdp::config loopback_config()
 {
@@ -46,6 +47,29 @@ int main()
         }
         CHECK(threw);
         CHECK(!c.failed());
+    }
+
+    // A start() that failed after a thread was running leaves a stopped context: the next start() says so.
+    for (int mdp::config::* cpu : { &mdp::config::receiver_cpu, &mdp::config::sender_cpu }) {
+        mdp::config cfg = loopback_config();
+        cfg.*cpu = 1 << 20; // no such CPU: pinning the thread fails
+        mdp::context c(cfg);
+        bool system = false;
+        try {
+            c.start();
+        } catch (const std::system_error&) {
+            system = true;
+        }
+        CHECK(system);
+        bool logic = false;
+        try {
+            c.start();
+        } catch (const std::logic_error&) {
+            logic = true;
+        }
+        CHECK(logic);
+        CHECK(!c.failed());
+        c.stop();
     }
 
     // Soak: construct, start, stop 1000 times (destructor stops).

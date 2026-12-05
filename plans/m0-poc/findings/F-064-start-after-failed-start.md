@@ -1,7 +1,7 @@
 # F-064 — after a `start()` that threw, a second `start()` returns normally and the context is dead
 
-**Kind:** bug (library, lifecycle). **Status:** confirmed (`tools/witnesses/F-064`), open: filed by P4a-S3 (the review), not fixed
-there.
+**Kind:** bug (library, lifecycle). **Status:** confirmed (`tools/witnesses/F-064`), filed by P4a-S3, fixed in P4a-S4, regression
+([regressions.md](regressions.md)); the expected output of the witness records the fixed behaviour.
 
 **Reproduction** (after `ninja -C build`):
 
@@ -22,3 +22,6 @@ success (`std::logic_error`, `std::system_error`); the dead context reports neit
 
 **What a fix has to keep.** The first exception as it is; afterwards the context either starts for real or `start()` throws.
 Which of the two is the owner's to see if the fix makes the failed context unusable ("a stopped context cannot be started again").
+
+**Fix (P4a-S4).** The handler of a failed `start()` marks the context stopped, as the socket is shut down with the threads: the next `start()` throws
+`std::logic_error`. A failure before any thread runs leaves the context startable, as before. The choice is in the owner ledger (O-137).

@@ -224,7 +224,8 @@ stopping the library threads.
 
 The two library threads are named `mdp-recv` and `mdp-send`. `receiver_cpu` and
 `sender_cpu` (see config-keys.md) pin them to one CPU each; `start()` throws
-`std::system_error` if the CPU does not exist or is not allowed. Without them
+`std::system_error` if the CPU does not exist or is not allowed, and the context
+is then stopped: another `start()` throws `std::logic_error`. Without them
 the threads run wherever the system puts them.
 
 ## Packet filter corruption
