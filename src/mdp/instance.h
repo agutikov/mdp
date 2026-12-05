@@ -49,6 +49,8 @@ struct context::impl
     // Used for the socket handle only (address resolution is mdp::resolve()).
     asio::io_context io;
     asio::ip::udp::socket sock;
+    // The local address (kept: the socket is closed by stop()).
+    endpoint local;
 
     std::shared_ptr<spdlog::logger> log; // named by the local endpoint, not registered with spdlog
     atomic_counters ctrs;                // the whole instance
@@ -76,6 +78,7 @@ struct context::impl
     std::condition_variable rx_cv;
     std::condition_variable rx_drained_cv; // the delivery queue became empty (stop waits for the application)
     std::deque<rx_entry> rx_queue;
+    bool rx_full_warned = false; // under rx_mutex
     std::mutex event_mutex;
     std::condition_variable event_cv;
     std::deque<event> events;
@@ -129,8 +132,6 @@ struct context::impl
     // Counts (and warns about) sender window misuse detected for `peer`.
     void note_anomalies(mdp_peer& peer);
 
-    bool rx_full_warned = false; // under rx_mutex
-
     // True when nothing is waiting to be sent or confirmed (see "Stopping" in context.h). With `closing` the
     // peers' watermarks must also have passed everything confirmed or refused to them.
     bool quiescent();
@@ -140,9 +141,6 @@ struct context::impl
 
     // Drops what is left in the delivery queue; returns how many messages.
     uint64_t drop_unread();
-
-    // The local address (kept: the socket is closed by stop()).
-    endpoint local;
 
     // Unblocks the receiver thread and makes both loops exit.
     void request_stop();

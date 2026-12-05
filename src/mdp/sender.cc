@@ -431,7 +431,9 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
     sstate_seal(inst);
     sender_build_batch(inst, now);
     if (sstate.batch.empty()) {
-        std::this_thread::sleep_for(sender_state::idle_sleep); // TODO: Look for a better way :)
+        // Nothing wakes this thread, so it sleeps and looks again: what is queued meanwhile waits up to idle_sleep
+        // (and the scheduler's wake-up), and an idle instance wakes once per idle_sleep.
+        std::this_thread::sleep_for(sender_state::idle_sleep);
         return;
     }
 

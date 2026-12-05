@@ -63,8 +63,9 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     recovery_set* const instance_recovery; // the instance's, same condition
     std::unique_ptr<recovery_tap> tap;     // what the sender window reports to
 
-    // Received messages of this peer in the instance's delivery queue (changed
-    // under the instance's rx_mutex).
+    // Received messages of this peer that are not yet the application's. It goes up as they enter the instance's
+    // delivery queue (under the instance's rx_mutex), and down once receive() has handed them over and told the
+    // window (under mtx) or when stop() drops them unread (no lock). Eviction waits for zero.
     std::atomic<uint64_t> delivery_queue_length{ 0 };
 
     std::mutex mtx;
@@ -124,9 +125,9 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     // The entries of a confirmation from the peer; events to publish are returned.
     sender_window::actions on_entries(std::span<const uint64_t> entries, time_point now);
 
-    // A blocks entry (progress of a message sent as blocks).
-    // Blocks of our message `id` that is pending as blocks (0: none): the bitmap size of its entry.
+    // Blocks of our message `message` that is pending as blocks (0: none): the bitmap size of its entry.
     uint64_t block_count(msg_id message);
+    // A blocks entry (progress of a message sent as blocks).
     sender_window::actions on_block_entry(const wire::entry_view& e, time_point now);
 
     message_status state_of(msg_id message);

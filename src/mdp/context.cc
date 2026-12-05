@@ -380,7 +380,9 @@ void context::impl::note_anomalies(mdp_peer& peer)
 void context::impl::request_stop()
 {
     stop_flag.store(true, std::memory_order_release);
-    // Wake the threads blocked in receive() and poll_events().
+    // Wake the threads blocked in receive() and poll_events(). Each lock is taken and released between the store
+    // above and the notification: a waiter tests stop_flag under its mutex, so it either sees the flag or is already
+    // waiting when the notification comes.
     {
         std::lock_guard<std::mutex> lock(rx_mutex);
     }
