@@ -236,6 +236,7 @@ struct parsed
     // Closing notice only: the sender's incarnation, and the refused ids in order.
     uint64_t closing_incarnation() const;
     template<class F>
+    // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): called once per entry, so never moved from
     void for_each_refused(F&& f) const
     {
         for (size_t off = closing_prefix_bytes; off + word_bytes <= payload.size(); off += word_bytes) {
@@ -247,13 +248,14 @@ struct parsed
     // blocks of message `id` (0: not known). The walk stops at the first blocks
     // entry it cannot size.
     template<class Blocks, class F>
+    // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): both are called once per entry, so never moved from
     walk for_each_entry(Blocks&& blocks_of, F&& f) const
     {
         size_t off = confirmation_prefix_bytes;
         entry_view v;
-        malformed_reason why;
+        malformed_reason entry_why = malformed_reason::none;
         while (off < payload.size()) {
-            if (parse_entry_word(payload, off, v, why) == 0) {
+            if (parse_entry_word(payload, off, v, entry_why) == 0) {
                 return walk::malformed;
             }
             off += word_bytes;
@@ -265,7 +267,7 @@ struct parsed
                 if (blocks == 0) {
                     return walk::unknown_message;
                 }
-                size_t n = parse_bitmap(payload, off, blocks, v, why);
+                size_t n = parse_bitmap(payload, off, blocks, v, entry_why);
                 if (n == 0) {
                     return walk::malformed;
                 }
@@ -277,6 +279,7 @@ struct parsed
     }
     // Calls f for the entries that are one word (received, delivered), in order.
     template<class F>
+    // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): handed to for_each_entry, which calls it repeatedly
     void for_each_word_entry(F&& f) const
     {
         for_each_entry([](uint64_t) { return uint64_t{ 0 }; }, f);
@@ -293,13 +296,15 @@ struct parsed
 // it; `block_size` is the instance's). Nothing is read beyond the datagram. A datagram is
 // well formed when: it covers the header; the declared size fits in the bytes
 // received (not for a block, whose declared size is the whole message); the checksum matches (when `verify_checksum`); the
-// flags are a legal combination (data: none; service: the confirmation type only, no data flags); a data message has a size of
-// at least 1 and a message id in 1..id_limit; a confirmation payload is a multiple of 8 bytes, at least two words; its
-// watermark word has no flags and is at most id_limit, its incarnation word is not 0 and has no bits above 56; every entry is
-// of one of the three entry types and has an id in 1..id_limit (entries after the first blocks entry are read when its bitmap
+// flags are a legal combination (data: none, or the multipart flag alone; service: no data flags); a message that is not a
+// block has block index 0 and a size of at least 1; data has a message id in 1..id_limit; a service datagram has block index
+// 0. Its type is the confirmation or the closing notice; one of another type is `other` (not inspected further). A
+// confirmation payload is a multiple of 8 bytes, at least two words, at most one block; its watermark word has no flags and
+// is at most id_limit, its incarnation word is not 0 and has no bits above 56; every entry is of one of the entry types
+// received, delivered and blocks and has an id in 1..id_limit (entries after the first blocks entry are read when its bitmap
 // size is known: see for_each_entry). A closing notice is a multiple of 8 bytes, at least 8, at most one block; its
-// incarnation word is not 0 and has no bits above 56; every word after it is a refused entry with an id in 1..id_limit.
-// A service datagram of another type is `other` (not inspected further).
+// incarnation word is not 0 and has no bits above 56; every word after it is an entry of the fourth type, refused, with an
+// id in 1..id_limit.
 parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_checksum, size_t block_size);
 
 } // namespace mdp::wire

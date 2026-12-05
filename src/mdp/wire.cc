@@ -4,9 +4,9 @@
 #include <array>
 #include <bit>
 #include <cstring>
-#if defined(__x86_64__)
+#ifdef __x86_64__
 #include <nmmintrin.h>
-#elif defined(__ARM_FEATURE_CRC32)
+#elifdef __ARM_FEATURE_CRC32
 #include <arm_acle.h>
 #endif
 
@@ -15,6 +15,7 @@ namespace mdp::wire {
 uint64_t get_u64(std::span<const std::byte, word_bytes> in)
 {
     uint64_t v = 0;
+    // cppcheck-suppress useStlAlgorithm ; a byte loop on the data path
     for (size_t i = 0; i < word_bytes; i++) {
         v = (v << bits_per_byte) | static_cast<uint8_t>(in[i]);
     }
@@ -24,6 +25,7 @@ uint64_t get_u64(std::span<const std::byte, word_bytes> in)
 uint32_t get_u32(std::span<const std::byte, 4> in)
 {
     uint32_t v = 0;
+    // cppcheck-suppress useStlAlgorithm ; a byte loop on the data path
     for (size_t i = 0; i < 4; i++) {
         v = (v << bits_per_byte) | static_cast<uint8_t>(in[i]);
     }
@@ -103,7 +105,7 @@ uint32_t update_software(uint32_t crc, std::span<const std::byte> data)
     size_t n = data.size();
     if constexpr (std::endian::native == std::endian::little) {
         while (n >= 8) {
-            uint64_t v;
+            uint64_t v = 0;
             std::memcpy(&v, p, 8);
             v ^= crc;
             crc = t[7][v & 0xFF] ^ t[6][(v >> 8) & 0xFF] ^ t[5][(v >> 16) & 0xFF] ^ t[4][(v >> 24) & 0xFF] ^
@@ -121,14 +123,14 @@ uint32_t update_software(uint32_t crc, std::span<const std::byte> data)
 }
 
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
-#define MDP_CRC32C_X86 1
+#define MDP_CRC32C_X86 1 // NOLINT(cppcoreguidelines-macro-usage): selects the compiled implementation
 __attribute__((target("sse4.2"))) uint32_t update_x86(uint32_t crc, std::span<const std::byte> data)
 {
     const std::byte* p = data.data();
     size_t n = data.size();
     uint64_t c = crc;
     while (n >= 8) {
-        uint64_t v;
+        uint64_t v = 0;
         std::memcpy(&v, p, 8);
         c = _mm_crc32_u64(c, v);
         p += 8;
@@ -136,14 +138,14 @@ __attribute__((target("sse4.2"))) uint32_t update_x86(uint32_t crc, std::span<co
     }
     uint32_t c32 = static_cast<uint32_t>(c);
     if (n >= 4) {
-        uint32_t v;
+        uint32_t v = 0;
         std::memcpy(&v, p, 4);
         c32 = _mm_crc32_u32(c32, v);
         p += 4;
         n -= 4;
     }
     if (n >= 2) {
-        uint16_t v;
+        uint16_t v = 0;
         std::memcpy(&v, p, 2);
         c32 = _mm_crc32_u16(c32, v);
         p += 2;
@@ -154,14 +156,14 @@ __attribute__((target("sse4.2"))) uint32_t update_x86(uint32_t crc, std::span<co
     }
     return c32;
 }
-#elif defined(__ARM_FEATURE_CRC32)
-#define MDP_CRC32C_ARM 1
+#elifdef __ARM_FEATURE_CRC32
+#define MDP_CRC32C_ARM 1 // NOLINT(cppcoreguidelines-macro-usage): selects the compiled implementation
 uint32_t update_arm(uint32_t crc, std::span<const std::byte> data)
 {
     const std::byte* p = data.data();
     size_t n = data.size();
     while (n >= 8) {
-        uint64_t v;
+        uint64_t v = 0;
         std::memcpy(&v, p, 8);
         crc = __crc32cd(crc, v);
         p += 8;
@@ -183,11 +185,11 @@ using update_fn = uint32_t (*)(uint32_t, std::span<const std::byte>);
 // and a test): the library keeps no state of its own for it.
 update_fn choose_update()
 {
-#if defined(MDP_CRC32C_X86)
+#ifdef MDP_CRC32C_X86
     if (__builtin_cpu_supports("sse4.2")) {
         return update_x86;
     }
-#elif defined(MDP_CRC32C_ARM)
+#elifdef MDP_CRC32C_ARM
     return update_arm;
 #endif
     return update_software;
