@@ -5,9 +5,9 @@ cd "$(dirname "$0")"
 
 step() { echo; echo "=== $* ==="; }
 
-step "build (warning_level=3)"
-[ -f build/build.ninja ] || meson setup build -Dwarning_level=3
-meson configure build -Dwarning_level=3 -Dcpp_std=c++23 >/dev/null
+step "build (warning_level=3, src_warnings=gate)"
+[ -f build/build.ninja ] || meson setup build -Dwarning_level=3 -Dsrc_warnings=gate
+meson configure build -Dwarning_level=3 -Dsrc_warnings=gate -Dcpp_std=c++23 >/dev/null
 ninja -C build
 
 step "no mutable global state in the library"
@@ -39,6 +39,18 @@ else
     echo "SKIPPED: clang-format not installed; format check NOT run" >&2
 fi
 
+step "warnings of src/ with clang++ (-Dsrc_warnings=gate; every other build of the gate is g++)"
+tools/review.py warnings --gate
+
+step "clang-tidy (.clang-tidy): a check without a finding in src/ keeps none, a check listed as open in tools/review.toml still has one"
+tools/review.py tidy --gate
+
+step "cppcheck over src/ include/: the same for its ids"
+tools/review.py cppcheck --gate
+
+step "review tools (tests/review): the unused-symbol check passes a tree with everything used and names a seeded unused constant and a seeded symbol of every other kind; the gate of tools/review.py on made-up findings"
+python3 tests/review/test_review_tools.py
+
 step "tests"
 meson test -C build --print-errorlogs --no-suite heavy
 
@@ -47,10 +59,10 @@ for cfg in "asan:address,undefined" "tsan:thread"; do
     san=${cfg#*:}
     step "tests under sanitizer $san"
     if [ -f $dir/build.ninja ]; then
-        meson configure $dir -Dbuildtype=debug -Dwarning_level=3 -Dcpp_std=c++23 -Db_sanitize=$san -Db_lundef=false >/dev/null
+        meson configure $dir -Dbuildtype=debug -Dwarning_level=3 -Dsrc_warnings=gate -Dcpp_std=c++23 -Db_sanitize=$san -Db_lundef=false >/dev/null
     else
         # debug: the sanitizer reports need symbols and every frame
-        meson setup $dir -Dbuildtype=debug -Dwarning_level=3 -Db_sanitize=$san -Db_lundef=false
+        meson setup $dir -Dbuildtype=debug -Dwarning_level=3 -Dsrc_warnings=gate -Db_sanitize=$san -Db_lundef=false
     fi
     ninja -C $dir
     meson test -C $dir --print-errorlogs --no-suite heavy
@@ -58,27 +70,27 @@ done
 
 step "trace build (-Dmdp_trace=true): trace lines exist and are logged"
 if [ -f build/trace/build.ninja ]; then
-    meson configure build/trace -Dwarning_level=3 -Dcpp_std=c++23 -Dmdp_trace=true >/dev/null
+    meson configure build/trace -Dwarning_level=3 -Dsrc_warnings=gate -Dcpp_std=c++23 -Dmdp_trace=true >/dev/null
 else
-    meson setup build/trace -Dwarning_level=3 -Dmdp_trace=true
+    meson setup build/trace -Dwarning_level=3 -Dsrc_warnings=gate -Dmdp_trace=true
 fi
 ninja -C build/trace
 meson test -C build/trace --print-errorlogs logging stats
 
 step "allocation counter build (-Dcount_allocs=true): the counter, the allocation collector, the metric runs with it"
 if [ -f build/alloc/build.ninja ]; then
-    meson configure build/alloc -Dwarning_level=3 -Dcpp_std=c++23 -Dcount_allocs=true >/dev/null
+    meson configure build/alloc -Dwarning_level=3 -Dsrc_warnings=gate -Dcpp_std=c++23 -Dcount_allocs=true >/dev/null
 else
-    meson setup build/alloc -Dwarning_level=3 -Dcount_allocs=true
+    meson setup build/alloc -Dwarning_level=3 -Dsrc_warnings=gate -Dcount_allocs=true
 fi
 ninja -C build/alloc
 meson test -C build/alloc --print-errorlogs timing_alloc collect_allocs metrics_runs
 
 step "mutation build (-Dmutations=true): each mutation is caught by its verdict; the default build contains no mutation code"
 if [ -f build/mutation/build.ninja ]; then
-    meson configure build/mutation -Dwarning_level=3 -Dcpp_std=c++23 -Dmutations=true >/dev/null
+    meson configure build/mutation -Dwarning_level=3 -Dsrc_warnings=gate -Dcpp_std=c++23 -Dmutations=true >/dev/null
 else
-    meson setup build/mutation -Dwarning_level=3 -Dmutations=true
+    meson setup build/mutation -Dwarning_level=3 -Dsrc_warnings=gate -Dmutations=true
 fi
 ninja -C build/mutation
 meson test -C build/mutation --print-errorlogs mutation verdict_fixtures verdicts
