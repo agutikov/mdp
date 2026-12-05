@@ -162,8 +162,8 @@ mdp::endpoint endpoint_of(const raw::socket_to& s)
     return mdp::resolve("127.0.0.1", std::to_string(s.port));
 }
 
-// Holds the sender thread of `a` in its next sendmmsg() call, which the heartbeat that answers `from` causes.
-void hold_sender(mdp::context& a, raw::socket_to& from)
+// Holds the sender thread of a context in its next sendmmsg() call, which the heartbeat that answers `from` causes.
+void hold_sender(raw::socket_to& from)
 {
     std::this_thread::sleep_for(100ms); // what was due has gone out
     {
@@ -173,7 +173,6 @@ void hold_sender(mdp::context& a, raw::socket_to& from)
     from.send(raw::confirmation(0, {}, 0).cspan()); // it does not know us: a hello is due
     std::unique_lock lock(calls.m);
     CHECK(calls.cv.wait_for(lock, 30s, [] { return calls.holding; }));
-    (void)a;
 }
 
 // Lets the held call go and records the calls that follow it.
@@ -239,7 +238,7 @@ void rounds_of_the_sender()
     ra.send(raw::confirmation(0, {}, a.incarnation()).cspan());
     rb.send(raw::confirmation(0, {}, a.incarnation()).cspan());
     CHECK(wait_for([&] { return a.stats_snapshot().counters.rx_packets == 2; }));
-    hold_sender(a, ra);
+    hold_sender(ra);
     const auto payload = raw::filled(100, 1);
     for (int i = 0; i < 10; i++) {
         CHECK(a.send(pa, payload.cspan()).status == mdp::send_status::ok);
@@ -307,7 +306,7 @@ void confirmations_of_a_round(size_t limit, const std::vector<size_t>& want)
     a.start();
     r.send(raw::confirmation(0, {}, a.incarnation()).cspan());
     CHECK(wait_for([&] { return a.peer_count() == 1; }));
-    hold_sender(a, r);
+    hold_sender(r);
     send_data(r, 1, 1000, [&] { return a.stats_snapshot().counters.messages_received; });
     release_sender();
     const auto entries = [] {
