@@ -1,0 +1,51 @@
+# The checks of the sources of src/ and the headers they include from src/ and include/mdp/.
+# Run: tools/review.py tidy (compile database of build/). The gate runs `tools/review.py tidy --gate`: a check that
+# has no finding stays that way; the checks that still have findings are listed in tools/review.toml.
+#
+# A check is disabled here only with its reason. A single deviation is suppressed where it happens, with
+# `// NOLINT(<check>): <reason>`.
+Checks:
+  - '-*'
+  - 'bugprone-*'
+  - 'cert-*'
+  - 'cppcoreguidelines-*'
+  - 'misc-*'          # misc-include-cleaner is the include check (include-what-you-use is not needed)
+  - 'modernize-*'
+  - 'performance-*'
+  - 'readability-*'
+
+  # Style of the project: the return type is written first.
+  - '-modernize-use-trailing-return-type'
+  # Style of the project: short names (i, n, id) in short scopes; names are judged by reading.
+  - '-readability-identifier-length'
+
+  # The same check as cppcoreguidelines-avoid-magic-numbers, which stays on. The protocol's constants are named in
+  # wire.h and blocks.h; a number that is none of them is reported once, under the Core Guidelines name.
+  - '-readability-magic-numbers'
+  # Core Guidelines Bounds.1: datagrams are parsed and built as an offset into a received or outgoing buffer, and the
+  # recvmmsg() and sendmmsg() slots are arrays the kernel's interface prescribes. The bounds are checked once, where a
+  # datagram is parsed, and by the AddressSanitizer build of the tests.
+  - '-cppcoreguidelines-pro-bounds-pointer-arithmetic'
+  # Core Guidelines I.2: mutable globals of the library are ruled by tools/check_no_globals.sh, which looks at the
+  # object files and so also sees what no declaration shows. The programs of src/peer/ keep a signal flag.
+  - '-cppcoreguidelines-avoid-non-const-global-variables'
+  # Core Guidelines Bounds.2: ask for at() or gsl::at() at every index. GSL is not a dependency, and a throwing check
+  # on the data path changes what an error does; indexes are looked at by the sanitizer builds of the tests.
+  - '-cppcoreguidelines-pro-bounds-constant-array-index'
+  - '-cppcoreguidelines-pro-bounds-avoid-unchecked-container-access'
+
+  # Second names of checks that stay on, so that one finding is reported once.
+  - '-cert-err34-c'                 # bugprone-unchecked-string-to-number-conversion
+  - '-cert-msc32-c'                 # bugprone-random-generator-seed
+  - '-cert-msc51-cpp'               # bugprone-random-generator-seed
+  - '-cppcoreguidelines-avoid-c-arrays'                          # modernize-avoid-c-arrays
+  - '-cppcoreguidelines-macro-to-enum'                           # modernize-macro-to-enum
+  - '-cppcoreguidelines-narrowing-conversions'                   # bugprone-narrowing-conversions
+  - '-cppcoreguidelines-non-private-member-variables-in-classes'  # misc-non-private-member-variables-in-classes
+
+CheckOptions:
+  # Core Guidelines C.2: a struct whose members vary independently (configuration, statistics, wire records) keeps
+  # them public. What is reported is a class that mixes public data with private state.
+  misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
+
+HeaderFilterRegex: '(^|/)(src/(mdp|peer)|include/mdp)/[^/]*\.h$'
