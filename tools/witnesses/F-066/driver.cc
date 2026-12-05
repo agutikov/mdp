@@ -46,5 +46,7 @@ int main()
     std::printf("delivered_repeats=4294967294: confirmation entries sent again: %s\n",
                 repeats("4294967294") > 3 ? "more than 3" : "3 or fewer");
     std::fflush(stdout);
-    std::printf("delivered_repeats=4294967295: confirmation entries sent again: %llu\n", repeats("4294967295"));
+    std::fflush(stdout);
+    std::printf("delivered_repeats=4294967295: confirmation entries sent again: %s\n",
+                repeats("4294967295") > 3 ? "more than 3" : "3 or fewer");
 }

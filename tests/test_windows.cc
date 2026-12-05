@@ -6,6 +6,8 @@
 #include "sender_window.h"
 
 #include <array>
+#include <cstdint>
+#include <limits>
 
 using namespace mdp;
 using ms = std::chrono::milliseconds;
@@ -312,6 +314,29 @@ static void delivered_confirmation()
     CHECK_EQ(t3.watermark(), 1u);
 }
 
+// The number of repeats of a delivered entry is the configured one, up to the largest the key takes.
+static void delivered_repeats_extremes()
+{
+    for (const uint32_t repeats : { 0u, 1u, std::numeric_limits<uint32_t>::max() }) {
+        receiver_window r(rp(repeats));
+        r.accept(1, T(0));
+        r.poll(T(0), 10);
+        r.on_watermark(1);
+        r.on_delivered(1, T(50));
+        uint64_t sends = 0;
+        for (int64_t t = 50; t <= 20'000; t++) {
+            sends += r.poll(T(t), 10).size();
+        }
+        if (repeats <= 1) {
+            CHECK_EQ(sends, uint64_t{ repeats } + 1);
+            CHECK(r.empty());
+        } else {
+            CHECK(sends > 5);
+            CHECK(!r.empty());
+        }
+    }
+}
+
 static void misuse()
 {
     sender_window s(sp());
@@ -341,6 +366,7 @@ int main()
     watermark_with_a_hole();
     timeout_after_delivery();
     delivered_confirmation();
+    delivered_repeats_extremes();
     misuse();
     backoff_cap();
     return CHECK_RESULT();
