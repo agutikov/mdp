@@ -49,7 +49,7 @@ struct stream_state
     [[nodiscard]] uint64_t expected() const { return eos ? eos_count : max_seen; }
     [[nodiscard]] uint64_t missing() const
     {
-        uint64_t e = expected();
+        const uint64_t e = expected();
         return received >= e ? 0 : e - received;
     }
 };

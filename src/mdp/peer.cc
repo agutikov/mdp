@@ -303,7 +303,7 @@ sender_window::actions mdp_peer::on_block_entry(const wire::entry_view& e, time_
 uint64_t mdp_peer::take_anomalies()
 {
     std::scoped_lock lock(mtx);
-    uint64_t n = swin.anomalies() - anomalies_reported;
+    const uint64_t n = swin.anomalies() - anomalies_reported;
     anomalies_reported = swin.anomalies();
     return n;
 }
@@ -333,7 +333,7 @@ bool mdp_peer::evict_if_idle(std::chrono::steady_clock::time_point now, std::chr
     if (pinned.load(std::memory_order_relaxed) || blacklisted.load(std::memory_order_relaxed)) {
         return false;
     }
-    int64_t last = std::max(last_rx_ns.load(std::memory_order_relaxed), created_ns);
+    const int64_t last = std::max(last_rx_ns.load(std::memory_order_relaxed), created_ns);
     if (to_ns(now) - last < std::chrono::duration_cast<std::chrono::nanoseconds>(silence).count()) {
         return false;
     }
@@ -387,21 +387,21 @@ std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers() const
 std::shared_ptr<mdp_peer> peer_table::get_peer_by_id(peer_id id) const
 {
     std::scoped_lock lock(peer_mutex_);
-    auto it = peer_by_id_.find(id);
+    const auto it = peer_by_id_.find(id);
     return it == peer_by_id_.end() ? nullptr : it->second;
 }
 
 std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const endpoint& addr) const
 {
     std::scoped_lock lock(peer_mutex_);
-    auto it = peer_by_addr_.find(addr);
+    const auto it = peer_by_addr_.find(addr);
     return it == peer_by_addr_.end() ? nullptr : it->second;
 }
 
 peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr)
 {
     std::scoped_lock lock(peer_mutex_);
-    auto it = peer_by_addr_.find(addr);
+    const auto it = peer_by_addr_.find(addr);
     if (it != peer_by_addr_.end()) {
         return { .peer = it->second, .created = false };
     }

@@ -330,7 +330,7 @@ void runner::fail(const std::string& why)
 // How fast the load goes: the rate, or the bound on what is in flight.
 void runner::derive_pace(bool bulk)
 {
-    rate_spec rate = rate_spec::parse(opt_.rate_text.empty() ? "max" : opt_.rate_text);
+    const rate_spec rate = rate_spec::parse(opt_.rate_text.empty() ? "max" : opt_.rate_text);
     std::optional<rate_spec> ref;
     if (!opt_.reference_text.empty()) {
         ref = rate_spec::parse(opt_.reference_text);
@@ -353,7 +353,7 @@ void runner::configure_library(bool sender)
     std::string text = opt_.config_text;
     std::ranges::replace(text, ',', ';');
     cfg_ = mdp::config::from_string(text);
-    auto mentioned = [&](const char* key) { return text.contains(key); };
+    const auto mentioned = [&](const char* key) { return text.contains(key); };
     if (!opt_.log_level.empty()) {
         cfg_.log.level = mdp::parse_log_level(opt_.log_level);
     }
@@ -438,7 +438,7 @@ void runner::setup()
         log_->set_level(mdp::parse_log_level(opt_.log_level));
     }
 
-    bool bulk = opt_.profile == "bulk";
+    const bool bulk = opt_.profile == "bulk";
     const char* default_size = bulk ? "1MiB" : "64";
     sizes_ = size_spec::parse(opt_.size_text.empty() ? default_size : opt_.size_text);
     if (sizes_.min() < payload::header_size) {
@@ -452,7 +452,7 @@ void runner::setup()
     if (opt_.pat == pattern::bi && opt_.dests.empty()) {
         throw std::invalid_argument("--pattern bi needs --dest (both peers send)");
     }
-    bool sender = !opt_.dests.empty();
+    const bool sender = !opt_.dests.empty();
     have_count_ = opt_.count.has_value();
     count_ = opt_.count.value_or(0);
     have_duration_ = opt_.duration_ns.has_value();
@@ -489,10 +489,10 @@ snap runner::take_snapshot()
     s.tx_conf_bytes = tx_conf_bytes_;
     s.rx_ok = rx_ok_;
     s.rx_bytes = rx_bytes_;
-    auto st = ctx_->stats_snapshot();
+    const auto st = ctx_->stats_snapshot();
     s.lib_tx_packets = st.counters.tx_packets;
     s.lib_rx_packets = st.counters.rx_packets;
-    auto c = process_cpu_now();
+    const auto c = process_cpu_now();
     s.cpu_ns = c.user_ns + c.system_ns;
     return s;
 }
@@ -506,7 +506,7 @@ void runner::maybe_begin_window(int64_t now)
     }
     int64_t at = warm_at_ns_.load();
     if (at == 0) {
-        int64_t first = first_rx_ns_.load();
+        const int64_t first = first_rx_ns_.load();
         if (first == 0) {
             return;
         }
@@ -555,7 +555,7 @@ void runner::tick(int64_t now, bool force)
     sample_series(force);
     if (now >= next_sample_ns_ || force) {
         next_sample_ns_ = now + gauge_sample_ns;
-        auto st = ctx_->stats_snapshot();
+        const auto st = ctx_->stats_snapshot();
         uint64_t peak = reassembly_peak_.load();
         while (st.gauges.reassembly_bytes > peak && !reassembly_peak_.compare_exchange_weak(peak, st.gauges.reassembly_bytes)) {
         }
@@ -588,13 +588,13 @@ void runner::complete_one()
 // A message reached its final outcome at the library (confirmed or given up).
 void runner::handle_terminal(mdp::peer_id peer, const record& r, mdp::event_type type)
 {
-    bool load = r.k == payload::kind::data || r.k == payload::kind::request;
+    const bool load = r.k == payload::kind::data || r.k == payload::kind::request;
     if (type == mdp::event_type::received_by_peer) {
         app_confirmed_++;
         if (load) {
             tx_conf_++;
             tx_conf_bytes_ += r.size;
-            int64_t now = now_ns();
+            const int64_t now = now_ns();
             last_tx_conf_ns_ = now;
             confirm_hist_.record(static_cast<uint64_t>(std::max<int64_t>(0, now - r.sent_ns)));
             if (r.intended_ns != 0) {
@@ -628,11 +628,11 @@ void runner::handle_terminal(mdp::peer_id peer, const record& r, mdp::event_type
 void runner::track(mdp::peer_id peer, mdp::msg_id id, const record& r)
 {
     std::scoped_lock lock(tm_);
-    auto early = early_.find(peer);
+    const auto early = early_.find(peer);
     if (early != early_.end()) {
-        auto e = early->second.find(id);
+        const auto e = early->second.find(id);
         if (e != early->second.end()) {
-            mdp::event_type type = e->second;
+            const mdp::event_type type = e->second;
             early->second.erase(e);
             handle_terminal(peer, r, type);
             return;
@@ -656,12 +656,12 @@ void runner::on_event(const mdp::event& e)
     }
     std::scoped_lock lock(tm_);
     auto& map = pending_[e.peer];
-    auto it = map.find(e.id);
+    const auto it = map.find(e.id);
     if (it == map.end()) {
         early_[e.peer].emplace(e.id, e.type); // the event came before send() returned to the sender
         return;
     }
-    record r = it->second;
+    const record r = it->second;
     map.erase(it);
     pending_count_--;
     handle_terminal(e.peer, r, e.type);
@@ -693,7 +693,7 @@ bool runner::send_one(mdp::peer_id peer,
 {
     h.src = id_;
     h.send_ts = static_cast<uint64_t>(now_ns());
-    auto span = scratch.span().first(size);
+    const auto span = scratch.span().first(size);
     payload::build(span, h, verify_);
     record r;
     r.sent_ns = static_cast<int64_t>(h.send_ts);
@@ -702,7 +702,7 @@ bool runner::send_one(mdp::peer_id peer,
     r.seq = h.seq;
     r.size = size;
     for (;;) {
-        mdp::sent_message sm = ctx_->send(peer, scratch.cspan().first(size));
+        const mdp::sent_message sm = ctx_->send(peer, scratch.cspan().first(size));
         if (sm.status == mdp::send_status::ok) {
             app_sent_++;
             note_size(size);
@@ -734,7 +734,7 @@ std::optional<int64_t> runner::await_due(int64_t t0, int64_t now, int64_t n, dou
         }
         // Wait for the deadline of this message: a sleep until the deadline, never one per message.
         while ((now = now_ns()) < intended && !stop_gen_ && !failed_) {
-            int64_t gap = intended - now;
+            const int64_t gap = intended - now;
             if (gap > shortest_sleep_ns) {
                 std::this_thread::sleep_for(std::chrono::nanoseconds(gap - sleep_margin_ns));
             } else {
@@ -793,7 +793,7 @@ bool runner::send_load(destination_state& d, size_t size, int64_t intended, mdp:
         req_open_.emplace(std::make_pair(d.peer, h.seq), intended);
     }
     if (open) {
-        int64_t lag = now_ns() - intended;
+        const int64_t lag = now_ns() - intended;
         if (lag > late_send_ns) {
             late_sends_++;
         }
@@ -843,7 +843,7 @@ void runner::generate()
         std::ranges::fold_left(dests_, 0.0, [](double sum, const destination_state& d) { return sum + d.weight; });
     const double interval_ns = rate_msgs_ > 0 ? ns_per_s_d / rate_msgs_ : 0;
 
-    int64_t t0 = now_ns();
+    const int64_t t0 = now_ns();
     gen_start_ns_ = t0;
     warm_at_ns_ = t0 + warmup_ns_;
     start_snap_ = take_snapshot();
@@ -851,7 +851,7 @@ void runner::generate()
 
     int64_t n = 0;
     while (!stop_gen_ && !failed_) {
-        int64_t now = now_ns();
+        const int64_t now = now_ns();
         maybe_begin_window(now);
         if (have_count_ && n >= count_) {
             break;
@@ -867,7 +867,7 @@ void runner::generate()
             break;
         }
         destination_state& d = next_destination(total_weight);
-        auto size = static_cast<size_t>(sizes_.sample(rng));
+        const auto size = static_cast<size_t>(sizes_.sample(rng));
         if (!send_load(d, size, *intended, scratch)) {
             break;
         }
@@ -904,7 +904,7 @@ void runner::flush_jobs()
         h.ref_ts = job.ref_ts;
         h.send_ts = static_cast<uint64_t>(now_ns());
         payload::build(answer_scratch_.span().first(job.size), h, verify_);
-        mdp::sent_message sm = ctx_->send(job.peer, answer_scratch_.cspan().first(job.size));
+        const mdp::sent_message sm = ctx_->send(job.peer, answer_scratch_.cspan().first(job.size));
         if (sm.status == mdp::send_status::queue_full) {
             return; // tried again at the next round
         }
@@ -930,12 +930,12 @@ void runner::flush_jobs()
 
 void runner::on_message(const mdp::received_message& m)
 {
-    int64_t now = now_ns();
+    const int64_t now = now_ns();
     rx_messages_++;
     note_size(m.payload.size());
     sample_series(false);
     payload::header h;
-    verdict v = verifier_.check(m.peer, m.payload.cspan(), h);
+    const verdict v = verifier_.check(m.peer, m.payload.cspan(), h);
     if (v == verdict::mismatch) {
         if (mismatch_logged_++ < mismatches_logged) {
             log_->warn("verification failed: message {} from peer {} ({} bytes)", m.id, m.peer, m.payload.size());
@@ -962,7 +962,7 @@ void runner::on_message(const mdp::received_message& m)
             }
         }
         std::scoped_lock lock(tm_);
-        auto open_request = req_open_.find({ m.peer, h.ref_seq });
+        const auto open_request = req_open_.find({ m.peer, h.ref_seq });
         if (open_request != req_open_.end()) {
             if (open_request->second != 0) {
                 rtt_intended_hist_.record(static_cast<uint64_t>(std::max<int64_t>(0, now - open_request->second)));
@@ -1019,7 +1019,7 @@ void runner::start_threads()
 // The sources the verifier saw, one row each into `rows`.
 stream_counts runner::describe_streams(const verifier_totals& vt, std::vector<source_row>& rows) const
 {
-    auto streams = verifier_.streams();
+    const auto streams = verifier_.streams();
     stream_counts n;
     std::set<uint32_t> sources;
     for (const auto& [k, ss] : streams) {
@@ -1078,7 +1078,7 @@ void runner::describe_run(summary& s) const
     s.requested_duration_s = have_duration_ ? static_cast<double>(duration_ns_) / ns_per_s_d : 0;
     s.requested_count = static_cast<uint64_t>(count_);
     s.warmup_s = w0_taken_ && w0_.t > start_snap_.t ? static_cast<double>(w0_.t - start_snap_.t) / ns_per_s_d : 0;
-    double t_run = static_cast<double>(drain_end_ns_ - run_start_ns_) / ns_per_s_d;
+    const double t_run = static_cast<double>(drain_end_ns_ - run_start_ns_) / ns_per_s_d;
     s.run_s = t_run;
     s.generation_s = gen_end_ns_ > 0 ? static_cast<double>(gen_end_ns_ - gen_start_ns_) / ns_per_s_d : t_run;
     s.drain_s = gen_end_ns_ > 0 ? static_cast<double>(drain_end_ns_ - gen_end_ns_) / ns_per_s_d : 0;
@@ -1124,7 +1124,7 @@ bool runner::measure_rates(summary& s)
     snap b = w1_;
     if (!b.taken) {
         b = take_snapshot();
-        int64_t last = std::max(last_rx_ns_.load(), last_tx_conf_ns_.load());
+        const int64_t last = std::max(last_rx_ns_.load(), last_tx_conf_ns_.load());
         if (last > a.t) {
             b.t = last;
         }
@@ -1135,15 +1135,15 @@ bool runner::measure_rates(summary& s)
     if (!a.taken) { // a receiver that never saw a message
         a = b;
     }
-    double win = static_cast<double>(b.t - a.t) / ns_per_s_d;
+    const double win = static_cast<double>(b.t - a.t) / ns_per_s_d;
     s.window_s = win > 0 ? win : 0;
-    uint64_t d_rx = b.rx_ok - a.rx_ok;
-    uint64_t d_rx_bytes = b.rx_bytes - a.rx_bytes;
-    uint64_t d_tx = b.tx_conf - a.tx_conf;
-    uint64_t d_tx_bytes = b.tx_conf_bytes - a.tx_conf_bytes;
-    bool from_rx = d_rx > 0 || (d_tx == 0);
-    uint64_t msgs = from_rx ? d_rx : d_tx;
-    uint64_t bytes = from_rx ? d_rx_bytes : d_tx_bytes;
+    const uint64_t d_rx = b.rx_ok - a.rx_ok;
+    const uint64_t d_rx_bytes = b.rx_bytes - a.rx_bytes;
+    const uint64_t d_tx = b.tx_conf - a.tx_conf;
+    const uint64_t d_tx_bytes = b.tx_conf_bytes - a.tx_conf_bytes;
+    const bool from_rx = d_rx > 0 || (d_tx == 0);
+    const uint64_t msgs = from_rx ? d_rx : d_tx;
+    const uint64_t bytes = from_rx ? d_rx_bytes : d_tx_bytes;
     s.rate_source = from_rx ? "rx_verified" : "tx_confirmed";
     if (win > 0) {
         s.msgs_per_s = static_cast<double>(msgs) / win;
@@ -1153,8 +1153,8 @@ bool runner::measure_rates(summary& s)
         s.rx_packets_per_s = static_cast<double>(b.lib_rx_packets - a.lib_rx_packets) / win;
         // A message is one send() or one receive() of the application: the load sent, the responses sent, the
         // messages received.
-        uint64_t handled = (b.tx_msgs - a.tx_msgs) + (b.resp_msgs - a.resp_msgs) + d_rx;
-        uint64_t handled_bytes = (b.tx_bytes - a.tx_bytes) + (b.resp_bytes - a.resp_bytes) + d_rx_bytes;
+        const uint64_t handled = (b.tx_msgs - a.tx_msgs) + (b.resp_msgs - a.resp_msgs) + d_rx;
+        const uint64_t handled_bytes = (b.tx_bytes - a.tx_bytes) + (b.resp_bytes - a.resp_bytes) + d_rx_bytes;
         if (handled > 0) {
             s.cpu_ns_per_msg = static_cast<double>(b.cpu_ns - a.cpu_ns) / static_cast<double>(handled);
         }
@@ -1163,7 +1163,7 @@ bool runner::measure_rates(summary& s)
         }
     }
 
-    bool bulk = opt_.profile == "bulk";
+    const bool bulk = opt_.profile == "bulk";
     s.primary_metric = bulk ? "payload_gbytes_per_s" : "messages_per_s";
     s.primary_value = bulk ? s.payload_gbytes_per_s : s.msgs_per_s;
     s.primary_unit = bulk ? "GB/s" : "msg/s";
@@ -1173,7 +1173,7 @@ bool runner::measure_rates(summary& s)
 // CPU time of the process and its threads, and the application's latencies.
 void runner::measure_costs(summary& s) const
 {
-    auto cpu = process_cpu_now();
+    const auto cpu = process_cpu_now();
     s.cpu_user_s = static_cast<double>(cpu.user_ns) / ns_per_s_d;
     s.cpu_system_s = static_cast<double>(cpu.system_ns) / ns_per_s_d;
     s.cpu_threads_known = threads_at_end_.known;
@@ -1182,15 +1182,15 @@ void runner::measure_costs(summary& s) const
     s.cpu_app_threads_s = threads_at_end_.app_s;
 
     // The histogram of one summary kind: samples, mean and percentiles in microseconds.
-    auto fill = [](const mdp::histogram& h,
-                   auto& count,
-                   auto& mean,
-                   auto& p50,
-                   auto& p90,
-                   auto& p95,
-                   auto& p99,
-                   auto& p999,
-                   auto& max) {
+    const auto fill = [](const mdp::histogram& h,
+                         auto& count,
+                         auto& mean,
+                         auto& p50,
+                         auto& p90,
+                         auto& p95,
+                         auto& p99,
+                         auto& p999,
+                         auto& max) {
         count = h.count();
         mean = h.mean() / ns_per_us_d;
         p50 = static_cast<double>(h.quantile(p50_rank)) / ns_per_us_d;
@@ -1306,7 +1306,7 @@ run_evidence runner::gather_evidence(const summary& s,
 summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& rows, verdict_document& verdicts)
 {
     summary s;
-    auto vt = verifier_.totals();
+    const auto vt = verifier_.totals();
     const stream_counts n = describe_streams(vt, rows);
     describe_run(s);
     count_messages(s, vt, n);
@@ -1323,7 +1323,8 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
                            verdicts.verdicts.loss_accounting.status != "fail";
 
     // Goodput only for verified, drained, clean messages counted at the receiver (unverified numbers are wire rates).
-    bool good = from_rx && verify_ && s.verification_clean && s.drain_completed && s.exit_status == 0 && verdicts.eligible;
+    const bool good =
+        from_rx && verify_ && s.verification_clean && s.drain_completed && s.exit_status == 0 && verdicts.eligible;
     s.primary_label = good ? "goodput" : "wire rate";
     return s;
 }
@@ -1331,7 +1332,7 @@ summary runner::build_summary(const mdp::stats& st, std::vector<source_row>& row
 void runner::finish()
 {
     // Everything pending resolved or the drain timed out; keep answering a little.
-    auto linger_end = now_ns() + opt_.linger_ns;
+    const auto linger_end = now_ns() + opt_.linger_ns;
     while (now_ns() < linger_end && !failed_) {
         tick(now_ns(), false);
         std::this_thread::sleep_for(linger_step);
@@ -1409,7 +1410,7 @@ void runner::await_load_end()
     const int64_t listen_end = have_duration_ ? run_start_ns_ + duration_ns_ : 0;
     next_tick_ns_ = next_print_ns_ = next_sample_ns_ = run_start_ns_;
     while (!failed_ && !ctx_->failed()) {
-        int64_t now = now_ns();
+        const int64_t now = now_ns();
         tick(now, false);
         if (g_interrupted) {
             stop_gen_ = true;
@@ -1435,17 +1436,17 @@ void runner::await_load_end()
 void runner::drain()
 {
     // Drain: nothing pending, every announced stream complete.
-    int64_t drain_deadline = now_ns() + opt_.drain_timeout_ns;
+    const int64_t drain_deadline = now_ns() + opt_.drain_timeout_ns;
     drain_completed_ = false;
     while (!failed_ && !ctx_->failed()) {
-        int64_t now = now_ns();
+        const int64_t now = now_ns();
         tick(now, false);
         bool jobs_empty = false;
         {
             std::scoped_lock lock(jobs_m_);
             jobs_empty = jobs_.empty();
         }
-        bool streams_done = opt_.expect_sources == 0 || verifier_.complete(static_cast<uint64_t>(opt_.expect_sources));
+        const bool streams_done = opt_.expect_sources == 0 || verifier_.complete(static_cast<uint64_t>(opt_.expect_sources));
         if (pending() == 0 && jobs_empty && streams_done) {
             drain_completed_ = true;
             break;
@@ -1563,7 +1564,7 @@ int runner::run()
     tick(now_ns(), true);
 
     stop_library_and_threads();
-    mdp::stats st = ctx_->stats_snapshot();
+    const mdp::stats st = ctx_->stats_snapshot();
     bool written = true; // every file of the results the command line named
     if (csv_writer_) {
         csv_writer_->write(st);
@@ -1591,14 +1592,14 @@ int evaluate_file(const std::string& path)
         say(stderr, "mdp_peer: cannot read {}\n", path);
         return 2;
     }
-    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     run_evidence ev;
     std::string error;
     if (!read_evidence(text, ev, error)) {
         say(stderr, "mdp_peer: {}: {}\n", path, error);
         return 2;
     }
-    verdict_document d = evaluate(ev);
+    const verdict_document d = evaluate(ev);
     say(stdout, "{}\n", write_verdicts(d));
     return exit_status_of(d) != 0 || !d.eligible ? 1 : 0;
 }

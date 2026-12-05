@@ -55,7 +55,7 @@ std::string stats_to_json(const stats& s)
     // declaration order, so the document follows the header and the schema
     // generated from it.
     std::string out;
-    if (auto ec = glz::write_json(s, out)) {
+    if (const auto ec = glz::write_json(s, out)) {
         return "{}"; // cannot happen for these types
     }
     return out;
@@ -98,7 +98,7 @@ void stats_csv_writer::write(const stats& s)
     // Rows written within one millisecond keep their order: a row is never stamped with the time of the one before it.
     t_ms = std::max<int64_t>(t_ms, st_->last_t_ms + 1);
     st_->last_t_ms = t_ms;
-    std::string prefix = std::to_string(s.schema) + "," + std::to_string(t_ms);
+    const std::string prefix = std::to_string(s.schema) + "," + std::to_string(t_ms);
 
     std::string row = prefix + ",instance,,";
     csv_counters(row, &s.counters);

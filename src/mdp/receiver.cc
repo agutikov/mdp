@@ -88,7 +88,7 @@ std::optional<error> message_accepted(context::impl& inst, mdp_peer& peer, uint6
 // message the sender gave up, or a restarted peer whose clock stepped back and
 // whose new run therefore looks older (its confirmations are dropped, see
 // stale_incarnation).
-void note_stale(context::impl& inst, mdp_peer& peer)
+void note_stale(const context::impl& inst, mdp_peer& peer)
 {
     if (++peer.stale_seen < peer.stale_warn_at) {
         return;
@@ -119,7 +119,7 @@ void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::chrono::s
 // was evicted meanwhile.
 bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    auto now = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
     add(peer->ctrs.blocks_received);
     add(inst.ctrs.blocks_received);
     std::optional<error> failure;
@@ -129,12 +129,12 @@ bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer
     }
     using bv = receiver_window::block_verdict;
     const msg_id id = p.h.id;
-    auto v = peer->rwin.add_block(
+    const auto v = peer->rwin.add_block(
         { .id = id, .total = p.h.size, .block = p.h.block, .data = p.payload },
         now,
         [&](buffer& complete) { return inst.deliver(peer, id, std::move(complete)); },
         !inst.closing.load(std::memory_order_acquire));
-    auto count = [&](std::atomic<uint64_t> atomic_counters::* c) {
+    const auto count = [&](std::atomic<uint64_t> atomic_counters::* c) {
         add(peer->ctrs.*c);
         add(inst.ctrs.*c);
     };
@@ -185,7 +185,7 @@ bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer
 // with the peer's new record).
 bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    auto now = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
     std::unique_lock<std::mutex> lock(peer->mtx);
     if (peer->evicted) {
         return false;
@@ -304,7 +304,7 @@ bool observe_datagram(context::impl& inst,
 // A closing notice: the peer is stopping. The ids it names ended as refused (known not delivered).
 bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    auto now = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
     mdp_peer::observation o;
     if (!observe_datagram(inst, peer, p, p.closing_incarnation(), o, now)) {
         return false;
@@ -332,7 +332,7 @@ bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
 
 bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    auto now = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
     // Whose confirmation is it, and which run of ours does it answer? A greater incarnation is
     // a new run of the peer; entries and the watermark count only when it answers our run.
     mdp_peer::observation o;
@@ -352,14 +352,14 @@ bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
     // message we know nothing about (settled meanwhile, never sent) cannot be sized and
     // ends the walk, the entries after it are not read (the receiver sends the one-word
     // entries first, and repeats what is still wanted).
-    auto walked = p.for_each_entry([&](uint64_t id) { return peer->block_count(id); },
-                                   [&](const wire::entry_view& e) {
-                                       if (e.type == wire::entry_blocks) {
-                                           block_entries.push_back(e);
-                                       } else {
-                                           entries.push_back(e.word);
-                                       }
-                                   });
+    const auto walked = p.for_each_entry([&](uint64_t id) { return peer->block_count(id); },
+                                         [&](const wire::entry_view& e) {
+                                             if (e.type == wire::entry_blocks) {
+                                                 block_entries.push_back(e);
+                                             } else {
+                                                 entries.push_back(e.word);
+                                             }
+                                         });
     if (walked != wire::walk::complete) {
         add(peer->ctrs.confirmations_ignored);
         add(inst.ctrs.confirmations_ignored);
@@ -420,7 +420,7 @@ bool handle_for_peer(context::impl& inst, const std::shared_ptr<mdp_peer>& peer,
 
 void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
 {
-    wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32c, inst.cfg.block_size);
+    const wire::parsed p = wire::parse(datagram, truncated, inst.cfg.checksum == checksum_mode::crc32c, inst.cfg.block_size);
     count_rx(inst.ctrs, p.cls, p.why, datagram.size());
     SPDLOG_LOGGER_TRACE(
         inst.log, "[receiver] rx {} bytes class {} from {}", datagram.size(), std::to_underlying(p.cls), to_string(addr));
@@ -428,7 +428,7 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
         return;
     }
     for (;;) {
-        auto peer = peer_for(inst, addr, p, datagram.size());
+        const auto peer = peer_for(inst, addr, p, datagram.size());
         if (!peer || p.cls == wire::pkt_class::malformed || peer->blacklisted.load(std::memory_order_relaxed)) {
             return;
         }
@@ -444,7 +444,7 @@ namespace {
 void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
 {
     auto now = std::chrono::steady_clock::now();
-    auto v = inst.cfg.filter(filter_direction::rx, addr, datagram);
+    const auto v = inst.cfg.filter(filter_direction::rx, addr, datagram);
     if (v.drop) {
         add(inst.ctrs.filter_rx_dropped);
         return;
@@ -456,7 +456,7 @@ void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::b
         add(inst.ctrs.filter_corrupted);
     }
     auto& held = inst.rstate.held;
-    auto later = [&](std::chrono::microseconds d) {
+    const auto later = [&](std::chrono::microseconds d) {
         if (held.size() >= receiver_state::max_held) {
             add(inst.ctrs.filter_rx_dropped);
             return;
@@ -483,9 +483,9 @@ void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::b
 void release_held(context::impl& inst)
 {
     auto& held = inst.rstate.held;
-    auto now = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
     while (!held.empty() && held.begin()->first <= now) {
-        auto h = std::move(held.begin()->second);
+        const auto h = std::move(held.begin()->second);
         held.erase(held.begin());
         handle_datagram(inst, h.addr, h.datagram.cspan(), false);
     }
@@ -496,9 +496,9 @@ void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
     for (size_t i = 0; i < rcvd_count; i++) {
         struct mmsghdr* msg = &inst.rstate.messages[i];
 
-        endpoint addr = from_msghdr(&msg->msg_hdr);
-        auto datagram = inst.rstate.slot(i).first(msg->msg_len);
-        bool truncated = (static_cast<unsigned>(msg->msg_hdr.msg_flags) & static_cast<unsigned>(MSG_TRUNC)) != 0;
+        const endpoint addr = from_msghdr(&msg->msg_hdr);
+        const auto datagram = inst.rstate.slot(i).first(msg->msg_len);
+        const bool truncated = (static_cast<unsigned>(msg->msg_hdr.msg_flags) & static_cast<unsigned>(MSG_TRUNC)) != 0;
         if (inst.cfg.filter) {
             filter_rx(inst, addr, datagram, truncated);
         } else {
@@ -525,7 +525,7 @@ void receiver_thread_task(context::impl& inst)
         return;
     }
     if (r <= 0) {
-        int err = errno;
+        const int err = errno;
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
             return;
         }

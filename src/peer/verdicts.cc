@@ -220,7 +220,7 @@ verdict_result bounded_memory(const run_evidence& e)
 {
     const auto& s = e.series;
     std::vector<std::string> why;
-    auto limit = [&](const char* what, uint64_t value, uint64_t bound, const char* key) {
+    const auto limit = [&](const char* what, uint64_t value, uint64_t bound, const char* key) {
         if (value > bound) {
             why.emplace_back(std::string(what) + " " + num(value) + " above " + key + " " + num(bound));
         }
@@ -292,7 +292,7 @@ verdict_result eventual_completion(const run_evidence& e)
     if (e.expect_sources > 0 && !e.expected_sources_met) {
         why.emplace_back("fewer sources than expected announced their end");
     }
-    auto gauge = [&](const char* name, uint64_t v) {
+    const auto gauge = [&](const char* name, uint64_t v) {
         if (v) {
             why.emplace_back(std::string(name) + " " + num(v) + " at the end of the drain");
         }
@@ -442,7 +442,7 @@ bool read_evidence(const std::string& json, run_evidence& out, std::string& erro
 {
     verdict_document d;
     constexpr glz::opts lenient{ .error_on_unknown_keys = false };
-    if (auto ec = glz::read<lenient>(d, json)) {
+    if (const auto ec = glz::read<lenient>(d, json)) {
         error = glz::format_error(ec, json);
         return false;
     }

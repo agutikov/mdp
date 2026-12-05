@@ -102,7 +102,7 @@ struct confirmation_head
 void sstate_seal(context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
-    bool enabled = inst.cfg.checksum == checksum_mode::crc32c;
+    const bool enabled = inst.cfg.checksum == checksum_mode::crc32c;
     for (size_t i = 0; i < sstate.msg_count; i++) {
         wire::seal(sstate.header_of(i),
                    std::span<const std::byte>(static_cast<const std::byte*>(sstate.iovecs[i].payload_iovec.iov_base),
@@ -137,7 +137,7 @@ void sstate_prepare_confirmations(sender_state& sstate,
         if (words.empty()) {
             return; // an entry larger than a datagram cannot be sent (poll() does not produce one)
         }
-        auto size = static_cast<uint32_t>((words.size() + wire::confirmation_prefix_words) * sizeof(uint64_t));
+        const auto size = static_cast<uint32_t>((words.size() + wire::confirmation_prefix_words) * sizeof(uint64_t));
         std::byte* out = sstate_prepare_service_msg(
             sstate,
             peer.addr,
@@ -285,11 +285,11 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     inst.publish_events(peer, events, now);
     inst.note_anomalies(peer);
     const uint64_t p = sstate.payload_max_size;
-    for (auto& m : items) {
+    for (const auto& m : items) {
         std::byte* data = nullptr;
         if (m.multipart) {
             // One copy of the block's slice into the datagram.
-            uint64_t n = m.payload->size();
+            const uint64_t n = m.payload->size();
             const uint64_t len = blocks::block_length(n, p, m.block);
             data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block);
             if (data != nullptr) {
@@ -310,8 +310,8 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
 // Copies datagram `i` of the prepared slots (header and payload) into `out`.
 std::span<const std::byte> slot_datagram(sender_state& sstate, size_t i, std::span<std::byte> out)
 {
-    auto h = sstate.header_of(i);
-    size_t payload = sstate.iovecs[i].payload_iovec.iov_len;
+    const auto h = sstate.header_of(i);
+    const size_t payload = sstate.iovecs[i].payload_iovec.iov_len;
     std::ranges::copy(h, out.begin());
     std::memcpy(out.data() + h.size(), sstate.iovecs[i].payload_iovec.iov_base, payload);
     return out.first(h.size() + payload);
@@ -353,9 +353,9 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
         count_decided(inst.ctrs, sstate.tags[i], wire::header_size + sstate.iovecs[i].payload_iovec.iov_len);
         count_decided(sstate.tags[i].peer->ctrs, sstate.tags[i], wire::header_size + sstate.iovecs[i].payload_iovec.iov_len);
         if (inst.cfg.filter) {
-            auto datagram = slot_datagram(sstate, i, sstate.scratch.span());
+            const auto datagram = slot_datagram(sstate, i, sstate.scratch.span());
             const tx_tag& tag = sstate.tags[i];
-            auto v = inst.cfg.filter(filter_direction::tx, tag.peer->addr, datagram);
+            const auto v = inst.cfg.filter(filter_direction::tx, tag.peer->addr, datagram);
             if (v.drop) {
                 add(inst.ctrs.filter_tx_dropped);
                 add(tag.peer->ctrs.filter_tx_dropped);
@@ -395,9 +395,9 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
     while (!sstate.held.empty() && sstate.held.begin()->first <= now && used < sender_state::datagram_slots) {
         sstate.released.push_back(std::move(sstate.held.begin()->second));
         sstate.held.erase(sstate.held.begin());
-        auto& h = sstate.released.back();
-        auto header = sstate.header_of(used);
-        size_t payload = h.datagram.size() - wire::header_size;
+        const auto& h = sstate.released.back();
+        const auto header = sstate.header_of(used);
+        const size_t payload = h.datagram.size() - wire::header_size;
         std::ranges::copy(h.datagram.cspan().first(header.size()), header.begin());
         std::ranges::copy(h.datagram.cspan().subspan(header.size(), payload), sstate.payload_area(used).begin());
         sstate.iovecs[used].payload_iovec.iov_len = payload;
@@ -528,7 +528,7 @@ void sender_evict_idle_peers(context::impl& inst, std::chrono::steady_clock::tim
         return;
     }
     sstate.next_eviction_check = now + sender_state::eviction_period;
-    for (auto& peer : inst.peers.get_all_peers()) {
+    for (const auto& peer : inst.peers.get_all_peers()) {
         if (!peer->evict_if_idle(now, inst.cfg.peer_heartbeat_timeout)) {
             continue;
         }
@@ -546,10 +546,10 @@ void sender_thread_task(context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
     sstate.msg_count = 0;
-    auto now = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
     sender_evict_idle_peers(inst, now);
 
-    auto peers = inst.peers.get_all_peers();
+    const auto peers = inst.peers.get_all_peers();
     for (const auto& peer : peers) {
         // cppcheck-suppress useStlAlgorithm ; the loop reads as the check it is
         if (peer->id_exhausted.load(std::memory_order_relaxed)) {
@@ -561,14 +561,14 @@ void sender_thread_task(context::impl& inst)
     }
 
     // First - confirmations
-    for (auto& peer : peers) {
+    for (const auto& peer : peers) {
         if (!peer->blacklisted.load(std::memory_order_relaxed)) {
             sender_prepare_service_messages(inst, *peer, now);
         }
     }
 
     // Next - the messages queued by send() and retransmissions
-    for (auto& peer : peers) {
+    for (const auto& peer : peers) {
         if (!peer->blacklisted.load(std::memory_order_relaxed) && !peer->mtu_refused.load(std::memory_order_relaxed)) {
             sender_prepare_data_messages(inst, *peer, now);
         }

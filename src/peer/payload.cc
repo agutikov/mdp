@@ -135,8 +135,8 @@ uint32_t crc32(uint32_t crc, std::span<const std::byte> data)
     const std::byte* p = data.data();
     size_t n = data.size();
     while (n >= 8) {
-        uint32_t lo = get32(p) ^ c;
-        uint32_t hi = get32(p + 4);
+        const uint32_t lo = get32(p) ^ c;
+        const uint32_t hi = get32(p + 4);
         c = t[7][lo & 0xFFU] ^ t[6][(lo >> 8U) & 0xFFU] ^ t[5][(lo >> 16U) & 0xFFU] ^ t[4][lo >> 24U] ^ t[3][hi & 0xFFU] ^
             t[2][(hi >> 8U) & 0xFFU] ^ t[1][(hi >> 16U) & 0xFFU] ^ t[0][hi >> 24U];
         p += 8;

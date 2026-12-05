@@ -39,7 +39,7 @@ constexpr uint64_t block_offset(uint64_t b, uint64_t p)
 // payload of that block's datagram.
 constexpr uint64_t block_length(uint64_t n, uint64_t p, uint64_t b)
 {
-    uint64_t off = b * p;
+    const uint64_t off = b * p;
     return off >= n ? 0 : std::min(p, n - off);
 }
 

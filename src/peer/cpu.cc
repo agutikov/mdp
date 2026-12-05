@@ -28,7 +28,7 @@ void pin_this_thread(const std::vector<int>& cpus)
 {
     cpu_set_t set;
     CPU_ZERO(&set);
-    for (int c : cpus) {
+    for (const int c : cpus) {
         if (c < 0 || c >= CPU_SETSIZE) {
             throw std::system_error(EINVAL, std::generic_category(), "cpu " + std::to_string(c));
         }
@@ -52,7 +52,7 @@ process_cpu process_cpu_now()
 {
     rusage ru{};
     getrusage(RUSAGE_SELF, &ru);
-    auto ns = [](const timeval& t) {
+    const auto ns = [](const timeval& t) {
         return (static_cast<uint64_t>(t.tv_sec) * ns_per_s) + (static_cast<uint64_t>(t.tv_usec) * ns_per_us);
     };
     return { .user_ns = ns(ru.ru_utime), .system_ns = ns(ru.ru_stime) };
@@ -76,12 +76,12 @@ thread_cpu thread_cpu_now()
         if (!std::getline(f, line)) {
             continue;
         }
-        auto open = line.find('(');
-        auto close = line.rfind(')');
+        const auto open = line.find('(');
+        const auto close = line.rfind(')');
         if (open == std::string::npos || close == std::string::npos) {
             continue;
         }
-        std::string comm = line.substr(open + 1, close - open - 1);
+        const std::string comm = line.substr(open + 1, close - open - 1);
         std::istringstream rest(line.substr(close + 2));
         std::string tok;
         uint64_t utime = 0;
@@ -94,7 +94,7 @@ thread_cpu thread_cpu_now()
                 break;
             }
         }
-        double s = static_cast<double>(utime + stime) / tick;
+        const double s = static_cast<double>(utime + stime) / tick;
         if (comm == "mdp-recv") {
             out.recv_s += s;
         } else if (comm == "mdp-send") {

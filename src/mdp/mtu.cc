@@ -59,7 +59,7 @@ std::optional<size_t> system_interface_mtu(const endpoint& address)
     if (name.empty() || name.size() >= IFNAMSIZ) {
         return std::nullopt;
     }
-    fd_guard s(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
+    const fd_guard s(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
     if (s.fd < 0) {
         return std::nullopt;
     }
@@ -78,7 +78,7 @@ std::optional<size_t> system_route_mtu(const endpoint& remote)
     if (!remote.address().is_v4()) {
         return std::nullopt;
     }
-    fd_guard s(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
+    const fd_guard s(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
     if (s.fd < 0) {
         return std::nullopt;
     }

@@ -25,7 +25,7 @@ namespace mdp {
 // The incarnation of a run that starts now: the time and the process id.
 inline uint64_t mint_incarnation()
 {
-    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
     return wire::make_incarnation(static_cast<uint64_t>(ms.count()), static_cast<uint64_t>(::getpid()));
 }
 

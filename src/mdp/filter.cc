@@ -113,8 +113,8 @@ script_verdict run_script(auto& d, std::span<const std::byte> datagram)
 filter_verdict draw_faults(auto& d, const loss_filter_config& cfg, std::span<const std::byte> datagram, const script_verdict& s)
 {
     filter_verdict v;
-    auto chance = [&](double p) { return std::uniform_real_distribution<double>(0, 1)(d.rng) < p; };
-    auto micros = [&](int64_t max) {
+    const auto chance = [&](double p) { return std::uniform_real_distribution<double>(0, 1)(d.rng) < p; };
+    const auto micros = [&](int64_t max) {
         return std::chrono::microseconds(max <= 0 ? 0 : std::uniform_int_distribution<int64_t>(0, max)(d.rng));
     };
     if (chance(d.drop)) {
@@ -125,7 +125,7 @@ filter_verdict draw_faults(auto& d, const loss_filter_config& cfg, std::span<con
     if (d.corrupt > 0 && datagram.size() > datagram_header_size && datagram.size() >= cfg.corrupt_min_size &&
         chance(d.corrupt)) {
         d.corrupted++;
-        size_t payload_bits = (datagram.size() - datagram_header_size) * wire::bits_per_byte;
+        const size_t payload_bits = (datagram.size() - datagram_header_size) * wire::bits_per_byte;
         v.corrupt_bit = static_cast<int64_t>((datagram_header_size * wire::bits_per_byte) +
                                              std::uniform_int_distribution<size_t>(0, payload_bits - 1)(d.rng));
     }
@@ -152,8 +152,7 @@ filter_verdict draw_faults(auto& d, const loss_filter_config& cfg, std::span<con
 
 packet_filter loss_filter::hook() const
 {
-    auto st = st_;
-    return [st](filter_direction dir, const endpoint&, std::span<const std::byte> datagram) {
+    return [st = st_](filter_direction dir, const endpoint&, std::span<const std::byte> datagram) {
         auto& d = dir == filter_direction::tx ? st->tx : st->rx;
         std::scoped_lock lock(d.m);
         d.seen++;

@@ -9,7 +9,7 @@ int main(int argc, char* argv[])
 {
     try {
         bool help = false;
-        peer::options opt = peer::parse_options(argc, argv, help);
+        const peer::options opt = peer::parse_options(argc, argv, help);
         if (help) {
             peer::say(stdout, "{}", peer::usage());
             return 0;

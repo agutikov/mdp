@@ -26,7 +26,7 @@ bool trace_compiled()
 
 spdlog::level::level_enum parse_log_level(const std::string& name)
 {
-    auto level = spdlog::level::from_str(name);
+    const auto level = spdlog::level::from_str(name);
     // from_str() answers "off" for a name it does not know.
     if (level == spdlog::level::off && name != "off") {
         throw std::invalid_argument("unknown log level '" + name + "' (off|critical|error|warn|info|debug|trace)");
@@ -50,7 +50,7 @@ uint64_t parse_number(const std::string& key, const std::string& text, size_t& u
     }
     errno = 0;
     char* end = nullptr;
-    unsigned long long v = std::strtoull(text.c_str(), &end, 10); // NOLINT(cppcoreguidelines-avoid-magic-numbers): radix
+    const unsigned long long v = std::strtoull(text.c_str(), &end, 10); // NOLINT(cppcoreguidelines-avoid-magic-numbers): radix
     if (errno == ERANGE) {
         bad(key, text, "out of range");
     }
@@ -61,7 +61,7 @@ uint64_t parse_number(const std::string& key, const std::string& text, size_t& u
 uint64_t parse_count(const std::string& key, const std::string& text)
 {
     size_t used = 0;
-    uint64_t v = parse_number(key, text, used);
+    const uint64_t v = parse_number(key, text, used);
     if (used != text.size()) {
         bad(key, text, "expected a non-negative integer");
     }
@@ -71,8 +71,8 @@ uint64_t parse_count(const std::string& key, const std::string& text)
 size_t parse_size(const std::string& key, const std::string& text)
 {
     size_t used = 0;
-    uint64_t v = parse_number(key, text, used);
-    std::string suffix = text.substr(used);
+    const uint64_t v = parse_number(key, text, used);
+    const std::string suffix = text.substr(used);
     uint64_t mult = 1;
     // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the powers of 1024 that the suffixes stand for
     if (suffix == "K") {
@@ -94,8 +94,8 @@ size_t parse_size(const std::string& key, const std::string& text)
 std::chrono::milliseconds parse_duration(const std::string& key, const std::string& text)
 {
     size_t used = 0;
-    uint64_t v = parse_number(key, text, used);
-    std::string unit = text.substr(used);
+    const uint64_t v = parse_number(key, text, used);
+    const std::string unit = text.substr(used);
     uint64_t mult = 0;
     if (unit == "ms") {
         mult = 1;
@@ -112,7 +112,7 @@ std::chrono::milliseconds parse_duration(const std::string& key, const std::stri
 
 std::string format_duration(std::chrono::milliseconds d)
 {
-    int64_t ms = d.count();
+    const int64_t ms = d.count();
     if (ms % ms_per_s == 0) {
         return std::to_string(ms / ms_per_s) + "s";
     }
@@ -121,16 +121,16 @@ std::string format_duration(std::chrono::milliseconds d)
 
 endpoint parse_endpoint(const std::string& key, const std::string& text)
 {
-    size_t colon = text.rfind(':');
+    const size_t colon = text.rfind(':');
     if (colon == std::string::npos) {
         bad(key, text, "expected ip:port");
     }
     std::error_code ec;
-    auto addr = asio::ip::make_address_v4(text.substr(0, colon), ec);
+    const auto addr = asio::ip::make_address_v4(text.substr(0, colon), ec);
     if (ec) {
         bad(key, text, "expected an IPv4 address before the port");
     }
-    uint64_t port = parse_count(key, text.substr(colon + 1));
+    const uint64_t port = parse_count(key, text.substr(colon + 1));
     if (port > std::numeric_limits<uint16_t>::max()) {
         bad(key, text, "port out of range");
     }
@@ -142,7 +142,7 @@ int parse_cpu(const std::string& key, const std::string& text)
     if (text == "any") {
         return -1;
     }
-    uint64_t n = parse_count(key, text);
+    const uint64_t n = parse_count(key, text);
     if (n > std::numeric_limits<uint16_t>::max()) {
         bad(key, text, "expected a CPU number or 'any'");
     }
@@ -345,7 +345,7 @@ config config::from_string(const std::string& text)
                 }
                 continue;
             }
-            size_t eq = item.find('=');
+            const size_t eq = item.find('=');
             if (eq == std::string::npos) {
                 throw std::invalid_argument("config: expected key=value, got '" + item + "'");
             }

@@ -39,7 +39,7 @@ bool mark_seen(stream_state& s, uint64_t seq)
 
 verdict verifier::check(source_ref from, std::span<const std::byte> in, payload::header& h)
 {
-    auto problem = payload::check(in, verify_, h);
+    const auto problem = payload::check(in, verify_, h);
     std::scoped_lock lock(m_);
     t_.messages++;
     if (problem != payload::problem::none) {
@@ -69,7 +69,7 @@ verdict verifier::check(source_ref from, std::span<const std::byte> in, payload:
         t_.mismatch_other++;
         return verdict::mismatch;
     }
-    stream_key key{ .src = h.src, .cls = h.k == payload::kind::response ? 1 : 0 };
+    const stream_key key{ .src = h.src, .cls = h.k == payload::kind::response ? 1 : 0 };
     stream_state& s = streams_[key];
     if (h.k == payload::kind::eos) {
         if (s.eos) {
@@ -98,7 +98,7 @@ verdict verifier::check(source_ref from, std::span<const std::byte> in, payload:
     s.max_seen = std::max(s.max_seen, h.seq);
     s.received++;
     s.bytes += in.size();
-    uint64_t d = hash(h.src, key.cls, h.seq, h.size);
+    const uint64_t d = hash(h.src, key.cls, h.seq, h.size);
     s.digest += d;
     t_.digest += d;
     t_.ok++;

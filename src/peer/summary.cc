@@ -40,7 +40,7 @@ std::string csv_cell(const std::string& s)
         return s;
     }
     std::string out = "\"";
-    for (char c : s) {
+    for (const char c : s) {
         out += c;
         if (c == '"') {
             out += '"';

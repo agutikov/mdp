@@ -98,7 +98,7 @@ void sender_window::erase_deadlines(msg_id id, entry& e)
 
 void sender_window::abandon(msg_id id, time_point now, actions& a)
 {
-    auto it = pending_.find(id);
+    const auto it = pending_.find(id);
     erase_deadlines(id, it->second);
     a.events.push_back(ended(event_kind::timeout, id, it->second));
     if (obs_ != nullptr) {
@@ -130,7 +130,7 @@ sender_window::actions sender_window::abandon_all(time_point now, event_kind pen
 
 bool sender_window::block_wanted(msg_id id, uint32_t block) const
 {
-    auto it = pending_.find(id);
+    const auto it = pending_.find(id);
     if (it == pending_.end() || !it->second.blocks) {
         return false;
     }
@@ -151,14 +151,14 @@ size_t sender_window::blocks_unsent() const
 
 uint32_t sender_window::block_count(msg_id id) const
 {
-    auto it = pending_.find(id);
+    const auto it = pending_.find(id);
     return it == pending_.end() || !it->second.blocks ? 0 : it->second.blocks->count;
 }
 
 sender_window::actions sender_window::on_block_entry(msg_id id, std::span<const std::byte> bits, time_point now)
 {
     actions a;
-    auto it = pending_.find(id);
+    const auto it = pending_.find(id);
     if (it == pending_.end() || !it->second.blocks) {
         a.ignored_entries++;
         return a;
@@ -214,13 +214,13 @@ sender_window::actions sender_window::take(time_point now, size_t max)
         budget--;
     }
     while (budget > 0 && !emit_queue_.empty()) {
-        auto it = pending_.find(emit_queue_.front());
+        const auto it = pending_.find(emit_queue_.front());
         if (it == pending_.end() || it->second.blocks->next_new >= it->second.blocks->count) {
             emit_queue_.pop_front();
             continue;
         }
         block_state& m = *it->second.blocks;
-        uint32_t b = m.next_new++;
+        const uint32_t b = m.next_new++;
         m.deadline[b] = now + params_.retransmission_timeout;
         block_deadlines_.insert({ m.deadline[b], it->first, b });
         a.retransmit.push_back({ .id = it->first, .payload = it->second.payload, .attempt = 0, .block = b, .multipart = true });
@@ -231,7 +231,7 @@ sender_window::actions sender_window::take(time_point now, size_t max)
 
 void sender_window::settle(msg_id id, time_point now, actions& a)
 {
-    auto it = pending_.find(id);
+    const auto it = pending_.find(id);
     erase_deadlines(id, it->second);
     a.events.push_back(ended(event_kind::received, id, it->second));
     if (obs_ != nullptr) {
@@ -246,9 +246,9 @@ void sender_window::settle(msg_id id, time_point now, actions& a)
 sender_window::actions sender_window::on_entries(std::span<const uint64_t> entries, time_point now)
 {
     actions a;
-    for (uint64_t word : entries) {
-        msg_id id = wire::entry_id(word);
-        uint8_t type = wire::entry_type(word);
+    for (const uint64_t word : entries) {
+        const msg_id id = wire::entry_id(word);
+        const uint8_t type = wire::entry_type(word);
         if (type == wire::entry_received) {
             if (pending_.contains(id)) {
                 settle(id, now, a);
@@ -259,7 +259,7 @@ sender_window::actions sender_window::on_entries(std::span<const uint64_t> entri
             if (pending_.contains(id)) {
                 settle(id, now, a); // the received entry was lost
             }
-            auto it = awaiting_.find(id);
+            const auto it = awaiting_.find(id);
             if (it != awaiting_.end()) {
                 awaiting_by_deadline_.erase({ it->second, id });
                 awaiting_.erase(it);
@@ -277,8 +277,8 @@ sender_window::actions sender_window::on_entries(std::span<const uint64_t> entri
 sender_window::actions sender_window::refuse(std::span<const uint64_t> ids, time_point now)
 {
     actions a;
-    for (uint64_t id : ids) {
-        auto it = pending_.find(id);
+    for (const uint64_t id : ids) {
+        const auto it = pending_.find(id);
         if (it == pending_.end()) {
             a.ignored_entries++;
             continue;
@@ -297,9 +297,9 @@ sender_window::actions sender_window::poll(time_point now)
 {
     actions a;
     while (!by_deadline_.empty() && by_deadline_.begin()->first <= now) {
-        msg_id id = by_deadline_.begin()->second;
+        const msg_id id = by_deadline_.begin()->second;
         by_deadline_.erase(by_deadline_.begin());
-        auto it = pending_.find(id);
+        const auto it = pending_.find(id);
         entry& e = it->second;
         if (e.attempts >= params_.max_retries) {
             abandon(id, now, a);
@@ -315,7 +315,7 @@ sender_window::actions sender_window::poll(time_point now)
         a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = e.attempts });
     }
     while (!awaiting_by_deadline_.empty() && awaiting_by_deadline_.begin()->first <= now) {
-        msg_id id = awaiting_by_deadline_.begin()->second;
+        const msg_id id = awaiting_by_deadline_.begin()->second;
         awaiting_by_deadline_.erase(awaiting_by_deadline_.begin());
         awaiting_.erase(id);
         a.events.push_back({ .kind = event_kind::delivery_timeout, .id = id });
@@ -325,7 +325,7 @@ sender_window::actions sender_window::poll(time_point now)
 
 uint64_t sender_window::watermark()
 {
-    uint64_t w = pending_.empty() ? last_sent_ : pending_.begin()->first - 1;
+    const uint64_t w = pending_.empty() ? last_sent_ : pending_.begin()->first - 1;
     if (w < watermark_) {
         anomalies_++;
         return watermark_;

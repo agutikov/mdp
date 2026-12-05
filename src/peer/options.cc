@@ -60,7 +60,7 @@ double leading_number(const std::string& text, size_t& used, const std::string& 
         fail("expected a number in " + what + " '" + text + "'");
     }
     char* end = nullptr;
-    double v = std::strtod(text.c_str(), &end);
+    const double v = std::strtod(text.c_str(), &end);
     used = static_cast<size_t>(end - text.c_str());
     if (!(v >= 0) || !std::isfinite(v)) {
         fail("bad number in " + what + " '" + text + "'");
@@ -72,7 +72,7 @@ int64_t parse_int(const std::string& text, const std::string& what)
 {
     char* end = nullptr;
     errno = 0;
-    long long v = std::strtoll(text.c_str(), &end, 10); // NOLINT(cppcoreguidelines-avoid-magic-numbers): radix
+    const long long v = std::strtoll(text.c_str(), &end, 10); // NOLINT(cppcoreguidelines-avoid-magic-numbers): radix
     if (text.empty() || *end != 0 || errno != 0) {
         fail("expected an integer for " + what + ", got '" + text + "'");
     }
@@ -82,7 +82,7 @@ int64_t parse_int(const std::string& text, const std::string& what)
 double parse_double(const std::string& text, const std::string& what)
 {
     char* end = nullptr;
-    double v = std::strtod(text.c_str(), &end);
+    const double v = std::strtod(text.c_str(), &end);
     if (text.empty() || *end != 0 || !(v >= 0)) {
         fail("expected a non-negative number for " + what + ", got '" + text + "'");
     }
@@ -99,14 +99,14 @@ uint64_t parse_bytes(const std::string& text)
     // CLI11's size syntax: a whole number with an optional B, K/KiB, M/MiB, G/GiB ... suffix (1024-based).
     std::string v = text;
     try {
-        std::string err = CLI::AsSizeValue(false)(v);
+        const std::string err = CLI::AsSizeValue(false)(v);
         if (!err.empty()) {
             fail(err);
         }
     } catch (const CLI::Error& e) {
         fail("bad size '" + text + "': " + e.what());
     }
-    double bytes = std::strtod(v.c_str(), nullptr);
+    const double bytes = std::strtod(v.c_str(), nullptr);
     if (bytes < 1 || bytes > std::numeric_limits<uint32_t>::max()) {
         fail("size '" + text + "' out of range (1 B .. 4 GiB - 1)");
     }
@@ -116,8 +116,8 @@ uint64_t parse_bytes(const std::string& text)
 int64_t parse_duration_ns(const std::string& text)
 {
     size_t used = 0;
-    double v = leading_number(text, used, "duration");
-    std::string suffix = lower(text.substr(used));
+    const double v = leading_number(text, used, "duration");
+    const std::string suffix = lower(text.substr(used));
     double ns = 0;
     if (suffix.empty() || suffix == "s") {
         ns = ns_per_s_d;
@@ -155,7 +155,7 @@ mdp::fault_rule parse_fault_rule(const std::string& text)
         r.delay = std::chrono::microseconds(parse_duration_ns(rest.substr(plus + 1)) / ns_per_us);
         rest.resize(plus);
     }
-    auto number = [&](const std::string& s, const char* what) {
+    const auto number = [&](const std::string& s, const char* what) {
         if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos || s.size() > most_digits) {
             fail("fault rule '" + text + "': " + what + " must be a whole number");
         }
@@ -194,9 +194,9 @@ size_spec size_spec::parse(const std::string& text)
             parts.push_back(item);
         }
     }
-    bool weighted = text.contains(':');
+    const bool weighted = text.contains(':');
     if (!weighted && parts.size() == 1 && parts[0].contains('-')) {
-        auto dash = parts[0].find('-');
+        const auto dash = parts[0].find('-');
         s.range_ = true;
         s.lo_ = parse_bytes(parts[0].substr(0, dash));
         s.hi_ = parse_bytes(parts[0].substr(dash + 1));
@@ -207,7 +207,7 @@ size_spec size_spec::parse(const std::string& text)
     }
     for (const auto& p : parts) {
         size_item it;
-        auto colon = p.find(':');
+        const auto colon = p.find(':');
         if (weighted && colon == std::string::npos) {
             fail("--size '" + text + "': every entry of a weighted mix needs :weight");
         }
@@ -277,7 +277,7 @@ rate_spec rate_spec::parse(const std::string& text)
 {
     rate_spec r;
     r.text = text;
-    std::string t = lower(text);
+    const std::string t = lower(text);
     if (t == "max" || t.empty()) {
         r.kind = rate_kind::max;
         return r;
@@ -333,7 +333,7 @@ destination parse_destination(const std::string& text)
 {
     destination d;
     std::string addr = text;
-    auto at = text.find('@');
+    const auto at = text.find('@');
     if (at != std::string::npos) {
         addr = text.substr(0, at);
         d.weight = parse_double(text.substr(at + 1), "destination weight");
@@ -341,7 +341,7 @@ destination parse_destination(const std::string& text)
             fail("--dest '" + text + "': the weight must be positive");
         }
     }
-    auto colon = addr.rfind(':');
+    const auto colon = addr.rfind(':');
     if (colon == std::string::npos) {
         // PORT alone: this host
         if (addr.empty() || addr.find_first_not_of("0123456789") != std::string::npos) {
@@ -362,12 +362,12 @@ destination parse_destination(const std::string& text)
 // HOST:PORT, :PORT, HOST (port chosen by the search) or nothing.
 void parse_listen(const std::string& text, options& o)
 {
-    auto colon = text.rfind(':');
-    std::string host = colon == std::string::npos ? text : text.substr(0, colon);
+    const auto colon = text.rfind(':');
+    const std::string host = colon == std::string::npos ? text : text.substr(0, colon);
     o.listen_host = host.empty() ? "0.0.0.0" : host;
     o.listen_port.reset();
     if (colon != std::string::npos) {
-        std::string port = text.substr(colon + 1);
+        const std::string port = text.substr(colon + 1);
         if (port.empty()) {
             fail("--listen '" + text + "': expected HOST:PORT, :PORT or HOST");
         }
@@ -385,12 +385,12 @@ std::vector<int> parse_cpu_list(const std::string& text)
     std::istringstream in(text);
     std::string item;
     while (std::getline(in, item, ',')) {
-        auto dash = item.find('-');
+        const auto dash = item.find('-');
         if (dash == std::string::npos) {
             cpus.push_back(static_cast<int>(parse_int(item, "a CPU number")));
         } else {
-            int64_t a = parse_int(item.substr(0, dash), "a CPU number");
-            int64_t b = parse_int(item.substr(dash + 1), "a CPU number");
+            const int64_t a = parse_int(item.substr(0, dash), "a CPU number");
+            const int64_t b = parse_int(item.substr(dash + 1), "a CPU number");
             for (int64_t c = a; c <= b; c++) {
                 cpus.push_back(static_cast<int>(c));
             }
@@ -399,7 +399,7 @@ std::vector<int> parse_cpu_list(const std::string& text)
     if (cpus.empty()) {
         fail("empty CPU list");
     }
-    for (int c : cpus) {
+    for (const int c : cpus) {
         if (c < 0) {
             fail("CPU numbers are not negative");
         }
@@ -461,9 +461,9 @@ std::unique_ptr<CLI::App> make_app(options& o, raw_args& r)
     app->option_defaults()->multi_option_policy(CLI::MultiOptionPolicy::TakeLast); // a repeated flag: the last wins
     app->footer(
         "Sizes: N, N KiB/MiB/GiB (also K, M, G); times: 500ms, 10s, 2m; rates: Nmsg/s, Nbps (k, M, G decimal), N%, max.");
-    auto bytes = bytes_validator();
-    auto duration = duration_validator();
-    auto prob = CLI::Range(0.0, 1.0);
+    const auto bytes = bytes_validator();
+    const auto duration = duration_validator();
+    const auto prob = CLI::Range(0.0, 1.0);
 
     const char* identity = "Identity";
     app->add_option("--listen",

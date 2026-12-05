@@ -77,7 +77,7 @@ void require_v4(const endpoint& address, const char* call)
 
 // Queues one message; `copy` is made on first use, so that a message for several
 // peers is copied once.
-sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte> payload, payload_ptr& copy)
+sent_message queue_one(const context::impl& in, peer_id id, std::span<const std::byte> payload, payload_ptr& copy)
 {
     sent_message r;
     r.peer = id;
@@ -93,7 +93,7 @@ sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte>
         r.status = send_status::message_too_large;
         return r;
     }
-    auto peer = in.peers.get_peer_by_id(id);
+    const auto peer = in.peers.get_peer_by_id(id);
     if (!peer) {
         r.status = send_status::unknown_peer;
         return r;
@@ -147,7 +147,7 @@ peer_table::lookup change_peer(context::impl& in, const endpoint& address, F cha
     }
 }
 
-peer_info info_of(const context::impl& in, mdp_peer& p)
+peer_info info_of(const context::impl& in, const mdp_peer& p)
 {
     peer_info i;
     i.id = p.id;
@@ -155,7 +155,7 @@ peer_info info_of(const context::impl& in, mdp_peer& p)
     i.connected = p.pinned.load(std::memory_order_relaxed);
     i.blacklisted = p.blacklisted.load(std::memory_order_relaxed);
     i.mtu_refused = p.mtu_refused.load(std::memory_order_relaxed);
-    int64_t last = p.last_rx_ns.load(std::memory_order_relaxed);
+    const int64_t last = p.last_rx_ns.load(std::memory_order_relaxed);
     if (last != 0) {
         const std::chrono::nanoseconds age{ to_ns(std::chrono::steady_clock::now()) - last };
         i.active = age <= in.cfg.peer_heartbeat_timeout;
@@ -173,7 +173,7 @@ peer_id context::connect(const endpoint& address)
     const auto mtu = impl_->lookup_mtu(address);
     if (mtu && !datagram_fits_mtu(*mtu, impl_->cfg.block_size)) {
         const size_t datagram = max_datagram_on_wire(impl_->cfg.block_size);
-        auto peer = impl_->peers.get_peer_by_addr(address);
+        const auto peer = impl_->peers.get_peer_by_addr(address);
         if (!peer) {
             // Refused before a record exists: counted for the instance only.
             add(impl_->ctrs.peers_refused_mtu);
@@ -229,7 +229,7 @@ void context::blacklist(const endpoint& address, bool blocked)
 
 bool context::reset_peer(const endpoint& address)
 {
-    auto peer = impl_->peers.get_peer_by_addr(address);
+    const auto peer = impl_->peers.get_peer_by_addr(address);
     if (!peer) {
         return false;
     }
@@ -247,8 +247,8 @@ bool context::reset_peer(const endpoint& address)
 std::vector<peer_info> context::peers(peer_selection which) const
 {
     std::vector<peer_info> r;
-    for (auto& p : impl_->peers.get_all_peers()) {
-        peer_info i = info_of(*impl_, *p);
+    for (const auto& p : impl_->peers.get_all_peers()) {
+        const peer_info i = info_of(*impl_, *p);
         if (which == peer_selection::all || (which == peer_selection::connected && i.connected) ||
             (which == peer_selection::active && i.active)) {
             r.push_back(i);
@@ -259,7 +259,7 @@ std::vector<peer_info> context::peers(peer_selection which) const
 
 std::optional<peer_info> context::peer(peer_id id) const
 {
-    auto p = impl_->peers.get_peer_by_id(id);
+    const auto p = impl_->peers.get_peer_by_id(id);
     if (!p) {
         return std::nullopt;
     }
@@ -326,7 +326,7 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
     }
     // The application has the messages: the senders are told (outside rx_mutex,
     // see the lock order in peer.h).
-    auto now = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
     for (auto& [peer, id, generation, entered, size] : taken) {
         if (impl_->latency) {
             const auto wait = now - entered;
@@ -370,7 +370,7 @@ size_t context::poll_events(std::vector<event>& out, size_t max, std::chrono::mi
 
 message_status context::message_state(peer_id peer, msg_id id) const
 {
-    auto p = impl_->peers.get_peer_by_id(peer);
+    const auto p = impl_->peers.get_peer_by_id(peer);
     return p ? p->state_of(id) : message_status::unknown;
 }
 
@@ -386,7 +386,7 @@ std::vector<message_status> context::message_states(peer_id peer, std::span<cons
 
 std::vector<message_info> context::message_states(peer_id peer) const
 {
-    auto p = impl_->peers.get_peer_by_id(peer);
+    const auto p = impl_->peers.get_peer_by_id(peer);
     return p ? p->states() : std::vector<message_info>{};
 }
 

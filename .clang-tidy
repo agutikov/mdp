@@ -48,6 +48,8 @@ Checks:
   - '-cppcoreguidelines-non-private-member-variables-in-classes'  # misc-non-private-member-variables-in-classes
 
 CheckOptions:
+  # Con.1: a lock guard is held for its scope and has nothing anyone changes: const on it says nothing.
+  misc-const-correctness.AllowedTypes: 'std::scoped_lock;std::unique_lock'
   # X is the argument of the field tables (the X macros of stats.h, summary.h, verdicts.h): defined, expanded by one
   # table and #undef'd in place.
   cppcoreguidelines-macro-usage.AllowedRegexp: '^X$'

@@ -63,7 +63,7 @@ void receiver_window::rearm(msg_id id, time_point now)
 
 void receiver_window::drop(std::map<msg_id, reassembly>::iterator it)
 {
-    reassembly& r = it->second;
+    const reassembly& r = it->second;
     expiry_.erase({ r.last_progress + params_.reassembly_timeout, it->first });
     if (r.dirty) {
         report_due_.erase({ r.report_due, it->first });
@@ -147,8 +147,8 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b,
             b.data.size() != blocks::block_length(b.total, p, b.block)) {
             return block_verdict::mismatch;
         }
-        uint64_t count = blocks::block_count(b.total, p);
-        size_t cost = b.total + wire::window_bytes(count);
+        const uint64_t count = blocks::block_count(b.total, p);
+        const size_t cost = b.total + wire::window_bytes(count);
         if (!budget_->reserve(cost)) {
             return block_verdict::limit;
         }
@@ -223,12 +223,12 @@ void receiver_window::on_watermark(uint64_t w)
         drop(rasm_.begin());
     }
     while (!refused_.empty() && refused_.begin()->first <= w) {
-        auto it = refused_.begin();
+        const auto it = refused_.begin();
         refused_by_due_.erase({ it->second.due, it->first });
         refused_.erase(it);
     }
     while (!confirmed_.empty() && confirmed_.begin()->first <= w) {
-        auto it = confirmed_.begin();
+        const auto it = confirmed_.begin();
         by_due_.erase({ it->second.due, wire::entry_received, it->first });
         if (it->second.sends == 0) {
             unsent_--;
@@ -255,8 +255,8 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
         due.push_back(*it);
     }
     for (const key& k : due) {
-        uint8_t type = std::get<1>(k);
-        msg_id id = std::get<2>(k);
+        const uint8_t type = std::get<1>(k);
+        const msg_id id = std::get<2>(k);
         auto& m = type == wire::entry_received ? confirmed_ : delivered_;
         rec& r = m[id];
         by_due_.erase(k);
@@ -277,7 +277,7 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
     // while one fits.
     size_t words_left = max_words > out.size() ? max_words - out.size() : 0;
     while (!report_due_.empty() && report_due_.begin()->first <= now) {
-        msg_id id = report_due_.begin()->second;
+        const msg_id id = report_due_.begin()->second;
         reassembly& r = rasm_.find(id)->second;
         if (1 + (r.bits.size() / wire::word_bytes) > words_left) {
             break;

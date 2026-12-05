@@ -263,11 +263,11 @@ struct parsed
                 return walk::malformed; // only a closing notice carries refused entries
             }
             if (v.type == entry_blocks) {
-                uint64_t blocks = blocks_of(v.id);
+                const uint64_t blocks = blocks_of(v.id);
                 if (blocks == 0) {
                     return walk::unknown_message;
                 }
-                size_t n = parse_bitmap(payload, off, blocks, v, entry_why);
+                const size_t n = parse_bitmap(payload, off, blocks, v, entry_why);
                 if (n == 0) {
                     return walk::malformed;
                 }

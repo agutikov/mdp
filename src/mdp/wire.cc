@@ -57,7 +57,7 @@ void encode_header(const header& h, std::span<std::byte, header_size> out)
 header decode_header(std::span<const std::byte, header_size> in)
 {
     header h;
-    uint64_t fid = get_u64(in.subspan<offset_flags_and_id, word_bytes>());
+    const uint64_t fid = get_u64(in.subspan<offset_flags_and_id, word_bytes>());
     h.flags = static_cast<uint8_t>(fid >> id_bits);
     h.id = fid & id_mask;
     h.size = get_u32(in.subspan<offset_size, 4>());
@@ -261,7 +261,7 @@ size_t parse_entry_word(std::span<const std::byte> payload, size_t offset, entry
         why = malformed_reason::confirmation_size;
         return 0;
     }
-    uint64_t w = get_u64(payload.subspan(offset).first<word_bytes>());
+    const uint64_t w = get_u64(payload.subspan(offset).first<word_bytes>());
     out = entry_view{};
     out.word = w;
     out.type = entry_type(w);
@@ -279,7 +279,7 @@ size_t parse_entry_word(std::span<const std::byte> payload, size_t offset, entry
 
 size_t parse_bitmap(std::span<const std::byte> payload, size_t offset, uint64_t blocks, entry_view& out, malformed_reason& why)
 {
-    size_t bytes = window_bytes(blocks);
+    const size_t bytes = window_bytes(blocks);
     if (blocks == 0 || offset > payload.size() || bytes > payload.size() - offset) {
         why = malformed_reason::block;
         return 0;
@@ -412,7 +412,7 @@ malformed_reason judge_service(parsed& r, size_t block_size)
 parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_checksum, size_t block_size)
 {
     parsed r;
-    auto bad = [&r](malformed_reason why) {
+    const auto bad = [&r](malformed_reason why) {
         r.cls = pkt_class::malformed;
         r.why = why;
         return r;
@@ -420,9 +420,9 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
     if (datagram.size() < header_size) {
         return bad(malformed_reason::short_header);
     }
-    auto header_bytes = datagram.first<header_size>();
+    const auto header_bytes = datagram.first<header_size>();
     r.h = decode_header(header_bytes);
-    size_t available = datagram.size() - header_size;
+    const size_t available = datagram.size() - header_size;
     const bool block = r.h.flags == flag_multipart;
     if (truncated || (!block && r.h.size > std::min<size_t>(available, block_size))) {
         return bad(malformed_reason::size_exceeds_datagram);

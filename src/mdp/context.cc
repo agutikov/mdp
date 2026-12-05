@@ -442,7 +442,7 @@ void place_thread(std::thread& t, const char* name, int cpu)
         throw std::system_error(EINVAL, std::generic_category(), "cpu " + std::to_string(cpu) + " for " + name);
     }
     CPU_SET(static_cast<size_t>(cpu), &set);
-    int err = pthread_setaffinity_np(t.native_handle(), sizeof(set), &set);
+    const int err = pthread_setaffinity_np(t.native_handle(), sizeof(set), &set);
     if (err != 0) {
         throw std::system_error(
             err, std::generic_category(), "pinning " + std::string(name) + " to cpu " + std::to_string(cpu));
@@ -487,7 +487,7 @@ bool context::impl::quiescent() const
 {
     const bool lingering = closing.load(std::memory_order_acquire);
     // NOLINTNEXTLINE(readability-use-anyofallof): each peer is looked at under its own lock
-    for (auto& peer : peers.get_all_peers()) {
+    for (const auto& peer : peers.get_all_peers()) {
         if (peer->blacklisted.load(std::memory_order_relaxed)) {
             continue;
         }
@@ -521,7 +521,7 @@ uint64_t context::impl::drop_unread()
         std::scoped_lock lock(rx_mutex);
         left.swap(rx_queue);
     }
-    for (auto& e : left) {
+    for (const auto& e : left) {
         e.peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
         add(e.peer->ctrs.messages_dropped_at_stop);
         add(ctrs.messages_dropped_at_stop);
@@ -624,7 +624,7 @@ stats context::stats_snapshot() const
     if (impl_->trace) {
         s.trace = impl_->trace->summary();
     }
-    for (auto& peer : impl_->peers.get_all_peers()) {
+    for (const auto& peer : impl_->peers.get_all_peers()) {
         s.peers.push_back(peer->stats_snapshot());
         const peer_stats& p = s.peers.back();
 #define X(name, desc) s.gauges.name += p.gauges.name;
