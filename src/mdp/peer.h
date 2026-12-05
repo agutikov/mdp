@@ -209,6 +209,10 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
 private:
     void apply(const std::vector<sender_window::event>& events);
+    // Under mtx. Ends the messages at the head of the queue for which `due` holds, none of them ever sent: each
+    // becomes `status` and is reported by an event of `kind`.
+    template<class Due>
+    void end_queued(message_status status, sender_window::event_kind kind, std::vector<sender_window::event>& events, Due due);
     void drop_run_state(std::vector<sender_window::event>& events);
     void set_state(msg_id message, message_status from, message_status to);
 };

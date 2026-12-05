@@ -61,6 +61,21 @@ mdp_peer::mdp_peer(peer_id own_id,
     }
 }
 
+template<class Due>
+void mdp_peer::end_queued(message_status status,
+                          sender_window::event_kind kind,
+                          std::vector<sender_window::event>& events,
+                          Due due)
+{
+    while (!out_queue.empty() && due(out_queue.front())) {
+        const queued_message m = std::move(out_queue.front());
+        out_queue.pop_front();
+        swin.skip(m.id);
+        set_state(m.id, message_status::queued, status);
+        events.push_back({ kind, m.id, m.queued_at, {}, m.payload->size() });
+    }
+}
+
 void mdp_peer::drop_run_state(std::vector<sender_window::event>& events)
 {
     generation++;
@@ -111,13 +126,10 @@ bool mdp_peer::refuse_path(std::vector<sender_window::event>& events)
     apply(a.events);
     events.insert(events.end(), a.events.begin(), a.events.end());
     backlog.clear();
-    while (!out_queue.empty()) {
-        const queued_message m = std::move(out_queue.front());
-        out_queue.pop_front();
-        swin.skip(m.id);
-        set_state(m.id, message_status::queued, message_status::datagram_exceeds_mtu);
-        events.push_back({ sender_window::event_kind::datagram_exceeds_mtu, m.id, m.queued_at, {}, m.payload->size() });
-    }
+    end_queued(message_status::datagram_exceeds_mtu,
+               sender_window::event_kind::datagram_exceeds_mtu,
+               events,
+               [](const queued_message&) { return true; });
     return first;
 }
 
@@ -197,23 +209,16 @@ void mdp_peer::collect_tx(time_point now,
 {
     std::lock_guard<std::mutex> lock(mtx);
     // The peer is closing: what is queued for it is not sent, it ends refused (known not delivered).
-    while (closing && !out_queue.empty()) {
-        const queued_message m = std::move(out_queue.front());
-        out_queue.pop_front();
-        swin.skip(m.id);
-        set_state(m.id, message_status::queued, message_status::refused_by_peer);
-        events.push_back({ sender_window::event_kind::refused_by_peer, m.id, m.queued_at, {}, m.payload->size() });
-    }
+    end_queued(message_status::refused_by_peer,
+               sender_window::event_kind::refused_by_peer,
+               events,
+               [this](const queued_message&) { return closing; });
     if (!established) {
         // Data wait until the peer has answered our incarnation; a message that waits for as
         // long as the retransmissions of a sent one would take ends like it.
-        while (!out_queue.empty() && out_queue.front().queued_at + hold_limit <= now) {
-            const queued_message m = std::move(out_queue.front());
-            out_queue.pop_front();
-            swin.skip(m.id);
-            set_state(m.id, message_status::queued, message_status::timed_out);
-            events.push_back({ sender_window::event_kind::timeout, m.id, m.queued_at, {}, m.payload->size() });
-        }
+        end_queued(message_status::timed_out, sender_window::event_kind::timeout, events, [&](const queued_message& m) {
+            return m.queued_at + hold_limit <= now;
+        });
         return;
     }
     auto a = swin.poll(now);
