@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """neutrality.py: the primary-workload sweeps on two builds, taken alternately, and the table of the two.
 
-  neutrality.py takes REF_TREE NEW_TREE --runs DIR [--only SWEEP=VALUE,..] [--repeats N]
+  neutrality.py takes REF_TREE NEW_TREE --runs DIR [--only SWEEP=VALUE,..] [--repeats N]   (N: only the first N of the sweep's repeats;
+      for more pairs of a point, take it again into another DIR)
       REF_TREE and NEW_TREE are clean checkouts built by their own tools/bench_build.sh (results/p4a/build_pair.sh). Every run is
       one invocation of this tree's tools/bench/run.py, variant `unoptimized`, with --repo, --peer and --build-dir naming the
       build; its runs go to DIR/ref or DIR/new. Order: repeat by repeat, sweep by sweep, point by point, the two builds one right
@@ -55,17 +56,13 @@ def plan(only, repeats):
             if name not in only:
                 continue
             values = [v for v in values if v in only[name]]
-        points += [(name, v, repeats or doc["run"]["repeats"]) for v in values]
+        points += [(name, v, min(repeats or doc["run"]["repeats"], doc["run"]["repeats"])) for v in values]
     out = []
     for r in range(1, max((p[2] for p in points), default=0) + 1):
         for i, (name, v, n) in enumerate(points):
             if r <= n:
                 out.append((name, v, r, i + r))
     return out
-
-
-def folders(runs, sweep, param, value, repeat):
-    return sorted(glob.glob(os.path.join(runs, sweep, "%s.%s=%s.r%d.*" % (VARIANT, param, value, repeat))))
 
 
 def run_folder(runs, sweep, value, repeat):

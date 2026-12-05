@@ -1,0 +1,32 @@
+== before 2026-12-05 20:32:35
+platform_profile: performance
+scaling_governor: 32 powersave
+energy_performance_preference (cpu0): performance
+intel_pstate no_turbo: 0
+AC online (ACAD): 1
+load average: 1.07 0.78 1.35 1/2232 1015860
+busiest processes:
+%CPU COMMAND
+ 6.7 firefox
+ 4.2 plasmashell
+ 2.5 kwin_wayland
+ 1.9 RDD Process
+ 1.8 htop
+ 1.5 claude
+ 1.2 irq/204-rtw89_pci
+== after 2026-12-05 21:32:58
+platform_profile: performance
+scaling_governor: 32 powersave
+energy_performance_preference (cpu0): performance
+intel_pstate no_turbo: 0
+AC online (ACAD): 1
+load average: 4.00 3.91 3.20 1/2235 1123500
+busiest processes:
+%CPU COMMAND
+ 5.3 firefox
+ 4.1 plasmashell
+ 2.5 kwin_wayland
+ 1.9 RDD Process
+ 1.8 htop
+ 1.7 Isolated Web Co
+ 1.3 claude

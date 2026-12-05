@@ -1,0 +1,11 @@
+sweep,run_id,variant,parameter,value,repeat,state,kind,orientation_only,commit,reasons,messages_per_s,payload_gbytes_per_s,rtt_p50_us,rtt_p99_us,rtt_p999_us,cpu_ns_per_unit,cpu_ns_per_byte
+msgsize_iops,unoptimized.size=1024.r1.b011bcee21,unoptimized,size,1KiB,1,complete,used,yes,8f5e0745f915,,345409.377,0.353699202,,,,6552.21133,6.39864388
+msgsize_iops,unoptimized.size=1024.r2.278f8a7c5b,unoptimized,size,1KiB,2,complete,used,yes,8f5e0745f915,,331006.935,0.338951102,,,,6491.17465,6.33903775
+msgsize_iops,unoptimized.size=1024.r3.49426a12b3,unoptimized,size,1KiB,3,complete,used,yes,8f5e0745f915,,342948.399,0.35117916,,,,6496.18755,6.34393315
+msgsize_iops,unoptimized.size=1024.r4.a304871317,unoptimized,size,1KiB,4,complete,used,yes,8f5e0745f915,,340466.169,0.348637357,,,,6552.20465,6.39863735
+msgsize_iops,unoptimized.size=1024.r5.586b2671b9,unoptimized,size,1KiB,5,complete,used,yes,8f5e0745f915,,339683.847,0.34783626,,,,6622.36993,6.46715813
+msgsize_iops,unoptimized.size=64.r1.ae5cbe6857,unoptimized,size,64B,1,complete,used,yes,8f5e0745f915,,420412.59,0.0269064057,,,,5001.93547,78.1552418
+msgsize_iops,unoptimized.size=64.r2.5a93d8df07,unoptimized,size,64B,2,complete,used,yes,8f5e0745f915,,416707.452,0.0266692769,,,,4995.48882,78.0545128
+msgsize_iops,unoptimized.size=64.r3.12c2425933,unoptimized,size,64B,3,complete,used,yes,8f5e0745f915,,411648.248,0.0263454879,,,,5124.74806,80.0741885
+msgsize_iops,unoptimized.size=64.r4.3ff63ccf1e,unoptimized,size,64B,4,complete,used,yes,8f5e0745f915,,418550.896,0.0267872573,,,,5008.35843,78.2556005
+msgsize_iops,unoptimized.size=64.r5.3eb50f5019,unoptimized,size,64B,5,complete,used,yes,8f5e0745f915,,412674.363,0.0264111592,,,,5069.65125,79.2133008

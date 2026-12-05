@@ -1,0 +1,6 @@
+sweep,run_id,variant,parameter,value,repeat,state,kind,orientation_only,commit,reasons,messages_per_s,payload_gbytes_per_s,rtt_p50_us,rtt_p99_us,rtt_p999_us,cpu_ns_per_unit,cpu_ns_per_byte
+msgsize_bulk,unoptimized.size=1048576.r1.d71cda5e78,unoptimized,size,1MiB,1,complete,used,yes,8f5e0745f915,,737.881539,0.773724873,,,,2970909.72,2.83328029
+msgsize_bulk,unoptimized.size=1048576.r2.2a60cc2921,unoptimized,size,1MiB,2,complete,used,yes,8f5e0745f915,,733.861128,0.769509166,,,,2975309.07,2.83747584
+msgsize_bulk,unoptimized.size=1048576.r3.a44803a2d3,unoptimized,size,1MiB,3,complete,used,yes,8f5e0745f915,,731.976378,0.767532862,,,,2971005.92,2.83337204
+msgsize_bulk,unoptimized.size=1048576.r4.ddcd8307d9,unoptimized,size,1MiB,4,complete,used,yes,8f5e0745f915,,736.558925,0.772338011,,,,2975856.76,2.83799816
+msgsize_bulk,unoptimized.size=1048576.r5.65df2a657a,unoptimized,size,1MiB,5,complete,used,yes,8f5e0745f915,,727.401024,0.762735256,,,,2984667.31,2.84640056

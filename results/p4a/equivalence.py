@@ -11,8 +11,9 @@ REF_BUILD and NEW_BUILD are meson build directories (results/p4a/build_pair.sh m
            build also talks to the other). Held against the pairing ref/ref, per peer: exit status, the status of every verdict,
            the counts of messages and bytes sent, confirmed and verified, and the digest of the delivered set (in total and per
            source). Every run is also put through tools/verify_run.py (a pair's documents together). Counts of datagrams and
-           retransmissions depend on timing and are not compared. `mdp_peer` ends with the stop sequence, so closing notices
-           are sent; no scenario makes a peer refuse a message while closing, which the table shows (`refused`).
+           retransmissions depend on timing and are not compared; the table shows them, so that a scenario with faults shows
+           the faults acted. `mdp_peer` ends with the stop sequence, so closing notices are
+           sent; no scenario makes a peer refuse a message while closing, which the table shows (`refused`).
 
 Exit status 0 when everything held, 1 otherwise. Output on standard output.
 """
@@ -207,8 +208,8 @@ def observed(peers):
 
 def peer_scenarios(builds):
     print("## peer: mdp_peer pairs, default configuration; pairing = build of the senders > build of the receivers\n")
-    print("| scenario | pairing | exit statuses | sent | confirmed | verified | refused | delivered digests (receivers) | verdicts failed | pair eligible | equal to ref>ref |")
-    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    print("| scenario | pairing | exit statuses | sent | confirmed | verified | refused | delivered digests (receivers) | verdicts failed | pair eligible | equal to ref>ref | filters dropped / duplicated / delayed / corrupted | datagrams and blocks sent again |")
+    print("|" + " --- |" * 13)
     bad = []
     binaries = {n: os.path.join(d, "src", "peer", "mdp_peer") for n, d in builds.items()}
     for title, scenario in SCENARIOS:
@@ -230,6 +231,12 @@ def peer_scenarios(builds):
                         if p.p.poll() is None:
                             p.p.kill()
                 got = observed(peers)
+                counters = [p.summary["stats"]["counters"] for p in peers]
+
+                def total(*names):
+                    return sum(c[n] for c in counters for n in names)
+                acted = " / ".join(str(total(*n)) for n in (("filter_tx_dropped", "filter_rx_dropped"), ("filter_duplicated",), ("filter_delayed",), ("filter_corrupted",)))
+                again = total("retransmissions_data", "blocks_retransmitted")
                 report, ok = verify_run.check_run([p.verdicts for p in peers], binaries["new"], [p.json for p in peers])
                 eligible = bool(ok and report["eligible"])
             label = "%s>%s" % (senders, receivers)
@@ -247,12 +254,12 @@ def peer_scenarios(builds):
                 bad.append("%s %s: not a clean run: exit %s, failed %s, eligible %s %s" % (
                     title, label, {n: o["exit"] for n, o in got.items()}, failed, eligible, report["errors"]))
             names = sorted(got)
-            print("| %s | %s | %s | %d | %d | %d | %d | %s | %s | %s | %s |" % (
+            print("| %s | %s | %s | %d | %d | %d | %d | %s | %s | %s | %s | %s | %d |" % (
                 title, label, " ".join(str(got[n]["exit"]) for n in names),
                 sum(o["tx_messages"] for o in got.values()), sum(o["tx_confirmed"] for o in got.values()),
                 sum(o["rx_verified"] for o in got.values()), sum(o["tx_refused"] for o in got.values()),
                 " ".join(got[n]["delivered_digest"] for n in names if got[n]["rx_verified"] > 0),
-                ", ".join(failed) or "none", "yes" if eligible else "no", "yes" if not diff else "NO"))
+                ", ".join(failed) or "none", "yes" if eligible else "no", "yes" if not diff else "NO", acted, again))
             sys.stdout.flush()
     print()
     return bad
