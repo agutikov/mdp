@@ -139,6 +139,7 @@ struct options
 
 // Throws std::invalid_argument with a message for the user. Sets `help` when
 // --help was given.
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): argv as main() receives it
 options parse_options(int argc, const char* const argv[], bool& help);
 std::string usage();
 

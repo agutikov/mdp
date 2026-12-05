@@ -93,9 +93,9 @@ void write_fill(std::span<std::byte> body, const header& h)
         put64(body.data() + off, fill_word(h, i));
     }
     if (off < body.size()) {
-        std::byte tail[word64_bytes];
-        put64(tail, fill_word(h, i));
-        std::memcpy(body.data() + off, tail, body.size() - off);
+        std::array<std::byte, word64_bytes> tail{};
+        put64(tail.data(), fill_word(h, i));
+        std::memcpy(body.data() + off, tail.data(), body.size() - off);
     }
 }
 
@@ -109,9 +109,9 @@ bool fill_ok(std::span<const std::byte> body, const header& h)
         }
     }
     if (off < body.size()) {
-        std::byte tail[word64_bytes];
-        put64(tail, fill_word(h, i));
-        return std::memcmp(body.data() + off, tail, body.size() - off) == 0;
+        std::array<std::byte, word64_bytes> tail{};
+        put64(tail.data(), fill_word(h, i));
+        return std::memcmp(body.data() + off, tail.data(), body.size() - off) == 0;
     }
     return true;
 }
@@ -119,9 +119,9 @@ bool fill_ok(std::span<const std::byte> body, const header& h)
 // The checksum of the whole payload, the crc field read as zero.
 uint32_t payload_crc(std::span<const std::byte> in)
 {
-    static const std::byte zero[word32_bytes] = {};
+    static constexpr std::array<std::byte, word32_bytes> zero{};
     uint32_t c = crc32(0, in.first(offset_crc));
-    c = crc32(c, std::span<const std::byte>(zero, word32_bytes));
+    c = crc32(c, zero);
     return crc32(c, in.subspan(header_size));
 }
 

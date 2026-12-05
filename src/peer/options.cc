@@ -613,6 +613,7 @@ std::string usage()
     return make_app(o, r)->help();
 }
 
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): argv as main() receives it
 options parse_options(int argc, const char* const argv[], bool& help)
 {
     options o;
