@@ -77,7 +77,7 @@ int64_t now_ns()
 
 std::atomic<bool> g_interrupted{ false };
 
-void on_signal(int)
+void on_signal(int /*signal*/)
 {
     g_interrupted = true;
 }
@@ -497,7 +497,7 @@ void runner::tick(int64_t now, bool force)
     if ((now >= next_print_ns_ || force) && !opt_.quiet) {
         next_print_ns_ = now + ns_per_s;
         printer_.print(ctx_->stats_snapshot());
-        fflush(stdout);
+        (void)std::fflush(stdout); // a failed write is let go, see say.h
     }
 }
 
@@ -1216,8 +1216,8 @@ void runner::bind_context()
 int runner::run()
 {
     setup();
-    signal(SIGINT, on_signal);
-    signal(SIGTERM, on_signal);
+    (void)std::signal(SIGINT, on_signal); // fails only for a number that is no signal
+    (void)std::signal(SIGTERM, on_signal);
 
     bind_context();
     ctx_->start();
@@ -1248,7 +1248,7 @@ int runner::run()
             dests_.empty() ? "receive only" : (rate_msgs_ > 0 ? "open loop" : "closed loop"),
             sizes_.text(),
             verify_ ? "" : ", verification off");
-        fflush(stdout);
+        (void)std::fflush(stdout); // a failed write is let go, see say.h
     }
 
     run_start_ns_ = now_ns();
@@ -1377,7 +1377,7 @@ int runner::run()
         if (!s.failure.empty()) {
             say(stdout, "  FAILED: {}\n", s.failure);
         }
-        fflush(stdout);
+        (void)std::fflush(stdout); // a failed write is let go, see say.h
     }
     if (!s.failure.empty() && opt_.quiet) {
         say(stderr, "mdp_peer: {}\n", s.failure);
