@@ -25,6 +25,10 @@ tools/check_no_traffic_generation.sh
 step "no std::vector of raw bytes (mdp::buffer / spans)"
 tools/check_no_byte_vectors.sh
 
+step "sizes of the library: every number of include/mdp/ and src/mdp/ is the default of a configuration key or listed with its reason (tools/size_constants.txt), and the sizes page agrees; self-test (tests/sizes): a new hardcoded size of every kind is caught, a listed one passes, a changed or removed one fails"
+tools/check_sizes.py --check
+python3 tests/sizes/test_check_sizes.py
+
 step "mdp_peer and the examples see only the public headers"
 tools/check_public_headers.sh
 

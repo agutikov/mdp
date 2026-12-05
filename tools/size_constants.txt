@@ -124,5 +124,3 @@ range | src/mdp/context.cc | const size_t most_datagrams_per_peer = 65536 | the 
 range | src/mdp/context.cc | const size_t most_held_datagrams = size_t{1} << 24U | the most received datagrams a packet filter holds back
 range | src/mdp/context.cc | const uint32_t most_backoff_doublings = 16 | the upper end of max_backoff_doublings
 range | src/mdp/context.cc | const std::array ranged_keys = (long), numbers 1 1 1 1 1 1 | the table of the ranged keys and their lower ends
-
-# --- hardcoded tunables ---------------------------------------------------------------------------------------------

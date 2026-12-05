@@ -45,7 +45,6 @@ SOURCES = ("include/mdp/*.h", "src/mdp/*.h", "src/mdp/*.cc")
 CONFIG_HEADER = "include/mdp/config.h"
 
 CLASSES = {
-    "tunable": "hardcoded: becomes a configuration key",
     "wire": "fixed by the datagram format, or by what the protocol allows a key to be",
     "default": "the rule of a key's derived default",
     "range": "an end of the validated range of a configuration key",
