@@ -1,0 +1,1 @@
+quick window 1s, warm-up 0.5s: the original is killed at 1 s, 2 lines printed: FAILED: the original printed no rate line for sender_tx_pps after the first 2

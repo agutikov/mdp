@@ -1,0 +1,1 @@
+peer drain timeout 30 s; profile job grace 30 s: the job gives up before a peer that drains to its timeout can end
