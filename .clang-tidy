@@ -34,6 +34,10 @@ Checks:
   - '-cppcoreguidelines-pro-bounds-constant-array-index'
   - '-cppcoreguidelines-pro-bounds-avoid-unchecked-container-access'
 
+  # The signatures concerned carry the words of the protocol (ids, incarnations, sizes), which are integers of one
+  # width: telling them apart by type is a design of its own, not a deviation to mark place by place.
+  - '-bugprone-easily-swappable-parameters'
+
   # Second names of checks that stay on, so that one finding is reported once.
   - '-cert-err34-c'                 # bugprone-unchecked-string-to-number-conversion
   - '-cert-msc32-c'                 # bugprone-random-generator-seed
