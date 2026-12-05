@@ -1,6 +1,6 @@
 # F-057 — three quick points cannot give a record in the quick window
 
-**Kind:** bug (benchmark process: the quick point is the middle value, chosen without asking whether it can run in 1 s). **Status:** found in the owner's quick pass, see [regressions.md](regressions.md) once fixed.
+**Kind:** bug (benchmark process: the quick point is the middle value, chosen without asking whether it can run in 1 s). **Status:** found in the owner's quick pass, fixed, regression ([regressions.md](regressions.md)).
 
 The quick scale takes one point of every sweep entry: the middle of the values it selects (`suite_manifest.quick_only`), 1 s of load with 0.5 s of warm-up. Three entries have a middle point that cannot work there:
 
@@ -18,3 +18,5 @@ peers_iops-udp_mmsg      quick: variant=udp_mmsg value=2 repeat=1
 ```
 
 A quick point that cannot work is a documented `quick_only` of the manifest entry, not a failed item (R-33).
+
+Fixed: `quick_only` in the manifest for the three entries (outage 0.5 s, one sender, 1:1); every other entry keeps the middle value (a test holds both). F-040 itself stays open.

@@ -100,6 +100,17 @@ def selected(run, only):
     return True
 
 
+def original_dropped_lines(run):
+    """The lines of the original's output that are not kept: a zero line at the start, a partial interval, the warm-up (it prints one line per second)."""
+    return max(2, int(run["warmup_s"]) + 1)
+
+
+def original_kill_at(run):
+    """Seconds after the start at which the original (it never stops by itself) is killed: the run's duration, and no less than it takes to print one line past the dropped
+    ones (a line at the start and one at each full second, so `dropped + 1` seconds; a quick window of 1 s ends the original with two lines, none kept: F-054)."""
+    return max(run["duration_s"], original_dropped_lines(run) + 1.0)
+
+
 class Runner:
     def __init__(self, args, sweep):
         self.a = args
@@ -335,7 +346,7 @@ class Runner:
                 with open(os.path.join(rdir, "commands.txt"), "w") as f:
                     for c in ex.children.values():
                         f.write(" ".join(c.pre + c.argv) + "\n")
-                ex.watch(execute.run_limit(run_for_exec), kill_at=run["duration_s"] if run["variant"] == "original" else None)
+                ex.watch(execute.run_limit(run_for_exec), kill_at=original_kill_at(run) if run["variant"] == "original" else None)
                 if run["variant"] == "original":
                     self.finish_original(run, rdir, ex)
                 else:
@@ -380,7 +391,7 @@ class Runner:
 
     def finish_original(self, run, rdir, ex):
         res = {"tool": "original", "note": "unreliable data, packets per second only, not verified: the original has no summary or verdicts"}
-        drop = max(2, int(run["warmup_s"]) + 1)  # the first lines: a zero line at start, a partial interval, the warm-up
+        drop = original_dropped_lines(run)
         for name, key, label in (("req", "send", "sender_tx_pps"), ("resp", "rcvd", "receiver_rx_pps"), ("resp", "data", "receiver_data_pps")):
             vals = []
             try:

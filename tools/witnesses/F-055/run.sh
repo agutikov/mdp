@@ -6,7 +6,7 @@ set -uo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 lane=$(python3 -I -c 'import os; c = sorted(os.sched_getaffinity(0)); print(",".join(str(x) for x in c[1:7]) if len(c) >= 7 else "")')
 if [ -z "$lane" ]; then echo "this host has fewer than 7 CPUs: not applicable"; exit 0; fi
-for extra in "" "--parallel 4"; do
-    out=$(taskset -c "$lane" python3 "$root/tools/profile/profile.py" run oneway_senders16 --dry-run $extra 2>&1 | grep -v "^  " | head -1 | sed -e 's/CPUs [0-9,-]*$/CPUs LANE/')
+for extra in "" "--smoke --parallel 4"; do
+    out=$(taskset -c "$lane" python3 "$root/tools/profile/profile.py" run oneway_senders16 --dry-run $extra 2>&1 | grep -v "^  " | grep -v "^note:" | head -1 | sed -e 's/CPUs [0-9,-]*$/CPUs LANE/')
     echo "6 CPUs, profile.py run oneway_senders16 --dry-run ${extra:-(no flag)}: ${out:-exit status $?}"
 done

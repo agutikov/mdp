@@ -77,10 +77,10 @@ def run_metrics(record, klass):
                 raise Damaged("peer %s: the summary has no field %s" % (p["name"], k))
             if k != "role" and not number(s[k]):
                 raise Damaged("peer %s: summary field %s is not a number" % (p["name"], k))
-        if s["role"] in LOAD_ROLES and p["name"] != "xfer" and s["msgs_per_s"] > 0:
-            loads.append(s)
+        if s["role"] in LOAD_ROLES and p["name"] != "xfer":
+            loads.append(s)   # a load source whose rate is 0 made no progress in the window (an outage as long as the window): a measured 0, not a broken record (F-058)
     if not loads:
-        raise Damaged("no load source with a rate in the record")
+        raise Damaged("no load source (a peer of role sender or both) in the record")
     out = {"messages_per_s": sum(s["msgs_per_s"] for s in loads), "payload_gbytes_per_s": sum(s["payload_gbytes_per_s"] for s in loads)}
     for name, key in (("rtt_p50_us", "rtt_us_p50"), ("rtt_p99_us", "rtt_us_p99"), ("rtt_p999_us", "rtt_us_p999")):
         with_rtt = [s[key] for s in loads if s["rtt_count"] > 0]

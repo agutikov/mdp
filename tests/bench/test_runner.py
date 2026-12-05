@@ -420,6 +420,32 @@ def hostenv_parse(text):
     return hostenv.parse_cpulist(text)
 
 
+def test_original_window(tmp):
+    """The original prints one rate line per second and the runner keeps the lines after the dropped ones: whatever the window, the run lasts for at least one kept line. Counted from the
+    lines the original prints (one at the start, one at each full second until it is killed), no clock."""
+    from lib import runner
+    line = "send: %.6fM pps 600.000MiB/s,   600000   0.600GiB;  rcvd: 0.007000M pps   5.001MiB/s,     7000   0.005GiB;  data: 0.600000M pps 595.000MiB/s,   600000   0.581GiB\n"
+    for name, run in (("quick", {"warmup_s": runner.QUICK["warmup_s"], "duration_s": runner.QUICK["duration_s"]}), ("smoke", {"warmup_s": runner.SMOKE["warmup_s"], "duration_s": runner.SMOKE["duration_s"]}),
+                      ("full", {"warmup_s": 2.0, "duration_s": 20.0}), ("long warm-up", {"warmup_s": 5.0, "duration_s": 6.0})):
+        kill_at = runner.original_kill_at(run)
+        printed = int(kill_at) + 1
+        check(kill_at >= run["duration_s"] and printed - runner.original_dropped_lines(run) >= 1, "%s window: killed at %g s, %d lines printed, %d dropped: one line is kept" % (name, kill_at, printed, runner.original_dropped_lines(run)))
+        d = os.path.join(tmp, "orig-" + name.replace(" ", "-"))
+        os.makedirs(d)
+        for n in ("req", "resp"):
+            with open(os.path.join(d, n + ".log"), "w") as f:
+                f.write("sizeof(endpoint) = 28\n")
+                for i in range(printed):
+                    f.write(line % (0.0 if i == 0 else 0.6))
+        try:
+            runner.Runner.finish_original(None, run, d, None)
+            res = json.load(open(os.path.join(d, "result.json")))
+            check(res["sender_tx_pps_lines"] == printed - runner.original_dropped_lines(run) and abs(res["sender_tx_pps"] - 600000) < 1, "%s window: the kept lines are the mean rate: %s" % (name, res))
+        except runner.RunError as e:
+            check(False, "%s window: finish_original raised %s" % (name, e))
+    check(runner.original_kill_at({"warmup_s": 2.0, "duration_s": 20.0}) == 20.0, "a window longer than the lines need is the duration, as before")
+
+
 def test_power(tmp):
     lab = fresh(tmp, "power")
     only = ["--only", "repeat=1", "--only", "value=1"]
@@ -618,7 +644,7 @@ def main():
         print("SKIPPED: setpriv (util-linux) is not installed")
         return 0
     with tempfile.TemporaryDirectory(prefix="bench_runner_test_") as tmp:
-        for t in (test_order_layout_resume, test_refusals, test_smoke_readback, test_unrestricted, test_parallel_lane, test_parallel_overcommit, test_power, test_dirty, test_cleanup, test_spread):
+        for t in (test_order_layout_resume, test_refusals, test_smoke_readback, test_unrestricted, test_parallel_lane, test_parallel_overcommit, test_original_window, test_power, test_dirty, test_cleanup, test_spread):
             t(tmp)
         if real:
             test_real(tmp, *real)

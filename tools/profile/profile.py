@@ -61,6 +61,7 @@ STACK = 8192  # bytes of stack copied per sample for the DWARF unwinder
 HW_EVENTS = ("cycles", "instructions", "branch-misses", "cache-misses", "L1-dcache-load-misses")
 LOW_POWER = ("low-power", "quiet", "power-saver")
 STATUS_OK, STATUS_FAILED, STATUS_ASIDE = 0, 2, 3
+GRACE_S = 60  # seconds beyond the load's end before a run is declared stuck: the peers' own drain timeout (30 s, src/peer/options.h) and a start-up and ending beyond it (F-056)
 
 
 class JobError(Exception):
@@ -517,10 +518,10 @@ def calibrate(sweep, run, ctx, work, seconds):
         p["burst_loss"] = tuple(p["burst_loss"])
     plan = [dict(pr, argv=with_duration(pr["argv"], seconds)) for pr in planner.processes(sweep, p, run["variant"], 1)]
     os.makedirs(work, exist_ok=True)
-    ex = execute.Execution(ctx, dict(run, _grace=30), plan, work, collectors=False)
+    ex = execute.Execution(ctx, dict(run, _grace=GRACE_S), plan, work, collectors=False)
     try:
         ex.start_all()
-        ex.watch(seconds + 30)
+        ex.watch(seconds + GRACE_S)
         ex.finish()
         rates = [s["msgs_per_s"] for n, s in summaries_of(ex).items() if s.get("role") in ("sender", "both") and s.get("msgs_per_s")]
     finally:
@@ -541,17 +542,21 @@ def run_job(name, cfg, a):
     out = os.path.abspath(a.out or os.path.join(ROOT, "runs", "profiles", name))
     sweep, run, sweep_path = pick_run(cfg)
     n = run["cpu_budget"]
+    cpu_notes = []
     if a.cpus:
         cpus = hostenv.parse_cpulist(a.cpus)
     else:
-        cpus, notes, _ = hostenv.choose_cpus(n)
+        cpus, notes, _ = hostenv.choose_cpus(n, overcommit=a.parallel > 1)  # in a lane of the suite's parallel pass the processes share a lane narrower than the budget (F-055)
         if cpus is None:
             raise JobError(notes[0])
+        cpu_notes = notes
     cpu_text = hostenv.format_cpulist(cpus)
     warm, stat_s, rec_s, tail, duration = window_plan(a, run)
     pplan = perf_plan()
     cmdline = "python3 tools/profile/profile.py " + " ".join(shlex.quote(x) for x in a.argv)
     if a.dry_run:
+        for note in cpu_notes:
+            print("note: " + note)
         print("configuration %s: %s, variant %s, %s=%s, repeat 1, CPUs %s" % (name, cfg["sweep"], cfg["variant"], list(run["vary"])[0], cfg["value"], cpu_text))
         for pr in run["processes"]:
             argv = with_duration(pr["argv"], duration)
@@ -593,8 +598,8 @@ def run_job(name, cfg, a):
     if cfg.get("requester_flags"):
         procs_plan = [dict(pr, argv=with_flags(pr["argv"], requester_flag_pairs(cfg))) if "--dest" in pr["argv"] else pr for pr in procs_plan]
     log = {"command": cmdline, "configuration": name, "config": cfg, "peer": peer, "cpus": cpu_text, "reference_msgs_per_s": reference,
-           "state_start": state0, "perf": pplan, "windows": {"warm_s": warm, "stat_s": stat_s, "record_s": rec_s, "tail_s": tail, "duration_s": duration}}
-    ex = execute.Execution(ctx, dict(run, _grace=30), procs_plan, raw, ref=reference, collectors=False)
+           "cpu_notes": cpu_notes, "parallel": a.parallel, "state_start": state0, "perf": pplan, "windows": {"warm_s": warm, "stat_s": stat_s, "record_s": rec_s, "tail_s": tail, "duration_s": duration}}
+    ex = execute.Execution(ctx, dict(run, _grace=GRACE_S), procs_plan, raw, ref=reference, collectors=False)
     commands, sections = [], {}
     try:
         ex.start_all()
@@ -638,7 +643,7 @@ def run_job(name, cfg, a):
             sections["counters"] = {"%s/%s-%d" % (owner[t][0], owner[t][1], t): ev for t, ev in sorted(sections["counters"].items()) if t in owner}
         sections["owner"] = {str(t): list(v) for t, v in owner.items()}
         sections["state_between"] = host_state(cpus)
-        ex.watch(duration + 30)
+        ex.watch(duration + GRACE_S)
         sampler.stop_ev.set()
         ex.finish()
         sections["summaries"] = {n: pick_numbers(s) for n, s in summaries_of(ex).items()}
@@ -744,10 +749,10 @@ def counted_pass(run, procs_plan, ctx, work, seconds, reference, **kw):
     os.makedirs(work, exist_ok=True)
     seconds = run["warmup_s"] + seconds
     plan = [dict(pr, argv=with_duration(pr["argv"], seconds)) for pr in procs_plan]
-    ex = WrappedExecution(ctx, dict(run, _grace=30), plan, work, ref=reference, collectors=False, **kw)
+    ex = WrappedExecution(ctx, dict(run, _grace=GRACE_S), plan, work, ref=reference, collectors=False, **kw)
     try:
         ex.start_all()
-        ex.watch(seconds + 30)
+        ex.watch(seconds + GRACE_S)
         ex.finish()
         return plan, {n: pick_numbers(s) for n, s in summaries_of(ex).items()}
     finally:
@@ -863,6 +868,8 @@ def render_summary(name, cfg, log):
                                             if log["perf"]["ok"] else "not run: " + log["perf"]["why"])]
     if log.get("reference_msgs_per_s"):
         L.append("calibrated closed-loop maximum: %.0f messages/s" % log["reference_msgs_per_s"])
+    for note in log.get("cpu_notes") or []:
+        L.append("note: " + note + (" (a lane of the suite's parallel pass: never a result)" if log.get("parallel", 1) > 1 else ""))
     L += ["", "threads over the counter window (no sampling running; a role with several processes: the mean and the largest of its threads):",
           "busy share of one CPU, user + system, context switches per second",
           "%-8s %-14s %4s %7s %7s %6s %6s %9s %9s" % ("role", "thread", "n", "busy", "max", "user", "system", "vol/s", "invol/s")]
@@ -982,6 +989,8 @@ def main(argv):
     r.add_argument("--min-thread-samples", type=int, default=20)
     r.add_argument("--ignore-power", action="store_true", help="do not set the job aside on battery or in the low-power profile (tests)")
     r.add_argument("--smoke", action="store_true", help="short windows for tests and the gate: never results")
+    r.add_argument("--parallel", type=int, default=1, metavar="N", help="this job runs beside N-1 other items of the suite, each on CPUs of its own (the suite's --jobs N, only with its quick scale or smoke profile): "
+                   "a lane narrower than the job's CPU budget is used whole, the processes sharing its CPUs, and the job says so; never results")
     r.add_argument("--configs", help="a file of more configurations, in the format of configs.toml (the suite's `auto-` jobs: the points its data selects)")
     a = ap.parse_args(argv)
     configs = load_configs()
@@ -1022,6 +1031,9 @@ def main(argv):
     a.argv = argv
     if a.extra_tail is None:
         a.extra_tail = float(configs[a.config].get("tail_s", 0))
+    if a.parallel < 1 or (a.parallel > 1 and not a.smoke):
+        print("profile.py: --parallel N (N at least 1) goes with --smoke: a job taken beside other work is never a result", file=sys.stderr)
+        return STATUS_FAILED
     if a.smoke:
         a.stat_seconds = a.record_seconds = a.alloc_seconds = 1.0
         a.calibration_seconds = 2.0

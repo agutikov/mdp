@@ -1,1 +1,1 @@
-result: the check of --redo failed on a busy host
+result: the check of --redo passed on a busy host

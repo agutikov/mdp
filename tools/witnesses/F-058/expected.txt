@@ -1,1 +1,1 @@
-1 load source(s), rate 0: DAMAGED: no load source with a rate in the record
+1 load source(s), rate 0: messages_per_s 0, rtt_p50_us 1441.791

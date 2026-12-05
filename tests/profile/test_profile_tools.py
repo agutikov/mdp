@@ -177,6 +177,26 @@ def test_aside(peer):
         shutil.rmtree(d)
 
 
+def test_lane_and_limit():
+    """A job in a lane narrower than its budget and the limit that ends a stuck run against the peers' drain timeout. Plans only: nothing is started."""
+    import re
+    drain = int(re.search(r"drain_timeout_ns = ([\d']+);", open(os.path.join(ROOT, "src", "peer", "options.h")).read()).group(1).replace("'", "")) / 1e9
+    check(prof.GRACE_S >= drain + 15, "the job waits longer than the peers' drain timeout (%g s) after the load: %g s" % (drain, prof.GRACE_S))
+    cpus = sorted(os.sched_getaffinity(0))
+    if len(cpus) < 2:
+        print("SKIPPED (the lane test): two CPUs are needed, this host has %d" % len(cpus))
+        return
+    lane = ",".join(str(c) for c in cpus[-2:])
+    cmd = ["taskset", "-c", lane, sys.executable, os.path.join(ROOT, "tools", "profile", "profile.py"), "run", "oneway_cores4", "--dry-run"]   # a budget of 4 CPUs
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    check(r.returncode == prof.STATUS_FAILED and "only 2 CPUs are available" in r.stderr, "two CPUs for a budget of 4 are refused without --parallel (exit %d): %s" % (r.returncode, r.stderr[-200:]))
+    r = subprocess.run(cmd + ["--parallel", "2"], capture_output=True, text=True)
+    check(r.returncode == prof.STATUS_FAILED and "--smoke" in r.stderr, "--parallel without --smoke is refused (exit %d): %s" % (r.returncode, r.stderr[-200:]))
+    r = subprocess.run(cmd + ["--smoke", "--parallel", "2"], capture_output=True, text=True)
+    check(r.returncode == 0 and "note: overcommitted: the CPU budget is 4 and the CPUs this run may use are 2" in r.stdout and ("CPUs " + lane) in r.stdout,
+          "with --parallel the lane is used whole and the plan says so (exit %d): %s" % (r.returncode, (r.stdout + r.stderr)[-300:]))
+
+
 def test_job(peer):
     sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
     from lib import execute  # noqa: E402
@@ -215,6 +235,7 @@ def main():
     test_script()
     test_pieces()
     test_aside(peer)
+    test_lane_and_limit()
     if peer:
         test_job(peer)
     if failures:

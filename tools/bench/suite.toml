@@ -576,7 +576,7 @@ group = "mdp-scale"
 kind = "sweep"
 stages = ["S6"]
 sections = ["scale"]
-runs = [{ sweep = "peers_iops", only = ["variant=udp_mmsg", "value=1,2"] }]
+runs = [{ sweep = "peers_iops", only = ["variant=udp_mmsg", "value=1,2"], quick_only = ["variant=udp_mmsg", "value=1", "repeat=1"] }]   # the quick point: one sender; raw UDP from two or more unpaced senders can wait for a dropped end marker (F-040)
 
 [[item]]
 id = "peers_iops-udp_mmsg-many"
@@ -628,7 +628,7 @@ group = "mdp-scale"
 kind = "sweep"
 stages = ["S6"]
 sections = ["scale"]
-runs = [{ sweep = "topology_iops", only = ["variant=tcp_framed,udp_mmsg", "value=1:1,N:1"] }]
+runs = [{ sweep = "topology_iops", only = ["variant=tcp_framed,udp_mmsg", "value=1:1,N:1"], quick_only = ["variant=tcp_framed,udp_mmsg", "value=1:1", "repeat=1"] }]   # the quick point: 1:1; raw UDP at N:1 waits for a dropped end marker (F-040)
 
 [[item]]
 id = "topology_iops-baselines-fanout"
@@ -667,7 +667,7 @@ group = "mdp-recovery"
 kind = "sweep"
 stages = ["S7"]
 sections = ["recovery"]
-runs = [{ sweep = "reqresp_outage" }]
+runs = [{ sweep = "reqresp_outage", quick_only = ["value=0.5", "repeat=1"] }]   # the quick point: an outage of 0.5 s ends inside the quick window's warm-up; the middle value, 2 s, drops every datagram of the whole window (no request completes: no rate)
 
 [[item]]
 id = "reqresp_hold_message"

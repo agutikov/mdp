@@ -51,6 +51,9 @@ SUITE_PY = os.path.join(ROOT, "tools", "bench", "suite.py")
 FAKE_RUNNER, FAKE_VALIDATE, FAKE_PROFILE = (os.path.join(HERE, n) for n in ("fake_runner.py", "fake_validate.py", "fake_profile.py"))
 failures = []
 checks = [0]
+# The runs of test_smoke are taken by the real runner, which reads the host's /proc/stat for the busy share of its CPUs: on a busy host (the gate's other steps) it flags the run
+# `noisy_neighbour` and the suite sets it aside. The neighbour limit of 100 % takes the host's load out of what the test asserts (the flag itself is held with the stand-in runner).
+NO_NEIGHBOUR = "--runner-arg=--noise-limit=1.0"
 
 
 def check(cond, what):
@@ -168,7 +171,7 @@ def test_smoke(tmp):
     if len(os.sched_getaffinity(0)) < 5:
         print("SKIPPED: the smoke profile's runs are pinned to 4 CPUs and the runner needs one more, this host has %d" % len(os.sched_getaffinity(0)))
         return
-    rc, out, err = fx.go("run", "--profile", "smoke", "--runner-arg=--no-record", "--runner-arg=--noise-seconds", "--runner-arg=0.05", fake_runner=False,
+    rc, out, err = fx.go("run", "--profile", "smoke", "--runner-arg=--no-record", "--runner-arg=--noise-seconds", "--runner-arg=0.05", NO_NEIGHBOUR, fake_runner=False,
                          env=fx.env(fake_proc=False))
     check(rc == 0, "the smoke profile runs to the end on the fixtures (exit %d): %s" % (rc, (out + err)[-800:]))
     d = fx.data()
@@ -224,7 +227,7 @@ def test_smoke(tmp):
     check(fx.check_cmd(d)[0] == 0, "check accepts the directory with the validation taken")
     # --redo takes an item again: its runs go to aside/
     before = st["items"]["msgsize_iops"]["run_folders"]
-    rc4, out4, _ = fx.go("run", "--resume", d, "--redo", "msgsize_iops", "--runner-arg=--no-record", fake_runner=False, env=fx.env(fake_proc=False))
+    rc4, out4, _ = fx.go("run", "--resume", d, "--redo", "msgsize_iops", "--runner-arg=--no-record", NO_NEIGHBOUR, fake_runner=False, env=fx.env(fake_proc=False))
     check(rc4 == 0 and os.path.isdir(os.path.join(d, "aside", "msgsize_iops")) and len(os.listdir(os.path.join(d, "aside", "msgsize_iops"))) == 1,
           "--redo moves the item's run to aside/ and takes it again (exit %d)" % rc4)
     check(fx.state(d)["items"]["msgsize_iops"]["runs"] == 1 and len(before) == 1, "the item has its run again")
@@ -775,6 +778,43 @@ def test_quick_scale(tmp):
     check(rc == 2, "a resume under the smoke profile of a quick directory is refused (exit %d)" % rc)
 
 
+def test_quick_points_and_lanes(tmp):
+    """Quick points that can give a record in the quick window, and a profile job in a lane. The points are read from the manifest (no process, no clock): a point whose
+    parameter is a time is shorter than the window, raw UDP from several senders is not taken, and every sweep entry the suite takes at the quick scale has exactly one value."""
+    from lib import runner
+    m = sm.load()
+    window = runner.QUICK["duration_s"]
+    quick = {i["id"]: [sm.quick_only(e) for e in i["runs"]] for i in m.items if i["kind"] == "sweep"}
+    check(quick["reqresp_outage"] == [["value=0.5", "repeat=1"]], "the quick point of the outage sweep is the outage that ends inside the window: %s" % quick["reqresp_outage"])
+    outage = {str(list(r["vary"].values())[0]) for e in m.item("reqresp_outage")["runs"] for r in sm.selected_runs(sm.quick_entry(e))}
+    check(outage == {"0.5"} and 0.5 < window, "every run of it has an outage (%s s) shorter than the quick window (%g s)" % (sorted(outage), window))
+    check(quick["peers_iops-udp_mmsg"] == [["variant=udp_mmsg", "value=1", "repeat=1"]] and quick["topology_iops-baselines"] == [["variant=tcp_framed,udp_mmsg", "value=1:1", "repeat=1"]],
+          "raw UDP is taken at one sender at the quick scale: %s %s" % (quick["peers_iops-udp_mmsg"], quick["topology_iops-baselines"]))
+    for ident, items in quick.items():
+        for e, only in zip(m.item(ident)["runs"], items):
+            runs = sm.selected_runs(sm.quick_entry(e)) or []
+            values = {str(list(r["vary"].values())[0]) for r in runs}
+            check(len(values) == 1 and all(r["repeat"] == 1 for r in runs), "%s: the quick form of an entry is one value and its first repeat: %s" % (ident, sorted(values)))
+    # a profile job in a lane is told it runs beside other items (so that it may share a lane narrower than its budget); alone it is not
+    if len(os.sched_getaffinity(0)) < 12:
+        print("SKIPPED (the lane part): two lanes of 5 cores and the core of CPU 0 need 12 CPUs, this host has %d" % len(os.sched_getaffinity(0)))
+        return
+    fx = Fix(tmp, "lane-profile")
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("msgsize_iops", "profile-reqresp_open1"))
+    check(rc == 0, "a parallel quick pass with a profile job runs (exit %d): %s" % (rc, (out + err)[-400:]))
+    st = fx.state()
+    prof = st["items"]["profile-reqresp_open1"]
+    with open(fx.plog) as f:
+        takes = f.read().splitlines()
+    if prof["outcome"] == sm.RAN and takes:
+        in_lane = prof["lane"] != "alone"
+        check(in_lane and all("--parallel 2" in t.split(" --smoke")[-1] and t.endswith("--parallel 2") for t in takes), "a profile job in a lane gets --parallel 2: %s (lane %s)" % (takes, prof["lane"]))
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "1", *items_arg("profile-reqresp_open1"))
+    with open(fx.plog) as f:
+        alone = f.read().splitlines()[len(takes):]
+    check(rc == 0 and alone and not any("--parallel" in t for t in alone), "a profile job taken alone is not given --parallel: %s" % alone)
+
+
 def test_quick_budget(tmp):
     """The quick scale fits its budget by construction. The bound of `plan` is computed from the manifest's `[cost]` constants and the sweep files (no clock): the gate fails when the
     sequential bound is above `[quick] budget_s`. The selection is held against a second derivation from the sweep files: every sweep item, ONE point (the middle value of what each
@@ -806,7 +846,7 @@ def test_quick_budget(tmp):
     over = suite_budget.sequential(big, running, None, "quick")[1]
     check(over > big.quick["budget_s"], "ten times the measured constants would exceed the budget (%.0f s): the test would fail" % over)
     # the selection, derived again from the sweep files
-    sweeps = 0
+    sweeps = named = 0
     for i in m.items:
         if i["kind"] not in ("sweep", "drift"):
             continue
@@ -822,9 +862,14 @@ def test_quick_budget(tmp):
             mid = want_values[len(want_values) // 2]
             expect = sorted((r["variant"], str(r["vary"])) for r in planned if list(r["vary"].values())[0] == mid and r["repeat"] == 1)
             got = sorted((r["variant"], str(r["vary"])) for r in sm.selected_runs(sm.quick_entry(entry)))
+            if entry.get("quick_only") is not None:   # a point the manifest names itself (a middle point that cannot work in the quick window; held by test_quick_points_and_lanes)
+                named += 1
+                check(len(got) >= 1 and len({g[1] for g in got}) == 1 and got[0][1] != str({list(planned[0]["vary"])[0]: mid}), "%s/%s: the named quick point is one value, other than the middle (%s): %s" % (i["id"], entry["sweep"], mid, got))
+                sweeps += 1
+                continue
             check(got == expect and len({g[1] for g in got}) == 1 and len(got) >= 1, "%s/%s: the quick selection is the middle point (%s), every variant, repeat 1: %s" % (i["id"], entry["sweep"], mid, got))
             sweeps += 1
-    check(sweeps >= 50, "every sweep entry of the manifest was held against the sweep files: %d" % sweeps)
+    check(sweeps >= 50 and named == 3, "every sweep entry of the manifest was held against the sweep files: %d, %d with a named quick point" % (sweeps, named))
     run_full = [i["id"] for i in m.items if sm.item_status(m, i, st)[0] == sm.RAN and i["kind"] != "profile"]
     run_quick = [i["id"] for i in running if i["kind"] != "profile"]
     check(run_full == run_quick, "every item the full profile runs, but the profile jobs, is run at the quick scale, in the same order (%d items)" % len(run_quick))
@@ -1256,7 +1301,7 @@ def main():
     base = os.environ.get("TMPDIR")
     with tempfile.TemporaryDirectory(prefix="bench_suite_test_", dir=base) as tmp:
         for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_interrupt_command, test_validate_switch, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
-                  test_check_texts, test_build_item, test_quick_scale, test_quick_budget, test_suite_cost, test_schedule_pure, test_data_lock, test_jobs_refusals_and_plan, test_parallel_run,
+                  test_check_texts, test_build_item, test_quick_scale, test_quick_points_and_lanes, test_quick_budget, test_suite_cost, test_schedule_pure, test_data_lock, test_jobs_refusals_and_plan, test_parallel_run,
                   test_parallel_interrupt):
             t(tmp)
     if failures:

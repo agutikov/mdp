@@ -112,7 +112,7 @@ The host of the examples is canned state (mains power, profile `balanced`, gover
 
 <!-- generated:begin plan-example -->
 ```
-suite p4-baseline  manifest 5fb903f4f894  profile full
+suite p4-baseline  manifest 781c5daba141  profile full
 label: orientation only, profile=balanced, governor=powersave
 
 no  item                           group     count     would                                            leaves (under <DATA>)
@@ -140,7 +140,7 @@ root commands that would turn the skipped items on (the suite never runs them):
 
 <!-- generated:begin plan-smoke-example -->
 ```
-suite p4-baseline  manifest 5fb903f4f894  profile smoke
+suite p4-baseline  manifest 781c5daba141  profile smoke
 label: orientation only, profile=balanced, governor=powersave
 
 no   item                group     count        would                                      leaves (under <DATA>)
@@ -175,7 +175,7 @@ off by default: 1 `validate` items are recorded `not run (off by default: --with
 
 <!-- generated:begin check-example -->
 ```
-check runs/suite-unoptimized-5ad1091fd181-1  manifest 5fb903f4f894 (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
+check runs/suite-unoptimized-5ad1091fd181-1  manifest 781c5daba141 (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
 
 item                           outcome                                          runs
 reqresp_loss                   ran                                              20
@@ -279,7 +279,7 @@ on their build and `compare` the two directories (the baselines' rows are not ta
 
 <!-- generated:begin plan-quick-example -->
 ```
-suite p4-baseline  manifest 5fb903f4f894  profile full  scale quick
+suite p4-baseline  manifest 781c5daba141  profile full  scale quick
 label: QUICK SCALE: not results; orientation only, profile=balanced, governor=powersave
 
 no   item                group  count        would                                      leaves (under <DATA>)
@@ -341,6 +341,10 @@ The owner's word (R-30): "can we add flag to parallellize benchmarks when --scal
 
 **Lanes need not fit an item (R-32).** An item that needs more cores than a lane has (`reqresp_fairness_overload`: budget 8, 9 cores; `cores_iops`: `unrestricted`) used to run alone, which on a host of 5-core lanes held back every item after it. It now runs in a lane under the lane's mask, and the runner, told it runs beside others (`--parallel N`), calls `hostenv.choose_cpus(n, allowed, overcommit=True)`: when the mask has fewer CPUs than the budget every CPU of the mask is the run's set and the processes share it (note `overcommitted: the CPU budget is N and the CPUs this run may use are K, so the processes share them`; the run is flagged `cpu_overcommit`, and is never eligible). Without `--parallel` the runner refuses a mask that is too small, as before (`tests/bench/test_runner.py`, `test_parallel_overcommit`). The quick scale is not a measurement: it asks that every item runs and its record is valid.
 
+**The profile tool is told too.** A profile job in a lane gets `--parallel N` (`profile.py`: refused without `--smoke`, as the runner refuses it without `--quick`) and calls `choose_cpus(n, overcommit=True)`; the job records the note in `summary.txt` and `profile.json`. Its limit for a stuck run is `GRACE_S` (60 s) beyond the load, as the runner's `--grace`: the peers wait 30 s for their drain, and a limit equal to that made a slow drain of 16 senders a timeout (F-056; `tests/profile/test_profile_tools.py`, `test_lane_and_limit`).
+
+**A quick point that cannot work is named, not failed (F-057).** The middle value is a rule about ranges, not about windows. Three entries have a `quick_only` in the manifest: `reqresp_outage` at 0.5 s (the middle, 2 s, outlasts the 1 s window: no request completes and the record has a rate of 0), `peers_iops-udp_mmsg` at one sender and `topology_iops-baselines` at 1:1 (raw UDP from several unpaced senders waits for a dropped end marker: F-040; it fails at its limit, twice, alone). `tests/bench/test_suite.py` (`test_quick_points_and_lanes`) holds the points and that every other entry is its middle value. A record whose load made no progress is a measured rate of 0 and is in the tables (F-058, `tests/bench/test_report.py`, `test_zero_rate`); the original, which prints one rate line a second, is killed after the lines it keeps (3 s at the quick window, F-054, `tests/bench/test_runner.py`, `test_original_window`).
+
 **An item that fails in a lane is taken again alone.** A failure that comes from sharing CPUs must not fail the pass. Each item that failed in a lane (after the item's own two attempts) is, once the lanes are empty and in manifest order, set aside as `--redo` does and taken again alone. If it runs it is `ran`, its record says `retaken_alone` (the lane) and `first_failure` (why), its first data is under `aside/`, and the end of the pass lists it; if it fails again it is a failure (`check` fails, exit 1). The time of a retake is not in the bound (`plan` says so); `tests/bench/test_suite.py` (`test_parallel_run`) holds both outcomes with a stand-in runner that fails only when started with `--parallel`.
 
 **Order only where it matters.** An item that runs alone waits for every item before it and holds back every item after it; an item in a lane waits for the last alone item before it, for an earlier item of the same sweep (the same runs folder, and a noise take after its reference take), and a profile job for every earlier sweep (the selection rule reads their data: it is made, as in a sequential run, when every item before the first profile job has ended, and the `auto-` jobs it adds are scheduled like the others). So `build` and `env-capture` come first, `drift-start` before every sweep, `drift-end` after everything, and a manifest order that does not matter is not kept. A failed item does not stop the others (as in a sequential run); the exit status and `check` are unchanged.
@@ -364,7 +368,7 @@ The owner's word (R-30): "can we add flag to parallellize benchmarks when --scal
 
 <!-- generated:begin plan-jobs-example -->
 ```
-suite p4-baseline  manifest 5fb903f4f894  profile full  scale quick  jobs 4
+suite p4-baseline  manifest 781c5daba141  profile full  scale quick  jobs 4
 label: QUICK SCALE: not results; PARALLEL x4: not results; orientation only, profile=balanced, governor=powersave
 
 no   item                       group      count     would                                            lane                           after                                                leaves (under <DATA>)
@@ -430,7 +434,7 @@ The owner's word (R-31): "disable validata-* items by default in `all`; you have
 
 <!-- generated:begin plan-validate-example -->
 ```
-suite p4-baseline  manifest 5fb903f4f894  profile full
+suite p4-baseline  manifest 781c5daba141  profile full
 label: orientation only, profile=balanced, governor=powersave
 
 no   item                group  count        would                                      leaves (under <DATA>)
@@ -459,7 +463,7 @@ The same with `--with-validate` (the seven take their `run` rows; the counts of 
 
 <!-- generated:begin plan-validate-on-example -->
 ```
-suite p4-baseline  manifest 5fb903f4f894  profile full
+suite p4-baseline  manifest 781c5daba141  profile full
 label: orientation only, profile=balanced, governor=powersave
 
 no   item                group  count        would  leaves (under <DATA>)
@@ -487,7 +491,7 @@ upper bound of the pass, from the manifest's `[cost]` constants and the sweep fi
 
 <!-- generated:begin plan-validate-jobs-example -->
 ```
-suite p4-baseline  manifest 5fb903f4f894  profile full  scale quick  jobs 4
+suite p4-baseline  manifest 781c5daba141  profile full  scale quick  jobs 4
 label: QUICK SCALE: not results; PARALLEL x4: not results; orientation only, profile=balanced, governor=powersave
 
 no   item                group  count        would                                      lane                           after                      leaves (under <DATA>)

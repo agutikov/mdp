@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# F-059 witness (against the current tree): `test_smoke` of tests/bench/test_suite.py takes its runs with the real runner (the stand-in peer as every program) and reads the host's own /proc/stat
+# F-059 witness (against the current tree; its expected output records the fixed behaviour): `test_smoke` of tests/bench/test_suite.py takes its runs with the real runner (the stand-in peer as every program) and reads the host's own /proc/stat
 # for the busy share of the run's CPUs before the start: on a host that is busy (the gate's other steps, the owner's own work) the run is flagged `noisy_neighbour`, the suite sets it aside and
 # takes it again, and the check of `--redo` (`aside/msgsize_iops` holds one run) fails although nothing is wrong. The witness runs the test once with one busy loop per CPU for its
 # duration (about 20 s); the output is the state of the check, which says whether the host's load decided it. Writes to a scratch directory that is removed.

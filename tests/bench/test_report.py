@@ -208,6 +208,42 @@ def test_orientation(tmp):
 
 
 # -------------------------------------------------------------------------------------------------------------- damage
+def test_zero_rate(tmp):
+    """A run whose load made no progress in the window (an outage as long as the window) is a record with a rate of 0, not a damaged record; a record with no load source at all still is."""
+    base = make(tmp)
+    point(base, "swp", "unoptimized", 16, [100, 200, 300])
+    d = os.path.join(base, "swp")
+    good = sorted(os.listdir(d))[0]
+    with open(os.path.join(d, good, "run.json")) as f:
+        rec = json.load(f)
+
+    def clone(name, mutate):
+        dst = os.path.join(d, name)
+        shutil.copytree(os.path.join(d, good), dst)
+        r = copy.deepcopy(rec)
+        mutate(r)
+        with open(os.path.join(dst, "run.json"), "w") as f:
+            json.dump(r, f)
+
+    def stalled(r):
+        for p in r["peers"]:
+            if p["summary"]["role"] in ("sender", "both"):
+                p["summary"]["msgs_per_s"] = 0
+                p["summary"]["payload_gbytes_per_s"] = 0
+
+    def no_load(r):
+        for p in r["peers"]:
+            p["summary"]["role"] = "receiver"
+    clone("z1-stalled", stalled)
+    clone("z2-no-load", no_load)
+    files, problems, sw = sweep_of(base, "swp")
+    found = {r: p for _s, r, p in problems}
+    check(set(found) == {"z2-no-load"} and "no load source" in found["z2-no-load"], "only the record with no load source is damaged: %r" % found)
+    check(sw.counts["used"] == 4 and sw.counts["damaged"] == 1, "the run with a rate of 0 is used: %s" % sw.counts)
+    st = sw.ordered[0]["stats"]["messages_per_s"]
+    check(st["min"] == 0 and st["median"] == 150, "the rate of 0 is in the numbers (min %s, median %s)" % (st["min"], st["median"]))
+
+
 def test_profile_folder(tmp):
     """The profile tool's folder beside the sweeps is not a sweep: no page, no damaged run, the sweeps' files unchanged, status 0."""
     base = make(tmp)
@@ -560,6 +596,7 @@ def main():
         test_exclusions(sub("t2"))
         test_orientation(sub("t3"))
         test_damage(sub("t4"))
+        test_zero_rate(sub("t4a"))
         test_profile_folder(sub("t4b"))
         test_comparison(sub("t5"))
         test_noise_bound(sub("t5b"))

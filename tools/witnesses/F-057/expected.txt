@@ -1,4 +1,4 @@
 quick window 1 s, warm-up 0.5 s
-reqresp_outage           quick: value=2 repeat=1
-topology_iops-baselines  quick: variant=tcp_framed,udp_mmsg value=N:1 repeat=1
-peers_iops-udp_mmsg      quick: variant=udp_mmsg value=2 repeat=1
+reqresp_outage           quick: value=0.5 repeat=1
+topology_iops-baselines  quick: variant=tcp_framed,udp_mmsg value=1:1 repeat=1
+peers_iops-udp_mmsg      quick: variant=udp_mmsg value=1 repeat=1

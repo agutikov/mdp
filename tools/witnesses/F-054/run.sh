@@ -7,7 +7,7 @@
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 python3 -I - "$root" <<'PY'
-import os, sys, tempfile
+import json, os, sys, tempfile
 root = sys.argv[1]
 sys.path[:0] = [os.path.join(root, "tools", "bench")]
 from lib import runner
@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as d:
                 f.write(LINE % (0.0 if i == 0 else 0.6 + i / 100, 0, 0, 0))
     try:
         runner.Runner.finish_original(None, run, d, None)
-        got = "kept lines: %s" % open(os.path.join(d, "result.json")).read().count("_lines")
+        got = "kept lines: %d" % json.load(open(os.path.join(d, "result.json")))["sender_tx_pps_lines"]
     except runner.RunError as e:
         got = "FAILED: %s" % e
 print("quick window %gs, warm-up %gs: the original is killed at %g s, %d lines printed: %s" % (run["duration_s"], run["warmup_s"], kill_at, printed, got))

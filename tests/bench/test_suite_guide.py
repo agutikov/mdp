@@ -110,7 +110,7 @@ def run_block(tmp, n, cmds):
             # the quick override is seconds a run: the stand-in runner plans as the runner does and takes no time (the real runner's --quick is held by tests/bench/test_runner.py)
             rc, out, err = fx.go(*argv)
         elif sub in ("run", "all"):
-            extra = ["--runner-arg=--no-record", "--runner-arg=--noise-seconds", "--runner-arg=0.05"]
+            extra = ["--runner-arg=--no-record", "--runner-arg=--noise-seconds", "--runner-arg=0.05", "--runner-arg=--noise-limit=1.0"]   # the host's own load is not what the guide test asserts
             rc, out, err = fx.go(*(argv + extra), fake_runner=False, env=fx.env(fake_proc=False))
         elif sub in ("plan", "preflight"):
             rc, out, err = fx.go(*argv)

@@ -121,6 +121,10 @@ ends and the noise takes likewise. A profile job takes one take with the profile
 `quick = { seconds = N }`, the measured seconds of the take) are taken; the other 24 (the what-ifs, the other points and the heaviest jobs) are `not selected (quick)` in `plan`, which names them. The eviction probe runs its quick command (one point of three). The build and the captures have nothing to shorten.
 The validation checks (when taken: section 4a) have no short form and run as at the full scale. It is for finding out whether the whole suite and its report work on a build; it is not a measurement.
 
+**A point that cannot work in the window is named in the manifest.** The middle value is the rule, an entry's `quick_only = [..]` the exception, and it is used where the middle point cannot give a record in 1 s of load: `reqresp_outage` takes the outage of 0.5 s (the middle,
+2 s, drops every datagram of the whole window: no request completes), `peers_iops-udp_mmsg` and `topology_iops-baselines` take one sender (raw UDP from several unpaced senders waits for an end marker the kernel dropped, F-040). The original has no summary, only a rate line a second, so its quick
+run lasts for the lines it keeps (3 s, `runner.original_kill_at`); a run with a rate of 0 is a measured zero, not a damaged record.
+
 **The first lever is parallelism** (the owner's word: with the quick scale what matters is that every benchmark can run, give readable numbers and end without a bug or an error, not what the numbers are):
 without `--jobs` the quick scale takes **one lane for each 5 cores the host lets a lane take** (at most 8; none, so one item at a time, on a host with room for fewer than two lanes or without `taskset`, or when
 the item `build` is not selected and `--no-build` is not given), so `./run_benchmarks.sh all --scale quick` is parallel without a flag and `--jobs 1` runs one item at a time (next section). Lanes
@@ -128,6 +132,7 @@ need not fit an item: an item that needs more cores than its lane has **runs in 
 on every such run, never eligible). Only what must look at the whole host runs alone. What the quick pass asks is that every item runs, every run record is valid, `report` and `check` are ok; an item that **fails in
 a lane** (it may fail only because it shares the host) is taken again alone, with its first data under `aside/`, once the lanes are empty: it is then `ran`, its record says `retaken_alone` and
 why it failed first, and the end of the pass lists it; one that fails alone too is a failure.
+A profile job in a lane is given `--parallel N` as a runner is: a lane narrower than its CPU budget is used whole, the processes sharing it (note in `summary.txt`), and the job waits `profile.GRACE_S` (60 s) beyond the load's end, longer than the peers' own drain timeout.
 
 It fits by construction, not by hope: a run costs its load window plus an overhead that does not depend on the window (the neighbour reading, the start and the drain of the processes, the collectors, the record), so a quick pass is bounded by
 the number of its runs. `plan --scale quick` prints the **computed upper bound** of the pass, sequential and with the lanes of the plan (by default those of this host), from the manifest's measured constants (`[cost]`) and the sweep files, and the gate test

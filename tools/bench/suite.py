@@ -447,7 +447,7 @@ class Collection:
         r.apply_quick()
         return r.sweep_dir, [r.rid(x) for x in r.runs()]
 
-    def steps(self, item):
+    def steps(self, item, lane=None):
         """[(argv, output file or None, header lines)] of the items that are a list of commands."""
         kind = item["kind"]
         d = self.data
@@ -471,6 +471,8 @@ class Collection:
                     argv += ["--configs", d.p("profiles", "auto.toml")]
                 if self.profile == "smoke":  # the profile tool has one short form: its short windows
                     argv.append("--smoke")
+                if lane:  # beside other items, in a lane that may be narrower than the job's CPU budget: the job shares the lane's CPUs and says so (F-055)
+                    argv += ["--parallel", str(self.jobs)]
                 out.append((argv, None, []))
             return out
         return []
@@ -609,7 +611,7 @@ class Collection:
 
     def take_command_item(self, item, log, lane=None):
         """Build, env, validate, probe and profile items: their commands in order; an item that exits with failure is run once more."""
-        steps = [(self.pinned(argv, lane), out, header) for argv, out, header in self.steps(item)]
+        steps = [(self.pinned(argv, lane), out, header) for argv, out, header in self.steps(item, lane)]
         attempts, code, tolerated = 0, 1, []
         while attempts < 1 + self.m.retries:
             attempts += 1
@@ -669,7 +671,7 @@ class Collection:
                 for av in self.argvs(item, lane):
                     f.write(shlex.join(self.pinned(av, lane)) + "\n")
             else:
-                for argv, out, _ in self.steps(item):
+                for argv, out, _ in self.steps(item, lane):
                     f.write(shlex.join(self.pinned(argv, lane)) + (" > " + out if out else "") + "\n")
         extra = {}
         try:
