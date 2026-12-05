@@ -81,6 +81,7 @@ std::string summary_to_json(const summary& s, const std::vector<source_row>& sou
     return out + "\"sources\":" + rows + ",\"stats\":" + stats_json + "}";
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): one statement, expanded for every field of the table
 std::string summary_csv_header()
 {
     std::string out;
@@ -90,6 +91,7 @@ std::string summary_csv_header()
     return out;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): one statement, expanded for every field of the table
 std::string summary_csv_row(const summary& s)
 {
     std::string out;

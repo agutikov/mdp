@@ -15,6 +15,28 @@ uint64_t verifier::hash(uint32_t src, int cls, uint64_t seq, uint32_t size)
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
+namespace {
+
+// Takes `seq` (above 0) into what the stream has seen; false when it was there already.
+bool mark_seen(stream_state& s, uint64_t seq)
+{
+    if (seq < s.next || s.ahead.contains(seq)) {
+        return false;
+    }
+    if (seq != s.next) {
+        s.ahead.insert(seq);
+        return true;
+    }
+    s.next++;
+    while (!s.ahead.empty() && *s.ahead.begin() == s.next) {
+        s.ahead.erase(s.ahead.begin());
+        s.next++;
+    }
+    return true;
+}
+
+} // namespace
+
 verdict verifier::check(source_ref from, std::span<const std::byte> in, payload::header& h)
 {
     auto problem = payload::check(in, verify_, h);
@@ -68,19 +90,10 @@ verdict verifier::check(source_ref from, std::span<const std::byte> in, payload:
         t_.mismatch_other++;
         return verdict::mismatch;
     }
-    if (h.seq < s.next || s.ahead.contains(h.seq)) {
+    if (!mark_seen(s, h.seq)) {
         s.duplicates++;
         t_.duplicates++;
         return verdict::duplicate;
-    }
-    if (h.seq == s.next) {
-        s.next++;
-        while (!s.ahead.empty() && *s.ahead.begin() == s.next) {
-            s.ahead.erase(s.ahead.begin());
-            s.next++;
-        }
-    } else {
-        s.ahead.insert(h.seq);
     }
     s.max_seen = std::max(s.max_seen, h.seq);
     s.received++;
