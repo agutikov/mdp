@@ -42,7 +42,7 @@ fi
 step "warnings of src/ with clang++ (-Dsrc_warnings=gate; every other build of the gate is g++)"
 tools/review.py warnings --gate
 
-step "clang-tidy (.clang-tidy): a check without a finding in src/ keeps none, a check listed as open in tools/review.toml still has one"
+step "clang-tidy (.clang-tidy): no check has a finding in src/; one listed as open in tools/review.toml still has to have one"
 tools/review.py tidy --gate
 
 step "cppcheck over src/ include/: the same for its ids"

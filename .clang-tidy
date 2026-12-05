@@ -1,6 +1,6 @@
 # The checks of the sources of src/ and the headers they include from src/ and include/mdp/.
-# Run: tools/review.py tidy (compile database of build/). The gate runs `tools/review.py tidy --gate`: a check that
-# has no finding stays that way; the checks that still have findings are listed in tools/review.toml.
+# Run: tools/review.py tidy (compile database of build/). The gate runs `tools/review.py tidy --gate`: a finding fails
+# it, unless its check is listed as open in tools/review.toml.
 #
 # A check is disabled here only with its reason. A single deviation is suppressed where it happens, with
 # `// NOLINT(<check>): <reason>`.

@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(HERE, "..", "..", "tools")
@@ -249,11 +250,36 @@ def unused_symbols():
     expect("a missing compile database is an error", rc == 2 and "compile_commands.json" in out, out)
 
 
+# lists of the test's own: those of tools/review.toml may be empty
+LISTS = """
+[tidy]
+version = "1"
+open = ["a-listed-check", "another-listed-check"]
+[cppcheck]
+version = "1"
+open = ["aListedId"]
+"""
+
+
 def review_gate():
     import review
-    with open(review.LISTS, "rb") as f:
-        import tomllib
-        lists = tomllib.load(f)
+    real = review.LISTS
+    with tempfile.TemporaryDirectory() as root:
+        review.LISTS = os.path.join(root, "review.toml")
+        try:
+            write(root, {"review.toml": LISTS})
+            gate_on(review)
+            write(root, {"review.toml": '[tidy]\nversion = "1"\nopen = []\n'})
+            finding = {("src/mdp/a.cc", 1, 1, "a-check", "m")}
+            with contextlib.redirect_stdout(io.StringIO()):
+                expect("an empty list: no finding passes", review.gate("tidy", lambda: "1", set) == 0)
+                expect("an empty list: any finding fails", review.gate("tidy", lambda: "1", lambda: finding) == 1)
+        finally:
+            review.LISTS = real
+
+
+def gate_on(review):
+    lists = tomllib.loads(LISTS)
     for name in ("tidy", "cppcheck"):
         version, held = lists[name]["version"], lists[name]["open"]
         findings = {("src/mdp/a.cc", i, 1, c, "m") for i, c in enumerate(held)}
