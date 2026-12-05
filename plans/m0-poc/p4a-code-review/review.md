@@ -373,3 +373,19 @@ the receiver window); CR-64 (`61bdf5c`, file-local functions have internal linka
 The measuring program changed too: `mdp_peer` writes and checks its payload (CR-31, CR-92), tracks sequences (CR-101) and
 runs its generator in functions by phase (CR-101), formats with `std::format` (CR-82, CR-83). A difference between the two
 builds of S6 may come from either side.
+
+### S5 (configurable sizes)
+
+The default configuration gives every one of these bounds the value it had; what differs is where the code reads it
+from ([sizes.md](sizes.md)). One commit per kind; where they share lines (`config.h`, `context.cc`), revert the later
+one first.
+
+| Kind | Commit | What may differ |
+| --- | --- | --- |
+| receive slots read from the instance | `55b975e` | `recvmmsg` is given a member, the slot arrays are sized by one |
+| send slots read from the sender state | `f4586c6` | the tests for a full round compare with a member; `batch` and `batch_tags` are reserved in the constructor |
+| per-peer datagram bounds read from the configuration | `22128be` | the three loops of a round compare with members of `config` |
+| held-datagram cap read from the configuration | `d5b0741` | the packet filter's path only |
+| back-off doublings a parameter of the windows | `776c254` | `backoff()` takes the cap as an argument, a load and a variable shift where there was a constant, in the retransmission and confirmation schedules (`receiver_window::poll`, `sender_window::poll` and `take`) |
+
+`27407f7` (the parameters of a window built without a configuration) changes no code an instance runs.

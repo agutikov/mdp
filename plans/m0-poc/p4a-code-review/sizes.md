@@ -23,6 +23,9 @@ delays has none, [O-141](../../owner-ledger.md)).
 | time | `time` ([O-140](../../owner-ledger.md): listed, left) |
 | not a size of a deployment | `unit`, `layout`, `system`, `stats`, `log`, `filter`, `test`, each line with its reason ([O-141](../../owner-ledger.md)); `range` (the ends of the new keys' ranges) |
 
+The peer takes the keys through `--config` (`mdp_peer --help` lists them all); they have no flags of their own
+([O-144](../../owner-ledger.md)).
+
 **Existing keys** (`max_*`, `block_size`, the socket buffers, the retransmission and reassembly keys) are unchanged.
 Two places repeated their defaults and stop doing so: the `params` of `sender_window` and `receiver_window` take
 the defaults of `mdp::config` (the one that differed, `delivered_repeats` 10 against the key's 5, was seen only by
@@ -94,7 +97,8 @@ kernel takes at most 1024 datagrams per `sendmmsg` call; a larger batch goes out
 | 65536 | 8K | 551821332 bytes, 526.26 MiB |
 
 A round serves the confirmations and heartbeats of every peer, then the data of every peer, each time in the order of
-the peers' ids, until the slots are used up; the next round starts at the first peer again. Example,
+the peers' ids, until the slots are used up; the next round starts at the first peer again. Datagrams a packet filter
+delayed take the slots a round left free. Example,
 `send_slots=6`, `max_data_datagrams_per_peer=4`, two established peers A (the lower id) and B with 10 one-datagram
 messages queued each, no service datagram due:
 
@@ -105,8 +109,9 @@ messages queued each, no service datagram due:
 | 3 | 9-10 | 5-8 |
 | 4 | | 9-10 |
 
-With fewer slots than the busy peers need, the later ones wait for as long as the earlier ones have traffic. That is
-how a round works at the default too (32 peers with data fill 1024 slots); a small value brings it to few peers.
+With fewer slots than the busy peers need, the later ones get what the earlier ones leave in a round. That is how a
+round works at the default too (32 peers with data fill 1024 slots); a small value brings it to few peers. No
+rotation was added: [O-143](../../owner-ledger.md).
 `send_slots=0`: `mdp::config::send_slots: must be 1 to 65536`.
 
 ### `max_rx_held_datagrams`
@@ -181,10 +186,27 @@ $/ 2^d$ (`[context] packet_retransmission_timeout: 49275000000ms and longer coun
 | units, radix, tuple and iovec indexes, the duration table | unit, layout | not sizes |
 | the numbers of the mutations | test | not in the default build |
 
+## Tests
+
+| What | Where |
+| --- | --- |
+| every default against the table above; each range's ends accepted, outside refused with the text; the text of a value that is no number | `tests/test_config.cc` (`sizes`), `tools/check_sizes.py --check` (page against `MDP_CONFIG_KEYS`) |
+| what `recvmmsg` is given at 1, 64, 65536 slots; the table of rounds; the confirmation and closing datagrams of a round at 1, the default and 65536; the held filter datagrams | `tests/test_sizes.cc` (the examples above, computed) |
+| the oracle under loss, duplication and reordering with each key at the smallest, a middle and the largest value, and all smallest, all largest | `tests/test_sizes.cc` (`same_answer_at_every_value`) |
+| the hold of a message to a silent peer at 0, 3, 6 and 16 doublings | `tests/test_peer_record.cc` |
+| the warnings that follow `max_backoff_doublings` | `tests/test_logging.cc` |
+| the invariance scenario against the original build at the same values | `tools/invariance/run.py --sizes` |
+| verdicts of `mdp_peer` with all keys smallest and largest | `tests/peer/run_peer_tests.py` (`sizes`) |
+
+Small values are slow, not wrong: one slot is one datagram per `recvmmsg` or per round of the sender; without doublings
+every wait is the base, so a silent peer is given up sooner (2.2 s at the defaults) and a lossy path sees more
+retransmissions. A message can then be given up after fewer retransmissions than the retry limit when the rounds have
+less room than is due: [F-071](../findings/F-071-retransmission-counted-before-sent.md), older than this stage.
+
 ## Machine code
 
 Reading a bound from a member instead of a constant changes code near the hot path; S6 measures these (listed beside
-S4's list in [review.md](review.md)).
+S4's list in [review.md](review.md), "For S6").
 
 ## Inventory
 
@@ -209,6 +231,13 @@ S4's list in [review.md](review.md)).
 | key | `include/mdp/config.h` | default of `max_pending_events` = `100000` | a configuration key |
 | key | `include/mdp/config.h` | default of `socket_receive_buffer` = `16777216` | a configuration key |
 | key | `include/mdp/config.h` | default of `socket_send_buffer` = `16777216` | a configuration key |
+| key | `include/mdp/config.h` | default of `receive_slots` = `1024` | a configuration key |
+| key | `include/mdp/config.h` | default of `send_slots` = `1024` | a configuration key |
+| key | `include/mdp/config.h` | default of `max_data_datagrams_per_peer` = `32` | a configuration key |
+| key | `include/mdp/config.h` | default of `max_confirmation_datagrams_per_peer` = `32` | a configuration key |
+| key | `include/mdp/config.h` | default of `max_closing_datagrams_per_peer` = `4` | a configuration key |
+| key | `include/mdp/config.h` | default of `max_rx_held_datagrams` = `100000` | a configuration key |
+| key | `include/mdp/config.h` | default of `max_backoff_doublings` = `6` | a configuration key |
 | wire | `include/mdp/config.h` | `const size_t datagram_header_size = 20` | the header of every datagram |
 | wire | `include/mdp/config.h` | `const size_t block_size_small = 1024` | a value the key block_size may take (docs/protocol.md) |
 | wire | `include/mdp/config.h` | `const size_t block_size_medium = 4096` | a value the key block_size may take (docs/protocol.md) |
@@ -224,24 +253,10 @@ S4's list in [review.md](review.md)).
 | stats | `include/mdp/histogram.h` | `const size_t histogram_layout::index::per_power = size_t{1} << sub_bucket_bits` | follows from the sub-buckets |
 | stats | `include/mdp/histogram.h` | `const size_t histogram_layout::upper_bound::per_power = size_t{1} << sub_bucket_bits` | follows from the sub-buckets |
 | stats | `include/mdp/stats.h` | `const #define MDP_STATS_SCHEMA_VERSION = 12` | the version of the statistics schema |
-| tunable | `src/mdp/receiver.h` | `const size_t receiver_state::slots = 1024` | datagram slots of one recvmmsg() call: key receive_slots |
-| tunable | `src/mdp/receiver.h` | `const size_t receiver_state::max_held = 100000` | received datagrams a packet filter holds back: key max_rx_held_datagrams |
-| tunable | `src/mdp/receiver_window.h` | `literal 100 (time) in receiver_window::params x1` | repeats the default of peer_heartbeat_delay |
-| tunable | `src/mdp/receiver_window.h` | `literal 10 in receiver_window::params x1` | a default of delivered_repeats that differs from the key's |
-| tunable | `src/mdp/receiver_window.h` | `literal 30000 (time) in receiver_window::params x1` | repeats the default of reassembly_timeout |
 | layout | `src/mdp/sender.h` | `literal 2 in the file x1` | a datagram is two iovecs: header and payload |
-| tunable | `src/mdp/sender.h` | `const size_t sender_state::datagram_slots = 1024` | datagrams of one sender round: key send_slots |
-| tunable | `src/mdp/sender.h` | `const size_t sender_state::closing_datagrams_per_peer = 4` | key max_closing_datagrams_per_peer |
-| tunable | `src/mdp/sender.h` | `const size_t sender_state::entry_datagrams_per_peer = 32` | key max_confirmation_datagrams_per_peer |
-| tunable | `src/mdp/sender.h` | `const size_t sender_state::data_datagrams_per_peer = 32` | key max_data_datagrams_per_peer |
 | time | `src/mdp/sender.h` | `const std::chrono::milliseconds sender_state::idle_sleep {1}` | the wait of a sender round with nothing to send |
 | time | `src/mdp/sender.h` | `const std::chrono::milliseconds sender_state::eviction_period {100}` | between two looks for idle peers |
 | layout | `src/mdp/sender.h` | `literal 2 in sender_state::sender_state x1` | a datagram is two iovecs |
-| tunable | `src/mdp/sender_window.h` | `const unsigned backoff_cap_exponent = 6` | key max_backoff_doublings |
-| tunable | `src/mdp/sender_window.h` | `const uint32_t backoff_cap_factor = 1U << backoff_cap_exponent` | follows from max_backoff_doublings |
-| tunable | `src/mdp/sender_window.h` | `literal 200 (time) in sender_window::params x1` | repeats the default of packet_retransmission_timeout |
-| tunable | `src/mdp/sender_window.h` | `literal 10 in sender_window::params x1` | repeats the default of retransmission_retry_limit |
-| tunable | `src/mdp/sender_window.h` | `literal 60000 (time) in sender_window::params x1` | repeats the default of delivery_timeout |
 | wire | `src/mdp/wire.h` | `const size_t wire::header_size = datagram_header_size` | the header of every datagram |
 | wire | `src/mdp/wire.h` | `const size_t wire::word_bytes = 8` | a word of a payload |
 | wire | `src/mdp/wire.h` | `const unsigned wire::bits_per_byte = 8` | bits per byte |
@@ -274,8 +289,12 @@ S4's list in [review.md](review.md)).
 | unit | `src/mdp/config.cc` | `literal 20U in parse_size x1` | the suffix M: 2^20 |
 | unit | `src/mdp/config.cc` | `literal 30U in parse_size x1` | the suffix G: 2^30 |
 | time | `src/mdp/context.cc` | `const std::chrono::milliseconds longest_wait = std::chrono::hours(24 * 365 * 100)` | a longer configured duration counts as never |
-| time | `src/mdp/context.cc` | `const std::chrono::milliseconds longest_backoff_base = longest_wait / backoff_cap_factor` | the same for the two durations the back-off doubles |
 | layout | `src/mdp/context.cc` | `const std::array<duration_key, 5> duration_keys = (long), numbers 5` | the table of the duration keys, one row each |
+| range | `src/mdp/context.cc` | `const size_t most_slots = 65536` | the most datagram slots of a thread |
+| range | `src/mdp/context.cc` | `const size_t most_datagrams_per_peer = 65536` | the most datagrams of one kind for one peer in one round |
+| range | `src/mdp/context.cc` | `const size_t most_held_datagrams = size_t{1} << 24U` | the most received datagrams a packet filter holds back |
+| range | `src/mdp/context.cc` | `const uint32_t most_backoff_doublings = 16` | the upper end of max_backoff_doublings |
+| range | `src/mdp/context.cc` | `const std::array ranged_keys = (long), numbers 1 1 1 1 1 1` | the table of the ranged keys and their lower ends |
 | system | `src/mdp/context.cc` | `const size_t largest_socket_buffer = size_t{1} << 30U` | setsockopt() takes an int and Linux doubles it |
 | time | `src/mdp/context.cc` | `const suseconds_t filtered_receive_timeout_us = 1000` | the receive timeout of a socket with a packet filter |
 | test | `src/mdp/context.cc` | `literal 4096 in deliver x1` | the least a leaked buffer of the mutation leak_buffer has |
@@ -287,8 +306,6 @@ S4's list in [review.md](review.md)).
 | time | `src/mdp/filter.cc` | `literal 1 (time) in draw_faults x1` | the smallest delay of a reordered datagram (mdp/filter.h) |
 | unit | `src/mdp/peer.cc` | `const auto hold_limit_of::most = (long), numbers 2` | half the range of a time point: where a sum of waits saturates |
 | log | `src/mdp/receiver.cc` | `const uint64_t warning_repeat_factor = 16` | a repeated warning is logged at the 1st, 16th, 256th ... time |
-| tunable | `src/mdp/receiver_window.cc` | `const size_t private_budget_bytes = size_t{64} * 1024 * 1024` | a reassembly budget beside the keys max_reassembly_bytes |
-| tunable | `src/mdp/receiver_window.cc` | `const size_t private_budget_messages = 1024` | repeats the default of max_incomplete_messages |
 | layout | `src/mdp/receiver_window.cc` | `literal 2 in poll x1` | the third member of a tuple |
 | layout | `src/mdp/sender.cc` | `literal 2 in sender_build_batch x1` | a datagram is two iovecs |
 | wire | `src/mdp/wire.cc` | `literal 4 in wire x2` | a 32-bit field of the header |
