@@ -1,0 +1,4 @@
+delivered_repeats=0: confirmation entries sent again: 0
+delivered_repeats=3: confirmation entries sent again: 3
+delivered_repeats=4294967294: confirmation entries sent again: more than 3
+delivered_repeats=4294967295: confirmation entries sent again: 0
