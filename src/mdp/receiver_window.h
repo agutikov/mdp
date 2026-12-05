@@ -18,6 +18,7 @@
 // everything after the last block is the path of a single-packet message.
 
 #include "mdp/buffer.h"
+#include "mdp/config.h"
 #include "mdp/messages.h"
 #include "sender_window.h"
 #include "wire.h"
@@ -84,15 +85,15 @@ class receiver_window
 public:
     struct params
     {
-        // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): defaults of a window built without a configuration
-        std::chrono::milliseconds delay{ 100 }; // base of the entry back-off; period of block reports
-        uint32_t delivered_repeats = 10;        // repeats of a delivered entry
+        // A window built without a configuration takes the defaults of the keys.
+        std::chrono::milliseconds delay = config{}.peer_heartbeat_delay; // base of the entry back-off; period of block reports
+        uint32_t delivered_repeats = config{}.delivered_repeats;         // repeats of a delivered entry
         // Reassembly.
-        size_t block_size = block_size_small; // payload of a full datagram
-        size_t max_message_size = max_message_size_for(block_size_small);
-        std::chrono::milliseconds reassembly_timeout{ 30'000 };
-        std::shared_ptr<reassembly_budget> budget; // null: a private one (64 MiB, 1024 messages)
-        // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+        size_t block_size = config{}.block_size; // payload of a full datagram
+        size_t max_message_size = config{}.message_size_limit();
+        std::chrono::milliseconds reassembly_timeout = config{}.reassembly_timeout;
+        // Null: a private one, as large as an instance with these two sizes gives its peers by default.
+        std::shared_ptr<reassembly_budget> budget;
     };
 
     enum class verdict : uint8_t

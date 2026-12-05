@@ -18,6 +18,7 @@
 
 #include "blocks.h"
 #include "mdp/buffer.h"
+#include "mdp/config.h"
 #include "mdp/messages.h"
 #include "wire.h"
 
@@ -82,11 +83,10 @@ public:
 
     struct params
     {
-        // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): defaults of a window built without a configuration
-        std::chrono::milliseconds retransmission_timeout{ 200 };
-        uint32_t max_retries = 10;
-        std::chrono::milliseconds delivery_timeout{ 60'000 };
-        // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+        // A window built without a configuration takes the defaults of the keys.
+        std::chrono::milliseconds retransmission_timeout = config{}.packet_retransmission_timeout;
+        uint32_t max_retries = config{}.retransmission_retry_limit;
+        std::chrono::milliseconds delivery_timeout = config{}.delivery_timeout;
         // Payload of a full datagram: a message larger than this is sent as blocks.
         uint64_t block_size = std::numeric_limits<uint64_t>::max();
     };

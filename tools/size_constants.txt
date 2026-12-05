@@ -128,11 +128,3 @@ range | src/mdp/context.cc | const std::array ranged_keys = (long), numbers 1 1 
 # --- hardcoded tunables ---------------------------------------------------------------------------------------------
 tunable | src/mdp/sender_window.h | const unsigned backoff_cap_exponent = 6 | key max_backoff_doublings
 tunable | src/mdp/sender_window.h | const uint32_t backoff_cap_factor = 1U << backoff_cap_exponent | follows from max_backoff_doublings
-tunable | src/mdp/sender_window.h | literal 200 (time) in sender_window::params x1 | repeats the default of packet_retransmission_timeout
-tunable | src/mdp/sender_window.h | literal 10 in sender_window::params x1 | repeats the default of retransmission_retry_limit
-tunable | src/mdp/sender_window.h | literal 60000 (time) in sender_window::params x1 | repeats the default of delivery_timeout
-tunable | src/mdp/receiver_window.h | literal 100 (time) in receiver_window::params x1 | repeats the default of peer_heartbeat_delay
-tunable | src/mdp/receiver_window.h | literal 10 in receiver_window::params x1 | a default of delivered_repeats that differs from the key's
-tunable | src/mdp/receiver_window.h | literal 30000 (time) in receiver_window::params x1 | repeats the default of reassembly_timeout
-tunable | src/mdp/receiver_window.cc | const size_t private_budget_bytes = size_t{64} * 1024 * 1024 | a reassembly budget beside the keys max_reassembly_bytes
-tunable | src/mdp/receiver_window.cc | const size_t private_budget_messages = 1024 | repeats the default of max_incomplete_messages

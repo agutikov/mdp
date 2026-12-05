@@ -18,16 +18,22 @@ namespace mdp {
 
 namespace {
 
-// The budget of a window that is given none.
-constexpr size_t private_budget_bytes = size_t{ 64 } * 1024 * 1024;
-constexpr size_t private_budget_messages = 1024;
+// The budget of a window that is given none: the keys max_reassembly_bytes and max_incomplete_messages at their
+// defaults, for messages of the window's sizes.
+std::shared_ptr<reassembly_budget> private_budget(const receiver_window::params& p)
+{
+    config c;
+    c.block_size = p.block_size;
+    c.max_message_size = p.max_message_size;
+    return std::make_shared<reassembly_budget>(c.reassembly_limit(), c.max_incomplete_messages);
+}
 
 } // namespace
 
 receiver_window::receiver_window(params p) : params_(std::move(p)), budget_(params_.budget)
 {
     if (!budget_) {
-        budget_ = std::make_shared<reassembly_budget>(private_budget_bytes, private_budget_messages);
+        budget_ = private_budget(params_);
     }
 }
 
