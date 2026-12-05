@@ -66,7 +66,7 @@ constexpr uint8_t entry_delivered = 0x08;
 constexpr uint8_t entry_blocks = 0x20;
 constexpr uint8_t entry_refused = 0x04;
 
-constexpr uint64_t id_mask = (1ull << id_bits) - 1;
+constexpr uint64_t id_mask = (1ULL << id_bits) - 1;
 
 // An incarnation names one run of an instance: 56 bits, never 0, ordered by
 // start time (milliseconds since the epoch in the high 42 bits), the low 14 bits
@@ -77,12 +77,12 @@ constexpr uint64_t incarnation_mask = id_mask;
 constexpr unsigned incarnation_pid_bits = 14;
 constexpr uint64_t make_incarnation(uint64_t start_ms, uint64_t pid)
 {
-    return (start_ms << incarnation_pid_bits) | (pid & ((1ull << incarnation_pid_bits) - 1));
+    return (start_ms << incarnation_pid_bits) | (pid & ((1ULL << incarnation_pid_bits) - 1));
 }
 // An incarnation that is certainly greater than `than` (an explicit reset).
 constexpr uint64_t next_incarnation(uint64_t candidate, uint64_t than)
 {
-    return candidate > than ? candidate : than + (1ull << incarnation_pid_bits);
+    return candidate > than ? candidate : than + (1ULL << incarnation_pid_bits);
 }
 // Ids above this are not produced and not accepted (see the id space notes).
 constexpr uint64_t id_limit = 1ULL << 53U;
@@ -313,7 +313,7 @@ inline buffer flip_bit(std::span<const std::byte> datagram, int64_t bit)
 {
     buffer changed(datagram);
     const auto b = static_cast<uint64_t>(bit);
-    changed.data()[b / bits_per_byte] ^= static_cast<std::byte>(1u << (b % bits_per_byte));
+    changed.data()[b / bits_per_byte] ^= static_cast<std::byte>(1U << (b % bits_per_byte));
     return changed;
 }
 

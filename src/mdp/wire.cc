@@ -71,8 +71,8 @@ namespace {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): CRC-32C: slicing by eight, and the 8, 4, 2 and 1 byte instructions
 // CRC-32C (Castagnoli), reflected polynomial 0x82F63B78. The register is kept
 // un-inverted between calls: start 0xFFFFFFFF, the result is complemented.
-constexpr uint32_t crc32c_poly = 0x82F63B78u;
-constexpr uint32_t crc32c_start = 0xFFFFFFFFu;
+constexpr uint32_t crc32c_poly = 0x82F63B78U;
+constexpr uint32_t crc32c_start = 0xFFFFFFFFU;
 
 using crc_tables = std::array<std::array<uint32_t, 256>, 8>;
 
@@ -287,7 +287,7 @@ size_t parse_bitmap(std::span<const std::byte> payload, size_t offset, uint64_t 
     out.bits = payload.subspan(offset, bytes);
     // the bits from `blocks` on are zero
     for (size_t i = blocks; i < bytes * bits_per_byte; i++) {
-        if (static_cast<uint8_t>(out.bits[i / bits_per_byte]) & (1u << (i % bits_per_byte))) {
+        if (static_cast<uint8_t>(out.bits[i / bits_per_byte]) & (1U << (i % bits_per_byte))) {
             why = malformed_reason::block;
             return 0;
         }

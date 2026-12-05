@@ -10,7 +10,7 @@
 
 namespace peer::payload {
 
-inline constexpr uint64_t magic = 0x3152455045504d44ull; // "MDPEPER1", little endian
+inline constexpr uint64_t magic = 0x3152455045504d44ULL; // "MDPEPER1", little endian
 
 // Where the fields of the header start (bytes); each is little endian.
 inline constexpr size_t offset_magic = 0;

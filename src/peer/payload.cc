@@ -71,7 +71,7 @@ uint32_t get32(const std::byte* p)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the constants of splitmix64, and an odd multiplier for the kind
 uint64_t mix(uint64_t x)
 {
-    x += 0x9E3779B97F4A7C15ull;
+    x += 0x9E3779B97F4A7C15ULL;
     x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ULL;
     x = (x ^ (x >> 27U)) * 0x94D049BB133111EBULL;
     return x ^ (x >> 31U);
@@ -81,7 +81,7 @@ uint64_t mix(uint64_t x)
 uint64_t fill_word(const header& h, uint64_t i)
 {
     return mix((static_cast<uint64_t>(h.src) << 32U ^ h.seq) * 0x9E3779B97F4A7C15ULL +
-               static_cast<uint64_t>(h.k) * 0xD6E8FEB86659FD93ull + i);
+               static_cast<uint64_t>(h.k) * 0xD6E8FEB86659FD93ULL + i);
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 

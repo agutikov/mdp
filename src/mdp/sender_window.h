@@ -40,11 +40,11 @@ using time_point = std::chrono::steady_clock::time_point;
 // Wait after the k-th transmission of a message (or after the k-th send of an
 // entry): base * 2^min(k, backoff_cap_exponent).
 constexpr unsigned backoff_cap_exponent = 6;
-constexpr uint32_t backoff_cap_factor = 1u << backoff_cap_exponent;
+constexpr uint32_t backoff_cap_factor = 1U << backoff_cap_exponent;
 
 inline std::chrono::milliseconds backoff(std::chrono::milliseconds base, uint32_t k)
 {
-    return base * (1u << std::min<uint32_t>(k, backoff_cap_exponent));
+    return base * (1U << std::min<uint32_t>(k, backoff_cap_exponent));
 }
 
 // Receives what the window learns about recovery (config::recovery_histograms), at the moment

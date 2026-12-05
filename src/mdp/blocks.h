@@ -50,11 +50,11 @@ inline bool bit_get(std::span<const std::byte> bits, uint64_t i)
 }
 inline void bit_set(std::span<std::byte> bits, uint64_t i)
 {
-    bits[i / wire::bits_per_byte] |= static_cast<std::byte>(1u << (i % wire::bits_per_byte));
+    bits[i / wire::bits_per_byte] |= static_cast<std::byte>(1U << (i % wire::bits_per_byte));
 }
 inline void bit_clear(std::span<std::byte> bits, uint64_t i)
 {
-    bits[i / wire::bits_per_byte] &= static_cast<std::byte>(~(1u << (i % wire::bits_per_byte)));
+    bits[i / wire::bits_per_byte] &= static_cast<std::byte>(~(1U << (i % wire::bits_per_byte)));
 }
 
 } // namespace mdp::blocks

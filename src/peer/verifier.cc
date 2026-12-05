@@ -8,7 +8,7 @@ namespace peer {
 uint64_t verifier::hash(uint32_t src, int cls, uint64_t seq, uint32_t size)
 {
     uint64_t x = (static_cast<uint64_t>(src) << 32U | static_cast<uint64_t>(cls) << 31U | size) * 0x9E3779B97F4A7C15ULL;
-    x ^= seq * 0xBF58476D1CE4E5B9ull;
+    x ^= seq * 0xBF58476D1CE4E5B9ULL;
     x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ULL;
     x = (x ^ (x >> 27U)) * 0x94D049BB133111EBULL;
     return x ^ (x >> 31U);
