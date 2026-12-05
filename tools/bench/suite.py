@@ -195,7 +195,7 @@ def schedule_for(m, a, items, state, include=()):
     running = []
     for i in items:
         it = {k: v for k, v in i.items() if k != "skip"} if i["id"] in include else i
-        if sm.item_status(m, it, state, a.profile, csv(a.variants), switches_of(a), csv(a.item))[0] == sm.RAN:
+        if sm.item_status(m, it, state, a.profile, csv(a.variants), switches_of(a), csv(a.item), a.scale)[0] == sm.RAN:
             running.append(i)
     return suite_schedule.make(running, a.jobs, pool, reserved, own_original_build(a))
 
@@ -373,7 +373,7 @@ class Collection:
         if (self.groups and item["group"] not in self.groups) or (self.ids and item["id"] not in self.ids):
             return sm.NOT_SELECTED, "not selected (selection)"
         it = {k: v for k, v in item.items() if k != "skip"} if item["id"] in self.include else item
-        return sm.item_status(self.m, it, self.state, self.profile, self.variants, self.switches, set(self.ids) | self.redo)   # an item named (--item, --redo) is on whatever its switch
+        return sm.item_status(self.m, it, self.state, self.profile, self.variants, self.switches, set(self.ids) | self.redo, self.scale)   # an item named (--item, --redo) is on whatever its switch
 
     def tool(self, rel):
         return tool_path(self.tools, rel)

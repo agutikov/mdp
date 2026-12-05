@@ -1,1 +1,1 @@
-profile jobs the quick plan selects: 8; profile jobs the quick run took: 32
+profile jobs the quick plan selects: 8; profile jobs the quick run took: 8

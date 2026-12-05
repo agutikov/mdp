@@ -795,6 +795,14 @@ def test_quick_points_and_lanes(tmp):
             runs = sm.selected_runs(sm.quick_entry(e)) or []
             values = {str(list(r["vary"].values())[0]) for r in runs}
             check(len(values) == 1 and all(r["repeat"] == 1 for r in runs), "%s: the quick form of an entry is one value and its first repeat: %s" % (ident, sorted(values)))
+    # `run` decides an item by the rules `plan` shows: of the profile jobs the quick scale takes the named subset and no other
+    fx0 = Fix(tmp, "quick-profile-jobs")
+    rc, out, err = fx0.go("plan", "--scale", "quick", "--jobs", "1")
+    planned = sorted(l.split()[1] for l in out.splitlines() if l.split() and l.split()[0].isdigit() and l.split()[1].startswith("profile-") and "not selected" not in l)
+    rc, out, err = fx0.go("run", "--scale", "quick", "--jobs", "1", "--group", "profile")
+    took = sorted(k for k, v in fx0.state()["items"].items() if k.startswith("profile-") and v["outcome"] == sm.RAN)
+    check(rc == 0 and len(planned) == 8 and took == planned, "the quick run takes the profile jobs the quick plan selects, %d of 32 (exit %d): plan %s, took %s" % (len(planned), rc, planned, took))
+    check(all(v["outcome"] == sm.NOT_SELECTED for k, v in fx0.state()["items"].items() if k.startswith("profile-") and k not in planned), "the others are `not selected`")
     # a profile job in a lane is told it runs beside other items (so that it may share a lane narrower than its budget); alone it is not
     if len(os.sched_getaffinity(0)) < 12:
         print("SKIPPED (the lane part): two lanes of 5 cores and the core of CPU 0 need 12 CPUs, this host has %d" % len(os.sched_getaffinity(0)))
