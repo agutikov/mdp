@@ -303,6 +303,112 @@ void append_blocks_entry(std::vector<uint64_t>& words, uint64_t id, std::span<co
     }
 }
 
+namespace {
+
+// The incarnation word of a service datagram: not 0 and nothing above its bits.
+bool valid_incarnation(uint64_t incarnation)
+{
+    return incarnation != 0 && (incarnation & ~incarnation_mask) == 0;
+}
+
+// The three judges of parse(), by kind. Each is given what the header declares and the payload; each either sets r.cls
+// and returns malformed_reason::none, or says why the datagram is malformed.
+malformed_reason judge_data(parsed& r, size_t block_size)
+{
+    const bool block = r.h.flags == flag_multipart;
+    if ((r.h.flags != 0 && !block) || (!block && r.h.block != 0)) {
+        return malformed_reason::flags;
+    }
+    if (r.h.id == 0 || r.h.id > id_limit) {
+        return malformed_reason::id;
+    }
+    if (block) {
+        const uint64_t count = (uint64_t{ r.h.size } + block_size - 1) / block_size;
+        if (r.h.size <= block_size || r.h.block >= count ||
+            r.payload.size() != (r.h.block + 1 < count ? block_size : r.h.size - (count - 1) * block_size)) {
+            return malformed_reason::block;
+        }
+    } else if (r.h.size == 0) {
+        return malformed_reason::empty_message;
+    }
+    r.cls = pkt_class::data;
+    return malformed_reason::none;
+}
+
+malformed_reason judge_closing(parsed& r, size_t block_size)
+{
+    if (r.h.size < closing_prefix_bytes || r.h.size % word_bytes != 0 || r.h.size > block_size) {
+        return malformed_reason::confirmation_size;
+    }
+    if (!valid_incarnation(r.closing_incarnation())) {
+        return malformed_reason::flags;
+    }
+    for (size_t off = closing_prefix_bytes; off < r.payload.size(); off += word_bytes) {
+        entry_view v;
+        malformed_reason why = malformed_reason::none;
+        if (parse_entry_word(r.payload, off, v, why) == 0) {
+            return why;
+        }
+        if (v.type != entry_refused) {
+            return malformed_reason::flags;
+        }
+    }
+    r.cls = pkt_class::closing;
+    return malformed_reason::none;
+}
+
+malformed_reason judge_confirmation(parsed& r, size_t block_size)
+{
+    if (r.h.size < confirmation_prefix_bytes || r.h.size % word_bytes != 0 || r.h.size > block_size) {
+        return malformed_reason::confirmation_size;
+    }
+    const uint64_t watermark = r.watermark();
+    if (entry_type(watermark) != 0) {
+        return malformed_reason::flags;
+    }
+    if (entry_id(watermark) > id_limit) {
+        return malformed_reason::id;
+    }
+    if (!valid_incarnation(r.incarnation())) {
+        return malformed_reason::flags;
+    }
+    // Entries of one word are checked here; the first blocks entry has a bitmap whose
+    // length is known only to the reader that knows the message (for_each_entry).
+    for (size_t off = confirmation_prefix_bytes; off < r.payload.size(); off += word_bytes) {
+        entry_view v;
+        malformed_reason why = malformed_reason::none;
+        if (parse_entry_word(r.payload, off, v, why) == 0) {
+            return why;
+        }
+        if (v.type == entry_refused) {
+            return malformed_reason::flags;
+        }
+        if (v.type == entry_blocks) {
+            break;
+        }
+    }
+    r.cls = r.h.size == confirmation_prefix_bytes ? pkt_class::heartbeat : pkt_class::confirmation;
+    return malformed_reason::none;
+}
+
+malformed_reason judge_service(parsed& r, size_t block_size)
+{
+    const uint8_t rest = r.h.flags & static_cast<uint8_t>(~flag_service);
+    if ((rest & ~flag_service_type_mask) != 0 || r.h.block != 0) {
+        return malformed_reason::flags;
+    }
+    if (rest == service_closing) {
+        return judge_closing(r, block_size);
+    }
+    if (rest == service_confirmation) {
+        return judge_confirmation(r, block_size);
+    }
+    r.cls = pkt_class::other;
+    return malformed_reason::none;
+}
+
+} // namespace
+
 parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_checksum, size_t block_size)
 {
     parsed r;
@@ -326,88 +432,8 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
     if (verify_checksum && r.h.crc != checksum(header_bytes, r.payload)) {
         return bad(malformed_reason::checksum);
     }
-    if ((r.h.flags & flag_service) == 0) {
-        if ((r.h.flags != 0 && !block) || (!block && r.h.block != 0)) {
-            return bad(malformed_reason::flags);
-        }
-        if (r.h.id == 0 || r.h.id > id_limit) {
-            return bad(malformed_reason::id);
-        }
-        if (block) {
-            const uint64_t count = (uint64_t{ r.h.size } + block_size - 1) / block_size;
-            if (r.h.size <= block_size || r.h.block >= count ||
-                r.payload.size() != (r.h.block + 1 < count ? block_size : r.h.size - (count - 1) * block_size)) {
-                return bad(malformed_reason::block);
-            }
-            r.cls = pkt_class::data;
-            return r;
-        }
-        if (r.h.size == 0) {
-            return bad(malformed_reason::empty_message);
-        }
-        r.cls = pkt_class::data;
-        return r;
-    }
-    uint8_t rest = r.h.flags & static_cast<uint8_t>(~flag_service);
-    if ((rest & ~flag_service_type_mask) != 0 || r.h.block != 0) {
-        return bad(malformed_reason::flags);
-    }
-    if (rest == service_closing) {
-        if (r.h.size < closing_prefix_bytes || r.h.size % word_bytes != 0 || r.h.size > block_size) {
-            return bad(malformed_reason::confirmation_size);
-        }
-        uint64_t inc = r.closing_incarnation();
-        if (inc == 0 || (inc & ~incarnation_mask) != 0) {
-            return bad(malformed_reason::flags);
-        }
-        for (size_t off = closing_prefix_bytes; off < r.payload.size(); off += word_bytes) {
-            entry_view v;
-            malformed_reason why = malformed_reason::none;
-            if (parse_entry_word(r.payload, off, v, why) == 0) {
-                return bad(why);
-            }
-            if (v.type != entry_refused) {
-                return bad(malformed_reason::flags);
-            }
-        }
-        r.cls = pkt_class::closing;
-        return r;
-    }
-    if (rest != service_confirmation) {
-        r.cls = pkt_class::other;
-        return r;
-    }
-    if (r.h.size < confirmation_prefix_bytes || r.h.size % word_bytes != 0 || r.h.size > block_size) {
-        return bad(malformed_reason::confirmation_size);
-    }
-    uint64_t w = r.watermark();
-    if (entry_type(w) != 0) {
-        return bad(malformed_reason::flags);
-    }
-    if (entry_id(w) > id_limit) {
-        return bad(malformed_reason::id);
-    }
-    uint64_t inc = r.incarnation();
-    if (inc == 0 || (inc & ~incarnation_mask) != 0) {
-        return bad(malformed_reason::flags);
-    }
-    // Entries of one word are checked here; the first blocks entry has a bitmap whose
-    // length is known only to the reader that knows the message (for_each_entry).
-    for (size_t off = confirmation_prefix_bytes; off < r.payload.size(); off += word_bytes) {
-        entry_view v;
-        malformed_reason why = malformed_reason::none;
-        if (parse_entry_word(r.payload, off, v, why) == 0) {
-            return bad(why);
-        }
-        if (v.type == entry_refused) {
-            return bad(malformed_reason::flags);
-        }
-        if (v.type == entry_blocks) {
-            break;
-        }
-    }
-    r.cls = r.h.size == confirmation_prefix_bytes ? pkt_class::heartbeat : pkt_class::confirmation;
-    return r;
+    const malformed_reason why = (r.h.flags & flag_service) == 0 ? judge_data(r, block_size) : judge_service(r, block_size);
+    return why == malformed_reason::none ? r : bad(why);
 }
 
 } // namespace mdp::wire
