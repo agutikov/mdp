@@ -7,6 +7,9 @@ Generated from `include/mdp/config.h` by `tools/gen_config_docs.py`; do not edit
 values in a map; `to_string()` / `to_dict()` write every key. Keys that are not
 given keep the default. Status `applied` means the value changes what the library
 does; `reserved` means it is accepted and stored but not used yet.
+A duration of a hundred years or more counts as never: it is held there (for
+`peer_heartbeat_delay` and `packet_retransmission_timeout`, whose waits double up
+to 64 times, at a 64th of that), and a warning says so.
 
 | Key | Type | Default | Status | Meaning |
 | --- | --- | --- | --- | --- |

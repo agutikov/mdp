@@ -1,7 +1,7 @@
 # F-067 — a configured duration beyond about 292 years is accepted and wraps: `delivery_timeout=10000000000s` expires at once
 
-**Kind:** bug (library, an accepted configuration value does the opposite of what it says). **Status:** confirmed
-(`tools/witnesses/F-067`), open: filed by P4a-S3 (the review), not fixed there.
+**Kind:** bug (library, an accepted configuration value does the opposite of what it says). **Status:** confirmed (`tools/witnesses/F-067`), filed by P4a-S3, fixed in P4a-S4, regression
+([regressions.md](regressions.md)); the expected output of the witness records the fixed behaviour.
 
 **Reproduction** (after `ninja -C build`):
 
@@ -20,3 +20,7 @@ is what a user writes who means "never".
 
 **What a fix has to keep.** Every duration that does not overflow behaves as now. Whether a too large one is refused with a range
 text or saturates is a choice about the configuration (no key may change what is delivered).
+
+**Fix (P4a-S4).** `validated()` holds every duration at a hundred years, and `peer_heartbeat_delay` and `packet_retransmission_timeout`, whose waits the
+back-off doubles, at a 64th of that: no time point plus a wait overflows. A held key is warned about. The choice between holding and
+refusing is in the owner ledger (O-138).

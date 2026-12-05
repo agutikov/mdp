@@ -2,6 +2,7 @@
 # F-067 witness (against the current tree): a duration above about 292 years is accepted and wraps when it is added to a
 # nanosecond time point: delivery_timeout=10000000000s expires at once. Builds driver.cc against the library of BUILD
 # (default build/, which must be built); takes about 5 s.
+# Fixed: expected.txt records the behaviour with the fix.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 build=${BUILD:-$root/build}

@@ -7,6 +7,7 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 
 #include <algorithm>
+#include <array>
 #include <netinet/in.h>
 #include <pthread.h>
 #include <sched.h>
@@ -31,6 +32,29 @@ endpoint resolve(const std::string& host, const std::string& service)
 }
 
 namespace {
+
+// No process lives to see a wait of a century: a longer configured one means never and is held here, where a
+// time point plus the wait still is one. The two waits that the back-off doubles are held lower by the largest
+// factor it applies.
+constexpr std::chrono::milliseconds longest_wait = std::chrono::hours(24 * 365 * 100);
+constexpr std::chrono::milliseconds longest_backoff_base = longest_wait / (1u << backoff_cap_exponent);
+
+struct duration_key
+{
+    const char* name;
+    std::chrono::milliseconds config::* member;
+    std::chrono::milliseconds longest;
+};
+
+constexpr std::array<duration_key, 7> duration_keys{ {
+    { "peer_start_heartbeat_timeout", &config::peer_start_heartbeat_timeout, longest_wait },
+    { "peer_heartbeat_delay", &config::peer_heartbeat_delay, longest_backoff_base },
+    { "peer_heartbeat_timeout", &config::peer_heartbeat_timeout, longest_wait },
+    { "max_confirmation_delay", &config::max_confirmation_delay, longest_wait },
+    { "packet_retransmission_timeout", &config::packet_retransmission_timeout, longest_backoff_base },
+    { "delivery_timeout", &config::delivery_timeout, longest_wait },
+    { "reassembly_timeout", &config::reassembly_timeout, longest_wait },
+} };
 
 // Checks a configuration and returns it with the derived defaults filled in.
 config validated(const config& in)
@@ -69,6 +93,9 @@ config validated(const config& in)
         c.delivery_timeout.count() <= 0 || c.peer_heartbeat_timeout.count() <= 0) {
         throw std::invalid_argument("mdp::config: heartbeat delay, retransmission timeout, delivery timeout and heartbeat "
                                     "timeout must be positive");
+    }
+    for (const auto& key : duration_keys) {
+        c.*key.member = std::min(c.*key.member, key.longest);
     }
     return c;
 }
@@ -128,6 +155,11 @@ context::impl::impl(config c) :
     }
     log = base->clone(to_string(local));
     log->set_level(cfg.log.level);
+    for (const auto& key : duration_keys) {
+        if (cfg.*key.member == key.longest) {
+            SPDLOG_LOGGER_WARN(log, "[context] {}: {}ms and longer count as never", key.name, key.longest.count());
+        }
+    }
     // The interface the context is bound to must carry the largest datagram: otherwise the
     // context cannot work at all.
     if (auto mtu = lookup_mtu(std::nullopt)) {

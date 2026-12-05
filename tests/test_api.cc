@@ -154,6 +154,36 @@ static void addresses_that_are_not_ipv4()
     CHECK(!a.failed());
 }
 
+// Durations that no clock reaches, as a configuration string and as the largest value of the type, mean never:
+// nothing times out, is sent again or goes silent.
+static void durations_of_ages()
+{
+    mdp::config parsed = mdp::config::from_string("delivery_timeout=10000000000s;peer_heartbeat_timeout=10000000000s;"
+                                                  "packet_retransmission_timeout=10000000000s;reassembly_timeout=10000000000s");
+    parsed.listen = loopback_config().listen;
+    mdp::config largest = loopback_config();
+    largest.delivery_timeout = largest.peer_heartbeat_timeout = std::chrono::milliseconds::max();
+    largest.packet_retransmission_timeout = largest.reassembly_timeout = std::chrono::milliseconds::max();
+    for (const mdp::config& cfg : { parsed, largest }) {
+        mdp::context a(cfg);
+        mdp::context b(cfg);
+        a.start();
+        b.start();
+        const mdp::peer_id ab = a.connect(b.local_endpoint());
+        const auto sent = a.send(ab, bytes("never taken"));
+        CHECK(sent.status == mdp::send_status::ok);
+        CHECK(wait_for([&] { return a.message_state(ab, sent.id) == mdp::message_status::received_by_peer; }));
+        std::vector<mdp::event> events;
+        a.poll_events(events, 16, 500ms);
+        for (const auto& e : events) {
+            CHECK(e.type != mdp::event_type::delivery_timeout && e.type != mdp::event_type::timeout);
+        }
+        CHECK(a.message_state(ab, sent.id) == mdp::message_status::received_by_peer);
+        CHECK_EQ(a.stats_snapshot().counters.retransmissions_data, 0u);
+        CHECK_EQ(a.peers(mdp::peer_selection::active).size(), 1u);
+    }
+}
+
 static void send_errors_and_limits()
 {
     mdp::config cfg = loopback_config();
@@ -349,6 +379,7 @@ int main()
     peers_and_pinning();
     blacklisting();
     addresses_that_are_not_ipv4();
+    durations_of_ages();
     send_errors_and_limits();
     one_message_to_many();
     echo();
