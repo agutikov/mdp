@@ -27,37 +27,41 @@
  * counted), after the writers stopped it is exact.
  */
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace mdp {
 
 namespace histogram_layout {
 
 inline constexpr size_t sub_bucket_bits = 3; // 8 sub-buckets per power of two
-inline constexpr size_t buckets = 64 * (1u << sub_bucket_bits);
+inline constexpr size_t buckets = (size_t{ 1 } << sub_bucket_bits) * std::numeric_limits<uint64_t>::digits;
 
 constexpr size_t index(uint64_t v)
 {
-    if (v < (1u << sub_bucket_bits)) {
+    constexpr size_t per_power = size_t{ 1 } << sub_bucket_bits;
+    if (v < per_power) {
         return static_cast<size_t>(v);
     }
-    const int log = 63 - std::countl_zero(v);
-    return static_cast<size_t>((log - 2) * 8 + static_cast<int>((v >> (log - 3)) & 7));
+    const auto log = static_cast<size_t>(std::bit_width(v)) - 1;
+    return (log - sub_bucket_bits + 1) * per_power + static_cast<size_t>((v >> (log - sub_bucket_bits)) & (per_power - 1));
 }
 
 // The largest value that falls into bucket `i`.
 constexpr uint64_t upper_bound(size_t i)
 {
-    if (i < 8) {
+    constexpr size_t per_power = size_t{ 1 } << sub_bucket_bits;
+    if (i < per_power) {
         return i;
     }
-    const int log = static_cast<int>(i / 8) + 2;
-    const uint64_t sub = i % 8;
-    return ((8 + sub + 1) << (log - 3)) - 1;
+    const size_t log = i / per_power + sub_bucket_bits - 1;
+    const uint64_t sub = i % per_power;
+    return ((per_power + sub + 1) << (log - sub_bucket_bits)) - 1;
 }
 
 } // namespace histogram_layout
@@ -69,9 +73,7 @@ public:
     {
         count_++;
         sum_ += v;
-        if (v > max_) {
-            max_ = v;
-        }
+        max_ = std::max(max_, v);
         buckets_[histogram_layout::index(v)]++;
     }
 

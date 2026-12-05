@@ -155,7 +155,7 @@ constexpr bool datagram_fits_mtu(size_t mtu, size_t block)
 // incarnation word and the entry's id word).
 constexpr size_t max_blocks_for(size_t block)
 {
-    return 8 * (block - 24);
+    return 8 * (block - 24); // NOLINT(cppcoreguidelines-avoid-magic-numbers): the formula of the comment above
 }
 constexpr size_t max_message_size_for(size_t block)
 {
@@ -244,6 +244,7 @@ struct config
     // (see context::local_endpoint()).
     endpoint listen;
 
+    // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the documented defaults of the keys
     // Timings.
     // unused-symbol-ok: reserved key (MDP_CONFIG_KEYS), accepted and stored
     std::chrono::milliseconds peer_start_heartbeat_timeout{ 30'000 }; // reserved
@@ -277,8 +278,9 @@ struct config
     size_t max_pending_events = 100'000;
 
     // Socket buffers, in bytes.
-    size_t socket_receive_buffer = 16 * 1024 * 1024;
-    size_t socket_send_buffer = 16 * 1024 * 1024;
+    size_t socket_receive_buffer = size_t{ 16 } * 1024 * 1024;
+    size_t socket_send_buffer = size_t{ 16 } * 1024 * 1024;
+    // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
     // CPU the receiver and the sender thread are pinned to (sched affinity of
     // the thread); -1: not pinned. The threads are named "mdp-recv" and

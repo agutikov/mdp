@@ -60,7 +60,7 @@ struct loss_filter_config
     // 1 microsecond .. max_reorder_delay, which reorders it behind later ones.
     double tx_reorder = 0;
     double rx_reorder = 0;
-    std::chrono::microseconds max_reorder_delay{ 5000 };
+    std::chrono::microseconds max_reorder_delay{ 5000 }; // NOLINT(cppcoreguidelines-avoid-magic-numbers): the default
 
     // Probability that one random bit of a datagram's payload part (after the
     // header) is flipped; see filter_verdict::corrupt_bit. Only datagrams of at
@@ -86,7 +86,7 @@ struct loss_filter_config
     std::chrono::microseconds delay{ 0 };
 
     // A duplicate follows its original by a random time in 0 .. this.
-    std::chrono::microseconds max_duplicate_gap{ 2000 };
+    std::chrono::microseconds max_duplicate_gap{ 2000 }; // NOLINT(cppcoreguidelines-avoid-magic-numbers): the default
 };
 
 // Counts of what the filter decided (all directions), readable while it runs.
