@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdio>
 
+namespace peer {
+
 namespace {
 
 std::string number(double v)
@@ -98,3 +100,5 @@ std::string summary_csv_row(const summary& s)
 #undef X
     return out;
 }
+
+} // namespace peer

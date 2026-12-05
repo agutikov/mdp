@@ -115,6 +115,8 @@
 
 // clang-format on
 
+namespace peer {
+
 struct summary
 {
 #define MDP_FIELD_u uint64_t
@@ -141,3 +143,5 @@ struct source_row
 std::string summary_to_json(const summary& s, const std::vector<source_row>& sources, const std::string& stats_json);
 std::string summary_csv_header();
 std::string summary_csv_row(const summary& s);
+
+} // namespace peer

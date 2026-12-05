@@ -58,7 +58,7 @@ int main(int argc, const char* argv[])
             load = std::thread([&, target] { generate_load(ctx, target, count, 1024, stop); });
         }
 
-        state_printer printer;
+        peer::state_printer printer;
         while (!ctx.failed()) {
             printer.print(ctx.stats_snapshot());
             std::this_thread::sleep_for(1s);

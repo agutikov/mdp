@@ -589,17 +589,17 @@ int account::finish(const finish_info& f)
         write_csv_row(&f);
     }
 
-    ::summary s;
+    peer::summary s;
     auto vt = verifier_.totals();
     auto streams = verifier_.streams();
     uint64_t missing = 0, ended = 0;
     std::set<uint32_t> sources;
-    std::vector<::source_row> rows;
+    std::vector<peer::source_row> rows;
     for (const auto& [k, ss] : streams) {
         missing += ss.missing();
         ended += (ss.eos && k.cls == 0) ? 1 : 0;
         sources.insert(k.src);
-        ::source_row r;
+        peer::source_row r;
         r.src = k.src;
         r.stream = k.cls == 0 ? "data" : "response";
         r.received = ss.received;
@@ -815,11 +815,11 @@ int account::finish(const finish_info& f)
     }
     if (!o_.json.empty()) {
         std::ofstream out(o_.json);
-        out << ::summary_to_json(s, rows, stats_json(f)) << "\n";
+        out << peer::summary_to_json(s, rows, stats_json(f)) << "\n";
     }
     if (!o_.summary_csv.empty()) {
         std::ofstream out(o_.summary_csv);
-        out << ::summary_csv_header() << "\n" << ::summary_csv_row(s) << "\n";
+        out << peer::summary_csv_header() << "\n" << peer::summary_csv_row(s) << "\n";
     }
     if (!o_.csv.empty()) {
         std::ofstream out(o_.csv);

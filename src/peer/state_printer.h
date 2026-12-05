@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <cstdio>
 
+namespace peer {
+
 class state_printer
 {
 public:
@@ -39,12 +41,14 @@ private:
 
         printf("%s: %7.6fM pps %7.3fMiB/s, %8lu %7.3fGiB%s",
                title,
-               delta_pps / peer::kilo / peer::kilo,
-               delta_bps / peer::kibi / peer::kibi,
+               delta_pps / kilo / kilo,
+               delta_bps / kibi / kibi,
                pps,
-               bps / peer::kibi / peer::kibi / peer::kibi,
+               bps / kibi / kibi / kibi,
                tail);
     }
 
     last last_[3];
 };
+
+} // namespace peer
