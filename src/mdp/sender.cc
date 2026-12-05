@@ -422,6 +422,33 @@ void sender_refuse_datagram(context::impl& inst, const tx_tag& tag, std::chrono:
     inst.publish_events(peer, events, now);
 }
 
+// Counts the datagrams `first` to `first + n` of the batch, which the kernel took: by class, for the instance and for
+// their peers.
+void count_sent(context::impl& inst, size_t first, size_t n)
+{
+    sender_state& sstate = inst.sstate;
+    for (size_t i = first; i < first + n; i++) {
+        const struct mmsghdr* msg = &sstate.batch[i];
+        const tx_tag& tag = sstate.batch_tags[i];
+        count_tx(inst.ctrs, tag.cls, msg->msg_len);
+        count_tx(tag.peer->ctrs, tag.cls, msg->msg_len);
+        if (tag.retransmission) {
+            add(inst.ctrs.retransmissions_data);
+            add(tag.peer->ctrs.retransmissions_data);
+        }
+        if (tag.block) {
+            add(inst.ctrs.blocks_sent);
+            add(inst.ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
+            add(tag.peer->ctrs.blocks_sent);
+            add(tag.peer->ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
+        }
+        if (tag.retransmitted_entries != 0U) {
+            add(inst.ctrs.retransmissions_confirmation, tag.retransmitted_entries);
+            add(tag.peer->ctrs.retransmissions_confirmation, tag.retransmitted_entries);
+        }
+    }
+}
+
 void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     sender_state& sstate = inst.sstate;
@@ -473,27 +500,7 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
         add(inst.io_ctrs.sendmmsg_datagrams, sent);
         SPDLOG_LOGGER_TRACE(inst.log, "[sender] sendmmsg() sent {} of {}", r, count - msg_sent);
 
-        // Count the sent datagrams by class, for the instance and for the peer
-        for (size_t i = msg_sent; i < msg_sent + sent; i++) {
-            const struct mmsghdr* msg = &sstate.batch[i];
-            const tx_tag& tag = sstate.batch_tags[i];
-            count_tx(inst.ctrs, tag.cls, msg->msg_len);
-            count_tx(tag.peer->ctrs, tag.cls, msg->msg_len);
-            if (tag.retransmission) {
-                add(inst.ctrs.retransmissions_data);
-                add(tag.peer->ctrs.retransmissions_data);
-            }
-            if (tag.block) {
-                add(inst.ctrs.blocks_sent);
-                add(inst.ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
-                add(tag.peer->ctrs.blocks_sent);
-                add(tag.peer->ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
-            }
-            if (tag.retransmitted_entries != 0U) {
-                add(inst.ctrs.retransmissions_confirmation, tag.retransmitted_entries);
-                add(tag.peer->ctrs.retransmissions_confirmation, tag.retransmitted_entries);
-            }
-        }
+        count_sent(inst, msg_sent, sent);
 
         msg_sent += sent;
     }
