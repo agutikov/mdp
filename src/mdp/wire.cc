@@ -15,8 +15,8 @@ namespace mdp::wire {
 uint64_t get_u64(std::span<const std::byte, word_bytes> in)
 {
     uint64_t v = 0;
-    // cppcheck-suppress useStlAlgorithm ; a byte loop on the data path
     for (size_t i = 0; i < word_bytes; i++) {
+        // cppcheck-suppress useStlAlgorithm ; a byte loop on the data path
         v = (v << bits_per_byte) | static_cast<uint8_t>(in[i]);
     }
     return v;
@@ -25,8 +25,8 @@ uint64_t get_u64(std::span<const std::byte, word_bytes> in)
 uint32_t get_u32(std::span<const std::byte, 4> in)
 {
     uint32_t v = 0;
-    // cppcheck-suppress useStlAlgorithm ; a byte loop on the data path
     for (size_t i = 0; i < 4; i++) {
+        // cppcheck-suppress useStlAlgorithm ; a byte loop on the data path
         v = (v << bits_per_byte) | static_cast<uint8_t>(in[i]);
     }
     return v;

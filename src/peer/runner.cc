@@ -668,10 +668,8 @@ void runner::generate()
     name_this_thread("peer-gen");
     std::mt19937_64 rng(opt_.seed);
     mdp::buffer scratch(sizes_.max());
-    double total_weight = 0;
-    for (auto& d : dests_) {
-        total_weight += d.weight;
-    }
+    const double total_weight =
+        std::ranges::fold_left(dests_, 0.0, [](double sum, const destination_state& d) { return sum + d.weight; });
     const bool open = rate_msgs_ > 0;
     const double interval_ns = open ? ns_per_s_d / rate_msgs_ : 0;
     const bool request = opt_.pat == pattern::reqresp;
@@ -773,7 +771,7 @@ void runner::generate()
         w1_ = take_snapshot(); // the window ends with the generation
     }
     // Announce the end of the stream to every destination.
-    for (auto& d : dests_) {
+    for (const auto& d : dests_) {
         if (failed_) {
             break;
         }

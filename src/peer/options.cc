@@ -231,10 +231,7 @@ uint64_t size_spec::sample(std::mt19937_64& rng) const
     if (items_.size() == 1) {
         return items_[0].size;
     }
-    double total = 0;
-    for (const auto& i : items_) {
-        total += i.weight;
-    }
+    const double total = std::ranges::fold_left(items_, 0.0, [](double sum, const auto& i) { return sum + i.weight; });
     double x = std::uniform_real_distribution<double>(0, total)(rng);
     for (const auto& i : items_) {
         if (x < i.weight) {
@@ -250,11 +247,8 @@ uint64_t size_spec::min() const
     if (range_) {
         return lo_;
     }
-    uint64_t m = items_[0].size;
-    for (const auto& i : items_) {
-        m = std::min(m, i.size);
-    }
-    return m;
+    return std::ranges::fold_left(
+        items_, items_[0].size, [](uint64_t least, const auto& i) { return std::min(least, i.size); });
 }
 
 uint64_t size_spec::max() const
@@ -262,11 +256,7 @@ uint64_t size_spec::max() const
     if (range_) {
         return hi_;
     }
-    uint64_t m = 0;
-    for (const auto& i : items_) {
-        m = std::max(m, i.size);
-    }
-    return m;
+    return std::ranges::fold_left(items_, uint64_t{ 0 }, [](uint64_t most, const auto& i) { return std::max(most, i.size); });
 }
 
 double size_spec::mean() const

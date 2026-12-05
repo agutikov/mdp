@@ -173,9 +173,7 @@ void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmat
         std::vector<uint64_t> ids;
         {
             std::lock_guard<std::mutex> lock(peer.mtx);
-            for (uint64_t id : peer.rwin.poll_refused(now, capacity)) {
-                ids.push_back(id);
-            }
+            ids = peer.rwin.poll_refused(now, capacity);
         }
         if (ids.empty() && (i > 0 || peer.last_notice_sent + inst.cfg.peer_heartbeat_delay > now)) {
             return;
@@ -532,7 +530,8 @@ void sender_thread_task(context::impl& inst)
     sender_evict_idle_peers(inst, now);
 
     auto peers = inst.peers.get_all_peers();
-    for (auto& peer : peers) {
+    for (const auto& peer : peers) {
+        // cppcheck-suppress useStlAlgorithm ; the loop reads as the check it is
         if (peer->id_exhausted.load(std::memory_order_relaxed)) {
             inst.fail({ error_code::id_space_exhausted, 0, "message ids to " + to_string(peer->addr) + " passed 2^53" });
             return;

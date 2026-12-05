@@ -224,6 +224,7 @@ void mdp_peer::collect_tx(time_point now,
     }
     auto a = swin.poll(now);
     for (auto& t : a.retransmit) {
+        // cppcheck-suppress useStlAlgorithm ; on the data path, written as the loops beside it
         backlog.push_back(std::move(t));
     }
     apply(a.events);

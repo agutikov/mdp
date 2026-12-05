@@ -4,7 +4,9 @@
 
 #include "instance.h"
 
+#include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -275,9 +277,7 @@ std::vector<sent_message> context::send(std::span<const peer_id> peers, std::spa
     payload_ptr copy;
     std::vector<sent_message> r;
     r.reserve(peers.size());
-    for (peer_id id : peers) {
-        r.push_back(queue_one(*impl_, id, payload, copy));
-    }
+    std::ranges::transform(peers, std::back_inserter(r), [&](peer_id id) { return queue_one(*impl_, id, payload, copy); });
     return r;
 }
 
@@ -286,9 +286,8 @@ std::vector<sent_message> context::send_batch(std::span<const outgoing_message> 
     std::vector<sent_message> r;
     for (const auto& m : messages) {
         payload_ptr copy;
-        for (peer_id id : m.peers) {
-            r.push_back(queue_one(*impl_, id, m.payload, copy));
-        }
+        std::ranges::transform(
+            m.peers, std::back_inserter(r), [&](peer_id id) { return queue_one(*impl_, id, m.payload, copy); });
     }
     return r;
 }
@@ -371,9 +370,8 @@ std::vector<message_status> context::message_states(peer_id peer, std::span<cons
     std::vector<message_status> r;
     r.reserve(ids.size());
     auto p = impl_->peers.get_peer_by_id(peer);
-    for (msg_id id : ids) {
-        r.push_back(p ? p->state_of(id) : message_status::unknown);
-    }
+    std::ranges::transform(
+        ids, std::back_inserter(r), [&](msg_id id) { return p ? p->state_of(id) : message_status::unknown; });
     return r;
 }
 

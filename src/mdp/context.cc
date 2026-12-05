@@ -42,9 +42,9 @@ constexpr std::chrono::milliseconds longest_backoff_base = longest_wait / backof
 
 struct duration_key
 {
-    const char* name;
-    std::chrono::milliseconds config::* member;
-    std::chrono::milliseconds longest;
+    const char* name = nullptr;
+    std::chrono::milliseconds config::* member = nullptr;
+    std::chrono::milliseconds longest{};
 };
 
 // The duration keys the library waits for (the reserved ones are not read).
@@ -506,7 +506,7 @@ void context::impl::begin_closing()
 {
     closing.store(true, std::memory_order_release);
     // Every peer is told our watermark at once; the closing notices follow from the sender thread.
-    for (auto& peer : peers.get_all_peers()) {
+    for (const auto& peer : peers.get_all_peers()) {
         peer->hello_due.store(true, std::memory_order_relaxed);
     }
     SPDLOG_LOGGER_INFO(log, "[context] stopping: no new peers or message ids are taken, the peers are told");
