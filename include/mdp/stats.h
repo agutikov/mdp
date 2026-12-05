@@ -87,6 +87,8 @@
 #include <string>
 #include <vector>
 
+// NOLINTBEGIN(cppcoreguidelines-macro-usage,modernize-macro-to-enum): the schema version and the field tables are the
+// one definition that the structures below, the writers and the schema generator read
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
 #define MDP_STATS_SCHEMA_VERSION 12
@@ -335,6 +337,7 @@ struct peer_stats
     mdp::latencies latency;       // zero when the histograms are off
     mdp::recovery_stats recovery; // zero when the recovery histograms are off
 };
+// NOLINTEND(cppcoreguidelines-macro-usage,modernize-macro-to-enum)
 
 struct stats
 {
@@ -353,6 +356,7 @@ struct stats
 };
 
 // How a record of the message trace ended.
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class record_kind
 {
     confirmed,            // sent, and the peer confirmed receipt
@@ -388,6 +392,7 @@ std::string stats_to_json(const stats& s);
 // the gauges, the peer gauges, the io counters, the socket sizes; cells that do not apply to a
 // row are empty. t_ms is the time since the writer was created, in milliseconds; it increases from row to row (a row written in
 // the same millisecond as the one before is stamped one later).
+// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions): neither copied nor moved
 class stats_csv_writer
 {
 public:

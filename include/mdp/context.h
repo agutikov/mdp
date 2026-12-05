@@ -161,6 +161,8 @@
 
 namespace mdp {
 
+// NOLINTBEGIN(modernize-use-nodiscard): the declarations are part of the interface as published
+// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions): neither copied nor moved
 class context
 {
 public:
@@ -282,5 +284,6 @@ public:
 private:
     std::unique_ptr<impl> impl_;
 };
+// NOLINTEND(modernize-use-nodiscard)
 
 } // namespace mdp

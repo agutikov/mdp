@@ -20,6 +20,8 @@
 
 namespace mdp {
 
+// NOLINTBEGIN(modernize-use-nodiscard): the declarations are part of the interface as published
+// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions): moved, not copied; the implicit destructor frees
 class buffer
 {
 public:
@@ -84,5 +86,6 @@ private:
     size_t size_ = 0;
     size_t capacity_ = 0;
 };
+// NOLINTEND(modernize-use-nodiscard)
 
 } // namespace mdp

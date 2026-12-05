@@ -66,6 +66,7 @@ constexpr uint64_t upper_bound(size_t i)
 
 } // namespace histogram_layout
 
+// NOLINTBEGIN(modernize-use-nodiscard): the declarations are part of the interface as published
 class histogram
 {
 public:
@@ -109,7 +110,9 @@ private:
     std::array<uint64_t, histogram_layout::buckets> buckets_{};
     uint64_t count_ = 0, max_ = 0, sum_ = 0;
 };
+// NOLINTEND(modernize-use-nodiscard)
 
+// NOLINTBEGIN(modernize-use-nodiscard): the declarations are part of the interface as published
 class concurrent_histogram
 {
 public:
@@ -143,5 +146,6 @@ private:
     std::atomic<uint64_t> sum_{ 0 };
     std::atomic<uint64_t> max_{ 0 };
 };
+// NOLINTEND(modernize-use-nodiscard)
 
 } // namespace mdp

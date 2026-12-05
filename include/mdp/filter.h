@@ -21,6 +21,7 @@
 namespace mdp {
 
 // What a scripted rule does to the datagrams it selects.
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class fault_action
 {
     drop,
@@ -104,6 +105,7 @@ struct loss_filter_counts
     int64_t last_drop_ns = 0;
 };
 
+// NOLINTBEGIN(modernize-use-nodiscard): the declarations are part of the interface as published
 class loss_filter
 {
 public:
@@ -119,5 +121,6 @@ private:
     struct state;
     std::shared_ptr<state> st_;
 };
+// NOLINTEND(modernize-use-nodiscard)
 
 } // namespace mdp

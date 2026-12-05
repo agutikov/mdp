@@ -27,6 +27,7 @@
 namespace mdp {
 
 /** Result of handing one message to the library for one peer. */
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class send_status
 {
     ok,                   // queued; `id` is valid
@@ -66,6 +67,7 @@ struct received_message
     mdp::buffer payload;
 };
 
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class event_type
 {
     received_by_peer,  // the peer confirmed that the message reached it
@@ -87,6 +89,7 @@ struct event
 };
 
 /** Where a message sent to a peer is. */
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class message_status
 {
     unknown,              // never sent, or older than config::max_tracked_messages
@@ -109,6 +112,7 @@ struct message_info
 };
 
 /** Which peers context::peers() lists. */
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class peer_selection
 {
     active,    // a datagram arrived from the peer within config::peer_heartbeat_timeout

@@ -40,6 +40,7 @@ std::string to_string(const endpoint& ep);
 endpoint resolve(const std::string& host, const std::string& service);
 
 // Why an instance stopped working by itself.
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class error_code
 {
     receive_failed,         // recvmmsg() failed with an unrecoverable errno
@@ -51,6 +52,7 @@ enum class error_code
 
 struct error
 {
+    // cppcheck-suppress uninitMemberVarNoCtor ; an error is made with its code given
     error_code code;
     int sys_errno = 0; // errno of the failed call, 0 if none
     std::string message;
@@ -96,6 +98,7 @@ using mtu_lookup = std::function<std::optional<size_t>(const endpoint& local, co
 // (a datagram that fails is dropped and counted); `off` (the default) writes no
 // checksum and checks none. Both ends of a link should use the same value: a
 // receiver that checks drops the datagrams of a sender that does not compute.
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class checksum_mode
 {
     off,
@@ -178,6 +181,7 @@ struct filter_verdict
     std::chrono::microseconds duplicate_delay{ 0 }; // delay of the second copy
 };
 
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class filter_direction
 {
     tx,
@@ -197,6 +201,8 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
 
 // clang-format off
 
+// NOLINTBEGIN(cppcoreguidelines-macro-usage): the key table is the one definition that the library and the generator of
+// docs/config-keys.md read
 // The keys of the string/dictionary form of the configuration (see
 // config::from_string): X(name, kind, default, status, description).
 //   kind:   endpoint ("ip:port", IPv4), duration ("<n>ms" or "<n>s"), size
@@ -235,9 +241,11 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(latency_histograms, flag, "false", applied, "Time the messages: histograms of the time from send() to the first datagram and to the peer's confirmation, and from a message entering the receive queue to receive(), per peer and for the instance (statistics `latency`); about 16 KiB per peer; off: nothing is stamped or stored") \
     X(message_trace_capacity, count, "0", applied, "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated") \
     X(recovery_histograms, flag, "false", applied, "Measure recovery: distributions of the time between a datagram and its retransmission, of the retransmissions per message and per block, of the recovery time of a loss event and of the reorder distance, per peer and for the instance (statistics `recovery`); about 20 KiB per peer; off: nothing is tracked or stored")
+// NOLINTEND(cppcoreguidelines-macro-usage)
 
 // clang-format on
 
+// NOLINTBEGIN(modernize-use-nodiscard): the declarations are part of the interface as published
 struct config
 {
     // Local IPv4 address and port to bind. Port 0 lets the system choose
@@ -345,5 +353,6 @@ struct config
     std::string to_string() const;
     std::map<std::string, std::string> to_dict() const;
 };
+// NOLINTEND(modernize-use-nodiscard)
 
 } // namespace mdp
