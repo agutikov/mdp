@@ -6,12 +6,17 @@
 #include <array>
 #include <cctype>
 #include <cerrno>
+#include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <map>
 #include <set>
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <system_error>
 
 namespace mdp {
 

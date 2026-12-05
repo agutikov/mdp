@@ -1,6 +1,14 @@
 #include "runner.h"
 
 #include "cpu.h"
+#include "mdp/buffer.h"
+#include "mdp/config.h"
+#include "mdp/context.h"
+#include "mdp/filter.h"
+#include "mdp/histogram.h"
+#include "mdp/messages.h"
+#include "mdp/stats.h"
+#include "options.h"
 #include "payload.h"
 #include "say.h"
 #include "series.h"
@@ -10,10 +18,6 @@
 #include "verdicts.h"
 #include "verifier.h"
 
-#include "mdp/context.h"
-#include "mdp/filter.h"
-#include "mdp/histogram.h"
-
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 
@@ -22,16 +26,26 @@
 #include <chrono>
 #include <condition_variable>
 #include <csignal>
+#include <cstdint>
 #include <cstdio>
 #include <deque>
+#include <exception>
 #include <format>
 #include <fstream>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <random>
 #include <set>
+#include <stdexcept>
+#include <string>
+#include <system_error>
 #include <thread>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace peer {
 

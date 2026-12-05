@@ -1,22 +1,46 @@
 #include "mdp/context.h"
 
 #include "instance.h"
+#include "mdp/buffer.h"
+#include "mdp/config.h"
+#include "mdp/messages.h"
+#include "mdp/stats.h"
 #include "mtu.h"
-#include "mutation.h"
+#include "mutation.h" // NOLINT(misc-include-cleaner): used inside #ifdef MDP_MUTATIONS
+#include "peer.h"
+#include "receiver.h"
+#include "receiver_window.h"
+#include "sender.h"
+#include "sender_window.h"
+#include "stat_counters.h"
+#include "timing.h"
 
 #include <spdlog/sinks/stdout_color_sinks.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cerrno>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
 #include <netinet/in.h>
+#include <optional>
 #include <pthread.h>
 #include <sched.h>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <sys/socket.h>
+#include <sys/types.h>
 #include <system_error>
-#include <unistd.h>
+#include <thread>
 #include <utility>
+#include <vector>
 
 namespace mdp {
 

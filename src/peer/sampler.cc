@@ -1,10 +1,12 @@
 #include "sampler.h"
+
 #include "units.h"
+#include "verdicts.h"
 
-#include <unistd.h>
-
-#include <ctime>
+#include <cstdint>
 #include <fstream>
+#include <time.h> // NOLINT(modernize-deprecated-headers): POSIX clock_gettime() and its clocks are declared here
+#include <unistd.h>
 
 namespace peer {
 

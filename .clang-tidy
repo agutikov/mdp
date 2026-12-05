@@ -56,5 +56,7 @@ CheckOptions:
   # Core Guidelines C.2: a struct whose members vary independently (configuration, statistics, wire records) keeps
   # them public. What is reported is a class that mixes public data with private state.
   misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
+  # Implementation headers of the system, and third-party libraries that are included by their public umbrella headers.
+  misc-include-cleaner.IgnoreHeaders: 'bits/.*;asm-generic/.*;asm/.*;linux/sockios\.h;glaze/.*;asio/.*;spdlog/.*'
 
 HeaderFilterRegex: '(^|/)(src/(mdp|peer)|include/mdp)/[^/]*\.h$'

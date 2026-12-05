@@ -1,5 +1,10 @@
 #include "series.h"
 
+#include "mdp/stats.h"
+#include "verdicts.h"
+
+#include <cstdint>
+
 namespace peer {
 
 void series_recorder::take(uint64_t progress, const mdp::stats& st)

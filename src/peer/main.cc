@@ -3,7 +3,7 @@
 #include "say.h"
 
 #include <cstdio>
-#include <stdexcept>
+#include <exception>
 
 int main(int argc, char* argv[])
 {

@@ -1,6 +1,14 @@
 #include "timing.h"
 
+#include "mdp/histogram.h"
+#include "mdp/stats.h"
+
 #include <algorithm>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <mutex>
+#include <vector>
 
 namespace mdp {
 

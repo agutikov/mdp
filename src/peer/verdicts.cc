@@ -1,12 +1,19 @@
 #include "verdicts.h"
+
 #include "units.h"
 
 #include <glaze/glaze.hpp>
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <iterator>
 #include <ranges>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace peer {
 

@@ -1,15 +1,32 @@
 #include "receiver.h"
 
 #include "instance.h"
-#include "mutation.h"
+#include "mdp/buffer.h"
+#include "mdp/config.h"
+#include "mdp/context.h"
+#include "mutation.h" // NOLINT(misc-include-cleaner): used inside #ifdef MDP_MUTATIONS
+#include "peer.h"
+#include "sender_window.h"
+#include "stat_counters.h"
+#include "timing.h"
+#include "wire.h"
 
+#include <atomic>
 #include <cerrno>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <span>
 #include <string>
+#include <sys/socket.h>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace mdp {
 

@@ -4,9 +4,12 @@
 
 #include <glaze/glaze.hpp>
 
+#include <algorithm>
 #include <chrono>
-#include <cstdio>
+#include <cstdint>
+#include <memory>
 #include <ostream>
+#include <string>
 
 namespace mdp {
 

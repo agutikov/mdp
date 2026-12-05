@@ -1,11 +1,18 @@
 #include "mdp/filter.h"
 
+#include "mdp/config.h"
 #include "timing.h"
 #include "wire.h"
 
 #include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <mutex>
 #include <random>
+#include <span>
+#include <vector>
 
 namespace mdp {
 

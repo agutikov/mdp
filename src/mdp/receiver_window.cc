@@ -1,9 +1,18 @@
 #include "receiver_window.h"
 
 #include "blocks.h"
+#include "mdp/config.h"
+#include "sender_window.h"
+#include "wire.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <map>
+#include <memory>
+#include <utility>
+#include <vector>
 
 namespace mdp {
 

@@ -3,13 +3,31 @@
 #include "mdp/context.h"
 
 #include "instance.h"
+#include "mdp/buffer.h"
+#include "mdp/config.h"
+#include "mdp/messages.h"
+#include "mdp/stats.h"
+#include "peer.h"
+#include "sender_window.h"
+#include "stat_counters.h"
+#include "timing.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
 namespace mdp {
 

@@ -3,7 +3,10 @@
 #include <glaze/glaze.hpp>
 
 #include <cmath>
+#include <cstdint>
 #include <format>
+#include <string>
+#include <vector>
 
 namespace peer {
 

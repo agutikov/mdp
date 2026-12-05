@@ -1,9 +1,12 @@
 #include "payload.h"
 
-#include "mutation.h"
+#include "mutation.h" // NOLINT(misc-include-cleaner): used inside #ifdef MDP_MUTATIONS
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <span>
 
 namespace peer::payload {
 

@@ -1,6 +1,13 @@
 #include "verifier.h"
 
+#include "payload.h"
+
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <mutex>
+#include <span>
 
 namespace peer {
 

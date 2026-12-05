@@ -3,7 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <span>
+#include <vector>
 #ifdef __x86_64__
 #include <nmmintrin.h>
 #elifdef __ARM_FEATURE_CRC32

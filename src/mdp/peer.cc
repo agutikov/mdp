@@ -1,7 +1,24 @@
 #include "peer.h"
 
+#include "mdp/config.h"
+#include "mdp/messages.h"
+#include "mdp/stats.h"
+#include "receiver_window.h"
+#include "sender_window.h"
+#include "timing.h"
+#include "wire.h"
+
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <iterator>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <utility>
+#include <vector>
 
 namespace mdp {
 
