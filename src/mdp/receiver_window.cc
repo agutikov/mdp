@@ -2,6 +2,7 @@
 
 #include "blocks.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace mdp {
@@ -156,7 +157,7 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b,
         r.count = static_cast<uint32_t>(count);
         r.data = buffer(b.total);
         r.bits = buffer(wire::window_bytes(count));
-        std::memset(r.bits.data(), 0, r.bits.size());
+        std::ranges::fill(r.bits.span(), std::byte{ 0 });
         r.cost = cost;
         r.last_progress = now;
         rasm_bytes_ += cost;
@@ -170,7 +171,7 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b,
         mark_dirty(b.id, r, now);
         return block_verdict::duplicate_block;
     }
-    std::memcpy(r.data.data() + blocks::block_offset(b.block, p), b.data.data(), b.data.size());
+    std::ranges::copy(b.data, r.data.span().subspan(blocks::block_offset(b.block, p), b.data.size()).begin());
     blocks::bit_set(r.bits.span(), b.block);
     r.have++;
     if (r.have == r.count) {

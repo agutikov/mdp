@@ -1,5 +1,7 @@
 #include "sender_window.h"
 
+#include <algorithm>
+
 namespace mdp {
 
 sender_window::event sender_window::ended(event_kind kind, msg_id id, const entry& e)
@@ -62,7 +64,7 @@ void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now, time
         auto b = std::make_unique<block_state>();
         b->count = static_cast<uint32_t>(blocks::block_count(e.payload->size(), params_.block_size));
         b->bits = buffer(wire::window_bytes(b->count));
-        std::fill(b->bits.data(), b->bits.data() + b->bits.size(), std::byte{ 0 });
+        std::ranges::fill(b->bits.span(), std::byte{ 0 });
         b->attempts.assign(b->count, 0);
         b->deadline.assign(b->count, time_point{});
         e.blocks = std::move(b);

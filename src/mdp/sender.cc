@@ -288,12 +288,12 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
             const uint64_t len = blocks::block_length(n, p, m.block);
             data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block);
             if (data) {
-                memcpy(data, m.payload->data() + blocks::block_offset(m.block, p), len);
+                std::ranges::copy(m.payload->cspan().subspan(blocks::block_offset(m.block, p), len), data);
             }
         } else {
             data = sstate_prepare_data_msg(sstate, peer, static_cast<uint32_t>(m.payload->size()), m.id);
             if (data) {
-                memcpy(data, m.payload->data(), m.payload->size());
+                std::ranges::copy(m.payload->cspan(), data);
             }
         }
         if (data) {
@@ -392,8 +392,8 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
         auto& h = sstate.released.back();
         auto header = sstate.header_of(used);
         size_t payload = h.datagram.size() - wire::header_size;
-        std::memcpy(header.data(), h.datagram.data(), header.size());
-        std::memcpy(sstate.payload_area(used).data(), h.datagram.data() + header.size(), payload);
+        std::ranges::copy(h.datagram.cspan().first(header.size()), header.begin());
+        std::ranges::copy(h.datagram.cspan().subspan(header.size(), payload), sstate.payload_area(used).begin());
         sstate.iovecs[used].payload_iovec.iov_len = payload;
         struct mmsghdr m = {};
         m.msg_hdr.msg_iov = &sstate.iovecs[used].header_iovec;
