@@ -7,9 +7,11 @@ The rules, each from the code it relies on (plans/m0-poc/p4-baseline/suite-desig
   the order `hostenv.choose_cpus` prefers them (performance cores first), one core (all its hardware threads) never in two lanes, the core of CPU 0 (interrupts,
   the suite itself) in none.
 * An item needs `budget + 1` cores of a lane (its CPU budget and one CPU for the runner, as `choose_cpus` gives it); an item whose budget is `unrestricted` needs all.
+  An item that needs more than its lane has **runs in the lane anyway**, its processes sharing the lane's CPUs (`overcommit`: the runner records the flag `cpu_overcommit`):
+  the quick scale is not a measurement, it asks that every item runs and leaves a valid record.
 * **Alone** (nothing else runs while it does): the kinds that look at the whole host (`build`, `env`, `validate`, `probe`, `drift`), an item that needs a root step
-  (the namespaces, the offloads, the socket buffers, a second host: shared host state), an item that needs more cores than a lane has, an item that builds the
-  original. Everything else (`sweep`, `profile` with the capability `perf`) runs in a lane.
+  (the namespaces, the offloads, the socket buffers, a second host: shared host state), an item that builds the original. Everything else (`sweep`, `profile` with
+  the capability `perf`) runs in a lane.
 * **Order only where it matters.** An item that runs alone waits for every item before it and holds back every item after it; an item in a lane waits for the last
   alone item before it, for an earlier item of the same sweep (the same runs folder, or the same sweep taken again as a noise take: the reference take first) and,
   when it is a profile job, for every earlier sweep (the profile selection reads their data).
@@ -23,6 +25,8 @@ BENCH = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, BENCH)
 from lib import hostenv, runner, suite_manifest as sm  # noqa: E402
 
+LANE_CORES = 5            # the cores of a lane in the default of a quick pass: the budget of the common sweep (4) and the runner's own
+MAX_DEFAULT_LANES = 8
 EVERYTHING = 1 << 30      # the need of an item that takes every core
 LANE_KINDS = ("sweep", "profile")
 KIND_REASON = {"build": "builds with every core", "env": "reads the whole host", "validate": "judges the whole host",
@@ -119,10 +123,17 @@ def kind_reason(item, own_original_build=False):
 
 # ------------------------------------------------------------------------------------------------------------------------------- the lanes
 
-def make_lanes(pool, jobs, min_need):
-    """(n, width, [cpu list per lane]): `jobs` lanes asked for, as many as the pool of cores holds when each must hold `min_need`; a lane is `width` cores dealt
+def default_jobs(pool):
+    """The number of lanes of a quick pass when `--jobs` is not given: one lane for each `LANE_CORES` cores a lane may take (a lane of that many holds the CPU budget
+    of the most common sweep, 4, and the runner's core), at most `MAX_DEFAULT_LANES`; 1 (no parallelism) when the host has no room for two."""
+    n = min(MAX_DEFAULT_LANES, len(pool) // LANE_CORES)
+    return n if n >= 2 else 1
+
+
+def make_lanes(pool, jobs):
+    """(n, width, [cpu list per lane]): `jobs` lanes asked for, as many as the pool of cores holds (one core at least in a lane); a lane is `width` cores dealt
     round robin from the pool (so each lane has the same mix of core types)."""
-    n = min(jobs, len(pool) // max(min_need, 1))
+    n = min(jobs, len(pool))
     if n < 1:
         return 0, 0, []
     width = len(pool) // n
@@ -130,26 +141,20 @@ def make_lanes(pool, jobs, min_need):
 
 
 def make(items, jobs, pool, reserved=None, own_original_build=False):
-    """The schedule of the items that would run (in manifest order). A dict: jobs (asked), n (lanes), width, lanes, reserved, pool, min_need, and per item id
-    `info[id] = {need, alone (reason or None), after (ids) or None for every earlier item}`, `segments`, `refused` (why there is no parallelism, or None)."""
+    """The schedule of the items that would run (in manifest order). A dict: jobs (asked), n (lanes), width, lanes, reserved, pool, and per item id
+    `info[id] = {need, alone (reason or None), over (it needs more than a lane has), after (ids) or None for every earlier item}`, `overcommitted` (the ids of the items that
+    run in a lane with fewer CPUs than their budget), `segments`, `refused` (why there is no parallelism, or None)."""
     needs = {i["id"]: need_of(i) for i in items}
     reasons = {i["id"]: kind_reason(i, own_original_build) for i in items}
-    cands = [needs[i["id"]] for i in items if reasons[i["id"]] is None and needs[i["id"]] < EVERYTHING]
-    min_need = min(cands) if cands else 2
-    n, width, lanes = make_lanes(pool, jobs, min_need)
-    out = {"jobs": jobs, "n": n, "width": width, "lanes": lanes, "reserved": reserved, "pool": len(pool), "min_need": min_need, "info": {}, "refused": None}
+    n, width, lanes = make_lanes(pool, jobs)
+    out = {"jobs": jobs, "n": n, "width": width, "lanes": lanes, "reserved": reserved, "pool": len(pool), "info": {}, "refused": None}
     if n < 2:
-        out["refused"] = ("--jobs %d: this host has %d cores for lanes (the core of CPU 0 left out), %d are needed for the smallest item: room for %d lane, no parallelism"
-                          % (jobs, len(pool), min_need, n))
-    alone = {}
-    for i in items:
-        r = reasons[i["id"]]
-        if r is None and needs[i["id"]] > width:
-            r = ("needs every core, a lane has %d" if needs[i["id"]] >= EVERYTHING else "needs %d cores, a lane has %%d" % needs[i["id"]]) % width
-        alone[i["id"]] = r
+        out["refused"] = ("--jobs %d: this host has %d cores for lanes (the core of CPU 0 left out): room for %d lane, no parallelism" % (jobs, len(pool), n))
+    alone = dict(reasons)
     deps = dependencies(items, alone)
     for i in items:
-        out["info"][i["id"]] = {"need": needs[i["id"]], "alone": alone[i["id"]], "after": deps[i["id"]]}
+        out["info"][i["id"]] = {"need": needs[i["id"]], "alone": alone[i["id"]], "over": not alone[i["id"]] and needs[i["id"]] > width, "after": deps[i["id"]]}
+    out["overcommitted"] = [i["id"] for i in items if out["info"][i["id"]]["over"]]
     out["segments"] = segments(items, alone, deps, n)
     return out
 
@@ -212,10 +217,14 @@ def foot_lines(sched):
         return [sched["refused"]]
     n = sched["n"]
     lines = ["jobs %d%s: %d lanes of %d cores each (%d of the %d cores a lane may take; the core of CPUs %s is left out: interrupts and the suite itself)" % (
-        n, "" if n == sched["jobs"] else " (asked %d; capped to the %d lanes the pool holds when the smallest item needs %d cores)" % (sched["jobs"], n, sched["min_need"]),
+        n, "" if n == sched["jobs"] else " (asked %d; capped to the %d cores the pool holds)" % (sched["jobs"], n),
         n, sched["width"], n * sched["width"], sched["pool"], ",".join(str(c) for c in sched["reserved"]) if sched["reserved"] else "-")]
     for k, cpus in enumerate(sched["lanes"]):
         lines.append("  lane %s  CPUs %s" % (lane_name(k), hostenv.format_cpulist(cpus)))
+    if sched.get("overcommitted"):
+        w = sched["overcommitted"]
+        lines.append("%d items need more than the %d cores of a lane and run in a lane anyway, their processes sharing its CPUs (%s%s; the runs are flagged cpu_overcommit: the quick scale is not a measurement)" % (
+            len(w), sched["width"], ", ".join(w[:3]), ", ..." if len(w) > 3 else ""))
     alone = [i for i, v in sched["info"].items() if v["alone"]]
     lines.append("%d items run alone (each waits for every item before it and holds back every item after it), %d in a lane" % (len(alone), len(sched["info"]) - len(alone)))
     for a, b, count, chain, rounds in sched["segments"]:

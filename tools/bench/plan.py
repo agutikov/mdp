@@ -28,6 +28,7 @@ import sweep as sw  # noqa: E402
 
 OVERLOAD_PERCENT = 150  # "overload" is this share of the calibrated maximum
 BURST_AT = 100000  # burst_drop: the data datagram of a requester at which the burst starts (a few seconds in at 30 thousand requests/s: after the 2 s warm-up, inside the measured window)
+SHIM_TAIL_S = 30  # the shim (tools/udp_shim.py) is told to run this many seconds beyond the duration and ends by itself: a run with a shim lasts duration + this
 HOLD_AFTER_WARMUP = 1.0  # hold: the request is chosen this many seconds after the warm-up (the shim counts from its first datagram)
 LOCALHOST = "127.0.0.1"
 
@@ -224,7 +225,7 @@ def processes(sweep, p, variant_name, repeat):
         procs.append(dict(name="shim", role="UDP forwarder with seeded loss (tools/udp_shim.py)",
                           argv=["tools/udp_shim.py", "--listen", "{listen:shim}", "--target", "{addr:resp}", "--drop-fwd",
                                 fmt_num(p["loss"] / 100), "--drop-rev", fmt_num(p["loss"] / 100), "--seed", str(repeat),
-                                "--duration", fmt_num(sweep.duration_s + 30)]
+                                "--duration", fmt_num(sweep.duration_s + SHIM_TAIL_S)]
                           + (["--hold-after", fmt_num(sweep.warmup_s + HOLD_AFTER_WARMUP), "--hold-for", fmt_num(p["hold"])] if p["hold"] is not None else [])))  # plain seconds: the shim reads a float
     targets = ["{addr:shim}"] if shim else ["{addr:%s}" % n for n in rnames]
     for name in snames:

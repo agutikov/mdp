@@ -11,7 +11,7 @@ python3 tools/bench/plan.py --all --summary           # every committed sweep: c
 python3 tools/bench/coverage.py --summary             # which sweep covers which row of the benchmark matrix; what the owner has to provide
 python3 tools/bench/run.py tools/bench/sweeps/reqresp_outstanding_mtu9000.toml --dry-run --only variant=unoptimized --only value=64 --only repeat=1
                                                       # one run planned, nothing started: environment checks, the CPUs, the build, every command line
-python3 tools/bench/run.py reqresp_outstanding_mtu9000 --quick --only value=16,256 --runs-dir /tmp/runs      # a short look (3 s, 3 repeats), flagged, never a result
+python3 tools/bench/run.py reqresp_outstanding_mtu9000 --quick --only value=16,256 --runs-dir /tmp/runs      # a short look (1 s, 1 repeat), flagged, never a result
 python3 tools/bench/run.py reqresp_outstanding_mtu9000                              # the whole sweep, into runs/ (git-ignored); run again: complete runs are skipped
 python3 tools/bench/report.py runs --out results                                    # tables and plots of the runs that count (add --orientation to see the others, labelled)
 ```
@@ -48,7 +48,8 @@ the commands of the manifest's `[[root_step]]` table, verbatim.
 ./run_benchmarks.sh plan --group mdp-loss           # a part of it (groups: env, baseline, mdp-size, mdp-loss, mdp-load, mdp-scale, mdp-recovery, profile)
 ./run_benchmarks.sh plan --item reqresp_loss,msgsize_iops
 ./run_benchmarks.sh plan --profile smoke            # what the smoke profile takes
-./run_benchmarks.sh plan --scale quick              # every item, and how the quick scale shortens each (section 4)
+./run_benchmarks.sh plan --scale quick              # every item, the point the quick scale takes of each, and the computed bound of the pass (section 4)
+./run_benchmarks.sh plan                            # ends with the computed upper bound of the full pass too (a bound, not a measurement)
 ```
 
 `preflight` prints mains power, platform profile, governor of the pinned CPUs, turbo, load, free disk under `runs/`, `kernel.perf_event_paranoid`, the programs, the
@@ -112,16 +113,31 @@ A resume refuses (exit 2) a directory whose commit, dirty flag, manifest, profil
 The owner's exact procedure for the first full run (the state, the plan to expect, `--reference`, how to read `check`, the comparison with `results/`, keeping the run) is
 [suite-proof.md](../../plans/m0-poc/p4-baseline/suite-proof.md) section 6; the short form is section 8 below. The full run has not been taken by an agent: it is yours (the ledger row O-120).
 
-### The quick scale: every item, each shortened
+### The quick scale: a pass over every item that fits a budget
 
-`--scale quick` runs **every item the full profile runs, in the same order**, each shortened as far as its kind has a short form: the sweeps and the drift guard's two ends by the runner's `--quick` (3 s of load, 1 s of
-warm-up, at most 3 repeats a point; every run is flagged `quick_override` and never eligible), the profile jobs by the profile tool's short windows (`--smoke`: 1 s), and the build and the environment captures
-as they are (nothing to shorten). The validation checks (when taken: section 4a) and the eviction probe have **no short form** and run as they do at the full scale; `plan --scale quick` says so in its `would` column (`run, quick`,
-`run, windows`, `run, not shortened`, `run, nothing to shorten`) and prints the quick run counts. It is for finding out whether the whole suite and its report work on a build, in a fraction of the full time; it is not a measurement.
+`--scale quick` (the owner's ruling R-32: `all --scale quick` is 10 to 15 minutes) runs **every sweep item the full profile runs, in the same order, at its smallest cover**: per sweep ONE point (the middle value of
+what the item selects: not the smallest or the largest, the ends of a range), every variant of it, one repeat, with the runner's `--quick` override (1 s of load, the 0.5 s of warm-up inside it, `quick_override`, never eligible); the drift guard's two
+ends and the noise takes likewise. A profile job takes one take with the profile tool's short windows (`--smoke`), and only the jobs of a **named subset** (eight of the 32: the base job of each family; the manifest marks them
+`quick = { seconds = N }`, the measured seconds of the take) are taken; the other 24 (the what-ifs, the other points and the heaviest jobs) are `not selected (quick)` in `plan`, which names them. The eviction probe runs its quick command (one point of three). The build and the captures have nothing to shorten.
+The validation checks (when taken: section 4a) have no short form and run as at the full scale. It is for finding out whether the whole suite and its report work on a build; it is not a measurement.
+
+**The first lever is parallelism** (the owner's word: with the quick scale what matters is that every benchmark can run, give readable numbers and end without a bug or an error, not what the numbers are):
+without `--jobs` the quick scale takes **one lane for each 5 cores the host lets a lane take** (at most 8; none, so one item at a time, on a host with room for fewer than two lanes or without `taskset`, or when
+the item `build` is not selected and `--no-build` is not given), so `./run_benchmarks.sh all --scale quick` is parallel without a flag and `--jobs 1` runs one item at a time (next section). Lanes
+need not fit an item: an item that needs more cores than its lane has **runs in the lane anyway, its processes sharing the lane's CPUs** (the runner's `choose_cpus` with overcommit, flag `cpu_overcommit`
+on every such run, never eligible). Only what must look at the whole host runs alone. What the quick pass asks is that every item runs, every run record is valid, `report` and `check` are ok; an item that **fails in
+a lane** (it may fail only because it shares the host) is taken again alone, with its first data under `aside/`, once the lanes are empty: it is then `ran`, its record says `retaken_alone` and
+why it failed first, and the end of the pass lists it; one that fails alone too is a failure.
+
+It fits by construction, not by hope: a run costs its load window plus an overhead that does not depend on the window (the neighbour reading, the start and the drain of the processes, the collectors, the record), so a quick pass is bounded by
+the number of its runs. `plan --scale quick` prints the **computed upper bound** of the pass, sequential and with the lanes of the plan (by default those of this host), from the manifest's measured constants (`[cost]`) and the sweep files, and the gate test
+(`tests/bench/test_suite.py`, `test_quick_budget`) fails when the bound of the default pass, and the sequential one, is above the budget (`[quick] budget_s`, 15 minutes). The bound counts the runs that end by themselves; a run that does not is declared stuck 60 s after its
+window and taken again once, and an item taken again alone after failing in a lane adds its own time. The full pass is bounded the same way (`plan` prints it: the last lines under its table; `python3 tools/bench/suite_cost.py bound`): about half a day sequentially for the items that need nothing of the owner's. The constants and where the overhead goes are re-taken with `python3 tools/bench/suite_cost.py measure --check DIR` (design page section 13).
 
 ```sh guide-test
 ./run_benchmarks.sh plan --scale quick              # the items of the full plan, each with how it is shortened
 ./run_benchmarks.sh run --scale quick --item msgsize_iops,drift-start,validate-loss,profile-reqresp_open1   # a part of it
+./run_benchmarks.sh plan --scale quick --item msgsize_iops,reqresp_offered_load   # the point each takes, and the bound of these two
 ./run_benchmarks.sh check DATA                      # the head of its text names the scale
 ./run_benchmarks.sh run --resume DATA --item msgsize_iops,drift-start,validate-loss,profile-reqresp_open1   # does nothing: every item `ran before` (--scale full on this directory is refused, exit 2)
 ```
@@ -134,15 +150,15 @@ as they are (nothing to shorten). The validation checks (when taken: section 4a)
 What the scale changes in the data and the report: the label of every number is `QUICK SCALE: not results; orientation only, profile=<p>, governor=<g>` (just `QUICK SCALE: not results` where the host would give
 results) in `suite.json`, `preflight.txt`, the captures and every page of the report; the directory name ends `-quick-<n>`; each item records in `suite.json` how it was shortened. The tables of a quick directory
 hold the runs as orientation numbers (the runner's own marking on every table and plot: `ORIENTATION ONLY ... --quick override`). **No noise bound is derived** from a quick directory (its takes B and C are
-runs of 3 repeats of 3 s and say nothing of the noise of full runs): the report says `not derived: QUICK SCALE`, the tables use the sweeps' own spread limits, and a bound taken from a full directory
+runs of one repeat of 1 s and say nothing of the noise of full runs): the report says `not derived: QUICK SCALE`, the tables use the sweeps' own spread limits, and a bound taken from a full directory
 can be given with `report DATA --noise FILE`. The notes written against full numbers are not shown. `compare` refuses a quick set against a full one (and against the committed `results/`) unless `--across-scales`
 is given, and then marks the comparison. `--profile smoke` and `--scale quick` are exclusive (two shortenings of the same runs); `--group`, `--item` and `--variants` combine with the scale. A resume of a directory
 at another scale is refused.
 
 ### Parallel quick passes: `--jobs N`
 
-When even `--scale quick` is not quick enough: `--jobs N` takes **independent items at the same time**, each pinned to CPUs of its own (a lane), instead of one after the other. It is for finding out
-whether the suite and its report work on a build, never for a measurement, so **it is refused (exit 2) with the full scale**: items that run at the same time share the caches, the loopback, the memory
+At the quick scale `--jobs` defaults to the host's number of lanes (above); `--jobs N` sets it, `--jobs 1` takes the items one after the other. Parallelism takes **independent items at the same time**, each pinned to the CPUs of its own
+lane, instead of one after the other. It is for finding out whether the suite and its report work on a build, never for a measurement, so **it is refused (exit 2) with the full scale**: items that run at the same time share the caches, the loopback, the memory
 bandwidth and the power budget of the host, and every number taken beside another would be invalid. It goes with `--scale quick` or `--profile smoke`; `plan` shows what it would do, first:
 
 ```sh guide-test
@@ -160,13 +176,13 @@ bandwidth and the power budget of the host, and every number taken beside anothe
 
 What it does, in short (the design and a worked `plan` are [suite-design.md](../../plans/m0-poc/p4-baseline/suite-design.md) section 11):
 
-* **Lanes.** The host's physical cores (the hardware threads of a core together; the core of CPU 0, where interrupts land, in none) are dealt round robin into `N` lanes. An item runs under `taskset -c LANE`, and the
-  runner (and the profile tool) choose their CPUs among the lane's, so nothing else changes. An item needs its CPU budget and one more core (the runner's own); `N` is capped to what the smallest item that can
-  run in a lane needs, and `plan` says so; fewer than two lanes is refused.
-* **Alone.** The build, the captures, the validation checks (when taken: with them off they are not in the schedule), the eviction probe and the drift guard's two ends (they look at the whole host), an item that needs a root step (shared host state), an item that
-  needs more cores than a lane has (the `cores` sweeps), and an item that would build the original run alone: they wait for everything before them and hold back everything after them.
+* **Lanes.** The host's physical cores (the hardware threads of a core together; the core of CPU 0, where interrupts land, in none) are dealt round robin into `N` lanes (at most one per core). An item runs under `taskset -c LANE`, and the
+  runner (and the profile tool) choose their CPUs among the lane's, so nothing else changes. An item needs its CPU budget and one more core (the runner's own; the sweeps with a budget of 4 need 5); an item that needs more than the lane has
+  **runs in the lane anyway**, its processes sharing the lane's CPUs (flag `cpu_overcommit`, never eligible), and `plan` names them (`lane (9 cores, shared)`); fewer than two lanes is refused.
+* **Alone.** The build, the captures, the validation checks (when taken: with them off they are not in the schedule), the eviction probe and the drift guard's two ends (they look at the whole host), an item that needs a root step (shared host state: the namespaces and the like), and an item that
+  would build the original run alone: they wait for everything before them and hold back everything after them.
 * **Order only where it matters.** An item of the same sweep (a noise take after its reference take) waits for the earlier one, a profile job for every sweep before it (the selection rule reads their data),
-  everything for the last alone item before it. A failed item does not stop the others; the exit status and `check` are as for a sequential run.
+  everything for the last alone item before it. A failed item does not stop the others; one that failed in a lane is taken again alone at the end (`retaken_alone`, listed); the exit status and `check` are as for a sequential run.
 * **The builds.** The runners of the lanes build nothing, so the programs are built before: the item `build` is part of the run (`all` has it; with `--item` name it first), or give `--no-build` with the programs.
 * **Label and data.** The label of every number is `QUICK SCALE: not results; PARALLEL xN: not results; ...` (`SMOKE: not results; ...` with the smoke profile); the directory ends `-par<N>-<n>`; `suite.json` records
   `jobs`, `lanes` and per item its `lane` and `cpus`; every run taken in a lane is flagged `parallel_override` (never eligible); the report names the jobs, shows no note and derives no noise bound.
@@ -492,10 +508,9 @@ python3 tests/bench/test_runner.py [MDP_PEER TCP_FRAMED UDP_MMSG]     # held by 
 ```
 
 `--only variant=A,B value=V,W repeat=N` (repeatable) runs a part; values are written as in the file (`4KiB`, `500ms`) or as numbers.
-`--quick` shortens the sweep to 3 s of load, 1 s of warm-up and 3 repeats; the override is in every run (`bench.quick`), a flag
-`quick_override` makes the run ineligible, and the run ids differ from the full run's. `--smoke` shortens further (1 s, 0.5 s of
-warm-up, 1 repeat) for the tests: every run carries the flag `smoke_override`, is never eligible, and no report counts it, not
-even in orientation mode. `--parallel N` (N above 1, only with `--quick` or `--smoke`, otherwise exit 2) says that the invocation runs beside N-1 other items, started by the suite under `taskset -c LANE`; the runner chooses its CPUs from the mask it was started with, so it stays in the lane. Nothing is started by `--dry-run`; with `--read-back` it also runs the read-only `check` commands of
+`--quick` shortens the sweep to 1 s of load (the warm-up, 0.5 s, is inside it) and 1 repeat, the override is in every run (`bench.quick`), a flag
+`quick_override` makes the run ineligible, and the run ids differ from the full run's. `--smoke` has the same windows for the tests: every run carries the flag `smoke_override`, is never eligible, and no report counts it, not
+even in orientation mode (a quick run is an orientation number). `--parallel N` (N above 1, only with `--quick` or `--smoke`, otherwise exit 2) says that the invocation runs beside N-1 other items, started by the suite under `taskset -c LANE`; the runner chooses its CPUs from the mask it was started with, so it stays in the lane. Nothing is started by `--dry-run`; with `--read-back` it also runs the read-only `check` commands of
 `tools/env` and prints `would be REFUSED: <why>` for each run the runner would refuse (never an `up` or a `down`).
 
 ## What happens to a run

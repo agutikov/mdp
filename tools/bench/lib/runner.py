@@ -33,7 +33,7 @@ from lib import execute, hostenv, procs, spread, store  # noqa: E402
 from lib.execute import RunError, Refused  # noqa: E402
 
 BANNER = "*" * 100
-QUICK = {"duration_s": 3.0, "warmup_s": 1.0, "repeats": 3}
+QUICK = {"duration_s": 1.0, "warmup_s": 0.5, "repeats": 1}  # the suite's quick scale and `run.py --quick`: the shortest window that still gives a valid run record; never a result
 SMOKE = {"duration_s": 1.0, "warmup_s": 0.5, "repeats": 1}  # the tests and the suite's smoke profile: never a result
 SECTIONS = {"process": lambda d: d.get("process"), "kernel": lambda d: d.get("kernel", {}).get("udp"), "derived": lambda d: d.get("derived"),
             "ss": lambda d: d.get("sockets", {}).get("ss"), "perf": lambda d: d.get("perf"), "stability": lambda d: d.get("stability"),
@@ -73,9 +73,13 @@ def parse_only(items):
 
 
 def value_matches(token, value):
-    """A `--only value=` token names a value as the sweep file wrote it (`500ms`, `4KiB`) or as a number."""
+    """A `--only value=` token names a value as the sweep file wrote it (`500ms`, `4KiB`) or as a number; a value of two numbers (`burst_loss`: percent
+    and length) as `P:L`, as the plan writes it for the shim."""
     if isinstance(value, str):
         return token == value
+    if isinstance(value, (list, tuple)):
+        parts = token.split(":")
+        return len(parts) == len(value) and all(value_matches(t, v) for t, v in zip(parts, value))
     for parse in (float, sw.parse_seconds, sw.parse_bytes, sw.parse_percent):
         try:
             if abs(parse(token) - value) < 1e-9 * max(1.0, abs(value)):
@@ -142,8 +146,12 @@ class Runner:
                 out.append(run)
         return out
 
+    def quick_key(self):
+        """What the run id holds of the override: the smoke profile and the quick scale have the same windows and are two kinds of run."""
+        return dict(self.quick, smoke=True) if self.quick and self.a.smoke else self.quick
+
     def rid(self, run):
-        return store.run_id(run, self.git["address"], self.quick, self.a.tag)
+        return store.run_id(run, self.git["address"], self.quick_key(), self.a.tag)
 
     # ------------------------------------------------------------------------------------------------------ builds
     def build(self, run):
@@ -194,7 +202,7 @@ class Runner:
             if len(cpus) != n:
                 raise Refused("--cpus lists %d CPUs, the CPU budget of this run is %d" % (len(cpus), n))
         else:
-            cpus, notes, runner_cpu = hostenv.choose_cpus(n, self.allowed)
+            cpus, notes, runner_cpu = hostenv.choose_cpus(n, self.allowed, overcommit=getattr(self.a, "parallel", 1) > 1)
             if cpus is None:
                 raise Refused(notes[0])
         self.cpu_text = hostenv.format_cpulist(cpus)
@@ -283,7 +291,7 @@ class Runner:
         if isinstance(p.get("burst_loss"), list):
             p["burst_loss"] = tuple(p["burst_loss"])
         value = list(run["vary"].values())[0]
-        key = store.run_id(dict(run, repeat=1, vary={list(run["vary"])[0]: value}), self.git["address"], self.quick, self.a.tag)
+        key = store.run_id(dict(run, repeat=1, vary={list(run["vary"])[0]: value}), self.git["address"], self.quick_key(), self.a.tag)
         cdir = os.path.join(self.sweep_dir, "_calibration", key)
         cfile = os.path.join(cdir, "calibration.json")
         if os.path.exists(cfile):
@@ -472,6 +480,9 @@ class Runner:
             add("smoke_override", "smoke", "shortened by --smoke: never a result")
         elif self.quick:
             add("quick_override", "environment", "shortened by --quick: never a result")
+        over = [x for x in pre["notes"] if x.startswith("overcommitted")]
+        if over:
+            add("cpu_overcommit", "environment", over[0] + " (quick scale in a lane, never a result)")
         if getattr(self.a, "parallel", 1) > 1:
             add("parallel_override", "environment", "taken beside %d other items of the suite, each on CPUs of its own (--parallel %d): never a result" % (self.a.parallel - 1, self.a.parallel))
         return flags

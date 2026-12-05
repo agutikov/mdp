@@ -40,6 +40,8 @@ ACCEPTED = (RAN, NOT_RUN_ENV, NOT_RUN_FINDING, NOT_RUN_OFF, NOT_SELECTED)
 # The items that are off unless asked for: an item's `switch` names the group it belongs to, and the group's flag of `run`, `plan`, `preflight` and `all` turns the whole group on.
 # An item named by `--item` (or `--redo`) is on whatever its switch: an explicit selection wins; a `--group` is not an explicit selection of its items.
 SWITCHES = {"validate": "--with-validate"}
+# The measured constants of `[cost]` that the bound of a pass is made of (tools/bench/lib/suite_budget.py; design page section 13).
+COST_KEYS = ("run_overhead_s", "process_overhead_s", "calibration_overhead_s", "restart_tail_s", "build_s", "capture_s", "probe_overhead_s", "profile_full_s", "profile_short_s")
 SWITCH_WHAT = {"validate": "the harness was not validated: placement, loss, cost calibration, warm-up, reproducibility and noise were not checked by the suite"}
 
 LABEL_RESULTS = "results"
@@ -68,6 +70,8 @@ class Manifest:
         self.hypotheses = raw.get("hypothesis", [])
         self.bls = raw.get("bl", [])
         self.rule = raw.get("rule", {}).get("profile_selection", {})
+        self.cost = raw.get("cost", {})     # the measured constants of the bound of a pass (tools/bench/suite_cost.py re-takes them)
+        self.quick = raw.get("quick", {})   # the budget of the quick scale
 
     def item(self, ident):
         for i in self.items:
@@ -137,6 +141,56 @@ def selected_runs(run_entry, root=ROOT):
     return [r for r in planner.expand(s) if runner.selected(r, only)]
 
 
+def _token(v):
+    """The `--only value=` token of one value of a sweep (the runner's `value_matches` must take it back for that value and no other)."""
+    if isinstance(v, (list, tuple)):
+        return ":".join(_token(x) for x in v)
+    if isinstance(v, str):
+        return v
+    if isinstance(v, float) and v != int(v):
+        return repr(v)
+    return str(int(v))
+
+
+def quick_only(entry, root=ROOT):
+    """The `--only` tokens of the quick form of a `runs` entry: the entry's own tokens but `value=` and `repeat=`, then ONE point and the first repeat. The point is the
+    middle one (`values[len // 2]`, counting from 0) of the distinct values the entry selects, in the sweep file's order: neither the smallest nor the largest, which are the
+    ends of a range and the points that break first; the entry's `quick_only` names another (a list of tokens, replacing all of these). Every variant the entry selects is
+    kept at that point. ValueError when the token does not select what it should."""
+    if entry.get("quick_only") is not None:
+        return list(entry["quick_only"])
+    got = selected_runs(entry, root) or []
+    values = []
+    for r in got:
+        v = list(r["vary"].values())[0]
+        if v not in values:
+            values.append(v)
+    if not values:
+        return list(entry.get("only", []))
+    mid = values[len(values) // 2]
+    tok = _token(mid)
+    hit = [v for v in values if runner.value_matches(tok, v)]
+    if hit != [mid]:
+        raise ValueError("%s: the token value=%s of the quick point selects %s, not only %r" % (entry["sweep"], tok, hit, mid))
+    keep = [o for o in entry.get("only", []) if not o.startswith(("value=", "repeat="))]
+    return keep + ["value=" + tok, "repeat=1"]
+
+
+def quick_entry(entry, root=ROOT):
+    """A `runs` entry as the quick scale takes it."""
+    return dict(entry, only=quick_only(entry, root))
+
+
+def in_quick(item):
+    """Whether the quick scale takes the item: every item, but a profile job that is not in the quick selection (`quick = {}` in the manifest)."""
+    return item["kind"] != "profile" or "quick" in item
+
+
+def quick_command(item):
+    """The command of a probe at the quick scale."""
+    return item.get("quick", {}).get("command") or item["command"]
+
+
 def validate(m, root=ROOT):
     errors = []
     err = errors.append
@@ -173,6 +227,10 @@ def validate(m, root=ROOT):
         if "skip" in i and not FINDING.match(i["skip"]):
             err("%s: skip names a finding id (F-nnn), not %r" % (where, i["skip"]))
         kind = i["kind"]
+        if kind == "profile" and "quick" in i and not (isinstance(i["quick"].get("seconds"), (int, float)) and i["quick"]["seconds"] > 0):
+            err("%s: quick = { seconds = N }: the measured seconds of one quick take (`python3 tools/bench/suite_cost.py profile JOB` takes it)" % where)
+        if "quick" in i and kind not in ("profile", "probe"):
+            err("%s: quick: only a profile item (it is in the quick selection) or a probe (its quick command) has this key; a sweep entry has `quick_only`" % where)
         if kind in ("sweep", "drift"):
             runs = i.get("runs")
             if not runs:
@@ -188,6 +246,12 @@ def validate(m, root=ROOT):
                     got = selected_runs(dict(r, only=i["smoke"]["only"]), root)
                     if got is not None and not got:
                         err("%s: the smoke selection %s of %s selects no run" % (where, i["smoke"]["only"], r["sweep"]))
+                if got:
+                    try:
+                        if not selected_runs(quick_entry(r, root), root):
+                            err("%s: the quick selection of %s selects no run" % (where, r["sweep"]))
+                    except ValueError as e:
+                        err("%s: %s" % (where, e))
                 d = r.get("dir", "runs")
                 if d != "runs" and not (d.startswith("noise/") or d.startswith("drift/")):
                     err("%s: dir %r is `runs`, `noise/<take>` or `drift/<which>`" % (where, d))
@@ -201,6 +265,8 @@ def validate(m, root=ROOT):
         elif kind == "probe":
             if not i.get("command") or not i.get("out"):
                 err("%s: command and out" % where)
+            if "quick" in i and not i["quick"].get("command"):
+                err("%s: quick: the command of the quick form" % where)
         elif kind == "build":
             if not i.get("commands"):
                 err("%s: commands" % where)
@@ -226,6 +292,11 @@ def validate(m, root=ROOT):
     for n, i in enumerate(m.items):
         if i.get("id") == "drift-start" and n > first_sweep:
             err("drift-start comes after a sweep: it is the first measurement")
+    for key in COST_KEYS:
+        if not isinstance(m.cost.get(key), (int, float)) or m.cost[key] <= 0:
+            err("[cost] %s: seconds, a number above 0 (tools/bench/suite_cost.py measures it)" % key)
+    if not isinstance(m.quick.get("budget_s"), (int, float)) or m.quick["budget_s"] <= 0:
+        err("[quick] budget_s: seconds the quick pass must fit in")
     if not m.items or m.items[-1].get("id") != "drift-end":
         err("the last item is drift-end")
     if "drift-start" not in ids:
@@ -342,16 +413,14 @@ SCALES = ("full", "quick")
 
 def run_count(m, item, variants=None, root=ROOT, smoke=False, scale="full"):
     """Runs a sweep or drift item would start (sweep runs: points x variants x repeats of the selection; under the smoke profile
-    the item's smoke selection; at the quick scale the runner's quick override keeps at most its own count of repeats of each point)."""
+    the item's smoke selection; at the quick scale one point of each entry, its first repeat: `quick_only`)."""
     n = 0
     for r in item.get("runs", []):
         if smoke and item.get("smoke", {}).get("only") is not None:
             r = dict(r, only=item["smoke"]["only"])
-        got = selected_runs(r, root) or []
+        got = selected_runs(quick_entry(r, root) if scale == "quick" else r, root) or []
         if variants:
             got = [x for x in got if x["variant"] in variants]
-        if scale == "quick":
-            got = [x for x in got if x["repeat"] <= runner.QUICK["repeats"]]
         n += len(got)
     return n
 
@@ -362,10 +431,12 @@ def quick_form(item):
     `-` an item with nothing to shorten (the build, the environment captures)."""
     kind = item["kind"]
     if kind in ("sweep", "drift"):
-        return "quick", "quick (%g s, %g s warm-up, at most %d repeats)" % (runner.QUICK["duration_s"], runner.QUICK["warmup_s"], runner.QUICK["repeats"])
+        return "quick", "quick (one point, %g s, %g s warm-up, %d repeat)" % (runner.QUICK["duration_s"], runner.QUICK["warmup_s"], runner.QUICK["repeats"])
     if kind == "profile":
-        return "windows", "short windows (profile.py --smoke: 1 s)"
-    if kind in ("validate", "probe"):
+        return "windows", "short windows (profile.py --smoke: 1 s), one take"
+    if kind == "probe":
+        return ("windows", "the probe's quick command") if "quick" in item else ("none", "not shortened (no short form)")
+    if kind == "validate":
         return "none", "not shortened (no short form)"
     return "-", ""
 
@@ -383,6 +454,8 @@ def command_lines(item, data=PLACEHOLDER_DATA, smoke=False, scale="full"):
             only = list(r.get("only", []))
             if smoke and item.get("smoke", {}).get("only") is not None:
                 only = list(item["smoke"]["only"])
+            elif scale == "quick":
+                only = quick_only(r)
             line = "python3 tools/bench/run.py %s" % r["sweep"]
             for o in only:
                 line += " --only %s" % o
@@ -394,14 +467,15 @@ def command_lines(item, data=PLACEHOLDER_DATA, smoke=False, scale="full"):
             out.append(line)
         return out
     if kind == "probe":
-        return [" ".join(item["command"]) + " > %s/%s" % (data, item["out"])]
+        return [" ".join(quick_command(item) if scale == "quick" else item["command"]) + " > %s/%s" % (data, item["out"])]
     if kind == "profile":
         name = item.get("name", item["job"])
         base = "python3 tools/profile/profile.py run %s" % item["job"]
+        takes = 1 if scale == "quick" else item["takes"]
         short = " --no-allocs --no-syscalls --record-seconds 2"
         cpus = " --cpus %s" % item["cpus"] if item.get("cpus") else ""
         lines = []
-        for t in range(1, item["takes"] + 1):
+        for t in range(1, takes + 1):
             suffix = "" if t == 1 else ".r%d" % t
             lines.append("%s --out %s/profiles/%s%s --force%s%s%s" % (base, data, name, suffix, short if (t > 1 or item.get("short")) else "", cpus, " --smoke" if scale == "quick" else ""))
         return lines
@@ -437,7 +511,7 @@ def count_text(m, item, variants=None, smoke=False, scale="full"):
     if kind in ("sweep", "drift"):
         return "runs %d" % run_count(m, item, variants, smoke=smoke, scale=scale)
     if kind == "profile":
-        return "takes %d" % item["takes"]
+        return "takes %d" % (1 if scale == "quick" else item["takes"])
     if kind == "env":
         return "captures %d" % len(item["capture"])
     if kind == "build":
@@ -489,12 +563,14 @@ def is_off(item, switches=(), explicit=()):
     return bool(item.get("switch")) and item["switch"] not in switches and item["id"] not in explicit
 
 
-def item_status(m, item, state, profile="full", variants=None, switches=(), explicit=()):
+def item_status(m, item, state, profile="full", variants=None, switches=(), explicit=(), scale="full"):
     """What the suite would do with an item on this host: (outcome class, text). `state["ready"]` maps a root step or capability to
     True, or to False; a missing key counts as not ready (a state that cannot be read is not confirmed). `switches` are the groups turned on
     (`--with-validate`), `explicit` the ids the owner named: an item of a group that is off is `not run (off by default: FLAG)` unless it is named."""
     if profile == "smoke" and "smoke" not in item:
         return NOT_SELECTED, "not selected (smoke)"
+    if scale == "quick" and not in_quick(item) and item["id"] not in explicit:
+        return NOT_SELECTED, "not selected (quick)"
     if variants and item["kind"] in ("sweep", "drift") and run_count(m, item, variants) == 0:
         return NOT_SELECTED, "not selected (variants)"
     if is_off(item, switches, explicit):
@@ -551,10 +627,10 @@ def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, 
     sched = None
     if jobs > 1:  # the lanes and what waits for what, for the items that would run (the table gains two columns)
         from lib import suite_schedule
-        running = [i for i in items if item_status(m, i, state, profile, variants, switches, explicit)[0] == RAN]
+        running = [i for i in items if item_status(m, i, state, profile, variants, switches, explicit, scale)[0] == RAN]
         sched = suite_schedule.make(running, jobs, pool or [], reserved, own_original_build)
     for i in items:
-        cls, text = item_status(m, i, state, profile, variants, switches, explicit)
+        cls, text = item_status(m, i, state, profile, variants, switches, explicit, scale)
         totals[cls] += 1
         smoke = profile == "smoke"
         if cls == RAN and i["kind"] in ("sweep", "drift"):
@@ -566,7 +642,7 @@ def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, 
         if sched and not sched["refused"]:
             if cls == RAN:
                 info = sched["info"][i["id"]]
-                row += ("alone: " + info["alone"] if info["alone"] else "lane (%s cores)" % ("every" if info["need"] >= suite_schedule.EVERYTHING else info["need"]),
+                row += ("alone: " + info["alone"] if info["alone"] else "lane (%s%s)" % ("every core" if info["need"] >= suite_schedule.EVERYTHING else "%d cores" % info["need"], ", shared" if info["over"] else ""),
                         suite_schedule.waits_text(i, {k: v["after"] for k, v in sched["info"].items()}, {k: v["alone"] for k, v in sched["info"].items()}))
             else:
                 row += ("-", "-")
@@ -576,23 +652,32 @@ def format_plan(m, state, groups=None, ids=None, profile="full", variants=None, 
             "label: %s" % with_parallel(label_for_scale(label_of(state), scale), jobs), ""]
     cols = ("no", "item", "group", "count", "would") + (("lane", "after") if sched and not sched["refused"] else ()) + ("leaves (under <DATA>)",)
     body = _table([tuple(str(c) for c in r) for r in rows], cols)
+    from lib import suite_budget
+    running = [i for i in items if item_status(m, i, state, profile, variants, switches, explicit, scale)[0] == RAN]
+    bound = suite_budget.lines(m, running, variants, scale, jobs, pool, reserved, own_original_build) if profile != "smoke" else []
     foot = ["", "%d items: %d to run (%d sweep runs), %d not run (environment not confirmed), %d not run (finding), %d not run (off by default), %d not selected" % (
         len(items), totals[RAN], runs_total, totals[NOT_RUN_ENV], totals[NOT_RUN_FINDING], totals[NOT_RUN_OFF], totals[NOT_SELECTED])]
-    off = sorted({i["switch"] for i in items if item_status(m, i, state, profile, variants, switches, explicit)[0] == NOT_RUN_OFF})
+    off = sorted({i["switch"] for i in items if item_status(m, i, state, profile, variants, switches, explicit, scale)[0] == NOT_RUN_OFF})
     for sw in off:
-        n = sum(1 for i in items if i.get("switch") == sw and item_status(m, i, state, profile, variants, switches, explicit)[0] == NOT_RUN_OFF)
+        n = sum(1 for i in items if i.get("switch") == sw and item_status(m, i, state, profile, variants, switches, explicit, scale)[0] == NOT_RUN_OFF)
         foot.append("off by default: %d `%s` items are recorded `not run (off by default: %s)`; %s takes them (an item named with --item runs whatever its group)" % (
             n, sw, SWITCHES[sw], SWITCHES[sw]))
     if scale == "quick":
-        foot += ["quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override "
-                 "(%g s, %g s warm-up, at most %d repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; "
-                 "nothing to shorten = no window (build, captures)." % (runner.QUICK["duration_s"], runner.QUICK["warmup_s"], runner.QUICK["repeats"]),
+        notin = [i["id"] for i in items if not in_quick(i) and item_status(m, i, state, profile, variants, switches, explicit, scale)[0] == NOT_SELECTED]
+        foot += ["quick scale, not results: every sweep item the full profile runs is run, in the same order, each at ONE point (the middle value of what it selects, every variant of it) and its "
+                 "first repeat, with the runner's quick override (%g s of load with the warm-up inside, %g s warm-up, %d repeat); a profile job takes one take with the profile tool's short "
+                 "windows, and only %d of the %d jobs are in the quick selection (%s are not taken); `would` says how each item is shortened: quick = the runner's quick override; "
+                 "windows = the profile tool's short windows or the probe's quick command; not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures)." % (
+                     runner.QUICK["duration_s"], runner.QUICK["warmup_s"], runner.QUICK["repeats"], sum(1 for i in items if i["kind"] == "profile" and in_quick(i)),
+                     sum(1 for i in items if i["kind"] == "profile"), "the %d what-ifs and other points" % len(notin) if notin else "none"),
                  "the noise bound is not derived from quick takes (the report says so)"]
+    foot += bound
     if sched:
+        from lib import suite_schedule
         foot += suite_schedule.foot_lines(sched)
         foot.append("parallel numbers are never results: items that run at the same time share the caches, the loopback, the memory bandwidth and the power budget "
                     "(every run of a lane is flagged parallel_override; a neighbour flag does not set a run aside in a lane)")
-    rc = root_commands_for(m, [i for i in items if item_status(m, i, state, profile, variants, switches, explicit)[0] == NOT_RUN_ENV], state)
+    rc = root_commands_for(m, [i for i in items if item_status(m, i, state, profile, variants, switches, explicit, scale)[0] == NOT_RUN_ENV], state)
     if rc:
         foot.append("root commands that would turn the skipped items on (the suite never runs them):")
         for s, enabled in rc:

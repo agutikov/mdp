@@ -116,7 +116,7 @@ def effective_manifest(m, auto_items):
 
 # --------------------------------------------------------------------------------------------------------------- files of an item
 
-def item_paths(item, data_path, rids=None):
+def item_paths(item, data_path, rids=None, scale="full"):
     """[(path relative to DATA, absolute path)] that must exist once an item `ran`: what it leaves (the design's layout)."""
     kind = item["kind"]
     rel = []
@@ -130,7 +130,7 @@ def item_paths(item, data_path, rids=None):
         rel = [item["out"]]
     elif kind == "profile":
         name = item.get("name", item["job"])
-        rel = ["profiles/%s%s" % (name, "" if t == 1 else ".r%d" % t) for t in range(1, item["takes"] + 1)]
+        rel = ["profiles/%s%s" % (name, "" if t == 1 else ".r%d" % t) for t in range(1, (1 if scale == "quick" else item["takes"]) + 1)]
     return [(r, os.path.join(data_path, r)) for r in rel]
 
 
@@ -140,7 +140,7 @@ def files_for_check(m, doc, data_path):
     for i in m.items:
         st = doc.get("items", {}).get(i["id"])
         if st and st.get("outcome") == sm.RAN:
-            out[i["id"]] = [(rel, os.path.exists(path)) for rel, path in item_paths(i, data_path)]
+            out[i["id"]] = [(rel, os.path.exists(path)) for rel, path in item_paths(i, data_path, scale=doc.get("scale", "full"))]
     return out
 
 

@@ -20,13 +20,15 @@
   all                   preflight, run and report, in that order, in one new data directory (the options of run)
 
 run options: --profile full|smoke (smoke: the items that have a `smoke` entry, the runner's --smoke override, never results), --scale full|quick
-(quick: every item the full profile runs, in the same order, each shortened: the sweeps and drift guards by the runner's --quick override (3 s, 1 s warm-up, at most 3
-repeats), the profile jobs by the profile tool's short windows; the validation checks (when taken) and the probe have no short form and run as at the full scale; the label of
-every number is `QUICK SCALE: not results; ...`, the noise bound is not derived from quick takes; exclusive with --profile smoke; plan shows it), --jobs N (default 1; N > 1 takes
-independent items at the same time, each pinned to CPUs of its own: only with --scale quick or --profile smoke, refused (exit 2) at the full scale: parallel numbers are never
-results, the label of every number adds `PARALLEL xN: not results`, the directory name `-par<N>`, every run of a lane is flagged `parallel_override`; the build, the captures, the
-validation checks, the probe, the drift guard, an item that needs a root step or more cores than a lane has run alone; N is capped to the lanes the host's cores allow; plan shows the
-lanes and, per item, the lane and what it waits for; the lanes' runners build nothing, so the item `build` or --no-build is needed), --variants A,B,
+(quick: a pass over every sweep item the full profile runs, in the same order, that fits its budget by construction (`plan` prints the computed bound): each sweep at ONE point (the
+middle value, every variant of it) and its first repeat with the runner's --quick override (1 s of load, 0.5 s warm-up inside it), one take of the profile jobs of the quick selection
+(the others are `not selected (quick)`) with the profile tool's short windows, the probe in its quick form; the validation checks (when taken) have no short form and run as at the full
+scale; the label of every number is `QUICK SCALE: not results; ...`, the noise bound is not derived from quick takes; exclusive with --profile smoke; plan shows it), --jobs N (default 1; at the quick scale the default is one lane for each 5 cores the host lets a lane take, at most 8, none on a host with room for fewer than two lanes, so
+`all --scale quick` is parallel without a flag and `--jobs 1` runs one item at a time; N > 1 takes independent items at the same time, each pinned to the CPUs of its lane: only with --scale quick or
+--profile smoke, refused (exit 2) at the full scale: parallel numbers are never results, the label of every number adds `PARALLEL xN: not results`, the directory name `-par<N>`, every run of a lane is
+flagged `parallel_override`; an item that needs more cores than its lane has runs in the lane anyway, its processes sharing the lane's CPUs (flag `cpu_overcommit`); the build, the captures, the
+validation checks, the probe, the drift guard and an item that needs a root step run alone; N is capped to the cores the host has for lanes; an item that fails in a lane is taken again alone at the end
+of the pass (recorded as `retaken_alone` and listed); plan shows the lanes and, per item, the lane and what it waits for; the lanes' runners build nothing, so the item `build` or --no-build is needed), --variants A,B,
 --group G,.., --item ID,.. (an item that is off by default runs when it is named), --with-validate (the seven validate-* checks of the harness are off by default: each is recorded `not run (off by
 default: --with-validate)`, an outcome `check` accepts, and the report says the environment was not judged; the flag takes them, in a new directory or in a resume), --label NAME (the build under test; default unoptimized), --peer/--bench-dir/--build-dir/--original-peer (the
 programs, as the runner takes them), --no-build, --allow-dirty (development: every run is flagged `dirty_tree`), --redo ITEM,.. (the item's data
@@ -71,8 +73,8 @@ def add_host_args(p):
     p.add_argument("--no-build", action="store_true", help="build nothing: the programs are given")
     p.add_argument("--label", help="the build under test (names the data directory; default unoptimized)")
     p.add_argument("--profile", choices=("full", "smoke"), help="default full")
-    p.add_argument("--scale", choices=sm.SCALES, help="default full; quick: every item the full profile runs, each shortened (never results)")
-    p.add_argument("--jobs", type=int, metavar="N", help="default 1; N > 1 runs independent items at the same time, each on CPUs of its own (only with --scale quick or --profile smoke: never results)")
+    p.add_argument("--scale", choices=sm.SCALES, help="default full; quick: one point of every sweep item, a named subset of the profile jobs, bounded to the budget of the manifest (never results)")
+    p.add_argument("--jobs", type=int, metavar="N", help="default 1, at --scale quick one lane for each 5 cores the host lets a lane take (at most 8); N > 1 runs independent items at the same time, each on the CPUs of its lane (only with --scale quick or --profile smoke: never results)")
     p.add_argument("--variants", help="A,B: only these variants of the sweeps")
     p.add_argument("--group", help="G,..: only the items of these groups")
     p.add_argument("--item", help="ID,..: only these items (an item that is off by default runs when named)")
@@ -134,7 +136,22 @@ def defaults(a):
     a.profile = a.profile or "full"
     a.label = a.label or "unoptimized"
     a.scale = a.scale or "full"
-    a.jobs = 1 if a.jobs is None else a.jobs
+    a.jobs_given = a.jobs is not None
+
+
+def choose_jobs(a, m):
+    """The number of items taken at the same time when `--jobs` is not given. At the quick scale, where the numbers are never results, parallelism is the first lever of a pass that
+    fits its budget: one lane for each `suite_schedule.LANE_CORES` cores the host lets a lane take (at most `MAX_DEFAULT_LANES`), none on a host with room for fewer than two lanes,
+    without `taskset`, or when the runners of the lanes could not be given programs (no item `build` among the selected and no `--no-build`). At the full scale and with the smoke profile: 1."""
+    if a.jobs is not None:
+        return
+    a.jobs = 1
+    if a.scale != "quick" or a.profile == "smoke" or shutil.which("taskset") is None:
+        return
+    if not (getattr(a, "no_build", False) or any(i["kind"] == "build" for i in sm.select(m, csv(getattr(a, "group", None)), csv(getattr(a, "item", None))))):
+        return
+    pool, _ = suite_schedule.host_cores()
+    a.jobs = suite_schedule.default_jobs(pool)
 
 
 def exclusive(a):
@@ -266,10 +283,11 @@ def preflight_text(m, state, details, items, profile, scale="full", jobs=1):
 
 def cmd_preflight(a):
     defaults(a)
-    if exclusive(a) or jobs_refused(a):
-        return 2
     m = load_manifest(a.manifest)
     if m is None:
+        return 2
+    choose_jobs(a, m)
+    if exclusive(a) or jobs_refused(a):
         return 2
     if not os.path.isdir(hostenv.sysroot()):
         print("suite: %s cannot be read: the state of the host is unknown" % hostenv.sysroot(), file=sys.stderr)
@@ -298,10 +316,11 @@ def cmd_preflight(a):
 
 def cmd_plan(a):
     defaults(a)
-    if exclusive(a) or jobs_refused(a):
-        return 2
     m = load_manifest(a.manifest)
     if m is None:
+        return 2
+    choose_jobs(a, m)
+    if exclusive(a) or jobs_refused(a):
         return 2
     if not os.path.isdir(hostenv.sysroot()):
         print("suite: %s cannot be read: the state of the host is unknown" % hostenv.sysroot(), file=sys.stderr)
@@ -310,7 +329,7 @@ def cmd_plan(a):
     tools, extra = tools_of(a), runner_args_of(a)
     items = sm.select(m, csv(a.group), csv(a.item))
     state, details, info = host_state(m, items, a, os.path.join(a.out_root, "plan"), extra, tools, git)
-    pool, reserved = suite_schedule.host_cores() if a.jobs > 1 else (None, None)
+    pool, reserved = suite_schedule.host_cores() if a.jobs > 1 or a.scale == "quick" else (None, None)
     print(sm.format_plan(m, state, csv(a.group), csv(a.item), a.profile, csv(a.variants), a.scale, a.jobs, pool, reserved, own_original_build(a), switches_of(a)), end="")
     return 0
 
@@ -341,6 +360,7 @@ class Collection:
         self.failed = []
         self.allow_dirty = bool(getattr(a, "allow_dirty", False)) or bool(doc["build"]["dirty"])  # a dirty tree was asked for: its flag is not a reason to retake
         self.jobs = doc.get("jobs", 1)
+        self.lane_failed = {}   # id -> (lane, why) of the items that failed in a lane: taken again alone at the end of the pass
         self.lanes = [{"name": suite_schedule.lane_name(k), "cpus": c} for k, c in enumerate(doc.get("lanes") or [])]
         self.lane_cores = doc.get("lane_cores", 0)
         self.own_original_build = not (self.no_build or "--original-peer" in self.runner_args)
@@ -368,6 +388,8 @@ class Collection:
         only = list(entry.get("only", []))
         if self.profile == "smoke" and item.get("smoke", {}).get("only") is not None:
             only = list(item["smoke"]["only"])
+        elif self.scale == "quick":   # one point of the entry, its first repeat (suite_manifest.quick_only)
+            only = sm.quick_only(entry)
         argv = [PY, self.tool("tools/bench/run.py"), entry["sweep"]]
         for o in only:
             argv += ["--only", o]
@@ -436,18 +458,18 @@ class Collection:
         if kind == "validate":
             return [([PY, self.tool("tools/bench/validate/validate.py"), item["check"], "--runs-dir", d.p("validate", "runs"), "--out", d.p("validate")], None, [])]
         if kind == "probe":
-            argv = [PY if x == "python3" else x for x in item["command"]]
+            argv = [PY if x == "python3" else x for x in (sm.quick_command(item) if self.scale == "quick" else item["command"])]
             argv[1] = self.tool(argv[1])
             return [(argv, d.p(item["out"]), ["label: " + self.label, ""])]
         if kind == "profile":
             out = []
-            for line in sm.command_lines(item, d.path):
+            for line in sm.command_lines(item, d.path, scale=self.scale):   # the quick scale: one take with the profile tool's short windows (`--smoke`, in the line)
                 argv = shlex.split(line)
                 argv[0] = PY
                 argv[1] = self.tool(argv[1])
                 if item.get("auto"):
                     argv += ["--configs", d.p("profiles", "auto.toml")]
-                if self.profile == "smoke" or self.scale == "quick":  # the profile tool has one short form: its short windows
+                if self.profile == "smoke":  # the profile tool has one short form: its short windows
                     argv.append("--smoke")
                 out.append((argv, None, []))
             return out
@@ -676,6 +698,8 @@ class Collection:
         self.data.record(ident, outcome=outcome, text=text, attempts=attempts, exit=code, ended=suite_data.now(), **extra)
         if code != 0:
             self.failed.append(ident)
+            if lane:
+                self.lane_failed[ident] = (lane["name"], text)
         return outcome, text
 
     # --------------------------------------------------------------------------------------------------------- redo
@@ -690,7 +714,7 @@ class Collection:
                     if os.path.exists(p):
                         moved.append(suite_data.move_aside(d.path, p, os.path.basename(sweep_dir), rid))
         else:
-            for rel, path in suite_data.item_paths(item, d.path):
+            for rel, path in suite_data.item_paths(item, d.path, scale=self.scale):
                 if os.path.exists(path):
                     moved.append(suite_data.move_aside(d.path, path, "items-data", rel.replace("/", "_")))
         idir = d.p("items", item["id"])
@@ -706,7 +730,10 @@ class Collection:
         doc = self.data.doc
         if doc["auto_items"] is not None:
             return
-        items, notes = suite_select.select(self.data.p("runs"), self.m.rule, sm.profile_configs(), "unoptimized")
+        if self.scale == "quick":   # one point of each sweep: nothing to choose between, and every added job would be a profile the bound of the pass does not hold
+            items, notes = [], ["quick scale: the data has one point of each sweep, so the rule has nothing to select between: no `auto-` job is added"]
+        else:
+            items, notes = suite_select.select(self.data.p("runs"), self.m.rule, sm.profile_configs(), "unoptimized")
         with self.data.lock:
             doc["auto_items"] = items
             if items:
@@ -771,10 +798,7 @@ class Collection:
     def alone_reason(self, item):
         """Why an item runs alone in this directory (suite_schedule), or None when it runs in a lane."""
         if item["id"] not in self.alone_cache:
-            r = suite_schedule.kind_reason(item, self.own_original_build)
-            if r is None and suite_schedule.need_of(item) > self.lane_cores:
-                r = "needs more cores than a lane has"
-            self.alone_cache[item["id"]] = r
+            self.alone_cache[item["id"]] = suite_schedule.kind_reason(item, self.own_original_build)
         return self.alone_cache[item["id"]]
 
     def work(self, item, k, n, lane, done):
@@ -833,11 +857,31 @@ class Collection:
                 status[ident] = "done"
                 if err is not None:
                     raise err
+            self.retake_alone()
         except BaseException:
             self.stop.set()
             for t, _ in running.values():
                 t.join()
             raise
+
+    def retake_alone(self):
+        """The quick scale asks that every item runs and leaves a valid record; the lanes share the host, so an item that failed in a lane may have failed only because of it. Each one is
+        taken again, alone and with its data of the first take set aside, once the lanes are empty, in manifest order. One that runs is `ran` with the first failure kept in its record
+        (`retaken_alone`: the lane and why it failed) and listed at the end of the pass; one that fails again is a failure."""
+        seq = self.sequence()
+        for k, item in enumerate(seq, 1):
+            ident = item["id"]
+            if ident not in self.lane_failed:
+                continue
+            lane, why = self.lane_failed.pop(ident)
+            self.failed.remove(ident)
+            self.set_aside_item(item)
+            self.say("[%d/%d] %-34s failed in lane %s (%s): taken again alone, its first data set aside" % (k, len(seq), ident, lane, why))
+            self.start_line(item, k, len(seq), None)
+            outcome, text = self.take(item, k, len(seq), None)
+            if outcome == sm.RAN:
+                self.data.record(ident, retaken_alone=lane, first_failure=why, text=("failed in lane %s (%s), then ran alone" % (lane, why) + ("; " + text if text else "")))
+            self.say("[%d/%d] %-34s %s%s" % (k, len(seq), ident, outcome, (": " + text) if text else ""))
 
 
 def check_mismatch(doc, m, a, git):
@@ -893,6 +937,7 @@ def cmd_run(a):
         data.doc["switches"] = sorted(set(data.doc.get("switches", [])) | switches_of(a))   # a resume can turn a group on (--with-validate); it never turns one off
     else:
         defaults(a)
+        choose_jobs(a, m)
         if exclusive(a) or jobs_refused(a):
             return 2
         if git["dirty"] is not False and not a.allow_dirty:
@@ -971,6 +1016,9 @@ def finish(col, m, data):
     text, _ = sm.format_check(eff, data.doc, data.doc["label"], data.path, files)
     print()
     print(text, end="")
+    again = sorted(i for i, st in data.doc["items"].items() if st.get("retaken_alone"))
+    if again:
+        print("suite: %d item(s) failed in a lane and ran when taken again alone (recorded in suite.json as retaken_alone, the first data under aside/): %s" % (len(again), ", ".join(again)))
     if col.failed:
         print("suite: %d item(s) failed: %s" % (len(col.failed), ", ".join(col.failed)))
         return 1

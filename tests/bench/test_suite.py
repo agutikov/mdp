@@ -45,7 +45,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 sys.path.insert(0, HERE)
 import suite  # noqa: E402
 import test_runner as tr  # noqa: E402
-from lib import suite_manifest as sm, suite_select as ss  # noqa: E402
+from lib import suite_budget, suite_manifest as sm, suite_schedule, suite_select as ss  # noqa: E402
 
 SUITE_PY = os.path.join(ROOT, "tools", "bench", "suite.py")
 FAKE_RUNNER, FAKE_VALIDATE, FAKE_PROFILE = (os.path.join(HERE, n) for n in ("fake_runner.py", "fake_validate.py", "fake_profile.py"))
@@ -713,7 +713,7 @@ def test_quick_scale(tmp):
     m = sm.load()
     pick = ("msgsize_iops", "drift-start", "validate-loss", "profile-reqresp_open1", "build", "env-capture")
     # plan: the scale in the head, the label, how each item is shortened, the quick run counts
-    rc, out, err = fx.go("plan", "--scale", "quick", "--with-validate")
+    rc, out, err = fx.go("plan", "--scale", "quick", "--jobs", "1", "--with-validate")
     lines = out.splitlines()
     check(rc == 0 and "scale quick" in lines[0] and lines[1].startswith("label: QUICK SCALE: not results"), "plan names the scale and carries the label: %s" % lines[:2])
     row = {l.split()[1]: l for l in lines if l.split() and l.split()[0].isdigit()}
@@ -730,7 +730,7 @@ def test_quick_scale(tmp):
     rc, _o, err = fx.go("plan", "--scale", "fast")
     check(rc == 2, "an unknown scale is refused by the parser (exit %d)" % rc)
     # run a subset
-    rc, out, err = fx.go("run", "--scale", "quick", *items_arg(*pick))
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "1", *items_arg(*pick))
     check(rc == 0, "the quick scale runs a subset to the end (exit %d): %s" % (rc, (out + err)[-600:]))
     d = fx.data()
     check(d is not None and d.endswith("-quick-1"), "the directory is named for the scale: %s" % d)
@@ -748,7 +748,7 @@ def test_quick_scale(tmp):
     with open(fx.plog) as f:
         takes = f.read().splitlines()
     ready = st["preflight"]["state"]["ready"]["perf"]
-    check((len(takes) == 3) == ready and all(t.endswith("--smoke") for t in takes), "the profile job's takes ran with the short windows: %s" % takes)
+    check((len(takes) == 1) == ready and all(t.endswith("--smoke") for t in takes), "the profile job took one take, with the short windows: %s" % takes)
     for name in ("preflight.txt",):
         with open(os.path.join(d, name)) as f:
             check(f.readline().startswith("label: QUICK SCALE: not results"), "%s carries the label" % name)
@@ -760,7 +760,7 @@ def test_quick_scale(tmp):
     check(sm.retake_command(m.item("msgsize_iops"), "quick").split().count("--quick") == 1 and "--quick" not in sm.retake_command(m.item("msgsize_iops")), "the retake command of a quick directory is quick")
     # resume: the same scale (named or not) goes on, another one is refused
     n_runs = len(fx.invocations())
-    rc, out, err = fx.go("run", "--resume", d, "--scale", "quick", *items_arg(*pick))
+    rc, out, err = fx.go("run", "--resume", d, "--scale", "quick", "--jobs", "1", *items_arg(*pick))
     check(rc == 0 and " start (" not in out and len(fx.invocations()) == n_runs, "a resume at the same scale starts nothing (exit %d)" % rc)
     rc, out, err = fx.go("run", "--resume", d, *items_arg(*pick))
     check(rc == 0 and " start (" not in out, "a resume that names no scale takes the directory's (exit %d)" % rc)
@@ -773,6 +773,82 @@ def test_quick_scale(tmp):
     check(rc == 2 and "scale full, now quick" in err, "a resume at the quick scale of a full directory is refused (exit %d): %s" % (rc, err[:200]))
     rc, _o, err = fx.go("run", "--resume", d, "--profile", "smoke")
     check(rc == 2, "a resume under the smoke profile of a quick directory is refused (exit %d)" % rc)
+
+
+def test_quick_budget(tmp):
+    """The quick scale fits its budget by construction. The bound of `plan` is computed from the manifest's `[cost]` constants and the sweep files (no clock): the gate fails when the
+    sequential bound is above `[quick] budget_s`. The selection is held against a second derivation from the sweep files: every sweep item, ONE point (the middle value of what each
+    entry selects), every variant of it, the first repeat; the profile jobs are the named subset; the arithmetic of the bound is held against hand-computed items."""
+    m = sm.load()
+    st = dict(sm.EXAMPLE_STATE)
+    running = [i for i in m.items if sm.item_status(m, i, st, "full", None, (), (), "quick")[0] == sm.RAN]
+    per, total = suite_budget.sequential(m, running, None, "quick")
+    check(total <= m.quick["budget_s"], "the sequential bound of the quick pass, %.0f s, is within the budget of %.0f s" % (total, m.quick["budget_s"]))
+    pool, reserved = suite_schedule.example_cores()
+    jobs = suite_schedule.default_jobs(pool)
+    check(jobs == 4, "the default number of lanes of the canned host (23 cores a lane may take, 5 for each lane) is 4: %d" % jobs)
+    sched = suite_schedule.make(running, jobs, pool, reserved, False)
+    par = suite_budget.parallel(m, running, per, sched)
+    check(par is not None and par <= total and par <= m.quick["budget_s"], "the bound of the default pass of the canned host, %s lanes, is %.0f s: within the budget of %.0f s and no larger than the sequential one" % (jobs, par or -1, m.quick["budget_s"]))
+    text = sm.format_plan(m, st, scale="quick", jobs=jobs, pool=pool, reserved=reserved)
+    check("upper bound of the pass" in text and "with --jobs 4:" in text and "the bound of this plan (--jobs 4) fits it" in text and "suite_cost.py bound --scale quick" in text,
+          "plan prints the sequential bound, the bound of its lanes, the budget and the command that re-takes it")
+    text1 = sm.format_plan(m, st, scale="quick", jobs=1, pool=pool, reserved=reserved)
+    check("with --jobs 4 (the default of the quick scale on this host)" in text1 and "the bound of this plan (--jobs 1: sequential) fits it" in text1, "plan with --jobs 1 says what the default would give and holds its own bound to the budget")
+    host = suite_schedule.host_cores()[0]
+    hj = suite_schedule.default_jobs(host)
+    hs = suite_schedule.make(running, hj, host, None, False) if hj > 1 else None
+    hb = suite_budget.parallel(m, running, per, hs) if hs else total
+    check(hb is not None and hb <= m.quick["budget_s"], "the bound of the default pass on this host (%d lanes), %.0f s, is within the budget" % (hj, hb or -1))
+    check("upper bound of the pass" in sm.format_plan(m, st) and "budget of the quick scale" not in sm.format_plan(m, st), "the full plan prints the bound of the full pass and no budget")
+    # the check has teeth: a manifest whose constants are ten times larger exceeds the budget
+    big = sm.Manifest(m.path, dict(m.raw, cost={k: v * 10 for k, v in m.cost.items()}), open(m.path, "rb").read())
+    over = suite_budget.sequential(big, running, None, "quick")[1]
+    check(over > big.quick["budget_s"], "ten times the measured constants would exceed the budget (%.0f s): the test would fail" % over)
+    # the selection, derived again from the sweep files
+    sweeps = 0
+    for i in m.items:
+        if i["kind"] not in ("sweep", "drift"):
+            continue
+        for entry in i["runs"]:
+            s = sm.sweep_of(entry["sweep"])
+            only = sm.runner.parse_only(entry.get("only", []))
+            planned = [r for r in sm.planner.expand(s) if sm.runner.selected(r, {k: v for k, v in only.items() if k == "variant"})]
+            want_values = []
+            for r in planned:
+                v = list(r["vary"].values())[0]
+                if (not only.get("value") or any(sm.runner.value_matches(t, v) for t in only["value"])) and v not in want_values:
+                    want_values.append(v)
+            mid = want_values[len(want_values) // 2]
+            expect = sorted((r["variant"], str(r["vary"])) for r in planned if list(r["vary"].values())[0] == mid and r["repeat"] == 1)
+            got = sorted((r["variant"], str(r["vary"])) for r in sm.selected_runs(sm.quick_entry(entry)))
+            check(got == expect and len({g[1] for g in got}) == 1 and len(got) >= 1, "%s/%s: the quick selection is the middle point (%s), every variant, repeat 1: %s" % (i["id"], entry["sweep"], mid, got))
+            sweeps += 1
+    check(sweeps >= 50, "every sweep entry of the manifest was held against the sweep files: %d" % sweeps)
+    run_full = [i["id"] for i in m.items if sm.item_status(m, i, st)[0] == sm.RAN and i["kind"] != "profile"]
+    run_quick = [i["id"] for i in running if i["kind"] != "profile"]
+    check(run_full == run_quick, "every item the full profile runs, but the profile jobs, is run at the quick scale, in the same order (%d items)" % len(run_quick))
+    prof = [i["id"] for i in running if i["kind"] == "profile"]
+    check(len(prof) == 8 and all(sm.item_status(m, m.item(j), st, scale="quick")[0] == sm.RAN for j in prof)
+          and sm.item_status(m, m.item("profile-reqresp_open1024_nohist"), st, scale="quick")[1] == "not selected (quick)", "the quick selection of the profile jobs is named: %s" % prof)
+    check("only 8 of the 32 jobs are in the quick selection" in text, "plan names the profile jobs the quick scale does not take")
+    # the arithmetic of the bound, by hand
+    c = m.cost
+    check(abs(suite_budget.sweep_item_seconds(m, m.item("msgsize_iops"), None, "quick")[0] - 6 * (1.0 + c["run_overhead_s"])) < 1e-9
+          and suite_budget.sweep_item_seconds(m, m.item("msgsize_iops"), None, "quick")[1] == 6, "msgsize_iops at the quick scale: 6 runs of one window and the overhead")
+    check(abs(suite_budget.sweep_item_seconds(m, m.item("reqresp_offered_load"), None, "quick")[0] - 3 * (1.0 + c["run_overhead_s"]) - 3 * (1.0 + c["calibration_overhead_s"])) < 1e-9,
+          "reqresp_offered_load at the quick scale: 3 runs, each takes a closed-loop run of its point first")
+    full = suite_budget.sweep_item_seconds(m, m.item("msgsize_iops"), None, "full")
+    check(full[1] == 150 and abs(full[0] - 150 * (10.0 + c["run_overhead_s"])) < 1e-9, "msgsize_iops at the full scale: 150 runs of 10 s and the overhead")
+    check(abs(suite_budget.item_seconds(m, m.item("reqresp_peer_restart"), None, "quick")[0] - (1.0 + c["run_overhead_s"] + 2.0 + c["restart_tail_s"])) < 1e-9,
+          "a request/response run that restarts a peer adds the time the peer stays down (2 s) and the tail of what was in flight")
+    check(abs(suite_budget.item_seconds(m, m.item("peer_restart_oneway"), None, "quick")[0] - (1.0 + c["run_overhead_s"] + c["process_overhead_s"] * 0 + 2.0)) < 1e-9, "a one-way run that restarts a peer adds only the time the peer stays down")
+    check(abs(suite_budget.probe_seconds(m, m.item("eviction-probe"), "quick") - (2.0 + 12.0 + c["probe_overhead_s"])) < 1e-9
+          and abs(suite_budget.probe_seconds(m, m.item("eviction-probe"), "full") - 3 * (2.0 + 12.0 + c["probe_overhead_s"])) < 1e-9, "the probe: one point at the quick scale, three at the full one")
+    check(abs(suite_budget.profile_seconds(m, m.item("profile-oneway_cores4"), "full") - (c["profile_full_s"] + 2 * c["profile_short_s"])) < 1e-9
+          and suite_budget.profile_seconds(m, m.item("profile-oneway_cores4"), "quick") == m.item("profile-oneway_cores4")["quick"]["seconds"], "a profile job: one take at the quick scale, the full take and two short ones at the full")
+    # the runner's own quick override is the one the bound counts
+    check((sm.runner.QUICK["duration_s"], sm.runner.QUICK["repeats"]) == (1.0, 1), "the runner's quick override is 1 s and 1 repeat")
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- --jobs
@@ -792,20 +868,51 @@ def at(evs, kind, sweep, part="", last=False):
     return (got[-1] if last else got[0]) if got else None
 
 
+def test_suite_cost(tmp):
+    """`suite_cost.py measure` reads the overhead of a run from its folder (the span of `plan.json` to `status.json` less the window, plus the set-up the runner does before
+    `plan.json`) and `--check` fails when the manifest's constant is below it; `bound` prints the lines of `plan`."""
+    import io as _io
+    import suite_cost
+    top = os.path.join(tmp, "cost_runs", "sweep_x")
+    for n, over in (("a", 1.5), ("b", 1.6), ("c", 1.7), ("d", 1.8), ("e", 4.0)):
+        d = os.path.join(top, n)
+        os.makedirs(d)
+        with open(os.path.join(d, "plan.json"), "w") as f:
+            json.dump({"duration_s": 10.0, "drivers": [], "processes": [{"name": "req"}, {"name": "resp"}]}, f)
+        with open(os.path.join(d, "status.json"), "w") as f:
+            json.dump({"state": "complete"}, f)
+        t = 1000000.0
+        os.utime(os.path.join(d, "plan.json"), (t, t))
+        os.utime(os.path.join(d, "status.json"), (t, t + 10.0 + over - suite_cost.SETUP_S))
+    rows = suite_cost.measure([os.path.join(tmp, "cost_runs")])
+    check(sorted(round(r[2], 3) for r in rows) == [1.5, 1.6, 1.7, 1.8, 4.0] and all(r[1] == 10.0 and r[3] == 2 for r in rows), "measure: the overhead of each run beyond its window: %s" % [round(r[2], 2) for r in rows])
+    out = _io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = suite_cost.main(["measure", "--check", os.path.join(tmp, "cost_runs")])
+    check(rc == 1 and "BELOW the 90th percentile" in out.getvalue(), "measure --check fails when the manifest's constant (3 s) is below the 90th percentile (4 s here): %s" % out.getvalue().strip()[:160])
+    out = _io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = suite_cost.main(["bound", "--scale", "quick", "--jobs", "1"])
+    m = sm.load()
+    check(rc == 0 and "upper bound of the pass" in out.getvalue() and "budget of the quick scale: %s" % suite_budget.minutes(m.quick["budget_s"]) in out.getvalue(), "bound prints the lines of plan")
+
+
 def test_schedule_pure(tmp):
     """The lanes and the order, by hand, on made-up hosts and made-up items: no process, no clock."""
     from lib import hostenv, suite_schedule as sc
     pool, left = sc.example_cores()
     # the canned host: 8 performance cores of two threads (CPUs 0-15) and 16 efficiency cores (16-31); the core of CPU 0 is left out: 7 + 16 = 23 cores
     check(len(pool) == 23 and left == (0, 1) and pool[0] == (2, 3) and pool[6] == (14, 15) and pool[7] == (16,), "the pool of the canned host: %s .. %s, left out %s" % (pool[:2], pool[-1], left))
-    n, width, lanes = sc.make_lanes(pool, 4, 2)
-    check((n, width) == (4, 5), "4 lanes asked for, the smallest item needs 2 cores: 4 lanes of 23 // 4 = 5 cores: %s" % ((n, width),))
+    n, width, lanes = sc.make_lanes(pool, 4)
+    check((n, width) == (4, 5), "4 lanes asked for: 4 lanes of 23 // 4 = 5 cores: %s" % ((n, width),))
     check(lanes[0] == [2, 3, 10, 11, 17, 21, 25] and lanes[1] == [4, 5, 12, 13, 18, 22, 26] and lanes[3] == [8, 9, 16, 20, 24, 28],
           "lane A is the cores of index 0, 4, 8, 12 and 16 of the pool, B those of 1, 5, ...: %s" % lanes)
     flat = [c for lane in lanes for c in lane]
     check(len(flat) == len(set(flat)) and 0 not in flat and 1 not in flat, "no CPU is in two lanes, the core of CPU 0 is in none")
-    check(sc.make_lanes(pool, 30, 5)[:2] == (4, 5), "30 lanes asked for, items that need 5 cores: capped to 23 // 5 = 4 lanes")
-    check(sc.make_lanes(pool, 4, 12)[0] == 1 and sc.make_lanes(pool[:6], 4, 9)[0] == 0, "a pool that holds one lane or none")
+    check(sc.make_lanes(pool, 30)[:2] == (23, 1), "30 lanes asked for: capped to the 23 cores of the pool, a lane of one core")
+    check(sc.make_lanes([], 4)[0] == 0, "no pool, no lane")
+    check(sc.default_jobs(pool) == 4 and sc.default_jobs(pool[:9]) == 1 and sc.default_jobs(pool[:10]) == 2 and sc.default_jobs(pool * 3) == sc.MAX_DEFAULT_LANES,
+          "the default of the quick scale: one lane for 5 cores, none for fewer than 10, at most %d" % sc.MAX_DEFAULT_LANES)
     # a made-up sysfs: cores (0,1) (2,3) of one type and 4 5 6 7 of another; CPU 0's core is the one left out
     sysd = os.path.join(tmp, "sys_topology")
     for c, sib in ((0, "0-1"), (1, "0-1"), (2, "2-3"), (3, "2-3"), (4, "4"), (5, "5"), (6, "6"), (7, "7")):
@@ -864,11 +971,12 @@ def test_schedule_pure(tmp):
     check(seg == [("s1", "p", 4, 3, 3)], "one stretch of 4 items, the chain s1 -> s3 -> p is 3 long, so at least 3 rounds of 2: %s" % seg)
     check(sc.segments(items, al, deps, 1)[0][4] == 4, "with one lane the rounds are the items: 4")
     # the plan's table for the same schedule: the refusal when the pool is too small
-    sched = sc.make([m.item("msgsize_iops")], 4, pool[:6], left)
-    check(sched["refused"] and "room for 1 lane" in sched["refused"], "a pool of 6 cores holds one lane of 5, not two: %s" % sched["refused"])
-    sched = sc.make([m.item("msgsize_iops"), m.item("cores_iops"), m.item("drift-start")], 4, pool, left)
-    check(sched["n"] == 4 and sched["info"]["cores_iops"]["alone"] == "needs every core, a lane has 5" and sched["info"]["msgsize_iops"]["alone"] is None
-          and sched["info"]["drift-start"]["after"] is None, "make: lanes, who is alone and why, who waits for whom")
+    sched = sc.make([m.item("msgsize_iops")], 4, pool[:1], left)
+    check(sched["refused"] and "room for 1 lane" in sched["refused"], "a pool of 1 core holds one lane, not two: %s" % sched["refused"])
+    sched = sc.make([m.item("msgsize_iops"), m.item("cores_iops"), m.item("reqresp_fairness_overload"), m.item("drift-start")], 4, pool, left)
+    check(sched["n"] == 4 and sched["info"]["cores_iops"]["alone"] is None and sched["info"]["cores_iops"]["over"] and sched["info"]["msgsize_iops"]["alone"] is None
+          and not sched["info"]["msgsize_iops"]["over"] and sched["overcommitted"] == ["cores_iops", "reqresp_fairness_overload"] and sched["info"]["drift-start"]["after"] is None,
+          "make: lanes, who is alone and why, who is too wide for a lane and runs in it anyway, who waits for whom: %s" % sched["overcommitted"])
     check(hostenv.format_cpulist(lanes[0]) == "2,3,10,11,17,21,25", "a lane is written as a CPU list for taskset")
 
 
@@ -917,10 +1025,12 @@ def test_jobs_refusals_and_plan(tmp):
     rc, _o, err = fx.go("run", "--jobs", "-3", "--profile", "smoke")
     check(rc == 2, "a negative number of jobs is refused (exit %d)" % rc)
     check(fx.data() is None, "a refused run makes no directory")
-    rc, out, err = fx.go("plan", "--scale", "quick")
-    check(rc == 0 and "jobs" not in out.splitlines()[0] and "lane" not in out, "a plan with no --jobs is as before")
-    rc, out1, err = fx.go("plan", "--scale", "quick", "--jobs", "1")
-    check(rc == 0 and out1 == out, "--jobs 1 is the default: the same plan")
+    rc, out, err = fx.go("plan")
+    check(rc == 0 and "jobs" not in out.splitlines()[0] and "lanes of" not in out and "lane A" not in out, "a plan with no --jobs at the full scale is as before")
+    rc, out1, err = fx.go("plan", "--jobs", "1")
+    check(rc == 0 and out1 == out, "--jobs 1 is the default at the full scale: the same plan")
+    rc, out, err = fx.go("plan", "--scale", "quick", "--jobs", "1")
+    check(rc == 0 and "jobs" not in out.splitlines()[0] and "lanes of" not in out and "lane A" not in out, "`--jobs 1` at the quick scale: one item at a time, no lanes")
     if len(os.sched_getaffinity(0)) < 12:
         print("SKIPPED (the rest of the jobs refusals and plan): two lanes of 5 cores and the core of CPU 0 need 12 CPUs, this host has %d" % len(os.sched_getaffinity(0)))
         return
@@ -931,7 +1041,7 @@ def test_jobs_refusals_and_plan(tmp):
     check(" lane " in header and " after " in header, "the table has the lane and after columns: %s" % header)
     row = {l.split()[1]: l for l in lines if l.split() and l.split()[0].isdigit()}
     check("alone: builds with every core" in row["build"] and "lane (5 cores)" in row["msgsize_iops"] and "drift-start" in row["msgsize_iops"]
-          and "alone: needs every core" in row["cores_iops"] and "every sweep before it" in row["profile-reqresp_open1"], "plan says per item: alone and why, the lane, what it waits for")
+          and "lane (every core, shared)" in row["cores_iops"] and "every sweep before it" in row["profile-reqresp_open1"], "plan says per item: alone and why, the lane, what it waits for")
     check("jobs 2: 2 lanes of " in out and "  lane A  CPUs " in out and "  lane B  CPUs " in out and "parallel numbers are never results" in out, "plan lists the lanes and says the numbers are not results")
     rc, out, err = fx.go("preflight", "--scale", "quick", "--jobs", "2")
     check(rc == 0 and "PARALLEL x2: not results" in out, "preflight carries the label of a parallel pass (exit %d)" % rc)
@@ -965,39 +1075,38 @@ def test_parallel_run(tmp):
     check(len(flat) == len(set(flat)) and 0 not in flat and set(flat) <= set(os.sched_getaffinity(0)) and len(lanes[0]) == len(lanes[1]), "the lanes are disjoint, equal, inside the CPUs the suite may use, and without CPU 0: %s" % lanes)
     it = st["items"]
     check({k: it[k]["lane"] for k in pick} == {"drift-start": "alone", "msgsize_iops": it["msgsize_iops"]["lane"], "msgsize_bulk": it["msgsize_bulk"]["lane"], "reqresp_loss": it["reqresp_loss"]["lane"],
-                                              "cores_iops": "alone", "drift-end": "alone"} and {it["msgsize_iops"]["lane"], it["msgsize_bulk"]["lane"]} == {"A", "B"},
-          "the kinds that run alone are alone, the sweeps are in lanes (the two that overlapped in different ones): %s" % {k: it[k]["lane"] for k in pick})
-    for k in ("msgsize_iops", "msgsize_bulk", "reqresp_loss"):
+                                              "cores_iops": it["cores_iops"]["lane"], "drift-end": "alone"} and {it["msgsize_iops"]["lane"], it["msgsize_bulk"]["lane"]} == {"A", "B"}
+          and it["cores_iops"]["lane"] in ("A", "B"),
+          "the kinds that run alone are alone, the sweeps are in lanes (the two that overlapped in different ones), and `cores_iops`, which needs more cores than a lane has, runs in one: %s" % {k: it[k]["lane"] for k in pick})
+    for k in ("msgsize_iops", "msgsize_bulk", "reqresp_loss", "cores_iops"):
         check(it[k]["cpus"] == lanes["AB".index(it[k]["lane"])], "%s records the CPUs of its lane" % k)
     check(all(it[k]["outcome"] == sm.RAN for k in pick), "every item ran")
     evs = events_of(ev)
     # CPUs: what the runner saw is the lane (or all CPUs when alone), and the runner was told it runs beside others only in a lane
-    for k, sweep, part in (("msgsize_iops", "msgsize_iops", "/runs"), ("msgsize_bulk", "msgsize_bulk", "/runs"), ("reqresp_loss", "reqresp_loss", "/runs")):
+    for k, sweep, part in (("msgsize_iops", "msgsize_iops", "/runs"), ("msgsize_bulk", "msgsize_bulk", "/runs"), ("reqresp_loss", "reqresp_loss", "/runs"), ("cores_iops", "cores_iops", "/runs")):
         e = evs[at(evs, "start", sweep, part)]
         check(e[3] == ",".join(str(c) for c in it[k]["cpus"]) and e[4] == "2", "%s's runner had the lane's CPUs and --parallel 2: %s" % (k, e[3:]))
-    for sweep, part in (("msgsize_iops", "/drift/start"), ("cores_iops", "/runs"), ("msgsize_iops", "/drift/end")):
+    for sweep, part in (("msgsize_iops", "/drift/start"), ("msgsize_iops", "/drift/end")):
         e = evs[at(evs, "start", sweep, part)]
         check(e[3] == allcpus and e[4] == "1", "an item that runs alone has every CPU and no --parallel: %s %s" % (sweep, e[3:]))
-    # order: the start of the guard first, every sweep after it, the item that needs every core after all of them, the end of the guard last
+    # order: the start of the guard first, every sweep after it, the end of the guard last
     check(at(evs, "end", "msgsize_iops", "/drift/start") < min(at(evs, "start", s, "/runs") for s in ("msgsize_iops", "msgsize_bulk", "reqresp_loss")), "the guard's start ends before any sweep starts")
-    last_lane_end = max(at(evs, "end", s, "/runs", last=True) for s in ("msgsize_iops", "msgsize_bulk"))
-    check(last_lane_end < at(evs, "start", "cores_iops", "/runs"), "the item that needs every core starts after every sweep before it (in the manifest) has ended")
-    check(at(evs, "end", "cores_iops", "/runs") < at(evs, "start", "reqresp_loss", "/runs"), "and holds back every item after it (a sweep that comes later in the manifest)")
-    check(at(evs, "end", "reqresp_loss", "/runs") < at(evs, "start", "msgsize_iops", "/drift/end"), "the guard's end starts after everything has ended")
-    # the runs of a lane are flagged parallel_override, the runs of an item that runs alone are not
+    check(all(at(evs, "end", s, "/runs", last=True) < at(evs, "start", "msgsize_iops", "/drift/end") for s in ("msgsize_iops", "msgsize_bulk", "reqresp_loss", "cores_iops")), "the guard's end starts after everything has ended")
+    # the runs of a lane are flagged parallel_override (cores_iops, wider than a lane, runs in one)
     for k, sweep in (("msgsize_iops", "msgsize_iops"), ("cores_iops", "cores_iops")):
         flagged = []
         base = os.path.join(d, "runs", sweep)
         for run in os.listdir(base):
             with open(os.path.join(base, run, "bench.json")) as f:
                 flagged.append(any(x["flag"] == "parallel_override" for x in json.load(f)["flags"]))
-        check(flagged and all(flagged) == (k == "msgsize_iops") and any(flagged) == (k == "msgsize_iops"), "%s: parallel_override on every run of a lane, on none of an item run alone: %s" % (k, flagged))
+        check(flagged and all(flagged), "%s: parallel_override on every run of a lane: %s" % (k, flagged))
     cmd = open(os.path.join(d, "items", "msgsize_iops", "command.txt")).read().split()
     check(cmd[:3] == ["taskset", "-c", ",".join(str(c) for c in it["msgsize_iops"]["cpus"])] and "--parallel" in cmd and cmd[cmd.index("--parallel") + 1] == "2" and "--no-build" in cmd,
           "the command of a lane is under taskset with --parallel and --no-build: %s" % cmd[:6])
-    check(not open(os.path.join(d, "items", "cores_iops", "command.txt")).read().startswith("taskset"), "an item that runs alone is not pinned")
+    check(open(os.path.join(d, "items", "cores_iops", "command.txt")).read().startswith("taskset") and not open(os.path.join(d, "items", "drift-start", "command.txt")).read().startswith("taskset"),
+          "an item wider than a lane is pinned to its lane, an item that runs alone is not")
     # the lines of the run: the format of a sequential run, the lane on the start line
-    check(re.search(r"\[\d+/102\] msgsize_iops +start \(runs \d+, quick; lane [AB], CPUs [\d,]+\)", out) and re.search(r"\[\d+/102\] cores_iops +start \(runs \d+, quick; alone\)", out),
+    check(re.search(r"\[\d+/102\] msgsize_iops +start \(runs \d+, quick; lane [AB], CPUs [\d,]+\)", out) and re.search(r"\[\d+/102\] drift-start +start \(runs \d+, quick; alone\)", out),
           "the start lines say the lane or `alone`")
     for line in out.splitlines():
         if line.startswith("["):
@@ -1019,7 +1128,7 @@ def test_parallel_run(tmp):
     check(rc == 2 and "jobs 2, now 3" in err, "a resume with another number of jobs is refused (exit %d): %s" % (rc, err[:200]))
     rc, out, err = fx.go("run", "--resume", d, "--jobs", "1")
     check(rc == 2 and "jobs 2, now 1" in err, "a resume of a parallel directory as a sequential one is refused (exit %d)" % rc)
-    rc, out, err = fx.go("run", *items_arg("msgsize_iops"), "--scale", "quick")
+    rc, out, err = fx.go("run", *items_arg("msgsize_iops"), "--scale", "quick", "--jobs", "1")
     seq = fx.data(0)
     check(rc == 0 and not os.path.basename(seq).count("-par"), "a run with no --jobs is a sequential directory: %s" % seq)
     rc, out, err = fx.go("run", "--resume", seq, "--jobs", "2")
@@ -1060,13 +1169,40 @@ def test_parallel_run(tmp):
     check(rc == 0 and st["msgsize_iops"]["aside"] == [] and len(st["msgsize_iops"]["flagged"]) == 1 and st["msgsize_iops"]["flagged"][0]["flags"] == ["noisy_neighbour"]
           and [x[0] for x in fx.invocations()].count("msgsize_iops") == 1, "in a lane a neighbour flag sets nothing aside: the run stays flagged, left out of the report, taken once: %s" % {k: st["msgsize_iops"].get(k) for k in ("aside", "flagged")})
     fx = Fix(tmp, "par-flag-alone")
-    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("msgsize_iops", "cores_iops"), env=fx.env(FAKE_FLAG_ONCE="cores_iops"))
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("drift-start", "msgsize_iops"), env=fx.env(FAKE_FLAG_ONCE="msgsize_iops"))
     st = fx.state()["items"]
-    check(rc == 0 and len(st["cores_iops"]["aside"]) == 1 and "flagged" not in st["cores_iops"] and [x[0] for x in fx.invocations()].count("cores_iops") == 2,
-          "an item that runs alone keeps the whole rule: the flagged run is set aside and taken again once: %s" % st["cores_iops"].get("aside"))
-    other = os.path.join(fx.data(), "runs")
+    check(rc == 0 and len(st["drift-start"]["aside"]) == 1 and "flagged" not in st["drift-start"] and [x[0] for x in fx.invocations()].count("msgsize_iops") == 3,
+          "an item that runs alone keeps the whole rule: the flagged run is set aside and taken again once: %s" % st["drift-start"].get("aside"))
+    fx_alone = fx
+    other = os.path.join(fx_alone.data(), "runs")
     check(os.path.isdir(other), "the data of the retake is in the directory")
 
+    # an item that fails only because it shares the host: taken again alone at the end, recorded and listed; one that fails alone too stays a failure
+    fx = Fix(tmp, "par-retake")
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("msgsize_iops", "msgsize_bulk"), env=fx.env(FAKE_FAIL_PARALLEL="msgsize_iops"))
+    st = fx.state()["items"]
+    check(rc == 0 and st["msgsize_iops"]["outcome"] == sm.RAN and st["msgsize_iops"].get("retaken_alone") in ("A", "B") and "exit 1" in st["msgsize_iops"]["first_failure"]
+          and st["msgsize_iops"]["text"].startswith("failed in lane ") and "taken again alone" in out and "ran when taken again alone" in out and "msgsize_iops" in out.split("ran when taken again alone")[1].splitlines()[0],
+          "an item that fails in a lane is taken again alone, and it ran: recorded and listed (exit %d): %s" % (rc, {k: st["msgsize_iops"].get(k) for k in ("outcome", "retaken_alone", "first_failure", "text")}))
+    check(fx.state()["items"]["msgsize_iops"]["lane"] == "alone" and os.path.isdir(os.path.join(fx.data(), "aside")) and fx.check_cmd(fx.data())[0] == 0, "the retake ran alone, the first data is under aside/, check accepts the directory")
+    fx = Fix(tmp, "par-retake-fails")
+    rc, out, err = fx.go("run", "--scale", "quick", "--jobs", "2", *items_arg("msgsize_iops", "msgsize_bulk"), env=fx.env(FAKE_FAIL="msgsize_iops"))
+    st = fx.state()["items"]
+    check(rc == 1 and st["msgsize_iops"]["outcome"] == sm.FAILED and not st["msgsize_iops"].get("retaken_alone") and st["msgsize_bulk"]["outcome"] == sm.RAN and "FAILED msgsize_iops" in out,
+          "an item that fails alone too is a failure (exit %d)" % rc)
+    # the default number of lanes of the quick scale: no --jobs, the programs given: parallel; --jobs 1: one at a time; the full scale: one at a time
+    fx = Fix(tmp, "par-default")
+    rc, out, err = fx.go("run", "--scale", "quick", *items_arg("msgsize_iops", "msgsize_bulk"))
+    d = fx.data()
+    st = fx.state(d) if d else {}
+    n = st.get("jobs", 0)
+    check(rc == 0 and d is not None and n >= 2 and n <= sc.MAX_DEFAULT_LANES and d.endswith("-quick-par%d-1" % n) and len(st["lanes"]) == n and st["jobs_requested"] == n
+         , "at the quick scale `--jobs` defaults to one lane for each 5 cores of the host (%d lanes here), without a flag: %s" % (n, d))
+    fx = Fix(tmp, "par-default-build")
+    rc, out, err = fx.go("run", "--scale", "quick", *items_arg("msgsize_iops", "msgsize_bulk"), no_build=False)
+    d = fx.data()
+    check(rc == 0 and d is not None and d.endswith("-quick-1") and fx.state(d)["jobs"] == 1,
+          "the default is one item at a time when the lanes' runners could not be given programs (no item `build`, no --no-build): %s" % d)
     # the smoke profile takes --jobs too
     fx = Fix(tmp, "par-smoke")
     rc, out, err = fx.go("run", "--profile", "smoke", "--jobs", "2")
@@ -1120,7 +1256,7 @@ def main():
     base = os.environ.get("TMPDIR")
     with tempfile.TemporaryDirectory(prefix="bench_suite_test_", dir=base) as tmp:
         for t in (test_smoke, test_kill_resume, test_all, test_interrupt, test_interrupt_command, test_validate_switch, test_failure, test_flagged, test_not_run, test_refusals, test_selection, test_selection_rule, test_profile_items,
-                  test_check_texts, test_build_item, test_quick_scale, test_schedule_pure, test_data_lock, test_jobs_refusals_and_plan, test_parallel_run,
+                  test_check_texts, test_build_item, test_quick_scale, test_quick_budget, test_suite_cost, test_schedule_pure, test_data_lock, test_jobs_refusals_and_plan, test_parallel_run,
                   test_parallel_interrupt):
             t(tmp)
     if failures:

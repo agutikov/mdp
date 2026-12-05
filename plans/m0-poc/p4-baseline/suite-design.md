@@ -112,7 +112,7 @@ The host of the examples is canned state (mains power, profile `balanced`, gover
 
 <!-- generated:begin plan-example -->
 ```
-suite p4-baseline  manifest 702af75cfc18  profile full
+suite p4-baseline  manifest 5fb903f4f894  profile full
 label: orientation only, profile=balanced, governor=powersave
 
 no  item                           group     count     would                                            leaves (under <DATA>)
@@ -129,6 +129,8 @@ no  item                           group     count     would                    
 61  loss_wide_netns                mdp-loss  runs 180  not run (environment not confirmed: netns-1500)  runs/<sweep>/<run>/
 
 11 items: 7 to run (195 sweep runs), 3 not run (environment not confirmed), 1 not run (finding), 0 not run (off by default), 0 not selected
+upper bound of the pass, from the manifest's `[cost]` constants and the sweep files (no clock; `python3 tools/bench/suite_cost.py bound` re-takes it): sequential 70.4 min (195 sweep runs; sweep 70.4 min)
+  not in the bound: validation checks are not in the bound (off by default; they judge at their own windows); a run that does not end by itself (stuck 60 s after its window, then taken again once); an item that fails in a lane and is taken again alone; building the programs; the host being slower than the one `[cost]` was measured on
 root commands that would turn the skipped items on (the suite never runs them):
   sudo tools/env/netns.sh --mtu 1500 up  [O-067]  enables 3 items
 ```
@@ -138,7 +140,7 @@ root commands that would turn the skipped items on (the suite never runs them):
 
 <!-- generated:begin plan-smoke-example -->
 ```
-suite p4-baseline  manifest 702af75cfc18  profile smoke
+suite p4-baseline  manifest 5fb903f4f894  profile smoke
 label: orientation only, profile=balanced, governor=powersave
 
 no   item                group     count        would                                      leaves (under <DATA>)
@@ -173,7 +175,7 @@ off by default: 1 `validate` items are recorded `not run (off by default: --with
 
 <!-- generated:begin check-example -->
 ```
-check runs/suite-unoptimized-5ad1091fd181-1  manifest 702af75cfc18 (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
+check runs/suite-unoptimized-5ad1091fd181-1  manifest 5fb903f4f894 (matches)  profile full  label: orientation only, profile=balanced, governor=powersave
 
 item                           outcome                                          runs
 reqresp_loss                   ran                                              20
@@ -271,13 +273,13 @@ The report prints a note beside the generated numbers of its row (under the swee
 on their build and `compare` the two directories (the baselines' rows are not taken again; `compare` reads them from the baseline). When the tag `mdp-optimized` exists (O-071) the files list `optimized` and `--variants optimized` selects it. `--profile full` is the sweeps' own repeats, duration and warm-up (results, or orientation-only numbers by the label);
 `--profile smoke` is the same code path with the runner's smoke override (`run.py --smoke`: about a second per run, one repeat, every run flagged `smoke_override` and never eligible; `profile.py --smoke` exists) over the items that have a `smoke` entry; every file it writes is labelled `SMOKE: not results`.
 
-`--scale quick` (the owner's ruling R-29) is the other shortening: **every item the full profile runs, in the same order**, each at its kind's short form. The sweeps and the drift guard's ends take the runner's `--quick` (3 s of load, 1 s of warm-up, at most 3 repeats a point, so the run counts of `plan` fall; every run flagged `quick_override`, never eligible), the profile jobs take `profile.py --smoke` (1 s windows; the first take and the two short takes keep their structure), the build and the captures have no window. The validation checks and the eviction probe have **no short form** (`validate.py` has no scale; its bounds are judged at their own windows, and a bound judged on shortened runs would be another check): they run as at the full scale, and the plan says `run, not shortened` (default O-122; the alternative, a short form of each check, is the owner's to ask for). The label of every number is `QUICK SCALE: not results; <the host's label>`; the directory ends `-quick-<n>`; `suite.json` records `scale`. Two decisions keep the report whole and honest: the noise bound is **not derived** from the takes of a quick directory (the report says `not derived: QUICK SCALE`; a bound from a full directory can be given with `report --noise FILE`), and the notes written against full numbers are not shown. `compare` refuses a quick set against a full one unless `--across-scales`. It is exclusive with `--profile smoke`; `run --resume` refuses a directory of another scale.
+`--scale quick` (the owner's rulings R-29 and R-32) is the other shortening: **every item the full profile runs, in the same order**, each at its kind's short form, and a pass over all of them is **bounded by construction to the budget of the manifest** (`[quick] budget_s`, 15 min; section 13). The first lever is parallelism (R-33, section 11): `--jobs` defaults to the host's lanes at this scale, and the lanes need not fit an item. The second is the number of runs: a run costs its window plus an overhead that does not shrink with the window, so the bound is the number of runs: a sweep item takes ONE point (the middle value of the distinct values the entry selects, every variant of it) at its first repeat, at the runner's quick window (1 s of load with 0.5 s of warm-up inside it; every run flagged `quick_override`, never eligible), the profile jobs are the named subset of the manifest (`quick = { seconds = N }`, taken with `profile.py --smoke`, 1 s windows; `plan` says how many of the 32 are not taken and the others are `not selected (quick)`), the eviction probe takes its one 8-peer point, the build and the captures have no window. The validation checks are off by default (R-31) and are not in the bound. `plan --scale quick` prints the bound of the pass, sequential and with the lanes of the plan (those of the host by default), and the budget; `tests/bench/test_suite.py` fails when the bound of the default pass (the canned host and this host) or the sequential one exceeds it. The label of every number is `QUICK SCALE: not results; <the host's label>`; the directory ends `-quick-<n>`; `suite.json` records `scale`. Two decisions keep the report whole and honest: the noise bound is **not derived** from the takes of a quick directory (the report says `not derived: QUICK SCALE`; a bound from a full directory can be given with `report --noise FILE`), and the notes written against full numbers are not shown. `compare` refuses a quick set against a full one unless `--across-scales`. It is exclusive with `--profile smoke`; `run --resume` refuses a directory of another scale.
 
 `plan --group env --scale quick`:
 
 <!-- generated:begin plan-quick-example -->
 ```
-suite p4-baseline  manifest 702af75cfc18  profile full  scale quick
+suite p4-baseline  manifest 5fb903f4f894  profile full  scale quick
 label: QUICK SCALE: not results; orientation only, profile=balanced, governor=powersave
 
 no   item                group  count        would                                      leaves (under <DATA>)
@@ -290,15 +292,18 @@ no   item                group  count        would                              
 7    validate-warmup     env    -            not run (off by default: --with-validate)  validate/warmup.txt, validate/runs/
 8    validate-repro      env    -            not run (off by default: --with-validate)  validate/repro.txt, validate/runs/
 9    validate-noise      env    -            not run (off by default: --with-validate)  validate/noise.txt, validate/runs/
-10   drift-start         env    runs 6       run, quick                                 drift/start/<sweep>/<run>/
-15   noise-take-b        env    runs 84      run, quick                                 noise/take-b/<sweep>/<run>/
-16   noise-take-c        env    runs 63      run, quick                                 noise/take-c/<sweep>/<run>/
-102  drift-end           env    runs 6       run, quick                                 drift/end/<sweep>/<run>/
+10   drift-start         env    runs 1       run, quick                                 drift/start/<sweep>/<run>/
+15   noise-take-b        env    runs 16      run, quick                                 noise/take-b/<sweep>/<run>/
+16   noise-take-c        env    runs 12      run, quick                                 noise/take-c/<sweep>/<run>/
+102  drift-end           env    runs 1       run, quick                                 drift/end/<sweep>/<run>/
 
-13 items: 6 to run (159 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 7 not run (off by default), 0 not selected
+13 items: 6 to run (30 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 7 not run (off by default), 0 not selected
 off by default: 7 `validate` items are recorded `not run (off by default: --with-validate)`; --with-validate takes them (an item named with --item runs whatever its group)
-quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override (3 s, 1 s warm-up, at most 3 repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
+quick scale, not results: every sweep item the full profile runs is run, in the same order, each at ONE point (the middle value of what it selects, every variant of it) and its first repeat, with the runner's quick override (1 s of load with the warm-up inside, 0.5 s warm-up, 1 repeat); a profile job takes one take with the profile tool's short windows, and only 0 of the 0 jobs are in the quick selection (none are not taken); `would` says how each item is shortened: quick = the runner's quick override; windows = the profile tool's short windows or the probe's quick command; not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
 the noise bound is not derived from quick takes (the report says so)
+upper bound of the pass, from the manifest's `[cost]` constants and the sweep files (no clock; `python3 tools/bench/suite_cost.py bound --scale quick` re-takes it): sequential 2.3 min (30 sweep runs; sweep 1.9 min, build 0.2 min, env 0.2 min, drift 0.1 min)
+  not in the bound: validation checks are not in the bound (off by default; they judge at their own windows); a run that does not end by itself (stuck 60 s after its window, then taken again once); an item that fails in a lane and is taken again alone; building the programs; the host being slower than the one `[cost]` was measured on
+  budget of the quick scale: 15.0 min; the bound of this plan (--jobs 1: sequential) fits it
 ```
 <!-- generated:end plan-quick-example -->
 
@@ -324,13 +329,19 @@ The stage briefs were amended where the design found them wrong or incomplete; e
 
 ## 11. `--jobs N`: independent items at the same time (R-30)
 
-The owner's word (R-30): "can we add flag to parallellize benchmarks when --scale quick is not quick enough?". Built as `--jobs N` (default 1) of `plan`, `preflight`, `run` and `all`. The decisions, each from the code it relies on:
+The owner's word (R-30): "can we add flag to parallellize benchmarks when --scale quick is not quick enough?". Built as `--jobs N` of `plan`, `preflight`, `run` and `all`; R-32 then made it the first lever of the quick scale (the owner: "the very first point for quick run is parallelism, while it is essentially a smoke benchmark we do not care actually about results, with quick we mostly care about benchmarks itself - all can run, output readable numbers, no bugs, no errors"), so the quick scale has a default and the lanes need not fit an item. The decisions, each from the code it relies on:
+
+**The default.** At the quick scale (not the smoke profile, not the full scale: those stay at 1) `--jobs` defaults to `suite_schedule.default_jobs(pool)`: one lane for each `LANE_CORES` = 5 cores of the pool (the cores a lane may take: the budget of the common sweep, 4, and the runner's own), at most `MAX_DEFAULT_LANES` = 8, and 1 (no parallelism) when the pool holds fewer than 10 cores, `taskset` is missing, or the programs cannot be given to the lanes' runners (no item `build` among the selected and no `--no-build`). `all --scale quick` is therefore parallel without a flag, and `--jobs 1` is one item at a time. The canned host below (23 cores in the pool) gets 4 lanes of 5.
 
 **Never results.** Items that run at the same time share the last-level cache, the memory bandwidth, the loopback's softirq work, the turbo and power budget and the kernel's ephemeral ports; no choice of CPUs isolates those. So `--jobs N` above 1 is **refused (exit 2) unless `--scale quick` or `--profile smoke`** is given, with that reason; with the full scale there is no parallel number. The label of every file is `QUICK SCALE: not results; PARALLEL xN: not results; <the host's label>` (`SMOKE: not results; ...` for the smoke profile), the directory name ends `-par<N>-<n>` after `-quick` or `-smoke`, `suite.json` records `jobs` (the lanes the host gave), `jobs_requested`, `lanes`, and per item `lane` and `cpus`; every run taken in a lane carries the runner's new flag `parallel_override` (`run.py --parallel N`: environment category, so never eligible, and in the tables only as an orientation number like `quick_override`: `aggregate.ORIENTATION_FLAGS`).
 
 **Lanes: CPUs of their own, without a change of either tool.** `Runner.__init__` takes `allowed = os.sched_getaffinity(0)`, `hostenv.choose_cpus(n, allowed)` picks a run's CPUs and the runner's own CPU from it (an `unrestricted` budget is `len(allowed)`), and `profile.py` calls `choose_cpus(n)` which reads the same mask; every child is started under `taskset -c` of those CPUs (`procs.prefix`). So an item started as `taskset -c LANE <command>` is confined to its lane, and every pinning the tools make happens inside it. The lanes are dealt by `suite_schedule.host_cores` and `make_lanes` from the host's physical cores (the hardware threads of a core stay together), in the order `choose_cpus` prefers them (the performance cores of a hybrid processor first), round robin, so each lane has the same mix of core types; **the core of CPU 0 is in no lane** (interrupts land there; the suite itself runs there). An item needs `budget + 1` cores of a lane (its CPU budget and the runner's CPU, as `choose_cpus` gives it; a budget of `unrestricted` needs them all). `N` is capped to `min(N, pool // smallest need of an item that can run in a lane)` and the lanes are `pool // N` cores wide; fewer than two lanes is refused (exit 2) with the numbers. `plan` says both.
 
-**What runs alone** (nothing else runs while it does): the kinds that look at the whole host (`build`, `env`, `validate`, `probe`, `drift`: the validation checks judge bounds on the whole host and the guard's two ends are taken on an idle one, so they run as in a sequential run) (a validation check that is off is not scheduled at all: section 12), an item that `needs` a root step (the namespaces, the offloads, the socket buffers, a second host: shared host state, never parallel), an item that needs more cores than a lane has, and an item that would build the original itself. Everything else (`sweep`, `profile`) runs in a lane.
+**What runs alone** (nothing else runs while it does): the kinds that look at the whole host (`build`, `env`, `validate`, `probe`, `drift`: the validation checks judge bounds on the whole host and the guard's two ends are taken on an idle one, so they run as in a sequential run) (a validation check that is off is not scheduled at all: section 12), an item that `needs` a root step (the namespaces, the offloads, the socket buffers, a second host: shared host state, never parallel), and an item that would build the original itself. Everything else (`sweep`, `profile`) runs in a lane.
+
+**Lanes need not fit an item (R-32).** An item that needs more cores than a lane has (`reqresp_fairness_overload`: budget 8, 9 cores; `cores_iops`: `unrestricted`) used to run alone, which on a host of 5-core lanes held back every item after it. It now runs in a lane under the lane's mask, and the runner, told it runs beside others (`--parallel N`), calls `hostenv.choose_cpus(n, allowed, overcommit=True)`: when the mask has fewer CPUs than the budget every CPU of the mask is the run's set and the processes share it (note `overcommitted: the CPU budget is N and the CPUs this run may use are K, so the processes share them`; the run is flagged `cpu_overcommit`, and is never eligible). Without `--parallel` the runner refuses a mask that is too small, as before (`tests/bench/test_runner.py`, `test_parallel_overcommit`). The quick scale is not a measurement: it asks that every item runs and its record is valid.
+
+**An item that fails in a lane is taken again alone.** A failure that comes from sharing CPUs must not fail the pass. Each item that failed in a lane (after the item's own two attempts) is, once the lanes are empty and in manifest order, set aside as `--redo` does and taken again alone. If it runs it is `ran`, its record says `retaken_alone` (the lane) and `first_failure` (why), its first data is under `aside/`, and the end of the pass lists it; if it fails again it is a failure (`check` fails, exit 1). The time of a retake is not in the bound (`plan` says so); `tests/bench/test_suite.py` (`test_parallel_run`) holds both outcomes with a stand-in runner that fails only when started with `--parallel`.
 
 **Order only where it matters.** An item that runs alone waits for every item before it and holds back every item after it; an item in a lane waits for the last alone item before it, for an earlier item of the same sweep (the same runs folder, and a noise take after its reference take), and a profile job for every earlier sweep (the selection rule reads their data: it is made, as in a sequential run, when every item before the first profile job has ended, and the `auto-` jobs it adds are scheduled like the others). So `build` and `env-capture` come first, `drift-start` before every sweep, `drift-end` after everything, and a manifest order that does not matter is not kept. A failed item does not stop the others (as in a sequential run); the exit status and `check` are unchanged.
 
@@ -346,46 +357,50 @@ The owner's word (R-30): "can we add flag to parallellize benchmarks when --scal
 
 `plan --scale quick --jobs 4` on the canned host of this page (24 cores: eight performance cores of two threads, CPUs 0 to 15, and sixteen efficiency cores, CPUs 16 to 31; the core of CPU 0 is left out, so the pool is 23 cores), over seventeen items that show each kind of waiting. Computed by hand, the answers are:
 
-* the smallest item that can run in a lane is `profile-reqresp_cores1` (budget 1, so 2 cores); the cap is `min(4, 23 // 2) = 4` lanes, each `23 // 4 = 5` cores wide, 20 of the 23 cores in lanes; lane A is the cores of index 0, 4, 8, 12, 16 of the pool (CPUs 2,3, 10,11, 17, 21, 25), lane B those of index 1, 5, 9, ... and so on;
-* the sweeps with a budget of 4 need 5 cores and fit a lane; `reqresp_fairness_overload` (budget 8, 9 cores) and `cores_iops` (`unrestricted`) do not and run alone, like `build`, `validate-loss`, `drift-start`, `eviction-probe` and `drift-end`: 7 alone, 8 in a lane (`reqresp_rtt` needs the namespaces and `loss_wide_shim-raw-udp` is skipped by a finding: neither is scheduled);
-* `msgsize_iops` and `msgsize_bulk` wait for `drift-start` only and run together; `noise-take-b` waits for `cores_iops` (the last alone item before it; its reference takes are before that); `loss_wide` and `loss_wide_shim` run beside it; the three profile jobs wait for `eviction-probe` and for every sweep before them;
-* each stretch between two alone items has one item per lane at most and no chain of waits longer than 1, so it takes `max(1, ceil(items / 4))` rounds of up to 4 items: 1 each.
+* the default is `min(8, 23 // 5) = 4` lanes, each `23 // 4 = 5` cores wide, 20 of the 23 cores in lanes; lane A is the cores of index 0, 4, 8, 12, 16 of the pool (CPUs 2,3, 10,11, 17, 21, 25), lane B those of index 1, 5, 9, ... and so on;
+* the sweeps with a budget of 4 need 5 cores and fit a lane; `reqresp_fairness_overload` (budget 8, 9 cores) and `cores_iops` (`unrestricted`) do not and run in a lane anyway, sharing its CPUs (`shared` in the table); `build`, `validate-loss`, `drift-start`, `eviction-probe` and `drift-end` run alone: 5 alone, 10 in a lane (`reqresp_rtt` needs the namespaces and `loss_wide_shim-raw-udp` is skipped by a finding: neither is scheduled);
+* `msgsize_iops`, `msgsize_bulk`, `cores_iops`, `loss_wide`, `loss_wide_shim` and `reqresp_fairness_overload` wait for `drift-start` only and can run together; `noise-take-b` waits for the three items of its reference sweeps before it (`msgsize_iops`, `msgsize_bulk`, `cores_iops`); the three profile jobs wait for `eviction-probe` and for every sweep before them;
+* the stretch from `msgsize_iops` to `reqresp_fairness_overload` has 7 items and a chain of waits of 2 (`noise-take-b` after its reference sweeps), so at least `max(2, ceil(7 / 4)) = 2` rounds of up to 4 items; the stretch of the three profile jobs, one round.
 
 <!-- generated:begin plan-jobs-example -->
 ```
-suite p4-baseline  manifest 702af75cfc18  profile full  scale quick  jobs 4
+suite p4-baseline  manifest 5fb903f4f894  profile full  scale quick  jobs 4
 label: QUICK SCALE: not results; PARALLEL x4: not results; orientation only, profile=balanced, governor=powersave
 
-no   item                       group      count     would                                            lane                                   after                                  leaves (under <DATA>)
-1    build                      env        builds 3  run, nothing to shorten                          alone: builds with every core          every item before it                   build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
-5    validate-loss              env        -         run, not shortened                               alone: judges the whole host           every item before it                   validate/loss.txt, validate/runs/
-10   drift-start                env        runs 6    run, quick                                       alone: guard end: idle host            every item before it                   drift/start/<sweep>/<run>/
-11   msgsize_iops               baseline   runs 90   run, quick                                       lane (5 cores)                         drift-start                            runs/<sweep>/<run>/
-12   msgsize_bulk               baseline   runs 24   run, quick                                       lane (5 cores)                         drift-start                            runs/<sweep>/<run>/
-13   cores_iops                 mdp-scale  runs 60   run, quick                                       alone: needs every core, a lane has 5  every item before it                   runs/<sweep>/<run>/
-15   noise-take-b               env        runs 84   run, quick                                       lane (5 cores)                         cores_iops                             noise/take-b/<sweep>/<run>/
-35   loss_wide                  mdp-loss   runs 36   run, quick                                       lane (5 cores)                         cores_iops                             runs/<sweep>/<run>/
-36   loss_wide_shim             mdp-loss   runs 36   run, quick                                       lane (5 cores)                         cores_iops                             runs/<sweep>/<run>/
-37   loss_wide_shim-raw-udp     mdp-loss   runs 72   not run (finding F-020)                          -                                      -                                      runs/<sweep>/<run>/
-40   reqresp_fairness_overload  mdp-load   runs 24   run, quick                                       alone: needs 9 cores, a lane has 5     every item before it                   runs/<sweep>/<run>/
-51   eviction-probe             mdp-scale  -         run, not shortened                               alone: pins its own CPUs               every item before it                   probes/eviction.md
-59   reqresp_rtt                mdp-loss   runs 42   not run (environment not confirmed: netns-1500)  -                                      -                                      runs/<sweep>/<run>/
-70   profile-reqresp_open1      profile    takes 3   run, windows                                     lane (5 cores)                         eviction-probe, every sweep before it  profiles/reqresp_open1/ (raw/, summary.txt, profile.json, .r2 .r3)
-76   profile-reqresp_cores1     profile    takes 3   run, windows                                     lane (2 cores)                         eviction-probe, every sweep before it  profiles/reqresp_cores1/ (raw/, summary.txt, profile.json, .r2 .r3)
-77   profile-reqresp_cores4     profile    takes 3   run, windows                                     lane (5 cores)                         eviction-probe, every sweep before it  profiles/reqresp_cores4/ (raw/, summary.txt, profile.json, .r2 .r3)
-102  drift-end                  env        runs 6    run, quick                                       alone: guard end: idle host            every item before it                   drift/end/<sweep>/<run>/
+no   item                       group      count     would                                            lane                           after                                                leaves (under <DATA>)
+1    build                      env        builds 3  run, nothing to shorten                          alone: builds with every core  every item before it                                 build/bench-release, build/bench-release-g, build/alloc; build ids in suite.json
+5    validate-loss              env        -         run, not shortened                               alone: judges the whole host   every item before it                                 validate/loss.txt, validate/runs/
+10   drift-start                env        runs 1    run, quick                                       alone: guard end: idle host    every item before it                                 drift/start/<sweep>/<run>/
+11   msgsize_iops               baseline   runs 6    run, quick                                       lane (5 cores)                 drift-start                                          runs/<sweep>/<run>/
+12   msgsize_bulk               baseline   runs 4    run, quick                                       lane (5 cores)                 drift-start                                          runs/<sweep>/<run>/
+13   cores_iops                 mdp-scale  runs 4    run, quick                                       lane (every core, shared)      drift-start                                          runs/<sweep>/<run>/
+15   noise-take-b               env        runs 16   run, quick                                       lane (5 cores)                 drift-start, msgsize_iops, msgsize_bulk, cores_iops  noise/take-b/<sweep>/<run>/
+35   loss_wide                  mdp-loss   runs 1    run, quick                                       lane (5 cores)                 drift-start                                          runs/<sweep>/<run>/
+36   loss_wide_shim             mdp-loss   runs 1    run, quick                                       lane (5 cores)                 drift-start                                          runs/<sweep>/<run>/
+37   loss_wide_shim-raw-udp     mdp-loss   runs 2    not run (finding F-020)                          -                              -                                                    runs/<sweep>/<run>/
+40   reqresp_fairness_overload  mdp-load   runs 2    run, quick                                       lane (9 cores, shared)         drift-start                                          runs/<sweep>/<run>/
+51   eviction-probe             mdp-scale  -         run, windows                                     alone: pins its own CPUs       every item before it                                 probes/eviction.md
+59   reqresp_rtt                mdp-loss   runs 2    not run (environment not confirmed: netns-1500)  -                              -                                                    runs/<sweep>/<run>/
+70   profile-reqresp_open1      profile    takes 1   run, windows                                     lane (5 cores)                 eviction-probe, every sweep before it                profiles/reqresp_open1/ (raw/, summary.txt, profile.json, .r2 .r3)
+76   profile-reqresp_cores1     profile    takes 1   run, windows                                     lane (2 cores)                 eviction-probe, every sweep before it                profiles/reqresp_cores1/ (raw/, summary.txt, profile.json, .r2 .r3)
+77   profile-reqresp_cores4     profile    takes 1   run, windows                                     lane (5 cores)                 eviction-probe, every sweep before it                profiles/reqresp_cores4/ (raw/, summary.txt, profile.json, .r2 .r3)
+102  drift-end                  env        runs 1    run, quick                                       alone: guard end: idle host    every item before it                                 drift/end/<sweep>/<run>/
 
-17 items: 15 to run (366 sweep runs), 1 not run (environment not confirmed), 1 not run (finding), 0 not run (off by default), 0 not selected
-quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override (3 s, 1 s warm-up, at most 3 repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
+17 items: 15 to run (36 sweep runs), 1 not run (environment not confirmed), 1 not run (finding), 0 not run (off by default), 0 not selected
+quick scale, not results: every sweep item the full profile runs is run, in the same order, each at ONE point (the middle value of what it selects, every variant of it) and its first repeat, with the runner's quick override (1 s of load with the warm-up inside, 0.5 s warm-up, 1 repeat); a profile job takes one take with the profile tool's short windows, and only 2 of the 3 jobs are in the quick selection (none are not taken); `would` says how each item is shortened: quick = the runner's quick override; windows = the profile tool's short windows or the probe's quick command; not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
 the noise bound is not derived from quick takes (the report says so)
+upper bound of the pass, from the manifest's `[cost]` constants and the sweep files (no clock; `python3 tools/bench/suite_cost.py bound --scale quick` re-takes it): sequential 8.5 min (36 sweep runs; profile 4.9 min, sweep 3.0 min, probe 0.3 min, build 0.2 min, drift 0.1 min)
+  with --jobs 4: 6.7 min
+  not in the bound: validation checks are not in the bound (off by default; they judge at their own windows); a run that does not end by itself (stuck 60 s after its window, then taken again once); an item that fails in a lane and is taken again alone; building the programs; the host being slower than the one `[cost]` was measured on
+  budget of the quick scale: 15.0 min; the bound of this plan (--jobs 4) fits it
 jobs 4: 4 lanes of 5 cores each (20 of the 23 cores a lane may take; the core of CPUs 0,1 is left out: interrupts and the suite itself)
   lane A  CPUs 2,3,10,11,17,21,25
   lane B  CPUs 4,5,12,13,18,22,26
   lane C  CPUs 6,7,14,15,19,23,27
   lane D  CPUs 8,9,16,20,24,28
-7 items run alone (each waits for every item before it and holds back every item after it), 8 in a lane
-  stretch msgsize_iops .. msgsize_bulk: 2 items, longest chain of waits 1, at least 1 round of up to 4
-  stretch noise-take-b .. loss_wide_shim: 3 items, longest chain of waits 1, at least 1 round of up to 4
+2 items need more than the 5 cores of a lane and run in a lane anyway, their processes sharing its CPUs (cores_iops, reqresp_fairness_overload; the runs are flagged cpu_overcommit: the quick scale is not a measurement)
+5 items run alone (each waits for every item before it and holds back every item after it), 10 in a lane
+  stretch msgsize_iops .. reqresp_fairness_overload: 7 items, longest chain of waits 2, at least 2 rounds of up to 4
   stretch profile-reqresp_open1 .. profile-reqresp_cores4: 3 items, longest chain of waits 1, at least 1 round of up to 4
 parallel numbers are never results: items that run at the same time share the caches, the loopback, the memory bandwidth and the power budget (every run of a lane is flagged parallel_override; a neighbour flag does not set a run aside in a lane)
 root commands that would turn the skipped items on (the suite never runs them):
@@ -393,7 +408,7 @@ root commands that would turn the skipped items on (the suite never runs them):
 ```
 <!-- generated:end plan-jobs-example -->
 
-Defaults taken (ledger O-123): the validation checks, the probe and the drift guard run alone; a neighbour flag does not set a run aside in a lane; a resume must keep the directory's `jobs`; `--jobs` is refused when the programs are not built before. What no test of the gate can prove, and a real run shows: how many seconds `--jobs N` saves (the guide gives the one measured, with its command).
+Defaults taken (ledger O-123, and O-125 for R-32): the validation checks, the probe and the drift guard run alone; a neighbour flag does not set a run aside in a lane; a resume must keep the directory's `jobs`; `--jobs` is refused when the programs are not built before. What no test of the gate can prove, and a real run shows: how many seconds `--jobs N` saves (the guide gives the one measured, with its command).
 
 ## 12. The validation checks are off by default (R-31)
 
@@ -415,7 +430,7 @@ The owner's word (R-31): "disable validata-* items by default in `all`; you have
 
 <!-- generated:begin plan-validate-example -->
 ```
-suite p4-baseline  manifest 702af75cfc18  profile full
+suite p4-baseline  manifest 5fb903f4f894  profile full
 label: orientation only, profile=balanced, governor=powersave
 
 no   item                group  count        would                                      leaves (under <DATA>)
@@ -435,6 +450,8 @@ no   item                group  count        would                              
 
 13 items: 6 to run (257 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 7 not run (off by default), 0 not selected
 off by default: 7 `validate` items are recorded `not run (off by default: --with-validate)`; --with-validate takes them (an item named with --item runs whatever its group)
+upper bound of the pass, from the manifest's `[cost]` constants and the sweep files (no clock; `python3 tools/bench/suite_cost.py bound` re-takes it): sequential 61.9 min (257 sweep runs; sweep 58.9 min, drift 2.6 min, build 0.2 min, env 0.2 min)
+  not in the bound: validation checks are not in the bound (off by default; they judge at their own windows); a run that does not end by itself (stuck 60 s after its window, then taken again once); an item that fails in a lane and is taken again alone; building the programs; the host being slower than the one `[cost]` was measured on
 ```
 <!-- generated:end plan-validate-example -->
 
@@ -442,7 +459,7 @@ The same with `--with-validate` (the seven take their `run` rows; the counts of 
 
 <!-- generated:begin plan-validate-on-example -->
 ```
-suite p4-baseline  manifest 702af75cfc18  profile full
+suite p4-baseline  manifest 5fb903f4f894  profile full
 label: orientation only, profile=balanced, governor=powersave
 
 no   item                group  count        would  leaves (under <DATA>)
@@ -461,6 +478,8 @@ no   item                group  count        would  leaves (under <DATA>)
 102  drift-end           env    runs 6       run    drift/end/<sweep>/<run>/
 
 13 items: 13 to run (257 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 0 not run (off by default), 0 not selected
+upper bound of the pass, from the manifest's `[cost]` constants and the sweep files (no clock; `python3 tools/bench/suite_cost.py bound` re-takes it): sequential 61.9 min (257 sweep runs; sweep 58.9 min, drift 2.6 min, build 0.2 min, env 0.2 min)
+  not in the bound: validation checks are not in the bound (off by default; they judge at their own windows); a run that does not end by itself (stuck 60 s after its window, then taken again once); an item that fails in a lane and is taken again alone; building the programs; the host being slower than the one `[cost]` was measured on
 ```
 <!-- generated:end plan-validate-on-example -->
 
@@ -468,7 +487,7 @@ no   item                group  count        would  leaves (under <DATA>)
 
 <!-- generated:begin plan-validate-jobs-example -->
 ```
-suite p4-baseline  manifest 702af75cfc18  profile full  scale quick  jobs 4
+suite p4-baseline  manifest 5fb903f4f894  profile full  scale quick  jobs 4
 label: QUICK SCALE: not results; PARALLEL x4: not results; orientation only, profile=balanced, governor=powersave
 
 no   item                group  count        would                                      lane                           after                      leaves (under <DATA>)
@@ -481,15 +500,19 @@ no   item                group  count        would                              
 7    validate-warmup     env    -            not run (off by default: --with-validate)  -                              -                          validate/warmup.txt, validate/runs/
 8    validate-repro      env    -            not run (off by default: --with-validate)  -                              -                          validate/repro.txt, validate/runs/
 9    validate-noise      env    -            not run (off by default: --with-validate)  -                              -                          validate/noise.txt, validate/runs/
-10   drift-start         env    runs 6       run, quick                                 alone: guard end: idle host    every item before it       drift/start/<sweep>/<run>/
-15   noise-take-b        env    runs 84      run, quick                                 lane (5 cores)                 drift-start                noise/take-b/<sweep>/<run>/
-16   noise-take-c        env    runs 63      run, quick                                 lane (5 cores)                 drift-start, noise-take-b  noise/take-c/<sweep>/<run>/
-102  drift-end           env    runs 6       run, quick                                 alone: guard end: idle host    every item before it       drift/end/<sweep>/<run>/
+10   drift-start         env    runs 1       run, quick                                 alone: guard end: idle host    every item before it       drift/start/<sweep>/<run>/
+15   noise-take-b        env    runs 16      run, quick                                 lane (5 cores)                 drift-start                noise/take-b/<sweep>/<run>/
+16   noise-take-c        env    runs 12      run, quick                                 lane (5 cores)                 drift-start, noise-take-b  noise/take-c/<sweep>/<run>/
+102  drift-end           env    runs 1       run, quick                                 alone: guard end: idle host    every item before it       drift/end/<sweep>/<run>/
 
-13 items: 6 to run (159 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 7 not run (off by default), 0 not selected
+13 items: 6 to run (30 sweep runs), 0 not run (environment not confirmed), 0 not run (finding), 7 not run (off by default), 0 not selected
 off by default: 7 `validate` items are recorded `not run (off by default: --with-validate)`; --with-validate takes them (an item named with --item runs whatever its group)
-quick scale, not results: every item the full profile runs is run, in the same order; `would` says how each is shortened: quick = the runner's quick override (3 s, 1 s warm-up, at most 3 repeats); windows = the profile tool's short windows (profile.py --smoke); not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
+quick scale, not results: every sweep item the full profile runs is run, in the same order, each at ONE point (the middle value of what it selects, every variant of it) and its first repeat, with the runner's quick override (1 s of load with the warm-up inside, 0.5 s warm-up, 1 repeat); a profile job takes one take with the profile tool's short windows, and only 0 of the 0 jobs are in the quick selection (none are not taken); `would` says how each item is shortened: quick = the runner's quick override; windows = the profile tool's short windows or the probe's quick command; not shortened = no short form, run as the full profile runs it; nothing to shorten = no window (build, captures).
 the noise bound is not derived from quick takes (the report says so)
+upper bound of the pass, from the manifest's `[cost]` constants and the sweep files (no clock; `python3 tools/bench/suite_cost.py bound --scale quick` re-takes it): sequential 2.3 min (30 sweep runs; sweep 1.9 min, build 0.2 min, env 0.2 min, drift 0.1 min)
+  with --jobs 4: 2.3 min
+  not in the bound: validation checks are not in the bound (off by default; they judge at their own windows); a run that does not end by itself (stuck 60 s after its window, then taken again once); an item that fails in a lane and is taken again alone; building the programs; the host being slower than the one `[cost]` was measured on
+  budget of the quick scale: 15.0 min; the bound of this plan (--jobs 4) fits it
 jobs 4: 4 lanes of 5 cores each (20 of the 23 cores a lane may take; the core of CPUs 0,1 is left out: interrupts and the suite itself)
   lane A  CPUs 2,3,10,11,17,21,25
   lane B  CPUs 4,5,12,13,18,22,26
@@ -502,3 +525,15 @@ parallel numbers are never results: items that run at the same time share the ca
 <!-- generated:end plan-validate-jobs-example -->
 
 Defaults taken (ledger O-124): off by default, `--with-validate` as the name, an item that is named runs, a resume can turn the group on, the report says plainly that the environment was not judged. What no test of the gate can prove, and a real run shows: that the checks pass on the owner's host (they read the clock; the evidence of the runs that were taken is in the P4 suite follow-up paragraph of [STATUS.md](../../STATUS.md)).
+
+## 13. The cost of a pass: where the time goes and the bound (R-32)
+
+The owner's ruling R-32: a quick pass must take 10 to 15 minutes; the first form of the scale (3 s windows, 3 repeats a point, every point of every sweep) took more than an hour on a host that was idle most of that time. Nothing in the pass was waiting for load: a run is its window plus an **overhead that does not depend on the window**, so shortening windows does not shorten a pass, and only fewer runs do.
+
+**Where the overhead goes** (`tools/bench/lib/runner.py`): before the window, the reading of the neighbours (`--noise-seconds`, 0.5 s) and the start of the processes; after it, their drain and exit, the collectors' last read, the fingerprint, the building and checking of the run record, and the environment's checks. The measured overhead beyond the window, from the run folders of two suite directories taken on this host (battery, low-power profile; the numbers are orientation, the constants are upper bounds): a run of two processes about 1.8 s at the median and 1.95 s at the 90th percentile, a run of one process 2.7 s, nine processes 2.5 s, a run that took a closed-loop run first 1.9 s more. Re-take: `python3 tools/bench/suite_cost.py measure DIR...` (`--check` fails when a constant of `[cost]` is below the 90th percentile of the runs); a profile job's quick take: `python3 tools/bench/suite_cost.py profile JOB` (`--check` against the manifest's `quick` seconds).
+Two kinds of run are longer than their window and the plan knows it: a run with the UDP shim lasts the shim's `plan.SHIM_TAIL_S` (30 s) beyond the window because the run waits for it, and a request/response run that restarts a peer waits out what was in flight (`restart_tail_s`, measured with the peer down 2 s).
+
+**The bound** (`tools/bench/lib/suite_budget.py`, no clock): the sum over the runs of an item of the window and the overhead of a run of that many processes (`run_overhead_s + (processes - 2) x process_overhead_s`), the calibrations once per point and variant, the shim and restart tails, plus the constants of the build, the capture, the probe and the profile jobs. With `--jobs N` the items between two alone items are bounded by the list-scheduling bound `W/N + (1 - 1/N) x CP`. `plan` prints it for the pass it plans, under its table, and `suite_cost.py bound [--scale quick] [--jobs N] [--ready all]` prints it per item.
+
+**The numbers** (the commands re-take them): the quick pass, `python3 tools/bench/suite_cost.py bound --scale quick` (the same as `./run_benchmarks.sh plan --scale quick`): sequential bound 14.2 min of 103 sweep runs and 8 profile jobs, 7.2 min with the 4 lanes of this host (`--jobs 4`, the default), against the budget of 15 min. The full pass, `python3 tools/bench/suite_cost.py bound`: sequential bound 12.4 h for the items that need nothing of the owner's (2272 sweep runs, 101 min of profile jobs); 15.7 h with every item counted as run (`--ready all`: 3182 sweep runs). So the answer to "5 weeks?" is about half a day to two thirds of a day for the full pass, one item after the other, on an idle host.
+**Calibration of the bound against the clock** (orientation only: the host was on battery with the low-power profile, so these are neither results nor timings to quote; the whole quick pass was not run for that reason). A subset of 17 items taken for real with `./run_benchmarks.sh run --scale quick --no-build --peer ... --bench-dir ... --item <list>` (the scenario items, `msgsize_iops` and two profile jobs: 24 sweep runs and 2 profile takes): sequential, bound 4.8 min against 3.2 min of wall time (the bound is 1.5 times the wall time), every item `ran`; the same list with `cores_iops` and `reqresp_fairness_overload` added (both wider than a lane), default lanes (4): bound 2.1 min against 1.2 min of wall time (1.8 times), 18 of 18 items `ran`, no item taken again, 10 runs flagged `cpu_overcommit`, `check` ok.

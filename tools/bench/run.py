@@ -6,9 +6,9 @@
   --read-back          with --dry-run: also run the read-only `check` commands of the environment and say `would be REFUSED: <why>` for a
                        run the runner would refuse (what the suite's preflight reads; no `up` or `down` is ever run)
   --only variant=A,B | value=V,W | repeat=N,M     run a part of the sweep (repeatable)
-  --quick              shorten the sweep (3 s, 1 s warm-up, 3 repeats): recorded in every run, never a result
-  --smoke              shorten it further (1 s, 0.5 s warm-up, 1 repeat) for the tests and the suite's smoke profile: recorded in every
-                       run as the flag `smoke_override`, never eligible and never in a median, not even in orientation mode
+  --quick              shorten the sweep (1 s, 0.5 s warm-up, 1 repeat: the suite's quick scale): recorded in every run as the flag `quick_override`, never a result
+  --smoke              the same windows for the tests and the suite's smoke profile: recorded in every run as the flag `smoke_override`, never eligible
+                       and never in a median, not even in orientation mode (a quick run is an orientation number)
   --parallel N         recorded: this invocation runs beside N-1 other items of the suite, each on CPUs of its own (the suite's `--jobs N`, only with its quick
                        scale or smoke profile): every run carries the flag `parallel_override` (environment), is never eligible and never a result
   --runs-dir DIR       where the runs go (default runs/); --tag T names an invocation (a second invocation of the same tree

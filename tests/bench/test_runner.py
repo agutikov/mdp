@@ -263,7 +263,7 @@ def test_order_layout_resume(tmp):
     quick = [d for d in lab.run_dirs() if lab.doc(d, "bench.json")["quick"]]
     check(len(quick) == 1, "a quick run is a run of its own: %d" % len(quick))
     qb = lab.doc(quick[0], "bench.json")
-    check(qb["quick"]["duration_s"] == 3.0 and qb["duration_s"] == 3.0 and any(f["flag"] == "quick_override" for f in qb["flags"]) and not qb["eligible"],
+    check(qb["quick"]["duration_s"] == 1.0 and qb["duration_s"] == 1.0 and any(f["flag"] == "quick_override" for f in qb["flags"]) and not qb["eligible"],
           "a quick run records its override, is flagged and is not eligible: %s" % qb["flags"])
     # --only
     r5 = lab.run("--only", "variant=nothing")
@@ -386,6 +386,33 @@ def test_parallel_lane(tmp):
         got = {c for s_ in lab.starts() for c in hostenv_parse(s_["cpus"])}
         check(got and got <= set(lane), "every process was pinned inside the lane %s: %s" % (text, sorted(got)))
         check(set(hostenv_parse(b["cpus"])) <= set(lane), "bench.json's CPUs are inside the lane: %s" % b["cpus"])
+
+
+def test_parallel_overcommit(tmp):
+    """A parallel quick invocation in a lane narrower than the CPU budget runs anyway, its processes sharing the lane's CPUs, and says so (flag `cpu_overcommit`); the same
+    mask without `--parallel` is refused, as it always was."""
+    from lib import hostenv
+    cpus = sorted(os.sched_getaffinity(0))
+    pick, notes, runner = hostenv.choose_cpus(4, set(cpus[:2]), overcommit=True)
+    check(pick == cpus[:2] and runner is None and notes and notes[-1].startswith("overcommitted: the CPU budget is 4 and the CPUs this run may use are 2"),
+          "choose_cpus with overcommit gives every CPU it may use and says so: %s %s" % (pick, notes))
+    check(hostenv.choose_cpus(4, set(cpus[:2]))[0] is None and hostenv.choose_cpus(2, set(cpus[:2]), overcommit=True)[0] == cpus[:2] and not any(
+        n.startswith("overcommitted") for n in hostenv.choose_cpus(2, set(cpus[:2]), overcommit=True)[1]), "without overcommit too few CPUs are refused; enough CPUs are no overcommit")
+    lab = fresh(tmp, "overcommit")
+    only = ["--only", "repeat=1", "--only", "value=1"]
+    lane = str(cpus[-1])
+    p = subprocess.run(["taskset", "-c", lane] + lab.args("--quick", *only), env=lab.env_vars(), capture_output=True, text=True, timeout=180)
+    check(p.returncode != 0 and not any(lab.doc(d, "status.json")["state"] == "complete" for d in lab.run_dirs()), "one CPU for a budget of 2 is refused without --parallel (exit %d)" % p.returncode)
+    lab = fresh(tmp, "overcommit2")
+    p = subprocess.run(["taskset", "-c", lane] + lab.args("--quick", "--parallel", "2", *only), env=lab.env_vars(), capture_output=True, text=True, timeout=180)
+    check(p.returncode == 0, "the same lane with --parallel runs (exit %d): %s" % (p.returncode, (p.stdout + p.stderr)[-300:]))
+    dirs = lab.run_dirs()
+    if dirs:
+        b = lab.doc(dirs[0], "bench.json")
+        flags = [f["flag"] for f in b["flags"]]
+        check("cpu_overcommit" in flags and "parallel_override" in flags and not b["eligible"] and b["cpus"] == lane, "the run is flagged cpu_overcommit, runs on the one CPU and is not eligible: %s %s" % (flags, b["cpus"]))
+    else:
+        check(False, "the overcommitted run left a folder")
 
 
 def hostenv_parse(text):
@@ -591,7 +618,7 @@ def main():
         print("SKIPPED: setpriv (util-linux) is not installed")
         return 0
     with tempfile.TemporaryDirectory(prefix="bench_runner_test_") as tmp:
-        for t in (test_order_layout_resume, test_refusals, test_smoke_readback, test_unrestricted, test_parallel_lane, test_power, test_dirty, test_cleanup, test_spread):
+        for t in (test_order_layout_resume, test_refusals, test_smoke_readback, test_unrestricted, test_parallel_lane, test_parallel_overcommit, test_power, test_dirty, test_cleanup, test_spread):
             t(tmp)
         if real:
             test_real(tmp, *real)

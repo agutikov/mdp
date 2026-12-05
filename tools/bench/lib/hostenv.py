@@ -150,10 +150,14 @@ def core_classes():
     return out if len(out) == 2 else []
 
 
-def choose_cpus(n, allowed=None):
+OVERCOMMIT_NOTE = "overcommitted: the CPU budget is %d and the CPUs this run may use are %d, so the processes share them"
+
+
+def choose_cpus(n, allowed=None, overcommit=False):
     """(cpus, notes, runner_cpu): n CPUs for a run, the same for every run of a sweep. One hardware thread per physical
     core, the performance cores of a hybrid processor first, CPU 0 (where interrupts land) last. When there are not enough
-    cores the notes say which compromise was made. runner_cpu is a CPU outside the set for the runner itself, or None."""
+    cores the notes say which compromise was made. runner_cpu is a CPU outside the set for the runner itself, or None. With `overcommit` (a run of the suite's
+    quick scale in a lane narrower than its budget: never a result) every CPU that may be used is the set, shared by the processes, and the notes say so."""
     allowed = set(allowed if allowed is not None else os.sched_getaffinity(0))  # the mask excludes the CPUs that are offline
     classes = core_classes()
     ordered = []
@@ -176,6 +180,10 @@ def choose_cpus(n, allowed=None):
         pick = (firsts + seconds)[:n]
     if classes and any(c not in classes[0] for c in pick):
         notes.append("the performance cores are not enough: efficiency cores are used")
+    if len(pick) < n and overcommit and pick:
+        pick = firsts + seconds
+        notes.append(OVERCOMMIT_NOTE % (n, len(pick)))
+        return sorted(pick), notes, None
     if len(pick) < n:
         return None, ["only %d CPUs are available to the runner, the CPU budget is %d" % (len(pick), n)], None
     rest = [c for c in sorted(allowed) if c not in pick]

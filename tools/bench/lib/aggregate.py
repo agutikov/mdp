@@ -27,7 +27,7 @@ SUMMARY_FIELDS = ("role", "msgs_per_s", "payload_gbytes_per_s", "tx_messages", "
 BENCH_FIELDS = ("run_id", "sweep", "class", "variant", "parameter", "value", "repeat", "flags", "eligible", "orientation_only",
                 "orientation_reasons", "quick")
 # The flags of a run that is orientation only: tolerated, and labelled, in orientation mode (a run taken beside other items of the suite is never a result either).
-ORIENTATION_FLAGS = ("power_state", "quick_override", "parallel_override")
+ORIENTATION_FLAGS = ("power_state", "quick_override", "parallel_override", "cpu_overcommit")
 CLASSES = ("reqresp", "iops", "bulk")
 # (name, unit, what it is) of the metrics of a point, in the order of the tables.
 METRICS = (

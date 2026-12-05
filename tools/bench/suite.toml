@@ -18,6 +18,10 @@
 #               never attempted and is recorded `not run (finding ID)`; the command is the one that takes it), switch (the name of a group that is off
 #               unless its flag is given, `validate`: `--with-validate`; the item is then recorded `not run (off by default: --with-validate)`, which `check`
 #               accepts; an item named with `--item` runs whatever its switch), note.
+#               Quick scale (`--scale quick`): a sweep or drift item takes, per `runs` entry, ONE point (the middle value of what the entry selects, with every variant
+#               of it) and its first repeat (`quick_only`: tokens that replace the entry's `value=` and `repeat=`; an entry may name its own in `quick_only = [..]`);
+#               a profile item is in the quick selection when it has `quick = { seconds = N }` (one take, short windows, N the measured seconds of the take with a margin; the others are `not selected (quick)`); a probe may have
+#               `quick = { command = [..] }`, the command of its quick form.
 # [[root_step]] what the owner runs as root (the suite prints them, never runs them) and the items they enable.
 # [[out]]       what is not in the suite, with the reason and the command that takes it by hand.
 # [[derive]]    the report phase: one reader or table maker over collected data; its output file is under <DATA>/report/.
@@ -31,6 +35,24 @@
 schema = 1
 name = "p4-baseline"
 retries = 1                      # an item that exits with failure is run once more (the runner retakes a failed run: F-029)
+
+# The quick scale (`--scale quick`, owner's ruling R-32): a whole pass over every item fits `budget_s`. `plan` prints the computed upper bound of the pass and the gate
+# test fails when the sequential bound is above the budget.
+[quick]
+budget_s = 900
+
+# Measured constants of the bound of a pass (tools/bench/lib/suite_budget.py), seconds. `python3 tools/bench/suite_cost.py measure --check DIR` re-takes the two run
+# overheads from the run folders of a directory, `suite_cost.py profile JOB` a profile job's `quick` seconds; the others are the times of one command, taken as the design page (section 13) says.
+[cost]
+run_overhead_s = 3.0             # a run of two processes beyond its load window (the warm-up is inside the window)
+process_overhead_s = 0.5         # each process beyond the two
+calibration_overhead_s = 3.0     # the closed-loop run a run at an offered load takes first, beyond its window
+restart_tail_s = 30.0            # a run that restarts a peer (reqresp_peer_restart) beyond its window and the peer's time down
+build_s = 10.0
+capture_s = 10.0
+probe_overhead_s = 3.0
+profile_full_s = 120.0           # the full take, at its own windows
+profile_short_s = 60.0           # a short take (`--no-allocs --no-syscalls --record-seconds 2`)
 
 # --------------------------------------------------------------------------------------------------------------- sections
 
@@ -625,6 +647,7 @@ kind = "probe"
 stages = ["S6"]
 sections = ["scale"]
 command = ["python3", "tools/bench/eviction_probe.py", "--peers", "1,8,64"]
+quick = { command = ["python3", "tools/bench/eviction_probe.py", "--peers", "8"] }
 out = "probes/eviction.md"
 note = "shortens peer_heartbeat_timeout to count evictions: a probe, not a sweep"
 
@@ -799,6 +822,7 @@ group = "profile"
 kind = "profile"
 job = "reqresp_open1"
 takes = 3
+quick = { seconds = 25 }
 needs = ["perf"]
 stages = ["S8"]
 sections = ["profiles"]
@@ -810,6 +834,7 @@ group = "profile"
 kind = "profile"
 job = "reqresp_open64"
 takes = 3
+quick = { seconds = 30 }
 needs = ["perf"]
 stages = ["S8"]
 sections = ["profiles"]
@@ -850,6 +875,7 @@ group = "profile"
 kind = "profile"
 job = "reqresp_mtu1500_open2048"
 takes = 1
+quick = { seconds = 30 }
 needs = ["perf"]
 stages = ["S8"]
 sections = ["profiles"]
@@ -870,6 +896,7 @@ group = "profile"
 kind = "profile"
 job = "reqresp_cores4"
 takes = 3
+quick = { seconds = 30 }
 needs = ["perf"]
 stages = ["S8"]
 sections = ["profiles"]
@@ -890,6 +917,7 @@ group = "profile"
 kind = "profile"
 job = "oneway_cores4"
 takes = 3
+quick = { seconds = 30 }
 needs = ["perf"]
 stages = ["S8"]
 sections = ["profiles"]
@@ -1014,6 +1042,7 @@ group = "profile"
 kind = "profile"
 job = "bulk_1mib_8k"
 takes = 1
+quick = { seconds = 35 }
 needs = ["perf"]
 stages = ["S8"]
 sections = ["profiles"]
@@ -1084,6 +1113,7 @@ group = "profile"
 kind = "profile"
 job = "loss_oneway_1pct"
 takes = 3
+quick = { seconds = 30 }
 needs = ["perf"]
 stages = ["S8"]
 sections = ["profiles"]
@@ -1104,6 +1134,7 @@ group = "profile"
 kind = "profile"
 job = "loss_reqresp_1pct"
 takes = 3
+quick = { seconds = 30 }
 needs = ["perf"]
 stages = ["S8"]
 sections = ["profiles"]

@@ -6,6 +6,7 @@ environment, so that a test can stage what the suite must handle:
   FAKE_RUNNER_LOG        every invocation is appended here (sweep, runs dir, number of runs taken)
   FAKE_REFUSE            comma list of sweeps whose `--dry-run --read-back` says `would be REFUSED`
   FAKE_FAIL              comma list of sweeps that exit 1 without taking a run
+  FAKE_FAIL_PARALLEL     comma list of sweeps that exit 1 without taking a run when started with --parallel (an item that fails only because it shares the host)
   FAKE_KILL_AT           kill the parent (the suite) with SIGKILL at the Nth invocation that takes runs, before taking any (a kill halfway)
   FAKE_HANG_AT           at the Nth invocation that takes runs: write the file $FAKE_RUNNER_LOG.hung and sleep (until the suite ends it)
   FAKE_HANG_SWEEP        a sweep that writes $FAKE_RUNNER_LOG.hung and sleeps whenever it has runs to take (the parallel tests: the others go on, the suite is interrupted)
@@ -65,7 +66,7 @@ def main():
             print("[1/1] x\n  read-back: every check holds")
         return 0
     taken = []
-    if name in os.environ.get("FAKE_FAIL", "").split(","):
+    if name in os.environ.get("FAKE_FAIL", "").split(",") or (a.parallel > 1 and name in os.environ.get("FAKE_FAIL_PARALLEL", "").split(",")):
         with open(os.environ["FAKE_RUNNER_LOG"], "a") as f:
             f.write("%s %s FAILED\n" % (name, a.runs_dir))
         return 1
