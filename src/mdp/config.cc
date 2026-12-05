@@ -3,11 +3,13 @@
 #include "mdp/config.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <cstdlib>
 #include <limits>
 #include <set>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 
@@ -132,7 +134,7 @@ endpoint parse_endpoint(const std::string& key, const std::string& text)
     if (port > std::numeric_limits<uint16_t>::max()) {
         bad(key, text, "port out of range");
     }
-    return endpoint(addr, static_cast<uint16_t>(port));
+    return { addr, static_cast<uint16_t>(port) };
 }
 
 int parse_cpu(const std::string& key, const std::string& text)
@@ -151,23 +153,9 @@ int parse_cpu(const std::string& key, const std::string& text)
 struct key_entry
 {
     const char* name;
-    void (*set)(config&, const std::string&);
+    void (*set)(config&, const char* key, const std::string&);
     std::string (*get)(const config&);
 };
-
-#define DURATION_KEY(field)                                                                                                    \
-    { #field,                                                                                                                  \
-      [](config& c, const std::string& v) { c.field = parse_duration(#field, v); },                                            \
-      [](const config& c) { return format_duration(c.field); } }
-#define SIZE_KEY(field)                                                                                                        \
-    { #field,                                                                                                                  \
-      [](config& c, const std::string& v) { c.field = parse_size(#field, v); },                                                \
-      [](const config& c) { return std::to_string(c.field); } }
-
-#define CPU_KEY(field)                                                                                                         \
-    { #field,                                                                                                                  \
-      [](config& c, const std::string& v) { c.field = parse_cpu(#field, v); },                                                 \
-      [](const config& c) { return c.field < 0 ? std::string("any") : std::to_string(c.field); } }
 
 bool parse_flag(const std::string& key, const std::string& text)
 {
@@ -180,83 +168,113 @@ bool parse_flag(const std::string& key, const std::string& text)
     bad(key, text, "expected true or false");
 }
 
-#define FLAG_KEY(field)                                                                                                        \
-    { #field,                                                                                                                  \
-      [](config& c, const std::string& v) { c.field = parse_flag(#field, v); },                                                \
-      [](const config& c) { return std::string(c.field ? "true" : "false"); } }
-
-const key_entry* keys(size_t& n)
+// The keys that are read and printed alike, by the type of their member.
+template<auto Member>
+constexpr key_entry duration_key(const char* name)
 {
-    static const key_entry table[] = {
+    return { name,
+             [](config& c, const char* key, const std::string& v) { c.*Member = parse_duration(key, v); },
+             [](const config& c) { return format_duration(c.*Member); } };
+}
+
+template<auto Member>
+constexpr key_entry size_key(const char* name)
+{
+    return { name,
+             [](config& c, const char* key, const std::string& v) { c.*Member = parse_size(key, v); },
+             [](const config& c) { return std::to_string(c.*Member); } };
+}
+
+template<auto Member>
+constexpr key_entry count_key(const char* name) // a count of 32 bits
+{
+    return { name,
+             [](config& c, const char* key, const std::string& v) {
+                 const uint64_t count = parse_count(key, v);
+                 if (count > std::numeric_limits<uint32_t>::max()) {
+                     bad(key, v, "out of range");
+                 }
+                 c.*Member = static_cast<uint32_t>(count);
+             },
+             [](const config& c) { return std::to_string(c.*Member); } };
+}
+
+template<auto Member>
+constexpr key_entry cpu_key(const char* name)
+{
+    return { name,
+             [](config& c, const char* key, const std::string& v) { c.*Member = parse_cpu(key, v); },
+             [](const config& c) { return c.*Member < 0 ? std::string("any") : std::to_string(c.*Member); } };
+}
+
+template<auto Member>
+constexpr key_entry flag_key(const char* name)
+{
+    return { name,
+             [](config& c, const char* key, const std::string& v) { c.*Member = parse_flag(key, v); },
+             [](const config& c) { return std::string(c.*Member ? "true" : "false"); } };
+}
+
+// The entry of a member of config under the member's name.
+#define MDP_KEY(kind, field)                                                                                                   \
+    kind##_key<&config::field>(#field) // NOLINT(cppcoreguidelines-macro-usage): the name is the member's
+
+std::span<const key_entry> keys()
+{
+    static const auto table = std::to_array<key_entry>({
         { "listen",
-          [](config& c, const std::string& v) { c.listen = parse_endpoint("listen", v); },
+          [](config& c, const char* key, const std::string& v) { c.listen = parse_endpoint(key, v); },
           [](const config& c) { return to_string(c.listen); } },
         { "log_level",
-          [](config& c, const std::string& v) {
+          [](config& c, const char* key, const std::string& v) {
               try {
                   c.log.level = parse_log_level(v);
               } catch (const std::invalid_argument& e) {
-                  bad("log_level", v, e.what());
+                  bad(key, v, e.what());
               }
           },
           [](const config& c) { return std::string(spdlog::level::to_string_view(c.log.level).data()); } },
-        DURATION_KEY(peer_start_heartbeat_timeout),
-        DURATION_KEY(peer_heartbeat_delay),
-        DURATION_KEY(peer_heartbeat_timeout),
-        DURATION_KEY(max_confirmation_delay),
-        DURATION_KEY(packet_retransmission_timeout),
-        { "retransmission_retry_limit",
-          [](config& c, const std::string& v) {
-              uint64_t n = parse_count("retransmission_retry_limit", v);
-              if (n > std::numeric_limits<uint32_t>::max()) {
-                  bad("retransmission_retry_limit", v, "out of range");
-              }
-              c.retransmission_retry_limit = static_cast<uint32_t>(n);
-          },
-          [](const config& c) { return std::to_string(c.retransmission_retry_limit); } },
-        { "delivered_repeats",
-          [](config& c, const std::string& v) {
-              uint64_t n = parse_count("delivered_repeats", v);
-              if (n > std::numeric_limits<uint32_t>::max()) {
-                  bad("delivered_repeats", v, "out of range");
-              }
-              c.delivered_repeats = static_cast<uint32_t>(n);
-          },
-          [](const config& c) { return std::to_string(c.delivered_repeats); } },
-        DURATION_KEY(delivery_timeout),
+        MDP_KEY(duration, peer_start_heartbeat_timeout),
+        MDP_KEY(duration, peer_heartbeat_delay),
+        MDP_KEY(duration, peer_heartbeat_timeout),
+        MDP_KEY(duration, max_confirmation_delay),
+        MDP_KEY(duration, packet_retransmission_timeout),
+        MDP_KEY(count, retransmission_retry_limit),
+        MDP_KEY(count, delivered_repeats),
+        MDP_KEY(duration, delivery_timeout),
         { "checksum",
-          [](config& c, const std::string& v) {
+          [](config& c, const char* key, const std::string& v) {
               if (v == "crc32c") {
                   c.checksum = checksum_mode::crc32c;
               } else if (v == "off") {
                   c.checksum = checksum_mode::off;
               } else {
-                  bad("checksum", v, "expected crc32c or off");
+                  bad(key, v, "expected crc32c or off");
               }
           },
           [](const config& c) { return std::string(c.checksum == checksum_mode::crc32c ? "crc32c" : "off"); } },
-        SIZE_KEY(block_size),
-        SIZE_KEY(max_message_size),
-        SIZE_KEY(max_enqueued_messages),
-        SIZE_KEY(max_enqueued_packets),
-        SIZE_KEY(max_pending_confirmations),
-        SIZE_KEY(max_rx_queue),
-        SIZE_KEY(max_incomplete_messages),
-        SIZE_KEY(max_reassembly_bytes),
-        DURATION_KEY(reassembly_timeout),
-        SIZE_KEY(max_tracked_messages),
-        SIZE_KEY(max_pending_events),
-        SIZE_KEY(socket_receive_buffer),
-        SIZE_KEY(socket_send_buffer),
-        CPU_KEY(receiver_cpu),
-        CPU_KEY(sender_cpu),
-        FLAG_KEY(latency_histograms),
-        SIZE_KEY(message_trace_capacity),
-        FLAG_KEY(recovery_histograms),
-    };
-    n = sizeof(table) / sizeof(table[0]);
+        MDP_KEY(size, block_size),
+        MDP_KEY(size, max_message_size),
+        MDP_KEY(size, max_enqueued_messages),
+        MDP_KEY(size, max_enqueued_packets),
+        MDP_KEY(size, max_pending_confirmations),
+        MDP_KEY(size, max_rx_queue),
+        MDP_KEY(size, max_incomplete_messages),
+        MDP_KEY(size, max_reassembly_bytes),
+        MDP_KEY(duration, reassembly_timeout),
+        MDP_KEY(size, max_tracked_messages),
+        MDP_KEY(size, max_pending_events),
+        MDP_KEY(size, socket_receive_buffer),
+        MDP_KEY(size, socket_send_buffer),
+        MDP_KEY(cpu, receiver_cpu),
+        MDP_KEY(cpu, sender_cpu),
+        MDP_KEY(flag, latency_histograms),
+        MDP_KEY(size, message_trace_capacity),
+        MDP_KEY(flag, recovery_histograms),
+    });
     return table;
 }
+#undef MDP_KEY
 
 std::string trim(const std::string& s)
 {
@@ -274,21 +292,18 @@ std::string trim(const std::string& s)
 
 config config::from_dict(const std::map<std::string, std::string>& dict)
 {
-    size_t n = 0;
-    const key_entry* table = keys(n);
     config c;
     std::set<std::string> known;
-    for (size_t i = 0; i < n; i++) {
-        known.insert(table[i].name);
-        auto it = dict.find(table[i].name);
+    for (const key_entry& k : keys()) {
+        known.insert(k.name);
+        const auto it = dict.find(k.name);
         if (it != dict.end()) {
-            table[i].set(c, it->second);
+            k.set(c, k.name, it->second);
         }
     }
-    for (const auto& kv : dict) {
-        if (!known.count(kv.first)) {
-            throw std::invalid_argument("unknown config key '" + kv.first + "'");
-        }
+    const auto unknown = std::ranges::find_if(dict, [&known](const auto& kv) { return !known.contains(kv.first); });
+    if (unknown != dict.end()) {
+        throw std::invalid_argument("unknown config key '" + unknown->first + "'");
     }
     return c;
 }
@@ -324,22 +339,18 @@ config config::from_string(const std::string& text)
 
 std::map<std::string, std::string> config::to_dict() const
 {
-    size_t n = 0;
-    const key_entry* table = keys(n);
     std::map<std::string, std::string> d;
-    for (size_t i = 0; i < n; i++) {
-        d[table[i].name] = table[i].get(*this);
+    for (const key_entry& k : keys()) {
+        d[k.name] = k.get(*this);
     }
     return d;
 }
 
 std::string config::to_string() const
 {
-    size_t n = 0;
-    const key_entry* table = keys(n);
     std::string s;
-    for (size_t i = 0; i < n; i++) {
-        s += std::string(table[i].name) + "=" + table[i].get(*this) + "\n";
+    for (const key_entry& k : keys()) {
+        s += std::string(k.name) + "=" + k.get(*this) + "\n";
     }
     return s;
 }
