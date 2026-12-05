@@ -366,24 +366,25 @@ peer_stats mdp_peer::stats_snapshot()
     return s;
 }
 
-std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers()
+std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers() const
 {
     std::vector<std::shared_ptr<mdp_peer>> all_peers;
 
     std::lock_guard<std::mutex> lock(peer_mutex_);
-    std::transform(peer_by_id_.begin(), peer_by_id_.end(), std::back_inserter(all_peers), [](auto& p) { return p.second; });
+    std::transform(
+        peer_by_id_.begin(), peer_by_id_.end(), std::back_inserter(all_peers), [](const auto& p) { return p.second; });
 
     return all_peers;
 }
 
-std::shared_ptr<mdp_peer> peer_table::get_peer_by_id(peer_id id)
+std::shared_ptr<mdp_peer> peer_table::get_peer_by_id(peer_id id) const
 {
     std::lock_guard<std::mutex> lock(peer_mutex_);
     auto it = peer_by_id_.find(id);
     return it == peer_by_id_.end() ? nullptr : it->second;
 }
 
-std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const endpoint& addr)
+std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const endpoint& addr) const
 {
     std::lock_guard<std::mutex> lock(peer_mutex_);
     auto it = peer_by_addr_.find(addr);
@@ -416,7 +417,7 @@ void peer_table::erase(const std::shared_ptr<mdp_peer>& peer)
     peer_by_id_.erase(peer->id);
 }
 
-size_t peer_table::size()
+size_t peer_table::size() const
 {
     std::lock_guard<std::mutex> lock(peer_mutex_);
     return peer_by_addr_.size();

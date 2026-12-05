@@ -217,11 +217,11 @@ public:
     }
 
     // Every peer, in the order of their ids.
-    std::vector<std::shared_ptr<mdp_peer>> get_all_peers();
+    std::vector<std::shared_ptr<mdp_peer>> get_all_peers() const;
 
-    std::shared_ptr<mdp_peer> get_peer_by_id(peer_id id);
+    std::shared_ptr<mdp_peer> get_peer_by_id(peer_id id) const;
 
-    std::shared_ptr<mdp_peer> get_peer_by_addr(const endpoint& addr);
+    std::shared_ptr<mdp_peer> get_peer_by_addr(const endpoint& addr) const;
 
     // `created` (optional) tells whether the peer is new.
     std::shared_ptr<mdp_peer> get_or_create_peer(const endpoint& addr, bool* created = nullptr);
@@ -229,7 +229,7 @@ public:
     // Removes an evicted peer from the table.
     void erase(const std::shared_ptr<mdp_peer>& peer);
 
-    size_t size();
+    size_t size() const;
 
 private:
     const config& cfg_;
@@ -239,7 +239,7 @@ private:
     peer_id last_peer_id_ = 0;
     std::map<endpoint, std::shared_ptr<mdp_peer>> peer_by_addr_;
     std::map<peer_id, std::shared_ptr<mdp_peer>> peer_by_id_;
-    std::mutex peer_mutex_;
+    mutable std::mutex peer_mutex_;
 };
 
 } // namespace mdp
