@@ -155,6 +155,7 @@ F-013 (the original's packets per second against the current build) is explained
 | F-066 | library | `delivered_repeats=4294967295` means no repeat at all (filed after P4, by the code review) | P4a-S3, witness | fixed in P4a-S4 (still in the P4 reference build; [regressions.md](../findings/regressions.md)) |
 | F-067 | library | durations beyond about 292 years wrap: a `delivery_timeout` meant as never expires at once (filed after P4, by the code review) | P4a-S3, witness | fixed in P4a-S4 (still in the P4 reference build; [regressions.md](../findings/regressions.md)) |
 | F-068 | test peer | an unwritable `--json`, `--verdicts` or `--summary-csv` is ignored, exit status 0 (filed after P4, by the code review) | P4a-S3, witness | fixed in P4a-S4 (still in the P4 reference build; [regressions.md](../findings/regressions.md)) |
+| F-069 | library | a recovery episode can be recorded shorter than the retransmission timeout it began with (filed after P4, by a gate run of the code review) | P4a-S4, witness | open, O-139 |
 
 Fixed during P4, with a regression test: F-026, F-028, F-032, F-036, F-047, F-048 ([../findings/regressions.md](../findings/regressions.md)); F-047 (the report read the profile tool's folder as a sweep) was found and fixed in this stage; F-048 (a counter of the baselines' responder went down in its series) was found by the gate of S10 and fixed with it.
 The register rows F-006, F-007 and F-009 (findings of the audit against the original) carried a stale status ("confirmed"); they now carry the dispositions of the P1 report.

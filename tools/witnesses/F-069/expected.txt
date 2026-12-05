@@ -1,0 +1,1 @@
+a recovery episode shorter than the retransmission timeout it began with: recorded
