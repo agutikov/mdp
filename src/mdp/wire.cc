@@ -12,11 +12,11 @@
 
 namespace mdp::wire {
 
-uint64_t get_u64(std::span<const std::byte, 8> in)
+uint64_t get_u64(std::span<const std::byte, word_bytes> in)
 {
     uint64_t v = 0;
-    for (size_t i = 0; i < 8; i++) {
-        v = (v << 8) | static_cast<uint8_t>(in[i]);
+    for (size_t i = 0; i < word_bytes; i++) {
+        v = (v << bits_per_byte) | static_cast<uint8_t>(in[i]);
     }
     return v;
 }
@@ -25,50 +25,52 @@ uint32_t get_u32(std::span<const std::byte, 4> in)
 {
     uint32_t v = 0;
     for (size_t i = 0; i < 4; i++) {
-        v = (v << 8) | static_cast<uint8_t>(in[i]);
+        v = (v << bits_per_byte) | static_cast<uint8_t>(in[i]);
     }
     return v;
 }
 
-void put_u64(std::span<std::byte, 8> out, uint64_t v)
+void put_u64(std::span<std::byte, word_bytes> out, uint64_t v)
 {
-    for (size_t i = 0; i < 8; i++) {
-        out[7 - i] = static_cast<std::byte>(v >> (8 * i));
+    for (size_t i = 0; i < word_bytes; i++) {
+        out[word_bytes - 1 - i] = static_cast<std::byte>(v >> (bits_per_byte * i));
     }
 }
 
 void put_u32(std::span<std::byte, 4> out, uint32_t v)
 {
     for (size_t i = 0; i < 4; i++) {
-        out[3 - i] = static_cast<std::byte>(v >> (8 * i));
+        out[3 - i] = static_cast<std::byte>(v >> (bits_per_byte * i));
     }
 }
 
 void encode_header(const header& h, std::span<std::byte, header_size> out)
 {
-    put_u64(out.subspan<0, 8>(), (static_cast<uint64_t>(h.flags) << 56) | (h.id & id_mask));
-    put_u32(out.subspan<8, 4>(), h.size);
-    put_u32(out.subspan<12, 4>(), h.block);
-    put_u32(out.subspan<16, 4>(), h.crc);
+    put_u64(out.subspan<offset_flags_and_id, word_bytes>(), (static_cast<uint64_t>(h.flags) << id_bits) | (h.id & id_mask));
+    put_u32(out.subspan<offset_size, 4>(), h.size);
+    put_u32(out.subspan<offset_block, 4>(), h.block);
+    put_u32(out.subspan<offset_checksum, 4>(), h.crc);
 }
 
 header decode_header(std::span<const std::byte, header_size> in)
 {
     header h;
-    uint64_t fid = get_u64(in.subspan<0, 8>());
-    h.flags = static_cast<uint8_t>(fid >> 56);
+    uint64_t fid = get_u64(in.subspan<offset_flags_and_id, word_bytes>());
+    h.flags = static_cast<uint8_t>(fid >> id_bits);
     h.id = fid & id_mask;
-    h.size = get_u32(in.subspan<8, 4>());
-    h.block = get_u32(in.subspan<12, 4>());
-    h.crc = get_u32(in.subspan<16, 4>());
+    h.size = get_u32(in.subspan<offset_size, 4>());
+    h.block = get_u32(in.subspan<offset_block, 4>());
+    h.crc = get_u32(in.subspan<offset_checksum, 4>());
     return h;
 }
 
 namespace {
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): CRC-32C: slicing by eight, and the 8, 4, 2 and 1 byte instructions
 // CRC-32C (Castagnoli), reflected polynomial 0x82F63B78. The register is kept
 // un-inverted between calls: start 0xFFFFFFFF, the result is complemented.
 constexpr uint32_t crc32c_poly = 0x82F63B78u;
+constexpr uint32_t crc32c_start = 0xFFFFFFFFu;
 
 using crc_tables = std::array<std::array<uint32_t, 256>, 8>;
 
@@ -173,6 +175,7 @@ uint32_t update_arm(uint32_t crc, std::span<const std::byte> data)
     return crc;
 }
 #endif
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
 using update_fn = uint32_t (*)(uint32_t, std::span<const std::byte>);
 
@@ -200,63 +203,63 @@ bool crc32c_hardware()
 uint32_t crc32c(std::span<const std::byte> a, std::span<const std::byte> b)
 {
     update_fn f = choose_update();
-    return ~f(f(0xFFFFFFFFu, a), b);
+    return ~f(f(crc32c_start, a), b);
 }
 
 uint32_t crc32c_software(std::span<const std::byte> a, std::span<const std::byte> b)
 {
-    return ~update_software(update_software(0xFFFFFFFFu, a), b);
+    return ~update_software(update_software(crc32c_start, a), b);
 }
 
 uint32_t checksum(std::span<const std::byte, header_size> header_bytes, std::span<const std::byte> payload)
 {
-    return crc32c(header_bytes.first<16>(), payload);
+    return crc32c(header_bytes.first<offset_checksum>(), payload);
 }
 
 void seal(std::span<std::byte, header_size> header_bytes, std::span<const std::byte> payload, bool enabled)
 {
-    put_u32(header_bytes.subspan<16, 4>(), enabled ? checksum(header_bytes, payload) : 0);
+    put_u32(header_bytes.subspan<offset_checksum, 4>(), enabled ? checksum(header_bytes, payload) : 0);
 }
 
 void encode_confirmation(std::span<std::byte> out, uint64_t watermark, uint64_t incarnation, std::span<const uint64_t> entries)
 {
-    put_u64(out.subspan<0, 8>(), watermark);
-    put_u64(out.subspan<8, 8>(), incarnation);
+    put_u64(out.subspan<0, word_bytes>(), watermark);
+    put_u64(out.subspan<word_bytes, word_bytes>(), incarnation);
     for (size_t i = 0; i < entries.size(); i++) {
-        put_u64(out.subspan(confirmation_prefix_bytes + 8 * i).first<8>(), entries[i]);
+        put_u64(out.subspan(confirmation_prefix_bytes + word_bytes * i).first<word_bytes>(), entries[i]);
     }
 }
 
 void encode_closing(std::span<std::byte> out, uint64_t incarnation, std::span<const uint64_t> ids)
 {
-    put_u64(out.subspan<0, 8>(), incarnation);
+    put_u64(out.subspan<0, word_bytes>(), incarnation);
     for (size_t i = 0; i < ids.size(); i++) {
-        put_u64(out.subspan(closing_prefix_bytes + 8 * i).first<8>(), make_entry(entry_refused, ids[i]));
+        put_u64(out.subspan(closing_prefix_bytes + word_bytes * i).first<word_bytes>(), make_entry(entry_refused, ids[i]));
     }
 }
 
 uint64_t parsed::closing_incarnation() const
 {
-    return get_u64(payload.first<8>());
+    return get_u64(payload.first<word_bytes>());
 }
 
 uint64_t parsed::watermark() const
 {
-    return get_u64(payload.first<8>());
+    return get_u64(payload.first<word_bytes>());
 }
 
 uint64_t parsed::incarnation() const
 {
-    return get_u64(payload.subspan<8, 8>());
+    return get_u64(payload.subspan<word_bytes, word_bytes>());
 }
 
 size_t parse_entry_word(std::span<const std::byte> payload, size_t offset, entry_view& out, malformed_reason& why)
 {
-    if (offset > payload.size() || payload.size() - offset < 8) {
+    if (offset > payload.size() || payload.size() - offset < word_bytes) {
         why = malformed_reason::confirmation_size;
         return 0;
     }
-    uint64_t w = get_u64(payload.subspan(offset).first<8>());
+    uint64_t w = get_u64(payload.subspan(offset).first<word_bytes>());
     out = entry_view{};
     out.word = w;
     out.type = entry_type(w);
@@ -269,7 +272,7 @@ size_t parse_entry_word(std::span<const std::byte> payload, size_t offset, entry
         why = malformed_reason::id;
         return 0;
     }
-    return 8;
+    return word_bytes;
 }
 
 size_t parse_bitmap(std::span<const std::byte> payload, size_t offset, uint64_t blocks, entry_view& out, malformed_reason& why)
@@ -281,8 +284,8 @@ size_t parse_bitmap(std::span<const std::byte> payload, size_t offset, uint64_t 
     }
     out.bits = payload.subspan(offset, bytes);
     // the bits from `blocks` on are zero
-    for (size_t i = blocks; i < bytes * 8; i++) {
-        if (static_cast<uint8_t>(out.bits[i / 8]) & (1u << (i % 8))) {
+    for (size_t i = blocks; i < bytes * bits_per_byte; i++) {
+        if (static_cast<uint8_t>(out.bits[i / bits_per_byte]) & (1u << (i % bits_per_byte))) {
             why = malformed_reason::block;
             return 0;
         }
@@ -293,8 +296,8 @@ size_t parse_bitmap(std::span<const std::byte> payload, size_t offset, uint64_t 
 void append_blocks_entry(std::vector<uint64_t>& words, uint64_t id, std::span<const std::byte> bits)
 {
     words.push_back(make_entry(entry_blocks, id));
-    for (size_t i = 0; i + 8 <= bits.size(); i += 8) {
-        words.push_back(get_u64(bits.subspan(i).first<8>()));
+    for (size_t i = 0; i + word_bytes <= bits.size(); i += word_bytes) {
+        words.push_back(get_u64(bits.subspan(i).first<word_bytes>()));
     }
 }
 
@@ -348,14 +351,14 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
         return bad(malformed_reason::flags);
     }
     if (rest == service_closing) {
-        if (r.h.size < closing_prefix_bytes || r.h.size % 8 != 0 || r.h.size > block_size) {
+        if (r.h.size < closing_prefix_bytes || r.h.size % word_bytes != 0 || r.h.size > block_size) {
             return bad(malformed_reason::confirmation_size);
         }
         uint64_t inc = r.closing_incarnation();
         if (inc == 0 || (inc & ~incarnation_mask) != 0) {
             return bad(malformed_reason::flags);
         }
-        for (size_t off = closing_prefix_bytes; off < r.payload.size(); off += 8) {
+        for (size_t off = closing_prefix_bytes; off < r.payload.size(); off += word_bytes) {
             entry_view v;
             malformed_reason why = malformed_reason::none;
             if (parse_entry_word(r.payload, off, v, why) == 0) {
@@ -372,7 +375,7 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
         r.cls = pkt_class::other;
         return r;
     }
-    if (r.h.size < confirmation_prefix_bytes || r.h.size % 8 != 0 || r.h.size > block_size) {
+    if (r.h.size < confirmation_prefix_bytes || r.h.size % word_bytes != 0 || r.h.size > block_size) {
         return bad(malformed_reason::confirmation_size);
     }
     uint64_t w = r.watermark();
@@ -388,7 +391,7 @@ parsed parse(std::span<const std::byte> datagram, bool truncated, bool verify_ch
     }
     // Entries of one word are checked here; the first blocks entry has a bitmap whose
     // length is known only to the reader that knows the message (for_each_entry).
-    for (size_t off = confirmation_prefix_bytes; off < r.payload.size(); off += 8) {
+    for (size_t off = confirmation_prefix_bytes; off < r.payload.size(); off += word_bytes) {
         entry_view v;
         malformed_reason why = malformed_reason::none;
         if (parse_entry_word(r.payload, off, v, why) == 0) {

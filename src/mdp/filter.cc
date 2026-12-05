@@ -121,8 +121,8 @@ packet_filter loss_filter::hook() const
         if (d.corrupt > 0 && datagram.size() > datagram_header_size && datagram.size() >= st->cfg.corrupt_min_size &&
             chance(d.corrupt)) {
             d.corrupted++;
-            size_t payload_bits = (datagram.size() - datagram_header_size) * 8;
-            v.corrupt_bit = static_cast<int64_t>(datagram_header_size * 8 +
+            size_t payload_bits = (datagram.size() - datagram_header_size) * wire::bits_per_byte;
+            v.corrupt_bit = static_cast<int64_t>(datagram_header_size * wire::bits_per_byte +
                                                  std::uniform_int_distribution<size_t>(0, payload_bits - 1)(d.rng));
         }
         v.delay = st->cfg.delay + script_delay;

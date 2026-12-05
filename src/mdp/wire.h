@@ -40,6 +40,18 @@ namespace mdp::wire {
 
 constexpr size_t header_size = datagram_header_size;
 
+// What the layouts are made of.
+constexpr size_t word_bytes = 8; // one word of a payload, and the first word of the header (flags and id)
+constexpr unsigned bits_per_byte = 8;
+constexpr size_t bits_per_word = word_bytes * bits_per_byte;
+constexpr unsigned id_bits = 56; // of a word that holds an id; the byte above them holds the flags or the type
+
+// Where the fields of the header start. The checksum covers the header bytes before it, and the payload.
+constexpr size_t offset_flags_and_id = 0;
+constexpr size_t offset_size = 8;
+constexpr size_t offset_block = 12;
+constexpr size_t offset_checksum = 16;
+
 constexpr uint8_t flag_service = 0x80;
 constexpr uint8_t flag_multipart = 0x20;
 constexpr uint8_t flag_service_type_mask = 0x0F;
@@ -55,7 +67,7 @@ constexpr uint8_t entry_delivered = 0x08;
 constexpr uint8_t entry_blocks = 0x20;
 constexpr uint8_t entry_refused = 0x04;
 
-constexpr uint64_t id_mask = (1ull << 56) - 1;
+constexpr uint64_t id_mask = (1ull << id_bits) - 1;
 
 // An incarnation names one run of an instance: 56 bits, never 0, ordered by
 // start time (milliseconds since the epoch in the high 42 bits), the low 14 bits
@@ -109,9 +121,9 @@ enum class malformed_reason
     block, // a block datagram or a blocks entry that contradicts itself
 };
 
-uint64_t get_u64(std::span<const std::byte, 8> in);
+uint64_t get_u64(std::span<const std::byte, word_bytes> in);
 uint32_t get_u32(std::span<const std::byte, 4> in);
-void put_u64(std::span<std::byte, 8> out, uint64_t v);
+void put_u64(std::span<std::byte, word_bytes> out, uint64_t v);
 void put_u32(std::span<std::byte, 4> out, uint32_t v);
 
 // Writes the 20 header bytes of `h` (h.crc as given).
@@ -139,11 +151,11 @@ void seal(std::span<std::byte, header_size> header_bytes, std::span<const std::b
 // An entry word: type in the top byte, id below.
 constexpr uint64_t make_entry(uint8_t type, uint64_t id)
 {
-    return (static_cast<uint64_t>(type) << 56) | (id & id_mask);
+    return (static_cast<uint64_t>(type) << id_bits) | (id & id_mask);
 }
 constexpr uint8_t entry_type(uint64_t word)
 {
-    return static_cast<uint8_t>(word >> 56);
+    return static_cast<uint8_t>(word >> id_bits);
 }
 constexpr uint64_t entry_id(uint64_t word)
 {
@@ -159,11 +171,11 @@ void encode_confirmation(std::span<std::byte> out, uint64_t watermark, uint64_t 
 void encode_closing(std::span<std::byte> out, uint64_t incarnation, std::span<const uint64_t> ids);
 
 // Words of a closing notice before the entries: the incarnation.
-constexpr size_t closing_prefix_bytes = 8;
+constexpr size_t closing_prefix_bytes = word_bytes;
 
 // Words of a confirmation before the entries: the watermark and the incarnation.
 constexpr size_t confirmation_prefix_words = 2;
-constexpr size_t confirmation_prefix_bytes = 8 * confirmation_prefix_words;
+constexpr size_t confirmation_prefix_bytes = word_bytes * confirmation_prefix_words;
 
 // One entry of a confirmation. `word` is its first word (type and id). A
 // blocks entry also has the bitmap of all blocks of the message (bit i of byte
@@ -180,7 +192,7 @@ struct entry_view
 // Number of bytes of the bitmap of `count` blocks, padded to words.
 constexpr size_t window_bytes(uint64_t count)
 {
-    return static_cast<size_t>((count + 63) / 64 * 8);
+    return static_cast<size_t>((count + bits_per_word - 1) / bits_per_word * word_bytes);
 }
 
 // Reads the entry word at byte `offset` of a confirmation payload and checks
@@ -227,8 +239,8 @@ struct parsed
     template<class F>
     void for_each_refused(F&& f) const
     {
-        for (size_t off = closing_prefix_bytes; off + 8 <= payload.size(); off += 8) {
-            f(entry_id(get_u64(payload.subspan(off).first<8>())));
+        for (size_t off = closing_prefix_bytes; off + word_bytes <= payload.size(); off += word_bytes) {
+            f(entry_id(get_u64(payload.subspan(off).first<word_bytes>())));
         }
     }
     // Calls f(const entry_view&) for every entry, in order. The length of a
@@ -245,7 +257,7 @@ struct parsed
             if (parse_entry_word(payload, off, v, why) == 0) {
                 return walk::malformed;
             }
-            off += 8;
+            off += word_bytes;
             if (v.type == entry_refused) {
                 return walk::malformed; // only a closing notice carries refused entries
             }

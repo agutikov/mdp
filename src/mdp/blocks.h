@@ -46,15 +46,15 @@ constexpr uint64_t block_length(uint64_t n, uint64_t p, uint64_t b)
 // Bitmap helpers: bit i of byte j is block 8j + i of the message.
 inline bool bit_get(std::span<const std::byte> bits, uint64_t i)
 {
-    return (static_cast<uint8_t>(bits[i / 8]) >> (i % 8)) & 1u;
+    return (static_cast<uint8_t>(bits[i / wire::bits_per_byte]) >> (i % wire::bits_per_byte)) & 1u;
 }
 inline void bit_set(std::span<std::byte> bits, uint64_t i)
 {
-    bits[i / 8] |= static_cast<std::byte>(1u << (i % 8));
+    bits[i / wire::bits_per_byte] |= static_cast<std::byte>(1u << (i % wire::bits_per_byte));
 }
 inline void bit_clear(std::span<std::byte> bits, uint64_t i)
 {
-    bits[i / 8] &= static_cast<std::byte>(~(1u << (i % 8)));
+    bits[i / wire::bits_per_byte] &= static_cast<std::byte>(~(1u << (i % wire::bits_per_byte)));
 }
 
 } // namespace mdp::blocks

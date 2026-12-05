@@ -135,7 +135,7 @@ public:
         // Blocks entry (type wire::entry_blocks): the bitmap of all blocks.
         std::shared_ptr<const buffer> bits = nullptr;
 
-        size_t words() const { return bits ? 1 + bits->size() / 8 : 1; }
+        size_t words() const { return bits ? 1 + bits->size() / wire::word_bytes : 1; }
     };
 
     explicit receiver_window(params p);
