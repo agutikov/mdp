@@ -314,7 +314,9 @@ double rate_spec::messages_per_second(double mean_size, const rate_spec* referen
     return 0;
 }
 
-static destination parse_destination(const std::string& text)
+namespace {
+
+destination parse_destination(const std::string& text)
 {
     destination d;
     std::string addr = text;
@@ -345,7 +347,7 @@ static destination parse_destination(const std::string& text)
 }
 
 // HOST:PORT, :PORT, HOST (port chosen by the search) or nothing.
-static void parse_listen(const std::string& text, options& o)
+void parse_listen(const std::string& text, options& o)
 {
     auto colon = text.rfind(':');
     std::string host = colon == std::string::npos ? text : text.substr(0, colon);
@@ -364,7 +366,7 @@ static void parse_listen(const std::string& text, options& o)
     }
 }
 
-static std::vector<int> parse_cpu_list(const std::string& text)
+std::vector<int> parse_cpu_list(const std::string& text)
 {
     std::vector<int> cpus;
     std::istringstream in(text);
@@ -390,8 +392,6 @@ static std::vector<int> parse_cpu_list(const std::string& text)
     }
     return cpus;
 }
-
-namespace {
 
 // A validator that also rewrites its input, from a parser that throws
 // std::invalid_argument.

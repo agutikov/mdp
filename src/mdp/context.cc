@@ -416,8 +416,10 @@ context::~context()
     stop();
 }
 
+namespace {
+
 // Names a library thread and pins it to `cpu` (-1: not pinned).
-static void place_thread(std::thread& t, const char* name, int cpu)
+void place_thread(std::thread& t, const char* name, int cpu)
 {
     pthread_setname_np(t.native_handle(), name);
     if (cpu < 0) {
@@ -435,6 +437,8 @@ static void place_thread(std::thread& t, const char* name, int cpu)
             err, std::generic_category(), "pinning " + std::string(name) + " to cpu " + std::to_string(cpu));
     }
 }
+
+} // namespace
 
 void context::start()
 {

@@ -1384,10 +1384,8 @@ int runner::run()
     return written ? static_cast<int>(s.exit_status) : 2;
 }
 
-} // namespace
-
 // --evaluate: the verdicts of the evidence stored in a verdict document, printed as a verdict document.
-static int evaluate_file(const std::string& path)
+int evaluate_file(const std::string& path)
 {
     std::ifstream f(path);
     if (!f) {
@@ -1405,6 +1403,8 @@ static int evaluate_file(const std::string& path)
     printf("%s\n", write_verdicts(d).c_str());
     return exit_status_of(d) != 0 || !d.eligible ? 1 : 0;
 }
+
+} // namespace
 
 int run(const options& opt)
 {

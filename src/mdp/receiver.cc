@@ -11,12 +11,14 @@
 
 namespace mdp {
 
+namespace {
+
 // A warning that repeats is logged at the 1st, 16th, 256th ... occurrence.
-static constexpr uint64_t warning_repeat_factor = 16;
+constexpr uint64_t warning_repeat_factor = 16;
 
 // Counts a datagram for the peer it came from, creating the peer for well-formed
 // datagrams only: a malformed datagram is attributed to a peer that exists.
-static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, const wire::parsed& p, size_t len)
+std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, const wire::parsed& p, size_t len)
 {
     std::shared_ptr<mdp_peer> peer;
     if (p.cls == wire::pkt_class::malformed) {
@@ -54,7 +56,7 @@ static std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& a
 
 // What follows a message that was queued for the application (under the peer lock). Returns the failure of the
 // instance that this message brings, if any: the caller reports it with fail() once the peer lock is released.
-static std::optional<error> message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
+std::optional<error> message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
 {
     if (id < peer.max_id_seen) {
         add(peer.ctrs.reordered_seen);
@@ -82,7 +84,7 @@ static std::optional<error> message_accepted(context::impl& inst, mdp_peer& peer
 // message the sender gave up, or a restarted peer whose clock stepped back and
 // whose new run therefore looks older (its confirmations are dropped, see
 // stale_incarnation).
-static void note_stale(context::impl& inst, mdp_peer& peer)
+void note_stale(context::impl& inst, mdp_peer& peer)
 {
     if (++peer.stale_seen < peer.stale_warn_at) {
         return;
@@ -99,7 +101,7 @@ static void note_stale(context::impl& inst, mdp_peer& peer)
 
 // A new message while this instance is closing (under the peer lock): not stored, not confirmed; its id
 // is kept to be named in the closing notice.
-static void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::chrono::steady_clock::time_point now)
+void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::chrono::steady_clock::time_point now)
 {
     add(peer.ctrs.messages_refused_closing);
     add(inst.ctrs.messages_refused_closing);
@@ -111,7 +113,7 @@ static void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::ch
 
 // A block of a message larger than one datagram. Returns false when the peer
 // was evicted meanwhile.
-static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     auto now = std::chrono::steady_clock::now();
     add(peer->ctrs.blocks_received);
@@ -177,7 +179,7 @@ static bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer
 
 // Returns false when the peer was evicted meanwhile (the caller starts again
 // with the peer's new record).
-static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     auto now = std::chrono::steady_clock::now();
     std::unique_lock<std::mutex> lock(peer->mtx);
@@ -228,7 +230,7 @@ static bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>
 // warned about (1st, 16th, 256th ...): it means the peer's clock stepped back; one
 // that answers another run of this instance is what a peer still sends until it has
 // heard of this run, which is not worth a warning.
-static void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wire::parsed& p, bool older_run)
+void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wire::parsed& p, bool older_run)
 {
     add(peer.ctrs.stale_incarnation);
     add(inst.ctrs.stale_incarnation);
@@ -260,12 +262,12 @@ static void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wi
 // Applies the incarnation (`author`) and the run answered of a confirmation or closing notice: a greater
 // incarnation is a new run of the peer, whose old state is dropped (its ended messages are published, the
 // restart is logged and reported). False when the peer was evicted meanwhile.
-static bool observe_datagram(context::impl& inst,
-                             const std::shared_ptr<mdp_peer>& peer,
-                             const wire::parsed& p,
-                             uint64_t author,
-                             mdp_peer::observation& o,
-                             std::chrono::steady_clock::time_point now)
+bool observe_datagram(context::impl& inst,
+                      const std::shared_ptr<mdp_peer>& peer,
+                      const wire::parsed& p,
+                      uint64_t author,
+                      mdp_peer::observation& o,
+                      std::chrono::steady_clock::time_point now)
 {
     std::vector<sender_window::event> ended;
     {
@@ -296,7 +298,7 @@ static bool observe_datagram(context::impl& inst,
 }
 
 // A closing notice: the peer is stopping. The ids it names ended as refused (known not delivered).
-static bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     auto now = std::chrono::steady_clock::now();
     mdp_peer::observation o;
@@ -325,7 +327,7 @@ static bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_pe
     return true;
 }
 
-static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     auto now = std::chrono::steady_clock::now();
     // Whose confirmation is it, and which run of ours does it answer? A greater incarnation is
@@ -388,7 +390,7 @@ static bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_pe
     return true;
 }
 
-static endpoint from_msghdr(const msghdr* hdr)
+endpoint from_msghdr(const msghdr* hdr)
 {
     endpoint ep;
     ep.resize(hdr->msg_namelen);
@@ -396,6 +398,8 @@ static endpoint from_msghdr(const msghdr* hdr)
 
     return ep;
 }
+
+} // namespace
 
 void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
 {
@@ -420,8 +424,10 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
     }
 }
 
+namespace {
+
 // A packet filter judges a received datagram: what remains to be done now.
-static void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
+void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated)
 {
     auto now = std::chrono::steady_clock::now();
     auto v = inst.cfg.filter(filter_direction::rx, addr, datagram);
@@ -461,7 +467,7 @@ static void filter_rx(context::impl& inst, const endpoint& addr, std::span<const
 }
 
 // Datagrams a packet filter held back and that are due.
-static void release_held(context::impl& inst)
+void release_held(context::impl& inst)
 {
     auto& held = inst.rstate.held;
     auto now = std::chrono::steady_clock::now();
@@ -472,7 +478,7 @@ static void release_held(context::impl& inst)
     }
 }
 
-static void handle_rcvd_msgs(context::impl& inst, int rcvd_count)
+void handle_rcvd_msgs(context::impl& inst, int rcvd_count)
 {
     int i;
     for (i = 0; i < rcvd_count; i++) {
@@ -493,7 +499,7 @@ static void handle_rcvd_msgs(context::impl& inst, int rcvd_count)
     }
 }
 
-static void receiver_thread_task(context::impl& inst)
+void receiver_thread_task(context::impl& inst)
 {
     /* Blocking recv. */
     int r = recvmmsg(inst.sock.native_handle(), &inst.rstate.messages[0], receiver_state::slots, MSG_WAITFORONE, NULL);
@@ -515,6 +521,8 @@ static void receiver_thread_task(context::impl& inst)
     add(inst.io_ctrs.recvmmsg_datagrams, r);
     handle_rcvd_msgs(inst, r);
 }
+
+} // namespace
 
 void receiver_thread_loop(context::impl& inst)
 {

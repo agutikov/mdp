@@ -14,6 +14,8 @@
 
 namespace mdp {
 
+namespace {
+
 // Prepares one datagram slot; returns where the caller writes the payload (the
 // checksum is stored just before sending).
 std::byte* sstate_prepare_msg(sender_state& sstate,
@@ -95,7 +97,7 @@ struct confirmation_head
 };
 
 // Stores the checksum of every prepared datagram.
-static void sstate_seal(context::impl& inst)
+void sstate_seal(context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
     bool enabled = inst.cfg.checksum == checksum_mode::crc32c;
@@ -111,10 +113,10 @@ static void sstate_seal(context::impl& inst)
 // an entry is never split. The caller made sure there are enough free slots. One-word entries
 // go before blocks entries: the reader cannot size a blocks entry of a message it does not know
 // and stops there.
-static void sstate_prepare_confirmations(sender_state& sstate,
-                                         mdp_peer& peer,
-                                         const confirmation_head& head,
-                                         std::vector<receiver_window::entry_out> entries)
+void sstate_prepare_confirmations(sender_state& sstate,
+                                  mdp_peer& peer,
+                                  const confirmation_head& head,
+                                  std::vector<receiver_window::entry_out> entries)
 {
     std::stable_partition(entries.begin(), entries.end(), [](const auto& e) { return !e.bits; });
     size_t next = 0;
@@ -148,7 +150,7 @@ static void sstate_prepare_confirmations(sender_state& sstate,
     }
 }
 
-static void sstate_prepare_heartbeat(context::impl& inst, mdp_peer& peer, const confirmation_head& head)
+void sstate_prepare_heartbeat(context::impl& inst, mdp_peer& peer, const confirmation_head& head)
 {
     std::byte* out = sstate_prepare_service_msg(inst.sstate,
                                                 peer.addr,
@@ -165,7 +167,7 @@ static void sstate_prepare_heartbeat(context::impl& inst, mdp_peer& peer, const 
 // The closing notice to a peer while this instance is closing: at once, then at every heartbeat delay (also
 // empty: it tells the peer we are stopping), and when refused ids are due (the ids of new messages that
 // arrived while closing, repeated with back-off until the peer's watermark passes them).
-static void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmation_head& head, time_point now)
+void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmation_head& head, time_point now)
 {
     sender_state& sstate = inst.sstate;
     const size_t capacity = static_cast<size_t>(sstate.payload_max_size) / sizeof(uint64_t) - 1;
@@ -196,7 +198,7 @@ static void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const co
 
 // The confirmations that are due for the peer, or a heartbeat when the last
 // service packet is older than the heartbeat delay.
-static void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_point now)
+void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_point now)
 {
     sender_state& sstate = inst.sstate;
     // Taken before the incarnations are read: news that arrives meanwhile sets it again.
@@ -264,7 +266,7 @@ static void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer,
 
 // Moves what has to be transmitted into the datagram batch: retransmissions that
 // are due and messages queued by send(), a few per peer per round.
-static void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_point now)
+void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_point now)
 {
     sender_state& sstate = inst.sstate;
     int room = sstate.messages_capacity - sstate.msg_count;
@@ -300,7 +302,7 @@ static void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, ti
 }
 
 // Copies datagram `i` of the prepared slots (header and payload) into `out`.
-static std::span<const std::byte> slot_datagram(sender_state& sstate, int i, std::span<std::byte> out)
+std::span<const std::byte> slot_datagram(sender_state& sstate, int i, std::span<std::byte> out)
 {
     auto h = sstate.header_of(i);
     size_t payload = sstate.iovecs[i].payload_iovec.iov_len;
@@ -309,18 +311,18 @@ static std::span<const std::byte> slot_datagram(sender_state& sstate, int i, std
     return out.first(h.size() + payload);
 }
 
-static void hold(context::impl& inst,
-                 mdp_peer& peer,
-                 const tx_tag& tag,
-                 std::span<const std::byte> datagram,
-                 std::chrono::steady_clock::time_point due)
+void hold(context::impl& inst,
+          mdp_peer& peer,
+          const tx_tag& tag,
+          std::span<const std::byte> datagram,
+          std::chrono::steady_clock::time_point due)
 {
     inst.sstate.held.emplace(due, sender_state::held_datagram{ peer.shared_from_this(), tag, buffer(datagram) });
     add(inst.ctrs.filter_delayed);
 }
 
 // A datagram the sender decided to send: counted whatever the packet filter does to it.
-static void count_decided(atomic_counters& c, const tx_tag& tag, uint64_t bytes)
+void count_decided(atomic_counters& c, const tx_tag& tag, uint64_t bytes)
 {
     add(c.tx_decided_packets);
     add(c.tx_decided_bytes, bytes);
@@ -332,7 +334,7 @@ static void count_decided(atomic_counters& c, const tx_tag& tag, uint64_t bytes)
 
 // Builds `batch`: the prepared datagrams that the packet filter lets through at
 // once, then the held ones that are due (the filter judged them already).
-static void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_point now)
+void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     sender_state& sstate = inst.sstate;
     sstate.batch.clear();
@@ -407,7 +409,7 @@ static void sender_build_batch(context::impl& inst, std::chrono::steady_clock::t
 // The kernel refused the datagram `tag` describes as larger than the path MTU to its peer. The
 // datagram is counted and dropped; the first time for a peer, the peer is refused for data and
 // its messages end with an error event (see mdp_peer::refuse_path).
-static void sender_refuse_datagram(context::impl& inst, const tx_tag& tag, std::chrono::steady_clock::time_point now)
+void sender_refuse_datagram(context::impl& inst, const tx_tag& tag, std::chrono::steady_clock::time_point now)
 {
     mdp_peer& peer = *tag.peer;
     add(inst.ctrs.datagrams_refused_mtu);
@@ -424,7 +426,7 @@ static void sender_refuse_datagram(context::impl& inst, const tx_tag& tag, std::
     inst.publish_events(peer, events, now);
 }
 
-static void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_point now)
+void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     sender_state& sstate = inst.sstate;
     sstate_seal(inst);
@@ -498,7 +500,7 @@ static void sender_send_messages(context::impl& inst, std::chrono::steady_clock:
 
 // Removes peers that are idle: unpinned, silent for peer_heartbeat_timeout, with
 // no state of any kind (see mdp_peer::evict_if_idle).
-static void sender_evict_idle_peers(context::impl& inst, std::chrono::steady_clock::time_point now)
+void sender_evict_idle_peers(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     sender_state& sstate = inst.sstate;
     if (now < sstate.next_eviction_check) {
@@ -519,7 +521,7 @@ static void sender_evict_idle_peers(context::impl& inst, std::chrono::steady_clo
     }
 }
 
-static void sender_thread_task(context::impl& inst)
+void sender_thread_task(context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
     sstate.msg_count = 0;
@@ -550,6 +552,8 @@ static void sender_thread_task(context::impl& inst)
 
     sender_send_messages(inst, now);
 }
+
+} // namespace
 
 void sender_thread_loop(context::impl& inst)
 {

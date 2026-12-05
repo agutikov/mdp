@@ -145,11 +145,15 @@ packet_filter loss_filter::hook() const
     };
 }
 
-static loss_filter_counts load(const auto& d)
+namespace {
+
+loss_filter_counts load(const auto& d)
 {
     return { d.seen.load(),      d.dropped.load(),       d.duplicated.load(),  d.delayed.load(),
              d.corrupted.load(), d.first_drop_ns.load(), d.last_drop_ns.load() };
 }
+
+} // namespace
 
 loss_filter_counts loss_filter::tx_counts() const
 {
