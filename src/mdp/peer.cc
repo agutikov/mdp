@@ -50,7 +50,7 @@ mdp_peer::mdp_peer(peer_id id,
                    std::shared_ptr<reassembly_budget> budget,
                    uint64_t incarnation,
                    recovery_set* instance_recovery) :
-    id(id), addr(addr), created_ns(std::chrono::steady_clock::now().time_since_epoch().count()),
+    id(id), addr(addr), created_ns(to_ns(std::chrono::steady_clock::now())),
     latency(cfg.latency_histograms ? std::make_unique<latency_set>() : nullptr),
     recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), instance_recovery(instance_recovery),
     swin(sender_params(cfg)), rwin(receiver_params(cfg, std::move(budget))), hold_limit(hold_limit_of(cfg)), my_inc(incarnation)
@@ -326,7 +326,7 @@ bool mdp_peer::evict_if_idle(std::chrono::steady_clock::time_point now, std::chr
         return false;
     }
     int64_t last = std::max(last_rx_ns.load(std::memory_order_relaxed), created_ns);
-    if (now.time_since_epoch().count() - last < std::chrono::duration_cast<std::chrono::nanoseconds>(silence).count()) {
+    if (to_ns(now) - last < std::chrono::duration_cast<std::chrono::nanoseconds>(silence).count()) {
         return false;
     }
     std::lock_guard<std::mutex> lock(mtx);

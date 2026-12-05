@@ -155,7 +155,7 @@ peer_info info_of(const context::impl& in, mdp_peer& p)
     i.mtu_refused = p.mtu_refused.load(std::memory_order_relaxed);
     int64_t last = p.last_rx_ns.load(std::memory_order_relaxed);
     if (last != 0) {
-        auto age = std::chrono::steady_clock::now().time_since_epoch() - std::chrono::steady_clock::duration(last);
+        const std::chrono::nanoseconds age{ to_ns(std::chrono::steady_clock::now()) - last };
         i.active = age <= in.cfg.peer_heartbeat_timeout;
     }
     return i;
