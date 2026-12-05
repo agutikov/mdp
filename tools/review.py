@@ -4,11 +4,13 @@
   tools/review.py warnings      the whole warning set (meson option src_warnings=review) with g++ and clang++,
                                 each as built and with the trace and mutation code compiled in
   tools/review.py tidy          clang-tidy with .clang-tidy over the units of build/compile_commands.json under src/
+                                (--checks LIST: another selection, for example checks .clang-tidy turns off)
   tools/review.py cppcheck      cppcheck (warning, style, performance, portability, unusedFunction) over src/ include/
   tools/review.py unused        tools/check_unused_symbols.py
   tools/review.py all           the four
 
-Without --gate: prints the findings per check, writes every finding (once per place) to build/review/<tool>.txt, or
+Without --gate: prints the findings per check, writes every finding (once per place and message, however many units
+see it) to build/review/<tool>.txt, or
 to DIR/<tool>.txt with --save DIR. Exit 0: no finding; 1: findings; 2: a tool could not make the check. A tool that
 is not installed says "SKIPPED: ... NOT run" and counts as no finding.
 
@@ -123,7 +125,7 @@ def tidy_version():
     return m[1] if m else "?"
 
 
-def tidy(build, jobs):
+def tidy(build, jobs, checks=None):
     need("clang-tidy")
     database = os.path.join(build, "compile_commands.json")
     if not os.path.exists(database):
@@ -148,7 +150,7 @@ def tidy(build, jobs):
 
     def one(unit):
         source = os.path.normpath(os.path.join(unit["directory"], unit["file"]))
-        r = run(["clang-tidy", "-p", where, "--quiet", source])
+        r = run(["clang-tidy", "-p", where, "--quiet", source] + (["--checks=" + checks] if checks else []))
         return source, unit["directory"], r
 
     found, errors = set(), []
@@ -286,10 +288,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("tool", choices=("warnings", "tidy", "cppcheck", "unused", "all"))
     ap.add_argument("--gate", action="store_true")
+    ap.add_argument("--checks", help="tidy: a --checks list for clang-tidy on top of .clang-tidy, for a report")
     ap.add_argument("--save", default=OUT, help="where the full findings go (default: build/review)")
     ap.add_argument("--build", default=os.path.join(ROOT, "build"), help="build directory with compile_commands.json")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 1)
     opts = ap.parse_args()
+    if opts.checks and (opts.gate or opts.tool != "tidy"):
+        ap.error("--checks is for the report of tidy")
     if opts.gate and opts.tool in ("unused", "all"):
         ap.error("--gate is for warnings, tidy and cppcheck")
     build, save = os.path.abspath(opts.build), os.path.abspath(opts.save)
@@ -307,7 +312,7 @@ def main():
             elif tool == "warnings":
                 rc = report_warnings(save)
             elif tool == "tidy":
-                rc = report("tidy", tidy(build, opts.jobs), save)
+                rc = report("tidy", tidy(build, opts.jobs, opts.checks), save)
             elif tool == "cppcheck":
                 rc = report("cppcheck", cppcheck(opts.jobs), save)
             else:
