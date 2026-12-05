@@ -1,0 +1,5 @@
+32 datagrams a round throughout: 256 of 256 messages given up (retry limit 3)
+  after 3 retransmissions handed out: 256
+32 datagrams a round, 1 from round 8 on: 256 of 256 messages given up (retry limit 3)
+  after 0 retransmissions handed out: 111
+  after 1 retransmissions handed out: 145
