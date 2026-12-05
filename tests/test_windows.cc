@@ -351,10 +351,12 @@ static void misuse()
 // The backoff schedule is capped.
 static void backoff_cap()
 {
-    CHECK(backoff(ms(100), 0) == ms(100));
-    CHECK(backoff(ms(100), 3) == ms(800));
-    CHECK(backoff(ms(100), 6) == ms(6400));
-    CHECK(backoff(ms(100), 30) == ms(6400));
+    CHECK(backoff(ms(100), 0, 6) == ms(100));
+    CHECK(backoff(ms(100), 3, 6) == ms(800));
+    CHECK(backoff(ms(100), 6, 6) == ms(6400));
+    CHECK(backoff(ms(100), 30, 6) == ms(6400));
+    CHECK(backoff(ms(100), 30, 0) == ms(100));
+    CHECK(backoff(ms(100), 30, 16) == ms(6553600));
 }
 
 int main()

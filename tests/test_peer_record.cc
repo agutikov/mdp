@@ -67,11 +67,11 @@ static void marked_while_the_check_waits(F mark)
 }
 
 // The waits of the transmissions of one message, summed one by one.
-static std::chrono::milliseconds summed(std::chrono::milliseconds base, uint32_t limit)
+static std::chrono::milliseconds summed(const mdp::config& cfg)
 {
     std::chrono::milliseconds total{ 0 };
-    for (uint32_t k = 0; k <= limit; k++) {
-        total += mdp::backoff(base, k);
+    for (uint32_t k = 0; k <= cfg.retransmission_retry_limit; k++) {
+        total += mdp::backoff(cfg.packet_retransmission_timeout, k, cfg.max_backoff_doublings);
     }
     return total;
 }
@@ -79,10 +79,23 @@ static std::chrono::milliseconds summed(std::chrono::milliseconds base, uint32_t
 static void held_as_long_as_the_retransmissions_take()
 {
     mdp::config cfg;
-    for (uint32_t limit : { 0u, 1u, 5u, 6u, 7u, 10u, 1000u, 100000u }) {
-        cfg.retransmission_retry_limit = limit;
-        CHECK(idle_record(cfg)->hold_limit == summed(cfg.packet_retransmission_timeout, limit));
+    for (uint32_t doublings : { 0u, 3u, 16u, 6u }) {
+        cfg.max_backoff_doublings = doublings;
+        for (uint32_t limit : { 0u, 1u, 5u, 6u, 7u, 10u, 1000u, 100000u }) {
+            cfg.retransmission_retry_limit = limit;
+            CHECK(idle_record(cfg)->hold_limit == summed(cfg));
+        }
     }
+    // The table of the documentation: the defaults give a silent peer up after 76.6 s, 2.2 s without doubling.
+    cfg = {};
+    CHECK(idle_record(cfg)->hold_limit == 76600ms);
+    cfg.max_backoff_doublings = 0;
+    CHECK(idle_record(cfg)->hold_limit == 2200ms);
+    cfg.max_backoff_doublings = 3;
+    CHECK(idle_record(cfg)->hold_limit == 14200ms);
+    cfg.max_backoff_doublings = 16;
+    CHECK(idle_record(cfg)->hold_limit == 409400ms);
+    cfg.max_backoff_doublings = 6;
     // The largest limit: 2^32 waits, the first six of 1, 2, 4 ... 32 times the base, the rest of 64 times.
     cfg.retransmission_retry_limit = std::numeric_limits<uint32_t>::max();
     cfg.packet_retransmission_timeout = 1ms;

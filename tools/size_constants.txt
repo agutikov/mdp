@@ -85,7 +85,6 @@ algorithm | src/mdp/wire.cc | literal 8 in wire::update_arm x4 | the 8-byte inst
 time | src/mdp/sender.h | const std::chrono::milliseconds sender_state::idle_sleep {1} | the wait of a sender round with nothing to send
 time | src/mdp/sender.h | const std::chrono::milliseconds sender_state::eviction_period {100} | between two looks for idle peers
 time | src/mdp/context.cc | const std::chrono::milliseconds longest_wait = std::chrono::hours(24 * 365 * 100) | a longer configured duration counts as never
-time | src/mdp/context.cc | const std::chrono::milliseconds longest_backoff_base = longest_wait / backoff_cap_factor | the same for the two durations the back-off doubles
 time | src/mdp/context.cc | const suseconds_t filtered_receive_timeout_us = 1000 | the receive timeout of a socket with a packet filter
 time | src/mdp/context.cc | literal 1 (time) in stop x1 | the poll of the network part of stop()
 time | src/mdp/filter.cc | literal 1 (time) in draw_faults x1 | the smallest delay of a reordered datagram (mdp/filter.h)
@@ -123,8 +122,7 @@ test | src/mdp/context.cc | literal 100 in publish_events x1 | the mutation stal
 range | src/mdp/context.cc | const size_t most_slots = 65536 | the most datagram slots of a thread
 range | src/mdp/context.cc | const size_t most_datagrams_per_peer = 65536 | the most datagrams of one kind for one peer in one round
 range | src/mdp/context.cc | const size_t most_held_datagrams = size_t{1} << 24U | the most received datagrams a packet filter holds back
+range | src/mdp/context.cc | const uint32_t most_backoff_doublings = 16 | the upper end of max_backoff_doublings
 range | src/mdp/context.cc | const std::array ranged_keys = (long), numbers 1 1 1 1 1 1 | the table of the ranged keys and their lower ends
 
 # --- hardcoded tunables ---------------------------------------------------------------------------------------------
-tunable | src/mdp/sender_window.h | const unsigned backoff_cap_exponent = 6 | key max_backoff_doublings
-tunable | src/mdp/sender_window.h | const uint32_t backoff_cap_factor = 1U << backoff_cap_exponent | follows from max_backoff_doublings

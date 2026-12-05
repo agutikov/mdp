@@ -39,7 +39,8 @@ dropped unconfirmed and sent again later. `block_size` must be the same on both
 ends, and `max_message_size` should be. The
 sender keeps every message until the peer confirms it and sends it again when
 no confirmation arrives within `packet_retransmission_timeout`; each further
-wait doubles (up to 64 times the timeout). After `retransmission_retry_limit`
+wait doubles, `max_backoff_doublings` (6) times at most, so up to 64 times the
+timeout. After `retransmission_retry_limit`
 retransmissions the message is given up: event `timeout`, state `timed_out`.
 That outcome is *unknown*: the peer may have received the message and only its
 confirmations were lost.
@@ -245,6 +246,12 @@ never what is delivered. With $B$ = `block_size`:
   again by its sender. Nothing is allocated in advance; each held datagram costs its
   length and one node of an ordered map. What a filter delays on the way out is not
   bounded.
+- `max_backoff_doublings` = $d$: the wait after the $k$-th send is the base times
+  $2^{\min(k, d)}$, for data (`packet_retransmission_timeout`) and for
+  confirmations and refused ids (`peer_heartbeat_delay`). With $R$ =
+  `retransmission_retry_limit`, $t_0$ the timeout and $m = \min(R + 1, d)$, a
+  message to a silent peer is given up after
+  $t_0 (2^m - 1 + (R + 1 - m) 2^d)$: 76.6 s at the defaults. No memory.
 
 ## Threads
 

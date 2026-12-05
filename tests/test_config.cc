@@ -57,7 +57,8 @@ static void round_trip()
                        "max_data_datagrams_per_peer=5\n"
                        "max_confirmation_datagrams_per_peer=6\n"
                        "max_closing_datagrams_per_peer=7\n"
-                       "max_rx_held_datagrams=8\n";
+                       "max_rx_held_datagrams=8\n"
+                       "max_backoff_doublings=9\n";
     mdp::config c = mdp::config::from_string(text);
     CHECK_EQ(mdp::to_string(c.listen), std::string("127.0.0.1:4242"));
     CHECK(c.log.level == spdlog::level::debug);
@@ -84,6 +85,7 @@ static void round_trip()
     CHECK_EQ(c.max_confirmation_datagrams_per_peer, 6u);
     CHECK_EQ(c.max_closing_datagrams_per_peer, 7u);
     CHECK_EQ(c.max_rx_held_datagrams, 8u);
+    CHECK_EQ(c.max_backoff_doublings, 9u);
 
     std::string out = c.to_string();
     CHECK_EQ(mdp::config::from_string(out).to_string(), out);
@@ -219,6 +221,7 @@ static constexpr std::array size_keys{
     size_key{ "max_confirmation_datagrams_per_peer", "32", 1, 65536 },
     size_key{ "max_closing_datagrams_per_peer", "4", 1, 65536 },
     size_key{ "max_rx_held_datagrams", "100000", 1, 16777216 },
+    size_key{ "max_backoff_doublings", "6", 0, 16 },
 };
 
 // The text of the exception a context refuses a configuration with; empty: accepted.

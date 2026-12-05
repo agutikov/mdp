@@ -129,7 +129,7 @@ std::vector<msg_id> receiver_window::poll_refused(time_point now, size_t max_ids
         refused_by_due_.erase(refused_by_due_.begin());
         rec& r = refused_[id];
         r.sends++;
-        r.due = now + backoff(params_.delay, r.sends);
+        r.due = now + backoff(params_.delay, r.sends, params_.max_backoff_doublings);
         refused_by_due_.insert({ r.due, id });
         out.push_back(id);
     }
@@ -285,7 +285,7 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
             m.erase(id);
             continue;
         }
-        r.due = now + backoff(params_.delay, r.sends);
+        r.due = now + backoff(params_.delay, r.sends, params_.max_backoff_doublings);
         by_due_.insert({ r.due, type, id });
     }
     // Progress reports of incomplete messages: the whole bitmap of the blocks present,

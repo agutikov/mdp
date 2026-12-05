@@ -8,8 +8,8 @@ values in a map; `to_string()` / `to_dict()` write every key. Keys that are not
 given keep the default. Status `applied` means the value changes what the library
 does; `reserved` means it is accepted and stored but not used yet.
 A duration of a hundred years or more counts as never: it is held there (for
-`peer_heartbeat_delay` and `packet_retransmission_timeout`, whose waits double up
-to 64 times, at a 64th of that), and a warning says so.
+`peer_heartbeat_delay` and `packet_retransmission_timeout`, whose waits double
+`max_backoff_doublings` times, at that fraction of it), and a warning says so.
 
 | Key | Type | Default | Status | Meaning |
 | --- | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ to 64 times, at a 64th of that), and a warning says so.
 | `peer_heartbeat_delay` | duration, `<n>ms` or `<n>s` | `100ms` | applied | Interval between service packets to a peer and base of the confirmation retransmission back-off |
 | `peer_heartbeat_timeout` | duration, `<n>ms` or `<n>s` | `10s` | applied | How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted |
 | `max_confirmation_delay` | duration, `<n>ms` or `<n>s` | `10ms` | reserved | Longest time a received message waits before it is confirmed |
-| `packet_retransmission_timeout` | duration, `<n>ms` or `<n>s` | `200ms` | applied | Time after which an unconfirmed data packet is sent again; each further wait doubles, up to 64 times this value |
+| `packet_retransmission_timeout` | duration, `<n>ms` or `<n>s` | `200ms` | applied | Time after which an unconfirmed data packet is sent again; each further wait doubles, max_backoff_doublings times at most |
 | `retransmission_retry_limit` | integer | `10` | applied | Retransmissions of a data packet before the message is reported as timed out (0: never retransmit) |
 | `delivered_repeats` | integer | `5` | applied | Times a delivered confirmation is sent again after its first send (nothing acknowledges it); repeats back off like confirmations |
 | `delivery_timeout` | duration, `<n>ms` or `<n>s` | `60s` | applied | How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout |
@@ -30,7 +30,7 @@ to 64 times, at a 64th of that), and a warning says so.
 | `max_enqueued_packets` | integer | `65536` | applied | Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep) |
 | `max_incomplete_messages` | integer | `1024` | applied | Messages being reassembled, all peers together; beyond it blocks of new messages are dropped unconfirmed and the sender retransmits |
 | `max_reassembly_bytes` | bytes, optional `K`/`M`/`G` suffix | `0` | applied | Memory of the messages being reassembled (message sizes and bitmaps), all peers together; 0 is four times the largest message size in effect, otherwise at least max_message_size; beyond it blocks of new messages are dropped unconfirmed |
-| `reassembly_timeout` | duration, `<n>ms` or `<n>s` | `30s` | applied | An incomplete message that received no new block for this long is dropped; it should exceed 64 times packet_retransmission_timeout |
+| `reassembly_timeout` | duration, `<n>ms` or `<n>s` | `30s` | applied | An incomplete message that received no new block for this long is dropped; it should exceed 2^max_backoff_doublings (64) times packet_retransmission_timeout |
 | `max_pending_confirmations` | integer | `1000000` | applied | Confirmations one peer may leave unacknowledged (not passed by its watermark); more means the peer does not acknowledge and the instance stops with confirmations_overflow |
 | `max_rx_queue` | integer | `100000` | applied | Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits |
 | `max_tracked_messages` | integer | `100000` | applied | Messages per peer whose state message_state() can report; older ones read as unknown |
@@ -48,3 +48,4 @@ to 64 times, at a 64th of that), and a warning says so.
 | `max_confirmation_datagrams_per_peer` | integer | `32` | applied | Datagrams of confirmation entries for one peer in one round of the sender thread; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536 |
 | `max_closing_datagrams_per_peer` | integer | `4` | applied | Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536 |
 | `max_rx_held_datagrams` | integer | `100000` | applied | Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216 |
+| `max_backoff_doublings` | integer | `6` | applied | Times a wait doubles at most: the k-th wait after a send of a data datagram (base packet_retransmission_timeout), of a confirmation or of a refused id (base peer_heartbeat_delay) is the base times 2^min(k, this); 0: every wait is the base; 0 to 16 |

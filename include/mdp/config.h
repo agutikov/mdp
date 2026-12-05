@@ -218,7 +218,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(peer_heartbeat_delay, duration, "100ms", applied, "Interval between service packets to a peer and base of the confirmation retransmission back-off") \
     X(peer_heartbeat_timeout, duration, "10s", applied, "How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted") \
     X(max_confirmation_delay, duration, "10ms", reserved, "Longest time a received message waits before it is confirmed") \
-    X(packet_retransmission_timeout, duration, "200ms", applied, "Time after which an unconfirmed data packet is sent again; each further wait doubles, up to 64 times this value") \
+    X(packet_retransmission_timeout, duration, "200ms", applied, "Time after which an unconfirmed data packet is sent again; each further wait doubles, max_backoff_doublings times at most") \
     X(retransmission_retry_limit, count, "10", applied, "Retransmissions of a data packet before the message is reported as timed out (0: never retransmit)") \
     X(delivered_repeats, count, "5", applied, "Times a delivered confirmation is sent again after its first send (nothing acknowledges it); repeats back off like confirmations") \
     X(delivery_timeout, duration, "60s", applied, "How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout") \
@@ -229,7 +229,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(max_enqueued_packets, count, "65536", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep)") \
     X(max_incomplete_messages, count, "1024", applied, "Messages being reassembled, all peers together; beyond it blocks of new messages are dropped unconfirmed and the sender retransmits") \
     X(max_reassembly_bytes, size, "0", applied, "Memory of the messages being reassembled (message sizes and bitmaps), all peers together; 0 is four times the largest message size in effect, otherwise at least max_message_size; beyond it blocks of new messages are dropped unconfirmed") \
-    X(reassembly_timeout, duration, "30s", applied, "An incomplete message that received no new block for this long is dropped; it should exceed 64 times packet_retransmission_timeout") \
+    X(reassembly_timeout, duration, "30s", applied, "An incomplete message that received no new block for this long is dropped; it should exceed 2^max_backoff_doublings (64) times packet_retransmission_timeout") \
     X(max_pending_confirmations, count, "1000000", applied, "Confirmations one peer may leave unacknowledged (not passed by its watermark); more means the peer does not acknowledge and the instance stops with confirmations_overflow") \
     X(max_rx_queue, count, "100000", applied, "Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits") \
     X(max_tracked_messages, count, "100000", applied, "Messages per peer whose state message_state() can report; older ones read as unknown") \
@@ -246,7 +246,8 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of the sender thread; 1 to 65536") \
     X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of the sender thread; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
     X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
-    X(max_rx_held_datagrams, count, "100000", applied, "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216")
+    X(max_rx_held_datagrams, count, "100000", applied, "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216") \
+    X(max_backoff_doublings, count, "6", applied, "Times a wait doubles at most: the k-th wait after a send of a data datagram (base packet_retransmission_timeout), of a confirmation or of a refused id (base peer_heartbeat_delay) is the base times 2^min(k, this); 0: every wait is the base; 0 to 16")
 // NOLINTEND(cppcoreguidelines-macro-usage)
 
 // clang-format on
@@ -310,6 +311,10 @@ struct config
     // Received datagrams the packet filter holds back at once, at most (1 to 16777216): one it delays beyond that
     // is dropped (and sent again by its sender).
     size_t max_rx_held_datagrams = 100000;
+
+    // The waits of the back-offs (of data, of confirmations, of refused ids) double this many times at most
+    // (0 to 16).
+    uint32_t max_backoff_doublings = 6;
     // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
     // CPU the receiver and the sender thread are pinned to (sched affinity of

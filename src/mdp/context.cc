@@ -62,27 +62,28 @@ namespace {
 // time point plus the wait still is one. The two waits that the back-off doubles are held lower by the largest
 // factor it applies.
 constexpr std::chrono::milliseconds longest_wait = std::chrono::hours(24 * 365 * 100);
-constexpr std::chrono::milliseconds longest_backoff_base = longest_wait / backoff_cap_factor;
 
 struct duration_key
 {
     const char* name = nullptr;
     std::chrono::milliseconds config::* member = nullptr;
-    std::chrono::milliseconds longest{};
+    bool doubled = false; // the base of a back-off
 };
+
+// The longest value of the key that is not "never" (see longest_wait).
+std::chrono::milliseconds longest_of(const duration_key& key, const config& c)
+{
+    return key.doubled ? longest_wait / backoff_factor(c.max_backoff_doublings) : longest_wait;
+}
 
 // The duration keys the library waits for (the reserved ones are not read).
 constexpr std::array<duration_key, 5> duration_keys{
     {
-        { .name = "peer_heartbeat_delay", .member = &config::peer_heartbeat_delay, .longest = longest_backoff_base },
-        { .name = "peer_heartbeat_timeout", .member = &config::peer_heartbeat_timeout, .longest = longest_wait },
-        {
-            .name = "packet_retransmission_timeout",
-            .member = &config::packet_retransmission_timeout,
-            .longest = longest_backoff_base,
-        },
-        { .name = "delivery_timeout", .member = &config::delivery_timeout, .longest = longest_wait },
-        { .name = "reassembly_timeout", .member = &config::reassembly_timeout, .longest = longest_wait },
+        { .name = "peer_heartbeat_delay", .member = &config::peer_heartbeat_delay, .doubled = true },
+        { .name = "peer_heartbeat_timeout", .member = &config::peer_heartbeat_timeout },
+        { .name = "packet_retransmission_timeout", .member = &config::packet_retransmission_timeout, .doubled = true },
+        { .name = "delivery_timeout", .member = &config::delivery_timeout },
+        { .name = "reassembly_timeout", .member = &config::reassembly_timeout },
     },
 };
 
@@ -92,6 +93,8 @@ constexpr size_t most_slots = 65536;
 constexpr size_t most_datagrams_per_peer = 65536;
 // The most received datagrams a packet filter can be let to hold back.
 constexpr size_t most_held_datagrams = size_t{ 1 } << 24U;
+// The most doublings of a back-off: a wait of 2^16 times its base.
+constexpr uint32_t most_backoff_doublings = 16;
 
 // The keys that size the datagram slots and bound what is done in one round, with the ends of their ranges.
 struct ranged_key
@@ -132,6 +135,10 @@ config validated(config c)
                                         " to " + std::to_string(key.most));
         }
     }
+    if (c.max_backoff_doublings > most_backoff_doublings) {
+        throw std::invalid_argument("mdp::config::max_backoff_doublings: must be 0 to " +
+                                    std::to_string(most_backoff_doublings));
+    }
     if (!c.listen.address().is_v4()) {
         throw std::invalid_argument("mdp::config::listen: only IPv4 is supported");
     }
@@ -167,7 +174,7 @@ config validated(config c)
                                     "timeout must be positive");
     }
     for (const auto& key : duration_keys) {
-        c.*key.member = std::min(c.*key.member, key.longest);
+        c.*key.member = std::min(c.*key.member, longest_of(key, c));
     }
     return c;
 }
@@ -234,8 +241,8 @@ context::impl::impl(config c) :
     log = base->clone(to_string(local));
     log->set_level(cfg.log.level);
     for (const auto& key : duration_keys) {
-        if (cfg.*key.member == key.longest) {
-            SPDLOG_LOGGER_WARN(log, "[context] {}: {}ms and longer count as never", key.name, key.longest.count());
+        if (cfg.*key.member == longest_of(key, cfg)) {
+            SPDLOG_LOGGER_WARN(log, "[context] {}: {}ms and longer count as never", key.name, longest_of(key, cfg).count());
         }
     }
     // The interface the context is bound to must carry the largest datagram: otherwise the
@@ -269,11 +276,13 @@ context::impl::impl(config c) :
                            want,
                            got);
     }
-    if (cfg.reassembly_timeout < backoff_cap_factor * cfg.packet_retransmission_timeout) {
+    const uint32_t longest_factor = backoff_factor(cfg.max_backoff_doublings);
+    if (cfg.reassembly_timeout < longest_factor * cfg.packet_retransmission_timeout) {
         SPDLOG_LOGGER_WARN(log,
-                           "[context] reassembly_timeout ({}ms) is below 64 times packet_retransmission_timeout ({}ms): "
+                           "[context] reassembly_timeout ({}ms) is below {} times packet_retransmission_timeout ({}ms): "
                            "a large message that stalls that long may not complete",
                            cfg.reassembly_timeout.count(),
+                           longest_factor,
                            cfg.packet_retransmission_timeout.count());
     }
 }

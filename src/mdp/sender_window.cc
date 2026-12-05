@@ -213,13 +213,13 @@ sender_window::actions sender_window::take(time_point now, size_t max)
             break;
         }
         block_deadlines_.erase(block_deadlines_.begin());
-        const time_point previous = dl - backoff(params_.retransmission_timeout, m.attempts[b]);
+        const time_point previous = dl - backoff(params_.retransmission_timeout, m.attempts[b], params_.max_backoff_doublings);
         m.attempts[b]++;
         m.retries++;
         if (obs_ != nullptr) {
             note_retransmission(e, previous, m.attempts[b] == 1, now);
         }
-        m.deadline[b] = now + backoff(params_.retransmission_timeout, m.attempts[b]);
+        m.deadline[b] = now + backoff(params_.retransmission_timeout, m.attempts[b], params_.max_backoff_doublings);
         block_deadlines_.insert({ m.deadline[b], id, b });
         a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = m.attempts[b], .block = b, .multipart = true });
         budget--;
@@ -316,12 +316,13 @@ sender_window::actions sender_window::poll(time_point now)
             abandon(id, now, a);
             continue;
         }
-        const time_point previous = e.deadline - backoff(params_.retransmission_timeout, e.attempts);
+        const time_point previous =
+            e.deadline - backoff(params_.retransmission_timeout, e.attempts, params_.max_backoff_doublings);
         e.attempts++;
         if (obs_ != nullptr) {
             note_retransmission(e, previous, e.attempts == 1, now);
         }
-        e.deadline = now + backoff(params_.retransmission_timeout, e.attempts);
+        e.deadline = now + backoff(params_.retransmission_timeout, e.attempts, params_.max_backoff_doublings);
         by_deadline_.insert({ e.deadline, id });
         a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = e.attempts });
     }

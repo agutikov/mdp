@@ -88,6 +88,7 @@ public:
         // A window built without a configuration takes the defaults of the keys.
         std::chrono::milliseconds delay = config{}.peer_heartbeat_delay; // base of the entry back-off; period of block reports
         uint32_t delivered_repeats = config{}.delivered_repeats;         // repeats of a delivered entry
+        uint32_t max_backoff_doublings = config{}.max_backoff_doublings; // of that back-off
         // Reassembly.
         size_t block_size = config{}.block_size; // payload of a full datagram
         size_t max_message_size = config{}.message_size_limit();

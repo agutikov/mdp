@@ -187,7 +187,8 @@ pairs. Among them are the sizes of the instance: `receive_slots` (datagrams one 
 (datagrams the sender thread prepares in one round) and
 `max_data_datagrams_per_peer`, `max_confirmation_datagrams_per_peer` and
 `max_closing_datagrams_per_peer` (datagrams for one peer in one round), and
-`max_rx_held_datagrams` (what a packet filter may hold back of what is received). Each side
+`max_rx_held_datagrams` (what a packet filter may hold back of what is received).
+`max_backoff_doublings` sets how often the waits of retransmissions double. Each side
 has its own: they change speed and memory, not what is delivered, and the two peers need not agree.
 
 ## CPU placement

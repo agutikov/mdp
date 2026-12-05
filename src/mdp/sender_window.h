@@ -38,14 +38,18 @@ namespace mdp {
 
 using time_point = std::chrono::steady_clock::time_point;
 
-// Wait after the k-th transmission of a message (or after the k-th send of an
-// entry): base * 2^min(k, backoff_cap_exponent).
-constexpr unsigned backoff_cap_exponent = 6;
-constexpr uint32_t backoff_cap_factor = 1U << backoff_cap_exponent;
-
-inline std::chrono::milliseconds backoff(std::chrono::milliseconds base, uint32_t k)
+// How many times its base the longest wait of a back-off is that doubles `doublings` times
+// (config::max_backoff_doublings).
+constexpr uint32_t backoff_factor(uint32_t doublings)
 {
-    return base * (1U << std::min<uint32_t>(k, backoff_cap_exponent));
+    return 1U << doublings;
+}
+
+// Wait after the k-th transmission of a message (or after the k-th send of an
+// entry): base * 2^min(k, doublings).
+inline std::chrono::milliseconds backoff(std::chrono::milliseconds base, uint32_t k, uint32_t doublings)
+{
+    return base * backoff_factor(std::min(k, doublings));
 }
 
 // Receives what the window learns about recovery (config::recovery_histograms), at the moment
@@ -87,6 +91,7 @@ public:
         std::chrono::milliseconds retransmission_timeout = config{}.packet_retransmission_timeout;
         uint32_t max_retries = config{}.retransmission_retry_limit;
         std::chrono::milliseconds delivery_timeout = config{}.delivery_timeout;
+        uint32_t max_backoff_doublings = config{}.max_backoff_doublings;
         // Payload of a full datagram: a message larger than this is sent as blocks.
         uint64_t block_size = std::numeric_limits<uint64_t>::max();
     };

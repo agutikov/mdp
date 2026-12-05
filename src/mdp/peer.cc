@@ -30,6 +30,7 @@ sender_window::params sender_params(const config& c)
     p.retransmission_timeout = c.packet_retransmission_timeout;
     p.max_retries = c.retransmission_retry_limit;
     p.delivery_timeout = c.delivery_timeout;
+    p.max_backoff_doublings = c.max_backoff_doublings;
     p.block_size = c.block_size;
     return p;
 }
@@ -39,6 +40,7 @@ receiver_window::params receiver_params(const config& c, std::shared_ptr<reassem
     receiver_window::params p;
     p.delay = c.peer_heartbeat_delay;
     p.delivered_repeats = c.delivered_repeats;
+    p.max_backoff_doublings = c.max_backoff_doublings;
     p.max_message_size = c.max_message_size;
     p.block_size = c.block_size;
     p.reassembly_timeout = c.reassembly_timeout;
@@ -47,15 +49,15 @@ receiver_window::params receiver_params(const config& c, std::shared_ptr<reassem
 }
 
 // What a message to a silent peer takes to run out of retransmissions: the sum of the waits. The waits stop
-// doubling after backoff_cap_exponent of them, so the sum is a product, whatever the retry limit; it saturates
+// doubling after max_backoff_doublings of them, so the sum is a product, whatever the retry limit; it saturates
 // where a time point of now plus the sum still is one.
 std::chrono::steady_clock::duration hold_limit_of(const config& c)
 {
     constexpr auto most = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::duration::max() / 2);
     const int64_t waits = int64_t{ c.retransmission_retry_limit } + 1;
-    const int64_t doubling = std::min<int64_t>(waits, backoff_cap_exponent);
+    const int64_t doubling = std::min<int64_t>(waits, c.max_backoff_doublings);
     const auto first = static_cast<int64_t>(uint64_t{ 1 } << static_cast<uint64_t>(doubling)); // the doubling waits and one
-    const int64_t units = first - 1 + ((waits - doubling) * int64_t{ backoff_cap_factor });
+    const int64_t units = first - 1 + ((waits - doubling) * int64_t{ backoff_factor(c.max_backoff_doublings) });
     const auto base = c.packet_retransmission_timeout;
     return base > most / units ? most : base * units;
 }

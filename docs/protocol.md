@@ -235,8 +235,9 @@ in effect.
 An incomplete message that got no new block for `reassembly_timeout` is
 released; the sender's retransmission starts it again, but blocks the sender
 already counts as confirmed are not sent again, so the message then ends as
-`timeout` at the sender (not delivered). Keep the timeout above 64 times
-`packet_retransmission_timeout` (the library warns at start otherwise). When
+`timeout` at the sender (not delivered). Keep the timeout above
+$2^{d}$ times `packet_retransmission_timeout`, $d$ = `max_backoff_doublings` (64
+times at its default 6; the library warns at start otherwise). When
 the delivery queue is full at the last block, that block is not recorded and not
 confirmed.
 
