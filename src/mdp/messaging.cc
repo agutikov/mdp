@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
+#include <string>
 #include <thread>
 
 namespace mdp {
@@ -64,6 +65,14 @@ const char* to_string(message_status status)
 namespace {
 
 using payload_ptr = std::shared_ptr<const mdp::buffer>;
+
+// The socket is IPv4: a record of another address could never be sent to.
+void require_v4(const endpoint& address, const char* call)
+{
+    if (!address.address().is_v4()) {
+        throw std::invalid_argument(std::string("mdp::context::") + call + "(): only IPv4 is supported");
+    }
+}
 
 // Queues one message; `copy` is made on first use, so that a message for several
 // peers is copied once.
@@ -157,9 +166,7 @@ peer_info info_of(const context::impl& in, mdp_peer& p)
 
 peer_id context::connect(const endpoint& address)
 {
-    if (!address.address().is_v4()) {
-        throw std::invalid_argument("mdp::context::connect(): only IPv4 is supported");
-    }
+    require_v4(address, "connect");
     // The route is looked up every time: a peer refused earlier is accepted again once the path
     // carries the largest datagram.
     const auto mtu = impl_->lookup_mtu(address);
@@ -216,6 +223,7 @@ bool context::disconnect(peer_id id)
 
 void context::blacklist(const endpoint& address, bool blocked)
 {
+    require_v4(address, "blacklist");
     bool created = false;
     change_peer(*impl_, address, created, [&](mdp_peer& p) { p.blacklisted.store(blocked, std::memory_order_relaxed); });
 }

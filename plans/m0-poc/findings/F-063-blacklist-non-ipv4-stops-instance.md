@@ -1,6 +1,7 @@
 # F-063 — `blacklist()` takes an address that is not IPv4; unblocked, such a peer stops the whole instance with `send_failed`
 
-**Kind:** bug (library). **Status:** confirmed (`tools/witnesses/F-063`), open: filed by P4a-S3 (the review), not fixed there.
+**Kind:** bug (library). **Status:** confirmed (`tools/witnesses/F-063`), filed by P4a-S3, fixed in P4a-S4, regression
+([regressions.md](regressions.md)); the expected output of the witness records the fixed behaviour.
 
 **Reproduction** (after `ninja -C build`):
 
@@ -19,3 +20,5 @@ peer. An address that was blocked first and unblocked later does the same.
 
 **What a fix has to keep.** IPv4 addresses behave as now; a non-IPv4 one is refused the way `connect()` refuses it, or makes no
 record.
+
+**Fix (P4a-S4).** `blacklist()` refuses an address that is not IPv4 the way `connect()` does, before a record exists (choice shown in the owner ledger, O-136).

@@ -216,7 +216,8 @@ public:
     bool disconnect(peer_id peer);
 
     /// Ignores (`blocked` true) or accepts again (false) the datagrams from
-    /// `address`; creates the peer record if it does not exist.
+    /// `address`; creates the peer record if it does not exist. Throws
+    /// std::invalid_argument for an address that is not IPv4.
     void blacklist(const endpoint& address, bool blocked = true);
 
     /// Starts a new run toward the peer at `address`: this instance announces a

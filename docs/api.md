@@ -160,6 +160,8 @@ lists peers a datagram arrived from within `peer_heartbeat_timeout`;
 `peers(connected)` the pinned ones; `peers(all)` every record, blacklisted ones
 included. `blacklist(address)` makes the context drop the datagrams of that
 address without any reply and makes `send()` to it fail with `peer_blacklisted`.
+`connect()` and `blacklist()` throw `std::invalid_argument` for an address that
+is not IPv4.
 
 **A peer that starts again.** Every run of an instance has an incarnation
 (`context::incarnation()`: start time in milliseconds and process id, never 0,

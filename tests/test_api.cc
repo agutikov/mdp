@@ -10,6 +10,7 @@
 #include <memory>
 #include <set>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -130,6 +131,27 @@ static void blacklisting()
         }
     }
     CHECK(got == (std::set<std::string>{ "dropped", "accepted" }));
+}
+
+// An address the socket cannot reach is refused by both calls that make a record, and the instance goes on.
+static void addresses_that_are_not_ipv4()
+{
+    mdp::context a(loopback_config());
+    a.start();
+    const mdp::endpoint v6 = mdp::resolve("::1", "9");
+    auto refused = [](auto call) {
+        try {
+            call();
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    CHECK(refused([&] { a.connect(v6); }));
+    CHECK(refused([&] { a.blacklist(v6); }));
+    CHECK(refused([&] { a.blacklist(v6, false); }));
+    CHECK_EQ(a.peer_count(), 0u);
+    CHECK(!a.failed());
 }
 
 static void send_errors_and_limits()
@@ -326,6 +348,7 @@ int main()
 {
     peers_and_pinning();
     blacklisting();
+    addresses_that_are_not_ipv4();
     send_errors_and_limits();
     one_message_to_many();
     echo();

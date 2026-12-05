@@ -2,6 +2,7 @@
 # F-063 witness (against the current tree): blacklist(address, false) of an address that is not IPv4 makes a peer that
 # the sender thread sends to on the IPv4 socket; the failed sendmmsg() stops the whole instance (error send_failed).
 # Builds driver.cc against the library of BUILD (default build/, which must be built); takes about 5 s.
+# Fixed: expected.txt records the behaviour with the fix.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 build=${BUILD:-$root/build}
