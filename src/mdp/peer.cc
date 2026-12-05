@@ -37,7 +37,8 @@ std::chrono::steady_clock::duration hold_limit_of(const config& c)
     constexpr auto most = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::duration::max() / 2);
     const int64_t waits = int64_t{ c.retransmission_retry_limit } + 1;
     const int64_t doubling = std::min<int64_t>(waits, backoff_cap_exponent);
-    const int64_t units = (int64_t{ 1 } << doubling) - 1 + (waits - doubling) * int64_t{ backoff_cap_factor };
+    const auto first = static_cast<int64_t>(uint64_t{ 1 } << static_cast<uint64_t>(doubling)); // the doubling waits and one
+    const int64_t units = first - 1 + (waits - doubling) * int64_t{ backoff_cap_factor };
     const auto base = c.packet_retransmission_timeout;
     return base > most / units ? most : base * units;
 }

@@ -85,7 +85,7 @@ constexpr uint64_t next_incarnation(uint64_t candidate, uint64_t than)
     return candidate > than ? candidate : than + (1ull << incarnation_pid_bits);
 }
 // Ids above this are not produced and not accepted (see the id space notes).
-constexpr uint64_t id_limit = 1ull << 53;
+constexpr uint64_t id_limit = 1ULL << 53U;
 
 struct header
 {

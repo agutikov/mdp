@@ -76,11 +76,11 @@ size_t parse_size(const std::string& key, const std::string& text)
     uint64_t mult = 1;
     // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the powers of 1024 that the suffixes stand for
     if (suffix == "K") {
-        mult = 1ull << 10;
+        mult = 1ULL << 10U;
     } else if (suffix == "M") {
-        mult = 1ull << 20;
+        mult = 1ULL << 20U;
     } else if (suffix == "G") {
-        mult = 1ull << 30;
+        mult = 1ULL << 30U;
     } else if (!suffix.empty()) {
         bad(key, text, "expected bytes with an optional K, M or G suffix");
     }

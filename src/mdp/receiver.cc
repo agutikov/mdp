@@ -486,7 +486,7 @@ void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
 
         endpoint addr = from_msghdr(&msg->msg_hdr);
         auto datagram = inst.rstate.slot(i).first(msg->msg_len);
-        bool truncated = (msg->msg_hdr.msg_flags & MSG_TRUNC) != 0;
+        bool truncated = (static_cast<unsigned>(msg->msg_hdr.msg_flags) & static_cast<unsigned>(MSG_TRUNC)) != 0;
         if (inst.cfg.filter) {
             filter_rx(inst, addr, datagram, truncated);
         } else {

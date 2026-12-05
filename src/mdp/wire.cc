@@ -82,14 +82,14 @@ const crc_tables& tables()
         crc_tables x{};
         for (uint32_t i = 0; i < 256; i++) {
             uint32_t c = i;
-            for (int k = 0; k < 8; k++) {
-                c = (c & 1) ? (crc32c_poly ^ (c >> 1)) : (c >> 1);
+            for (size_t k = 0; k < 8; k++) {
+                c = (c & 1U) != 0 ? (crc32c_poly ^ (c >> 1U)) : (c >> 1U);
             }
             x[0][i] = c;
         }
         for (uint32_t i = 0; i < 256; i++) {
             for (size_t k = 1; k < 8; k++) {
-                x[k][i] = (x[k - 1][i] >> 8) ^ x[0][x[k - 1][i] & 0xFF];
+                x[k][i] = (x[k - 1][i] >> 8U) ^ x[0][x[k - 1][i] & 0xFFU];
             }
         }
         return x;
@@ -108,14 +108,14 @@ uint32_t update_software(uint32_t crc, std::span<const std::byte> data)
             uint64_t v = 0;
             std::memcpy(&v, p, 8);
             v ^= crc;
-            crc = t[7][v & 0xFF] ^ t[6][(v >> 8) & 0xFF] ^ t[5][(v >> 16) & 0xFF] ^ t[4][(v >> 24) & 0xFF] ^
-                  t[3][(v >> 32) & 0xFF] ^ t[2][(v >> 40) & 0xFF] ^ t[1][(v >> 48) & 0xFF] ^ t[0][v >> 56];
+            crc = t[7][v & 0xFFU] ^ t[6][(v >> 8U) & 0xFFU] ^ t[5][(v >> 16U) & 0xFFU] ^ t[4][(v >> 24U) & 0xFFU] ^
+                  t[3][(v >> 32U) & 0xFFU] ^ t[2][(v >> 40U) & 0xFFU] ^ t[1][(v >> 48U) & 0xFFU] ^ t[0][v >> 56U];
             p += 8;
             n -= 8;
         }
     }
     while (n > 0) {
-        crc = t[0][(crc ^ static_cast<uint8_t>(*p)) & 0xFF] ^ (crc >> 8);
+        crc = t[0][(crc ^ std::to_integer<uint32_t>(*p)) & 0xFFU] ^ (crc >> 8U);
         p++;
         n--;
     }
@@ -394,7 +394,7 @@ malformed_reason judge_confirmation(parsed& r, size_t block_size)
 malformed_reason judge_service(parsed& r, size_t block_size)
 {
     const uint8_t rest = r.h.flags & static_cast<uint8_t>(~flag_service);
-    if ((rest & ~flag_service_type_mask) != 0 || r.h.block != 0) {
+    if ((uint32_t{ rest } & ~uint32_t{ flag_service_type_mask }) != 0 || r.h.block != 0) {
         return malformed_reason::flags;
     }
     if (rest == service_closing) {

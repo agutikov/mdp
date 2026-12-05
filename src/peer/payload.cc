@@ -20,14 +20,14 @@ const crc_tables& tables()
         crc_tables x{};
         for (uint32_t i = 0; i < 256; i++) {
             uint32_t c = i;
-            for (int k = 0; k < 8; k++) {
-                c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            for (size_t k = 0; k < 8; k++) {
+                c = (c & 1U) != 0 ? 0xEDB88320U ^ (c >> 1U) : c >> 1U;
             }
             x[0][i] = c;
         }
         for (uint32_t i = 0; i < 256; i++) {
-            for (int s = 1; s < 8; s++) {
-                x[s][i] = (x[s - 1][i] >> 8) ^ x[0][x[s - 1][i] & 0xFF];
+            for (size_t s = 1; s < 8; s++) {
+                x[s][i] = (x[s - 1][i] >> 8U) ^ x[0][x[s - 1][i] & 0xFFU];
             }
         }
         return x;
@@ -72,15 +72,15 @@ uint32_t get32(const std::byte* p)
 uint64_t mix(uint64_t x)
 {
     x += 0x9E3779B97F4A7C15ull;
-    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
-    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
-    return x ^ (x >> 31);
+    x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27U)) * 0x94D049BB133111EBULL;
+    return x ^ (x >> 31U);
 }
 
 // The fill word number i of a message.
 uint64_t fill_word(const header& h, uint64_t i)
 {
-    return mix((static_cast<uint64_t>(h.src) << 32 ^ h.seq) * 0x9E3779B97F4A7C15ull +
+    return mix((static_cast<uint64_t>(h.src) << 32U ^ h.seq) * 0x9E3779B97F4A7C15ULL +
                static_cast<uint64_t>(h.k) * 0xD6E8FEB86659FD93ull + i);
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
@@ -137,13 +137,13 @@ uint32_t crc32(uint32_t crc, std::span<const std::byte> data)
     while (n >= 8) {
         uint32_t lo = get32(p) ^ c;
         uint32_t hi = get32(p + 4);
-        c = t[7][lo & 0xFF] ^ t[6][(lo >> 8) & 0xFF] ^ t[5][(lo >> 16) & 0xFF] ^ t[4][lo >> 24] ^ t[3][hi & 0xFF] ^
-            t[2][(hi >> 8) & 0xFF] ^ t[1][(hi >> 16) & 0xFF] ^ t[0][hi >> 24];
+        c = t[7][lo & 0xFFU] ^ t[6][(lo >> 8U) & 0xFFU] ^ t[5][(lo >> 16U) & 0xFFU] ^ t[4][lo >> 24U] ^ t[3][hi & 0xFFU] ^
+            t[2][(hi >> 8U) & 0xFFU] ^ t[1][(hi >> 16U) & 0xFFU] ^ t[0][hi >> 24U];
         p += 8;
         n -= 8;
     }
     while (n--) {
-        c = t[0][(c ^ static_cast<uint8_t>(*p++)) & 0xFF] ^ (c >> 8);
+        c = t[0][(c ^ std::to_integer<uint32_t>(*p++)) & 0xFFU] ^ (c >> 8U);
     }
     return ~c;
 }

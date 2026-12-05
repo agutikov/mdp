@@ -99,7 +99,7 @@ config validated(config c)
     return c;
 }
 
-constexpr size_t largest_socket_buffer = size_t{ 1 } << 30; // a larger configured socket buffer is asked for as this
+constexpr size_t largest_socket_buffer = size_t{ 1 } << 30U; // a larger configured socket buffer is asked for as this
 
 // A socket with a packet filter returns from a receive after this long, so that the thread releases what the
 // filter held back.
