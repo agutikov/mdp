@@ -27,6 +27,8 @@ struct fd_guard
     }
     fd_guard(const fd_guard&) = delete;
     fd_guard& operator=(const fd_guard&) = delete;
+    fd_guard(fd_guard&&) = delete;
+    fd_guard& operator=(fd_guard&&) = delete;
 };
 
 } // namespace

@@ -52,6 +52,13 @@ struct receiver_state
         }
     }
 
+    // The headers of `messages` point into the other members: neither copied nor moved.
+    receiver_state(const receiver_state&) = delete;
+    receiver_state& operator=(const receiver_state&) = delete;
+    receiver_state(receiver_state&&) = delete;
+    receiver_state& operator=(receiver_state&&) = delete;
+    ~receiver_state() = default;
+
     std::span<std::byte> slot(int i) { return storage.span().subspan(static_cast<size_t>(i) * slot_size, slot_size); }
 };
 

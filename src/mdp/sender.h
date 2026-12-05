@@ -100,6 +100,9 @@ struct sender_state
 
     sender_state(const sender_state&) = delete;
     sender_state& operator=(const sender_state&) = delete;
+    sender_state(sender_state&&) = delete;
+    sender_state& operator=(sender_state&&) = delete;
+    ~sender_state() = default;
 
     explicit sender_state(const config& cfg) :
         messages(messages_capacity), payload_max_size(static_cast<int>(cfg.block_size)),

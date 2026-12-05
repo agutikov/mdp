@@ -144,6 +144,8 @@ public:
     ~receiver_window();
     receiver_window(const receiver_window&) = delete;
     receiver_window& operator=(const receiver_window&) = delete;
+    receiver_window(receiver_window&&) = delete;
+    receiver_window& operator=(receiver_window&&) = delete;
 
     verdict classify(msg_id id) const;
 

@@ -53,6 +53,11 @@ inline std::chrono::milliseconds backoff(std::chrono::milliseconds base, uint32_
 class recovery_observer
 {
 public:
+    recovery_observer() = default;
+    recovery_observer(const recovery_observer&) = delete;
+    recovery_observer& operator=(const recovery_observer&) = delete;
+    recovery_observer(recovery_observer&&) = delete;
+    recovery_observer& operator=(recovery_observer&&) = delete;
     virtual ~recovery_observer() = default;
 
     // A datagram is sent again; `waited` is the time since its previous transmission.
