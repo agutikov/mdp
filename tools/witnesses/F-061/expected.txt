@@ -1,0 +1,2 @@
+on_error: entered (confirmations_overflow)
+on_error: stats_snapshot() inside it did not return within 5 s
