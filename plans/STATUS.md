@@ -144,3 +144,5 @@ The exit criteria of the phase, one command each, from the repository root:
 5  tools/gen_diagrams.py --check
 6  tools/check_sizes.py --check
 ```
+
+Sweeps of the close, on commit `fdbf68d` (the commits after it change `plans/` only): the full gate passed on its second run (`shellcheck` skipped: not installed); the first run failed in the TSan step on one test, `metrics_runs`, check `recovery_time_bounds` ([F-069](m0-poc/findings/F-069-recovery-shorter-than-timeout.md)), and was run again. The heavy suite (5 of 5) and the mutation build passed; the commands of criteria 2, 5 and 6 and the witness of F-072 passed.
