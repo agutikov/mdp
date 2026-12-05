@@ -18,7 +18,7 @@ struct atomic_counters
     MDP_COUNTERS(X)
 #undef X
 
-    counters load() const
+    [[nodiscard]] counters load() const
     {
         counters c;
 #define X(name, desc) c.name = name.load(std::memory_order_relaxed); // NOLINT(bugprone-macro-parentheses): a member's name
@@ -35,7 +35,7 @@ struct atomic_io_counters
     MDP_IO_COUNTERS(X)
 #undef X
 
-    io_counters load() const
+    [[nodiscard]] io_counters load() const
     {
         io_counters c;
 #define X(name, desc) c.name = name.load(std::memory_order_relaxed); // NOLINT(bugprone-macro-parentheses): a member's name

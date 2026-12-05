@@ -140,7 +140,7 @@ public:
     void set_observer(recovery_observer* obs) { obs_ = obs; }
 
     // True when a message of `size` bytes is sent as blocks.
-    bool is_multipart(size_t size) const { return size > params_.block_size; }
+    [[nodiscard]] bool is_multipart(size_t size) const { return size > params_.block_size; }
 
     // The first transmission of `id` (ids are strictly increasing) happens now.
     // For a message sent as blocks nothing is transmitted yet: take() hands out
@@ -162,7 +162,7 @@ public:
 
     // Number of blocks of pending message `id` sent as blocks (0: not pending, or
     // a single-packet message): the length of the bitmap of its blocks entry.
-    uint32_t block_count(msg_id id) const;
+    [[nodiscard]] uint32_t block_count(msg_id id) const;
 
     // A blocks entry: the blocks with a bit set in `bits` (all blocks of the
     // message, from block 0) are present at the peer. An entry that does not fit
@@ -188,24 +188,24 @@ public:
     actions abandon_all(time_point now, event_kind pending_kind = event_kind::peer_restarted);
 
     // True while `block` of message `id` is waiting for a confirmation.
-    bool block_wanted(msg_id id, uint32_t block) const;
+    [[nodiscard]] bool block_wanted(msg_id id, uint32_t block) const;
 
     // The watermark to announce. Non-decreasing: when the computed value would
     // decrease (which means the window was misused) the earlier value is kept
     // and the anomaly counted.
     uint64_t watermark();
 
-    size_t pending() const { return pending_.size(); }
-    size_t awaiting_delivery() const { return awaiting_.size(); }
-    bool empty() const { return pending_.empty() && awaiting_.empty(); }
-    uint64_t last_sent() const { return last_sent_; }
-    uint64_t anomalies() const { return anomalies_; }
+    [[nodiscard]] size_t pending() const { return pending_.size(); }
+    [[nodiscard]] size_t awaiting_delivery() const { return awaiting_.size(); }
+    [[nodiscard]] bool empty() const { return pending_.empty() && awaiting_.empty(); }
+    [[nodiscard]] uint64_t last_sent() const { return last_sent_; }
+    [[nodiscard]] uint64_t anomalies() const { return anomalies_; }
 
     // The earliest time at which poll() has something to do; time_point::max() if none.
-    time_point next_deadline() const;
+    [[nodiscard]] time_point next_deadline() const;
 
     // Blocks of pending messages never transmitted yet.
-    size_t blocks_unsent() const;
+    [[nodiscard]] size_t blocks_unsent() const;
 
 private:
     // State of a message sent as blocks.

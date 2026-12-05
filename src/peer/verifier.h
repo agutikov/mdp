@@ -46,8 +46,8 @@ struct stream_state
     uint64_t eos_count = 0; // the sender's own count, when eos
     uint64_t beyond_eos = 0;
 
-    uint64_t expected() const { return eos ? eos_count : max_seen; }
-    uint64_t missing() const
+    [[nodiscard]] uint64_t expected() const { return eos ? eos_count : max_seen; }
+    [[nodiscard]] uint64_t missing() const
     {
         uint64_t e = expected();
         return received >= e ? 0 : e - received;

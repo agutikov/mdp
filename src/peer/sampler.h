@@ -32,11 +32,11 @@ public:
     // and calls push().
     sample now(uint64_t progress);
     // Messages of progress and nanoseconds to the next sample (they double each time the series is thinned).
-    uint64_t stride() const { return stride_; }
-    int64_t interval_ns() const { return interval_ns_; }
+    [[nodiscard]] uint64_t stride() const { return stride_; }
+    [[nodiscard]] int64_t interval_ns() const { return interval_ns_; }
 
-    const std::vector<sample>& samples() const { return samples_; }
-    bool rss_available() const { return rss_available_; }
+    [[nodiscard]] const std::vector<sample>& samples() const { return samples_; }
+    [[nodiscard]] bool rss_available() const { return rss_available_; }
 
 private:
     std::vector<sample> samples_;

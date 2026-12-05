@@ -138,7 +138,7 @@ public:
         // Blocks entry (type wire::entry_blocks): the bitmap of all blocks.
         std::optional<buffer> bits = std::nullopt;
 
-        size_t words() const { return bits ? 1 + (bits->size() / wire::word_bytes) : 1; }
+        [[nodiscard]] size_t words() const { return bits ? 1 + (bits->size() / wire::word_bytes) : 1; }
     };
 
     explicit receiver_window(params p);
@@ -148,7 +148,7 @@ public:
     receiver_window(receiver_window&&) = delete;
     receiver_window& operator=(receiver_window&&) = delete;
 
-    verdict classify(msg_id id) const;
+    [[nodiscard]] verdict classify(msg_id id) const;
 
     // The message `id` (classified fresh) was queued for the application: its
     // received entry is due now.
@@ -192,15 +192,15 @@ public:
     // once per call; schedules their next send.
     std::vector<entry_out> poll(time_point now, size_t max_words);
 
-    uint64_t pccmid() const { return pccmid_; }
-    size_t confirmed() const { return confirmed_.size(); }
-    size_t delivered() const { return delivered_.size(); }
-    size_t refused() const { return refused_.size(); }
-    size_t incomplete() const { return rasm_.size(); }
-    size_t reassembly_bytes() const { return rasm_bytes_; }
+    [[nodiscard]] uint64_t pccmid() const { return pccmid_; }
+    [[nodiscard]] size_t confirmed() const { return confirmed_.size(); }
+    [[nodiscard]] size_t delivered() const { return delivered_.size(); }
+    [[nodiscard]] size_t refused() const { return refused_.size(); }
+    [[nodiscard]] size_t incomplete() const { return rasm_.size(); }
+    [[nodiscard]] size_t reassembly_bytes() const { return rasm_bytes_; }
     // Entries not yet sent for the first time.
-    size_t unsent() const { return unsent_; }
-    bool empty() const { return confirmed_.empty() && delivered_.empty() && rasm_.empty() && refused_.empty(); }
+    [[nodiscard]] size_t unsent() const { return unsent_; }
+    [[nodiscard]] bool empty() const { return confirmed_.empty() && delivered_.empty() && rasm_.empty() && refused_.empty(); }
 
 private:
     struct rec

@@ -37,7 +37,7 @@ public:
         h_[static_cast<size_t>(kind)].record(ns > 0 ? static_cast<uint64_t>(ns) : 0);
     }
 
-    latencies summary() const;
+    [[nodiscard]] latencies summary() const;
 
 private:
     std::array<concurrent_histogram, static_cast<size_t>(latency_kind::count_)> h_;
@@ -66,7 +66,7 @@ public:
     void block_retries(uint64_t k) { of(recovery_kind::block_retry_count).record(k); }
     void reorder_distance(uint64_t d) { of(recovery_kind::reorder_distance).record(d); }
 
-    recovery_stats summary() const;
+    [[nodiscard]] recovery_stats summary() const;
 
 private:
     concurrent_histogram& of(recovery_kind kind) { return h_[static_cast<size_t>(kind)]; }

@@ -37,10 +37,10 @@ public:
     static size_spec parse(const std::string& text);
 
     uint64_t sample(std::mt19937_64& rng) const;
-    uint64_t min() const;
-    uint64_t max() const;
-    double mean() const;
-    const std::string& text() const { return text_; }
+    [[nodiscard]] uint64_t min() const;
+    [[nodiscard]] uint64_t max() const;
+    [[nodiscard]] double mean() const;
+    [[nodiscard]] const std::string& text() const { return text_; }
 
 private:
     std::string text_;

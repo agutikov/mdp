@@ -228,13 +228,13 @@ struct parsed
     std::span<const std::byte> payload;
 
     // Confirmation only.
-    uint64_t watermark() const;
+    [[nodiscard]] uint64_t watermark() const;
     // The sender's incarnation, and the incarnation of the receiver's run it answers (0: none).
-    uint64_t incarnation() const;
-    uint64_t answers() const { return h.id; }
+    [[nodiscard]] uint64_t incarnation() const;
+    [[nodiscard]] uint64_t answers() const { return h.id; }
 
     // Closing notice only: the sender's incarnation, and the refused ids in order.
-    uint64_t closing_incarnation() const;
+    [[nodiscard]] uint64_t closing_incarnation() const;
     template<class F>
     // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): called once per entry, so never moved from
     void for_each_refused(F&& f) const
