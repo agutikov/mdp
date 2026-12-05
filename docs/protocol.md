@@ -216,9 +216,10 @@ message is given up (`timeout`, outcome unknown). The message stays pending, and
 holds the watermark back, until every block is confirmed.
 
 The sender prepares service datagrams (confirmations, heartbeats) of all peers
-before data in every round of the sender thread, and sends at most 32 data
-datagrams per peer per round (retransmissions first, then blocks and messages in
-order of their ids), so a large message cannot starve confirmations.
+before data in every round of the sender thread, and sends at most
+`max_data_datagrams_per_peer` (32) data datagrams per peer per round
+(retransmissions first, then blocks and messages in order of their ids), so a
+large message cannot starve confirmations.
 
 The receiver keeps a buffer of the announced size and the bitmap of the blocks
 present for every incomplete message, and reports its progress (the whole

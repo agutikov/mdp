@@ -183,8 +183,10 @@ unavailable and the run is not eligible for goodput claims.
 ## Library configuration
 
 `--config` takes any key of the library ([config-keys.md](config-keys.md); `--help` lists them) as `key=value`
-pairs. Among them are the sizes of the instance: `receive_slots` (datagrams one receive call takes) and `send_slots`
-(datagrams the sender thread prepares in one round). Each side
+pairs. Among them are the sizes of the instance: `receive_slots` (datagrams one receive call takes), `send_slots`
+(datagrams the sender thread prepares in one round) and
+`max_data_datagrams_per_peer`, `max_confirmation_datagrams_per_peer` and
+`max_closing_datagrams_per_peer` (datagrams for one peer in one round). Each side
 has its own: they change speed and memory, not what is delivered, and the two peers need not agree.
 
 ## CPU placement

@@ -53,7 +53,10 @@ static void round_trip()
                        "socket_receive_buffer=4M\n"
                        "socket_send_buffer=1G\n"
                        "receive_slots=2K\n"
-                       "send_slots=3\n";
+                       "send_slots=3\n"
+                       "max_data_datagrams_per_peer=5\n"
+                       "max_confirmation_datagrams_per_peer=6\n"
+                       "max_closing_datagrams_per_peer=7\n";
     mdp::config c = mdp::config::from_string(text);
     CHECK_EQ(mdp::to_string(c.listen), std::string("127.0.0.1:4242"));
     CHECK(c.log.level == spdlog::level::debug);
@@ -76,6 +79,9 @@ static void round_trip()
     CHECK_EQ(c.socket_send_buffer, size_t(1) << 30);
     CHECK_EQ(c.receive_slots, 2048u);
     CHECK_EQ(c.send_slots, 3u);
+    CHECK_EQ(c.max_data_datagrams_per_peer, 5u);
+    CHECK_EQ(c.max_confirmation_datagrams_per_peer, 6u);
+    CHECK_EQ(c.max_closing_datagrams_per_peer, 7u);
 
     std::string out = c.to_string();
     CHECK_EQ(mdp::config::from_string(out).to_string(), out);
@@ -207,6 +213,9 @@ struct size_key
 static constexpr std::array size_keys{
     size_key{ "receive_slots", "1024", 1, 65536 },
     size_key{ "send_slots", "1024", 1, 65536 },
+    size_key{ "max_data_datagrams_per_peer", "32", 1, 65536 },
+    size_key{ "max_confirmation_datagrams_per_peer", "32", 1, 65536 },
+    size_key{ "max_closing_datagrams_per_peer", "4", 1, 65536 },
 };
 
 // The text of the exception a context refuses a configuration with; empty: accepted.

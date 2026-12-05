@@ -235,6 +235,11 @@ never what is delivered. With $B$ = `block_size`:
   ids, until the slots are used up: with fewer slots than the busy peers need, the
   later ones wait for as long as the earlier ones have traffic. Datagrams a packet
   filter delayed take the slots a round left free.
+- `max_data_datagrams_per_peer`, `max_confirmation_datagrams_per_peer`,
+  `max_closing_datagrams_per_peer`: the datagrams for one peer in one round, of
+  data (first transmissions, retransmissions, blocks), of confirmation entries
+  ($B/8 - 2$ one-word entries each) and of closing notices ($B/8 - 1$ refused ids
+  each). No memory of their own; what is left over goes in the next round.
 
 ## Threads
 

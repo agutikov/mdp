@@ -298,6 +298,9 @@ std::span<const key_entry> keys()
         MDP_KEY(flag, recovery_histograms),
         MDP_KEY(size, receive_slots),
         MDP_KEY(size, send_slots),
+        MDP_KEY(size, max_data_datagrams_per_peer),
+        MDP_KEY(size, max_confirmation_datagrams_per_peer),
+        MDP_KEY(size, max_closing_datagrams_per_peer),
     });
     return table;
 }

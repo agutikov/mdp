@@ -187,7 +187,7 @@ void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmat
 {
     sender_state& sstate = inst.sstate;
     const size_t capacity = (sstate.payload_max_size / sizeof(uint64_t)) - 1;
-    for (size_t i = 0; i < sender_state::closing_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
+    for (size_t i = 0; i < inst.cfg.max_closing_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
         std::vector<uint64_t> ids;
         {
             std::scoped_lock lock(peer.mtx);
@@ -252,7 +252,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     // A few datagrams of entries per peer per round, the peer lock taken
     // for one datagram at a time so that the receiver thread is not starved.
     bool any = false;
-    for (size_t i = 0; i < sender_state::entry_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
+    for (size_t i = 0; i < inst.cfg.max_confirmation_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
         std::vector<receiver_window::entry_out> entries;
         {
             std::scoped_lock lock(peer.mtx);
@@ -294,7 +294,7 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     const size_t room = sstate.datagram_slots - sstate.msg_count;
     std::vector<mdp_peer::tx_item> items;
     std::vector<sender_window::event> events;
-    peer.collect_tx(now, std::min(room, sender_state::data_datagrams_per_peer), inst.cfg.max_enqueued_packets, items, events);
+    peer.collect_tx(now, std::min(room, inst.cfg.max_data_datagrams_per_peer), inst.cfg.max_enqueued_packets, items, events);
     inst.publish_events(peer, events, now);
     inst.note_anomalies(peer);
     const uint64_t p = sstate.payload_max_size;

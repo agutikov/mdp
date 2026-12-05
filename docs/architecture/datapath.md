@@ -22,7 +22,8 @@
 - Slots of both directions are allocated when the context is created and reused; the batch size of a call is the
   slot count (`receiver_state::slots` for receive, `sender_state::datagram_slots` for send: the keys
   `receive_slots` and `send_slots`), and per round
-  `mdp-send` takes a bounded number of datagrams of confirmations and of data from each peer.
+  `mdp-send` takes a bounded number of datagrams of confirmations and of data from each peer
+  (`max_confirmation_datagrams_per_peer`, `max_data_datagrams_per_peer`).
 - Without a packet filter the dashed boxes are not on the path. With one, a delayed datagram is copied into a
   held buffer and a sent datagram is copied once into `sstate.scratch` for the filter to read.
 

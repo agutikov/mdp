@@ -88,6 +88,8 @@ constexpr std::array<duration_key, 5> duration_keys{
 
 // The most datagram slots a thread can be given.
 constexpr size_t most_slots = 65536;
+// The most datagrams of one kind for one peer in one round.
+constexpr size_t most_datagrams_per_peer = 65536;
 
 // The keys that size the datagram slots and bound what is done in one round, with the ends of their ranges.
 struct ranged_key
@@ -101,6 +103,18 @@ struct ranged_key
 constexpr std::array ranged_keys{
     ranged_key{ .name = "receive_slots", .member = &config::receive_slots, .least = 1, .most = most_slots },
     ranged_key{ .name = "send_slots", .member = &config::send_slots, .least = 1, .most = most_slots },
+    ranged_key{ .name = "max_data_datagrams_per_peer",
+                .member = &config::max_data_datagrams_per_peer,
+                .least = 1,
+                .most = most_datagrams_per_peer },
+    ranged_key{ .name = "max_confirmation_datagrams_per_peer",
+                .member = &config::max_confirmation_datagrams_per_peer,
+                .least = 1,
+                .most = most_datagrams_per_peer },
+    ranged_key{ .name = "max_closing_datagrams_per_peer",
+                .member = &config::max_closing_datagrams_per_peer,
+                .least = 1,
+                .most = most_datagrams_per_peer },
 };
 
 // Checks a configuration and returns it with the derived defaults filled in.
