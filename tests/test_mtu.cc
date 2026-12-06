@@ -424,13 +424,19 @@ static void emsgsize_is_a_peer_error()
     emsgsize_limit = 1500 - 28;
     emsgsize_port = narrow.local_endpoint().port();
 
+    // The sender thread may refuse the peer while these are still being queued (it does not wait for the application): a send
+    // after that is refused at send(), with no event, and only what was queued has an outcome.
+    const auto queue_to_narrow = [&](const mdp::buffer& m, bool first_of_all) {
+        const auto r = a.send(pn, m.cspan());
+        if (r.status == mdp::send_status::ok) {
+            sent_to_narrow.insert(r.id);
+        } else {
+            CHECK(!first_of_all && r.status == mdp::send_status::datagram_exceeds_mtu);
+        }
+    };
     for (int i = 0; i < 3; i++) {
-        auto r = a.send(pn, big.cspan());
-        CHECK(r.status == mdp::send_status::ok);
-        sent_to_narrow.insert(r.id);
-        r = a.send(pn, small.cspan());
-        CHECK(r.status == mdp::send_status::ok);
-        sent_to_narrow.insert(r.id);
+        queue_to_narrow(big, i == 0);
+        queue_to_narrow(small, false);
     }
     auto to_wide = a.send(pw, big.cspan());
     CHECK(to_wide.status == mdp::send_status::ok);
@@ -467,7 +473,8 @@ static void emsgsize_is_a_peer_error()
 
     auto s = a.stats_snapshot();
     CHECK_EQ(s.counters.messages_datagram_exceeds_mtu, ended);
-    CHECK_EQ(s.counters.messages_confirmed + s.counters.messages_datagram_exceeds_mtu, uint64_t{ 1 + 6 + 1 });
+    CHECK_EQ(s.counters.messages_confirmed + s.counters.messages_datagram_exceeds_mtu,
+             sent_to_narrow.size() + 1); // and the wide one
     CHECK(s.counters.datagrams_refused_mtu >= 1);
     CHECK_EQ(s.counters.peers_refused_mtu, uint64_t{ 1 });
     // (the rest of a batch is refused one datagram at a time: wait until both counts stopped moving together)
