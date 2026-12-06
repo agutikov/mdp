@@ -220,12 +220,10 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(max_confirmation_delay, duration, "10ms", reserved, "Longest time a received message waits before it is confirmed") \
     X(packet_retransmission_timeout, duration, "200ms", applied, "Time after which an unconfirmed data packet is sent again; each further wait doubles, max_backoff_doublings times at most") \
     X(retransmission_retry_limit, count, "10", applied, "Retransmissions of a data packet before the message is reported as timed out (0: never retransmit)") \
-    X(delivered_repeats, count, "5", applied, "Times a delivered confirmation is sent again after its first send (nothing acknowledges it); repeats back off like confirmations") \
-    X(delivery_timeout, duration, "60s", applied, "How long after a message was confirmed as received the sender waits for the delivered confirmation before reporting delivery_timeout") \
     X(checksum, text, "off", applied, "Datagram checksum: crc32c (CRC-32C of the header and the payload, computed and checked) or off (neither); both ends should agree") \
     X(block_size, size, "1024", applied, "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K; a datagram larger than the MTU is an error, never fragmented); a message larger than a block is sent as blocks; both ends must use the same value") \
     X(max_message_size, size, "0", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 24) * block_size (7.8 MiB for 1K, 127.2 MiB for 4K, 510.5 MiB for 8K); a lower value is allowed") \
-    X(max_enqueued_messages, count, "100000", applied, "Messages to one peer that are queued or sent and not yet confirmed as received; beyond it send() fails with queue_full") \
+    X(max_enqueued_messages, count, "100000", applied, "Messages to one peer that are queued or sent and not yet confirmed; beyond it send() fails with queue_full") \
     X(max_enqueued_packets, count, "65536", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep)") \
     X(max_incomplete_messages, count, "1024", applied, "Messages being reassembled, all peers together; beyond it blocks of new messages are dropped unconfirmed and the sender retransmits") \
     X(max_reassembly_bytes, size, "0", applied, "Memory of the messages being reassembled (message sizes and bitmaps), all peers together; 0 is four times the largest message size in effect, otherwise at least max_message_size; beyond it blocks of new messages are dropped unconfirmed") \
@@ -269,8 +267,6 @@ struct config
     std::chrono::milliseconds max_confirmation_delay{ 10 }; // reserved
     std::chrono::milliseconds packet_retransmission_timeout{ 200 };
     uint32_t retransmission_retry_limit = 10;
-    uint32_t delivered_repeats = 5;
-    std::chrono::milliseconds delivery_timeout{ 60'000 };
 
     checksum_mode checksum = checksum_mode::off;
 

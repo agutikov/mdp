@@ -126,15 +126,14 @@ static void names_of_states_and_records()
     for (auto s : { ms::unknown,
                     ms::queued,
                     ms::sent,
-                    ms::received_by_peer,
-                    ms::delivered_by_peer,
+                    ms::delivered,
                     ms::timed_out,
                     ms::refused_by_peer,
                     ms::peer_restarted,
                     ms::datagram_exceeds_mtu }) {
         states.insert(mdp::to_string(s));
     }
-    CHECK_EQ(states.size(), 9u);
+    CHECK_EQ(states.size(), 8u);
     CHECK(!states.count("?"));
     std::set<std::string> records;
     for (auto k :
@@ -203,11 +202,11 @@ static void addresses_that_are_not_ipv4()
 // nothing times out, is sent again or goes silent.
 static void durations_of_ages()
 {
-    mdp::config parsed = mdp::config::from_string("delivery_timeout=10000000000s;peer_heartbeat_timeout=10000000000s;"
+    mdp::config parsed = mdp::config::from_string("peer_heartbeat_timeout=10000000000s;"
                                                   "packet_retransmission_timeout=10000000000s;reassembly_timeout=10000000000s");
     parsed.listen = loopback_config().listen;
     mdp::config largest = loopback_config();
-    largest.delivery_timeout = largest.peer_heartbeat_timeout = std::chrono::milliseconds::max();
+    largest.peer_heartbeat_timeout = std::chrono::milliseconds::max();
     largest.packet_retransmission_timeout = largest.reassembly_timeout = std::chrono::milliseconds::max();
     for (const mdp::config& cfg : { parsed, largest }) {
         mdp::context a(cfg);
@@ -217,13 +216,13 @@ static void durations_of_ages()
         const mdp::peer_id ab = a.connect(b.local_endpoint());
         const auto sent = a.send(ab, bytes("never taken"));
         CHECK(sent.status == mdp::send_status::ok);
-        CHECK(wait_for([&] { return a.message_state(ab, sent.id) == mdp::message_status::received_by_peer; }));
+        CHECK(wait_for([&] { return a.message_state(ab, sent.id) == mdp::message_status::delivered; }));
         std::vector<mdp::event> events;
         a.poll_events(events, 16, 500ms);
         for (const auto& e : events) {
-            CHECK(e.type != mdp::event_type::delivery_timeout && e.type != mdp::event_type::timeout);
+            CHECK(e.type != mdp::event_type::timeout);
         }
-        CHECK(a.message_state(ab, sent.id) == mdp::message_status::received_by_peer);
+        CHECK(a.message_state(ab, sent.id) == mdp::message_status::delivered);
         CHECK_EQ(a.stats_snapshot().counters.retransmissions_data, 0u);
         CHECK_EQ(a.peers(mdp::peer_selection::active).size(), 1u);
     }
@@ -257,7 +256,7 @@ static void send_errors_and_limits()
     // A failed send does not take an id: the next one that fits gets 4.
     c.start();
     other.start(); // confirms: the three messages leave the limit
-    CHECK(wait_for([&] { return c.message_state(p, 3) == mdp::message_status::received_by_peer; }));
+    CHECK(wait_for([&] { return c.message_state(p, 3) == mdp::message_status::delivered; }));
     CHECK(c.send(p, bytes("e")).id == 4u);
 
     c.stop();
@@ -308,7 +307,7 @@ static void one_message_to_many()
     CHECK_EQ(bres[1].id, 2u);
     CHECK_EQ(bres[2].id, 2u);
 
-    // Events: one received_by_peer per (peer, id), 7 in all.
+    // Events: one delivered per (peer, id), 7 in all.
     std::set<std::pair<mdp::peer_id, mdp::msg_id>> seen;
     std::vector<mdp::event> ev;
     CHECK(wait_for([&] {
@@ -316,20 +315,20 @@ static void one_message_to_many()
         return ev.size() >= 7;
     }));
     for (auto& e : ev) {
-        CHECK(e.type == mdp::event_type::received_by_peer);
+        CHECK(e.type == mdp::event_type::delivered);
         CHECK(seen.insert({ e.peer, e.id }).second); // no event twice
     }
     CHECK_EQ(seen.size(), 7u);
     for (int i = 0; i < N; i++) {
-        CHECK(tx.message_state(ids[i], 1) == mdp::message_status::received_by_peer);
+        CHECK(tx.message_state(ids[i], 1) == mdp::message_status::delivered);
     }
     auto all0 = tx.message_states(ids[0]);
     CHECK_EQ(all0.size(), 3u);
     std::vector<mdp::msg_id> q{ 3, 4, 1 };
     auto st = tx.message_states(ids[0], q);
-    CHECK(st[0] == mdp::message_status::received_by_peer);
+    CHECK(st[0] == mdp::message_status::delivered);
     CHECK(st[1] == mdp::message_status::unknown);
-    CHECK(st[2] == mdp::message_status::received_by_peer);
+    CHECK(st[2] == mdp::message_status::delivered);
 
     // Each receiver got its own messages with the sender's ids.
     std::vector<mdp::received_message> in;

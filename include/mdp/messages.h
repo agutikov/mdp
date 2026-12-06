@@ -70,11 +70,9 @@ struct received_message
 // NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class event_type
 {
-    received_by_peer,  // the peer confirmed that the message reached it
-    delivered_by_peer, // the peer's application consumed it
+    delivered,         // the peer confirmed the message: it is in the peer's application memory and the sender may release its buffer
     timeout,           // given up after the retry limit: the outcome is unknown (the peer may have it)
     refused_by_peer,   // the peer is closing and refused the message: it was not stored, known not delivered
-    delivery_timeout,  // received by the peer, but no delivered confirmation arrived in time; it may still be delivered
     peer_restarted,    // the peer started a new run before confirming the message: the outcome is unknown (it may have had it)
     datagram_exceeds_mtu, // the kernel refused a datagram to the peer as larger than the path MTU: the peer is refused, nothing
                           // more is sent to it, the outcome is unknown
@@ -83,7 +81,7 @@ enum class event_type
 /** Something that happened to the message `id` sent to `peer`. */
 struct event
 {
-    event_type type = event_type::received_by_peer;
+    event_type type = event_type::delivered;
     peer_id peer = 0;
     msg_id id = 0;
 };
@@ -95,8 +93,7 @@ enum class message_status
     unknown,              // never sent, or older than config::max_tracked_messages
     queued,               // accepted by send(), not yet handed to the kernel
     sent,                 // handed to the kernel, not confirmed
-    received_by_peer,     // the peer confirmed receipt
-    delivered_by_peer,    // the peer's application consumed it
+    delivered,            // the peer confirmed it: it is in the peer's application memory and the buffer may be released
     timed_out,            // given up after the retry limit; the outcome is unknown
     refused_by_peer,      // the peer is closing and refused it: known not delivered (send it elsewhere)
     peer_restarted,       // the peer started a new run before confirming it; the outcome is unknown

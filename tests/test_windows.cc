@@ -7,7 +7,6 @@
 
 #include <array>
 #include <cstdint>
-#include <limits>
 
 using namespace mdp;
 using ms = std::chrono::milliseconds;
@@ -30,25 +29,19 @@ static sender_window::params sp(uint32_t retries = 3)
     sender_window::params p;
     p.retransmission_timeout = ms(200);
     p.max_retries = retries;
-    p.delivery_timeout = ms(1000);
     return p;
 }
 
-static receiver_window::params rp(uint32_t retries = 3)
+static receiver_window::params rp()
 {
     receiver_window::params p;
     p.delay = ms(100);
-    p.delivered_repeats = retries;
     return p;
 }
 
 static uint64_t R(uint64_t id)
 {
     return wire::make_entry(wire::entry_received, id);
-}
-static uint64_t D(uint64_t id)
-{
-    return wire::make_entry(wire::entry_delivered, id);
 }
 
 static bool has(const sender_window::actions& a, ev kind, msg_id id)
@@ -91,7 +84,7 @@ static void lost_data()
 
     std::array<uint64_t, 2> e13 = { R(1), R(3) };
     auto a = s.on_entries(e13, T(2));
-    CHECK(has(a, ev::received, 1) && has(a, ev::received, 3));
+    CHECK(has(a, ev::delivered, 1) && has(a, ev::delivered, 3));
     CHECK_EQ(s.pending(), 1u);
     CHECK_EQ(s.watermark(), 1u); // not 3 (the wrong answer of the original)
 
@@ -115,8 +108,8 @@ static void lost_data()
 
     std::array<uint64_t, 2> e23 = { R(2), R(3) };
     a = s.on_entries(e23, T(202));
-    CHECK(has(a, ev::received, 2));
-    CHECK_EQ(a.ignored_entries, 1u); // 3 was already received-confirmed
+    CHECK(has(a, ev::delivered, 2));
+    CHECK_EQ(a.ignored_entries, 1u); // 3 was already confirmed
     CHECK_EQ(s.pending(), 0u);
     CHECK_EQ(s.watermark(), 3u);
 
@@ -145,7 +138,7 @@ static void lost_confirmation()
 
     std::array<uint64_t, 1> e = { R(1) };
     auto a = s.on_entries(e, T(202));
-    CHECK(has(a, ev::received, 1));
+    CHECK(has(a, ev::delivered, 1));
     CHECK_EQ(s.watermark(), 1u);
     r.on_watermark(1);
     CHECK(r.empty());
@@ -259,82 +252,56 @@ static void timeout_after_delivery()
     CHECK(has(b, ev::timeout, 1));
 }
 
-// 6. delivered confirmation lost
-static void delivered_confirmation()
+// 6. one confirmation: the message ends at it, the entry is repeated until the watermark passes it, the application's
+// receive() is no event of the window
+static void one_confirmation()
 {
     sender_window s(sp());
-    receiver_window r(rp(3));
+    receiver_window r(rp());
     s.on_sent(1, pl(), T(0));
     r.accept(1, T(1));
-    r.poll(T(1), 10);
-    std::array<uint64_t, 1> rec = { R(1) };
-    s.on_entries(rec, T(2));
-    CHECK_EQ(s.awaiting_delivery(), 1u);
-
-    r.on_watermark(1);
-    r.on_delivered(1, T(50));
     CHECK_EQ(r.unsent(), 1u);
+    auto out = r.poll(T(1), 10);
+    CHECK((words(out) == std::vector<uint64_t>{ R(1) }));
+    CHECK_EQ(r.unsent(), 0u);
+
+    std::array<uint64_t, 1> rec = { R(1) };
+    auto a = s.on_entries(rec, T(2));
+    CHECK(has(a, ev::delivered, 1));
+    CHECK_EQ(s.pending(), 0u);
+    CHECK(s.empty()); // no record of the message is kept
+    CHECK(s.next_deadline() == time_point::max());
+    CHECK_EQ(s.watermark(), 1u);
+
+    // the entry is sent again until the watermark passes it: after 2d, then 4d, 8d, 16d
     std::vector<int64_t> sends;
-    for (int64_t t = 50; t <= 2000; t++) {
-        auto out = r.poll(T(t), 10);
-        for (auto& o : out) {
-            CHECK_EQ(o.word, D(1));
+    for (int64_t t = 2; t <= 3100; t++) {
+        for (auto& o : r.poll(T(t), 10)) {
+            CHECK_EQ(o.word, R(1));
             sends.push_back(t);
-            CHECK_EQ(o.repeat, sends.size() > 1);
         }
     }
-    CHECK((sends == std::vector<int64_t>{ 50, 250, 650, 1450 }));
+    CHECK((sends == std::vector<int64_t>{ 201, 601, 1401, 3001 }));
+    CHECK(!r.empty());
+    r.on_watermark(1);
     CHECK(r.empty());
+    CHECK(r.poll(T(100'000), 10).empty());
 
-    // the second send arrives
-    std::array<uint64_t, 1> del = { D(1) };
-    auto a = s.on_entries(del, T(251));
-    CHECK(has(a, ev::delivered, 1));
-    CHECK_EQ(s.awaiting_delivery(), 0u);
-    a = s.on_entries(del, T(651));
+    // a second entry for the finished message, and an entry of a type that is not one, are ignored
+    a = s.on_entries(rec, T(300));
     CHECK(a.events.empty());
     CHECK_EQ(a.ignored_entries, 1u);
-
-    // all lost: delivery timeout at 2 + 1000
-    sender_window t2(sp());
-    t2.on_sent(1, pl(), T(0));
-    t2.on_entries(rec, T(2));
-    CHECK(t2.poll(T(1001)).events.empty());
-    CHECK(has(t2.poll(T(1002)), ev::delivery_timeout, 1));
-    CHECK(t2.empty());
-    a = t2.on_entries(del, T(1100));
+    std::array<uint64_t, 1> unassigned = { wire::make_entry(0x08, 1) };
+    s.on_sent(2, pl(), T(400));
+    a = s.on_entries(unassigned, T(401));
     CHECK(a.events.empty());
+    CHECK_EQ(a.ignored_entries, 1u);
+    CHECK_EQ(s.pending(), 1u);
 
-    // a delivered entry that overtakes the received entry
-    sender_window t3(sp());
-    t3.on_sent(1, pl(), T(0));
-    a = t3.on_entries(del, T(5));
-    CHECK(has(a, ev::received, 1) && has(a, ev::delivered, 1));
-    CHECK(t3.empty());
-    CHECK_EQ(t3.watermark(), 1u);
-}
-
-// The number of repeats of a delivered entry is the configured one, up to the largest the key takes.
-static void delivered_repeats_extremes()
-{
-    for (const uint32_t repeats : { 0u, 1u, std::numeric_limits<uint32_t>::max() }) {
-        receiver_window r(rp(repeats));
-        r.accept(1, T(0));
-        r.poll(T(0), 10);
-        r.on_watermark(1);
-        r.on_delivered(1, T(50));
-        uint64_t sends = 0;
-        for (int64_t t = 50; t <= 20'000; t++) {
-            sends += r.poll(T(t), 10).size();
-        }
-        if (repeats <= 1) {
-            CHECK_EQ(sends, uint64_t{ repeats } + 1);
-            CHECK(r.empty());
-        } else {
-            CHECK(sends > 5);
-            CHECK(!r.empty());
-        }
-    }
+    // a restart ends what is pending and nothing else: the finished message left nothing behind
+    a = s.abandon_all(T(500));
+    CHECK_EQ(a.events.size(), 1u);
+    CHECK(has(a, ev::peer_restarted, 2));
 }
 
 static void misuse()
@@ -367,8 +334,7 @@ int main()
     reordered();
     watermark_with_a_hole();
     timeout_after_delivery();
-    delivered_confirmation();
-    delivered_repeats_extremes();
+    one_confirmation();
     misuse();
     backoff_cap();
     return CHECK_RESULT();

@@ -17,7 +17,7 @@ IPv6 listen address.
 | `incarnation`, `reset_peer`, `config::on_peer_restarted` | complete: a peer that starts again on the same address is recognised, see Peers |
 | `send`, `send_batch` | complete: one copy of the payload into library storage, one id per (message, peer) |
 | `receive` | complete; messages arrive from all peers in arrival order, each once |
-| `poll_events` | `received_by_peer`, `delivered_by_peer`, `timeout`, `delivery_timeout`, `peer_restarted`, `refused_by_peer`, `datagram_exceeds_mtu` are produced |
+| `poll_events` | `delivered`, `timeout`, `peer_restarted`, `refused_by_peer`, `datagram_exceeds_mtu` are produced |
 | `message_state`, `message_states` | all states are reported |
 | `config::from_string`, `from_dict`, `to_string` | complete; two keys are still `reserved` (see config-keys.md) |
 | `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay, reorder and single-bit corruption on both directions, scripted faults by position and outages, off by default |
@@ -48,12 +48,15 @@ confirmations were lost.
 The receiver drops duplicates (it confirms them again), drops messages the
 sender has given up once it learns that, and queues the rest for `receive()`
 (at most `max_rx_queue`; when the queue is full the packet is dropped
-unconfirmed and the sender retransmits). When the application takes a message
-with `receive()` the receiver sends the delivered confirmation (event
-`delivered_by_peer`); it repeats it up to `delivered_repeats` times, so
-that event can be missing, in which case `delivery_timeout` follows after
-`delivery_timeout`. A message given up and arriving anyway after the receiver
-learned of it is dropped and counted (`stale_dropped`).
+unconfirmed and the sender retransmits). A message is confirmed once: when the
+receiving library holds it in its queue for the application, the sender ends the
+message with the event and state `delivered`. That is the whole meaning of
+`delivered`: the message is in the peer's application memory, so the sender may
+release its buffer. The peer's application may not have called `receive()` yet,
+and what it does with the message is its own protocol (a response, an
+acknowledgement of its own, nothing); `receive()` sends nothing. A message given
+up and arriving anyway after the receiver learned of it is dropped and counted
+(`stale_dropped`).
 
 `send()` returns `queue_full` when `max_enqueued_messages` messages to the peer
 are queued or not yet confirmed; messages also wait in the queue while the span
@@ -92,8 +95,7 @@ The call blocks, so `receive()` has to be called from another thread meanwhile.
 3. **The application takes what is queued.** The call waits until `receive()` has
    taken every queued message, up to the application budget; the rest is dropped,
    counted in `messages_dropped_at_stop` (instance and peer) and logged with the
-   number. After the socket is closed no `delivered_by_peer` confirmation is sent
-   for what the application takes.
+   number.
 
 It returns true when nothing was left: no own message pending, nothing owed,
 nothing incomplete, every peer saw the last confirmations and nothing was dropped.
@@ -175,8 +177,7 @@ long as a sent one would need to run out of retransmissions ends as `timeout`.
 When a confirmation from an address carries a greater incarnation than the one
 known, the peer is a new run: what was received from the old run is forgotten,
 messages to it that were not yet confirmed end with event and state
-`peer_restarted` (the outcome is unknown: it may have had them), messages
-waiting for a delivered confirmation end with `delivery_timeout`,
+`peer_restarted` (the outcome is unknown: it may have had them),
 `peers_restarted` counts it, `config::on_peer_restarted` is called, and the record
 (peer id, pin, counters) and the ids to the peer continue: its next ids are those
 after the last one sent. Entries and watermark of a confirmation count only when

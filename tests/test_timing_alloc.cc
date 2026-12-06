@@ -102,7 +102,7 @@ static uint64_t instance_sites(const mode& m, uint64_t& timed)
     const auto now = std::chrono::steady_clock::now();
     std::vector<mdp::sender_window::event> events;
     for (uint64_t id = 1; id <= 100; id++) {
-        events.push_back({ mdp::sender_window::event_kind::received, id, now - 3ms, now - 2ms, 200 });
+        events.push_back({ mdp::sender_window::event_kind::delivered, id, now - 3ms, now - 2ms, 200 });
     }
     std::vector<mdp::buffer> payloads;
     for (int i = 0; i < 1000; i++) {
@@ -155,7 +155,7 @@ static void application_calls(const mode& m, uint64_t& receive_allocs, uint64_t&
     int sent = 0;
     auto end = std::chrono::steady_clock::now() + 30s;
     auto queued = [&] { return b.stats_snapshot().gauges.delivery_queue_length; };
-    auto confirmed = [&] { return a.stats_snapshot().counters.messages_confirmed_received; };
+    auto confirmed = [&] { return a.stats_snapshot().counters.messages_confirmed; };
     while ((sent < N || queued() < N || confirmed() < N) && std::chrono::steady_clock::now() < end) {
         if (sent < N && a.send(to, payload.cspan()).status == mdp::send_status::ok) {
             sent++;

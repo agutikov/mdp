@@ -65,10 +65,8 @@ const char* to_string(message_status status)
             return "queued";
         case message_status::sent:
             return "sent";
-        case message_status::received_by_peer:
-            return "received_by_peer";
-        case message_status::delivered_by_peer:
-            return "delivered_by_peer";
+        case message_status::delivered:
+            return "delivered";
         case message_status::timed_out:
             return "timed_out";
         case message_status::refused_by_peer:
@@ -316,7 +314,6 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
     {
         std::shared_ptr<mdp_peer> peer;
         msg_id id = 0;
-        uint64_t generation = 0;
         std::chrono::steady_clock::time_point entered;
         uint64_t size = 0;
     };
@@ -337,17 +334,16 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
             add(e.peer->ctrs.messages_delivered);
             add(impl_->ctrs.messages_delivered);
             taken.push_back(
-                { .peer = std::move(e.peer), .id = e.id, .generation = e.generation, .entered = e.entered, .size = size });
+                { .peer = std::move(e.peer), .id = e.id, .entered = e.entered, .size = size });
             impl_->rx_queue.pop_front();
         }
         if (impl_->rx_queue.empty() && !taken.empty()) {
             impl_->rx_drained_cv.notify_all();
         }
     }
-    // The application has the messages: the senders are told (outside rx_mutex,
-    // see the lock order in peer.h).
+    // The application has the messages; nothing is sent to the senders, who were told when the library queued them.
     const auto now = std::chrono::steady_clock::now();
-    for (auto& [peer, id, generation, entered, size] : taken) {
+    for (auto& [peer, id, entered, size] : taken) {
         if (impl_->latency) {
             const auto wait = now - entered;
             impl_->latency->record(latency_kind::receive_wait, wait);
@@ -363,11 +359,6 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
                 .first_tx_ns = 0,
                 .end_ns = to_ns(now),
             });
-        }
-        std::scoped_lock lock(peer->mtx);
-        // A message of an earlier run of the peer is not confirmed: its ids belong to that run.
-        if (generation == peer->generation) {
-            peer->rwin.on_delivered(id, now);
         }
         // Only now is the message out of the delivery queue for eviction.
         peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);

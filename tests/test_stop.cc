@@ -281,8 +281,8 @@ static void linger_for_the_last_confirmation()
     CHECK(sent.status == mdp::send_status::ok);
     CHECK(wait_for([&] { return dropped.load(); }));
 
-    // A's application does not take the message before B has the confirmation: the delivered confirmation that
-    // follows a receive() would also tell B that the message was received.
+    // A's application does not take the message before B has the confirmation: the message is confirmed
+    // whether or not the application has taken it.
     std::atomic<bool> result{ false };
     std::thread stopper([&] { result = a.stop(30s, 30s); });
     std::vector<mdp::event> ev;
@@ -291,7 +291,7 @@ static void linger_for_the_last_confirmation()
         b.poll_events(ev, 16);
         for (const auto& e : ev) {
             CHECK(e.type != mdp::event_type::timeout);
-            received = received || (e.type == mdp::event_type::received_by_peer && e.id == sent.id);
+            received = received || (e.type == mdp::event_type::delivered && e.id == sent.id);
         }
         ev.clear();
         return received;
@@ -400,7 +400,7 @@ static void application_never_reads()
         std::vector<mdp::event> ev;
         b.poll_events(ev, 100);
         for (const auto& e : ev) {
-            if (e.type == mdp::event_type::received_by_peer) {
+            if (e.type == mdp::event_type::delivered) {
                 confirmed.insert(e.id);
             }
         }
@@ -551,9 +551,9 @@ static invariance_result run_invariance(uint64_t seed, uint64_t stop_after, size
     while (a.poll_events(ev, 1000, 0ms) > 0) {
     }
     for (const auto& e : ev) {
-        if (e.type == mdp::event_type::received_by_peer) {
+        if (e.type == mdp::event_type::delivered) {
             res.a_confirmed.insert(e.id);
-        } else if (e.type != mdp::event_type::delivered_by_peer && e.type != mdp::event_type::delivery_timeout) {
+        } else {
             res.a_other.insert(e.id);
         }
     }
@@ -561,11 +561,11 @@ static invariance_result run_invariance(uint64_t seed, uint64_t stop_after, size
     while (b.poll_events(ev, 1000, 0ms) > 0) {
     }
     for (const auto& e : ev) {
-        if (e.type == mdp::event_type::received_by_peer) {
+        if (e.type == mdp::event_type::delivered) {
             res.b_confirmed.insert(e.id);
         } else if (e.type == mdp::event_type::refused_by_peer) {
             res.b_refused.insert(e.id);
-        } else if (e.type != mdp::event_type::delivered_by_peer && e.type != mdp::event_type::delivery_timeout) {
+        } else {
             res.b_other.insert(e.id);
         }
     }
@@ -704,7 +704,7 @@ static void both_ends_stop()
         while (c.poll_events(ev, 1000, 0ms) > 0) {
         }
         for (const auto& e : ev) {
-            if (e.type == mdp::event_type::received_by_peer) {
+            if (e.type == mdp::event_type::delivered) {
                 ids.insert(e.id);
             }
         }

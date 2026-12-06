@@ -270,7 +270,7 @@ size_t parse_entry_word(std::span<const std::byte> payload, size_t offset, entry
     out.word = w;
     out.type = entry_type(w);
     out.id = entry_id(w);
-    if (out.type != entry_received && out.type != entry_delivered && out.type != entry_blocks && out.type != entry_refused) {
+    if (out.type != entry_received && out.type != entry_blocks && out.type != entry_refused) {
         why = malformed_reason::flags;
         return 0;
     }

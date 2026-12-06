@@ -67,7 +67,6 @@ sender_window::params sp(uint32_t retries = 60, uint64_t block = 100)
     sender_window::params p;
     p.retransmission_timeout = ms(rto);
     p.max_retries = retries;
-    p.delivery_timeout = ms(60'000);
     p.block_size = block;
     return p;
 }
@@ -81,7 +80,7 @@ uint64_t R(uint64_t id)
 void collect(const sender_window::actions& a, std::map<msg_id, uint32_t>& retries)
 {
     for (const auto& e : a.events) {
-        if (e.kind == ev::received || e.kind == ev::timeout || e.kind == ev::peer_restarted) {
+        if (e.kind == ev::delivered || e.kind == ev::timeout || e.kind == ev::peer_restarted) {
             retries[e.id] = e.retries;
         }
     }
@@ -260,7 +259,7 @@ void restart_and_quiet()
     w.on_sent(2, pl(), T(10));
     CHECK_EQ(w.poll(T(10 + rto)).retransmit.size(), 1u);
     auto b = w.abandon_all(T(300));
-    CHECK_EQ(b.events.size(), 2u); // message 1 waited for a delivered confirmation (delivery_timeout), message 2 is restarted
+    CHECK_EQ(b.events.size(), 1u); // message 1 was confirmed and is not kept, message 2 is restarted
     std::map<msg_id, uint32_t> retries;
     collect(b, retries);
     CHECK_EQ(retries.size(), 1u);
@@ -529,7 +528,7 @@ outcome run_pattern(const mdp::loss_filter_config& fc, int rto_ms, int n, size_t
         out.received += static_cast<int>(b.receive(got, 1024, 0ms));
         const auto sa = a.stats_snapshot();
         return out.received >= n &&
-               sa.counters.messages_confirmed_received + sa.counters.messages_timed_out >= static_cast<uint64_t>(n) &&
+               sa.counters.messages_confirmed + sa.counters.messages_timed_out >= static_cast<uint64_t>(n) &&
                until(sa, b.stats_snapshot());
     };
     CHECK(wait_for(settled));
@@ -557,11 +556,11 @@ void common(const outcome& o, int n)
     const uint64_t N = static_cast<uint64_t>(n);
     // sent = confirmed + timed out + outstanding, and what was confirmed is what the receiver's application got.
     CHECK_EQ(N,
-             ca.messages_confirmed_received + ca.messages_timed_out + ca.messages_peer_restarted +
+             ca.messages_confirmed + ca.messages_timed_out + ca.messages_peer_restarted +
                  o.a.gauges.pending_transmissions);
     CHECK_EQ(ca.messages_timed_out, 0u);
     CHECK_EQ(o.a.gauges.pending_transmissions, 0u);
-    CHECK_EQ(cb.messages_delivered, ca.messages_confirmed_received);
+    CHECK_EQ(cb.messages_delivered, ca.messages_confirmed);
     CHECK_EQ(cb.messages_delivered, N);
     CHECK_EQ(o.received, n);
     // what the library decided to send, the filter's verdicts and what was handed to the kernel

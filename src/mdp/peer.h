@@ -64,8 +64,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     std::unique_ptr<recovery_tap> tap;     // what the sender window reports to
 
     // Received messages of this peer that are not yet the application's. It goes up as they enter the instance's
-    // delivery queue (under the instance's rx_mutex), and down once receive() has handed them over and told the
-    // window (under mtx) or when stop() drops them unread (no lock). Eviction waits for zero.
+    // delivery queue (under the instance's rx_mutex), and down once receive() has handed them over or when stop()
+    // drops them unread (no lock). Eviction waits for zero.
     std::atomic<uint64_t> delivery_queue_length{ 0 };
 
     std::mutex mtx;
@@ -158,7 +158,6 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     uint64_t my_inc;
     uint64_t peer_inc = 0;
     bool established = false;
-    uint64_t generation = 0; // runs of the peer seen; a message queued for the application belongs to one
     // A confirmation (hello, heartbeat) is due now: the peer does not know our incarnation yet, or we
     // just learned its own (set by the receiver thread, read by the sender thread).
     std::atomic<bool> hello_due{ true };
@@ -174,7 +173,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         uint64_t old_inc = 0;   // the peer's incarnation before this datagram
     };
     // Applies the incarnation word (`author`) and the run answered (`answers`) of a
-    // received confirmation (the caller holds mtx). Events (messages ended by a
+    // confirmation (the caller holds mtx). Events (messages ended by a
     // restart) are appended.
     observation observe(uint64_t author, uint64_t answers, std::vector<sender_window::event>& events);
 
@@ -187,9 +186,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     };
     closing_notice on_closing_notice(const observation& o, std::span<const uint64_t> ids, time_point now);
 
-    // The path to the peer cannot carry a datagram: every message that is queued, sent or waiting
-    // for a delivered confirmation ends (events are appended; the pending and queued ones with
-    // datagram_exceeds_mtu), nothing is kept for retransmission, and the peer is refused for data.
+    // The path to the peer cannot carry a datagram: every message that is queued or sent
+    // and not confirmed ends (events are appended; with datagram_exceeds_mtu), nothing is kept for retransmission, and the peer is refused for data.
     // Returns true when the peer was not refused before.
     bool refuse_path(std::vector<sender_window::event>& events);
 

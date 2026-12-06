@@ -17,7 +17,6 @@ mdp::config node(const std::string& extra, mdp::loss_filter* filter)
     mdp::config cfg = mdp::config::from_string("packet_retransmission_timeout=10ms\n"
                                                "peer_heartbeat_delay=5ms\n"
                                                "retransmission_retry_limit=80\n"
-                                               "delivered_repeats=8\n"
                                                "log_level=warn\n" +
                                                extra);
     cfg.listen = mdp::resolve("127.0.0.1", "0");

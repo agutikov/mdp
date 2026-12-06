@@ -50,16 +50,13 @@ map | src/mdp/peer.h | peer_by_addr_ | docs/architecture/state.dot | | peers by 
 map | src/mdp/peer.h | peer_by_id_ | docs/architecture/state.dot | | peers by id; under peer_mutex_
 map | src/mdp/receiver.h | held | docs/architecture/instance.dot | rstate.held | received datagrams a packet filter delayed, by release time; mdp-recv only
 map | src/mdp/sender.h | held | docs/architecture/instance.dot | sstate.held | datagrams to send that a packet filter delayed, by release time; mdp-send only
-map | src/mdp/sender_window.h | pending_ | docs/architecture/state.dot | | messages sent and not yet received-confirmed; under the peer lock
+map | src/mdp/sender_window.h | pending_ | docs/architecture/state.dot | | messages sent and not yet confirmed; under the peer lock
 map | src/mdp/sender_window.h | by_deadline_ | docs/architecture/state.dot | | retransmission deadlines of single-datagram messages
 map | src/mdp/sender_window.h | block_deadlines_ | docs/architecture/state.dot | | retransmission deadlines of blocks
-map | src/mdp/sender_window.h | awaiting_ | docs/architecture/state.dot | | messages received-confirmed and waiting for the delivered confirmation
-map | src/mdp/sender_window.h | awaiting_by_deadline_ | docs/architecture/state.dot | | delivery timeouts of awaiting_
 map | src/mdp/receiver_window.h | confirmed_ | docs/architecture/state.dot | | ids accepted and confirmed that the watermark has not passed; the duplicate set
-map | src/mdp/receiver_window.h | delivered_ | docs/architecture/state.dot | | delivered entries still being repeated
 map | src/mdp/receiver_window.h | refused_ | docs/architecture/state.dot | | ids refused while closing, named in the closing notice
 map | src/mdp/receiver_window.h | refused_by_due_ | docs/architecture/state.dot | | next naming of refused_
-map | src/mdp/receiver_window.h | by_due_ | docs/architecture/state.dot | | when each entry of confirmed_ and delivered_ is next sent
+map | src/mdp/receiver_window.h | by_due_ | docs/architecture/state.dot | | when each entry of confirmed_ is next sent
 map | src/mdp/receiver_window.h | rasm_ | docs/architecture/state.dot | | messages being reassembled: buffer, bitmap of blocks
 map | src/mdp/receiver_window.h | expiry_ | docs/architecture/state.dot | | when an incomplete message is released for lack of progress
 map | src/mdp/receiver_window.h | report_due_ | docs/architecture/state.dot | | when the next progress report of an incomplete message is due

@@ -436,7 +436,7 @@ static void emsgsize_is_a_peer_error()
     CHECK(to_wide.status == mdp::send_status::ok);
 
     // Every message to `narrow` reaches one outcome: confirmed before the path shrank, or ended with the error.
-    std::map<mdp::msg_id, int> outcome; // 1 received_by_peer, 2 datagram_exceeds_mtu
+    std::map<mdp::msg_id, int> outcome; // 1 delivered, 2 datagram_exceeds_mtu
     bool wide_confirmed = false;
     std::vector<mdp::event> ev;
     CHECK(wait_for([&] {
@@ -444,15 +444,12 @@ static void emsgsize_is_a_peer_error()
         a.poll_events(ev, 100, 5ms);
         for (const auto& e : ev) {
             if (e.peer == pw) {
-                wide_confirmed = wide_confirmed || (e.type == mdp::event_type::received_by_peer && e.id == to_wide.id);
+                wide_confirmed = wide_confirmed || (e.type == mdp::event_type::delivered && e.id == to_wide.id);
                 CHECK(e.type != mdp::event_type::datagram_exceeds_mtu);
                 continue;
             }
-            if (e.type == mdp::event_type::delivered_by_peer || e.type == mdp::event_type::delivery_timeout) {
-                continue; // the second confirmation of a message that was received: not an outcome
-            }
-            CHECK(e.type == mdp::event_type::received_by_peer || e.type == mdp::event_type::datagram_exceeds_mtu);
-            CHECK(outcome.emplace(e.id, e.type == mdp::event_type::received_by_peer ? 1 : 2).second); // once
+            CHECK(e.type == mdp::event_type::delivered || e.type == mdp::event_type::datagram_exceeds_mtu);
+            CHECK(outcome.emplace(e.id, e.type == mdp::event_type::delivered ? 1 : 2).second); // once
         }
         return outcome.size() == sent_to_narrow.size() && wide_confirmed;
     }));
@@ -462,7 +459,7 @@ static void emsgsize_is_a_peer_error()
     for (const auto& [id, kind] : outcome) {
         CHECK(sent_to_narrow.count(id) == 1);
         const auto st = a.message_state(pn, id);
-        CHECK(kind == 1 ? (st == mdp::message_status::received_by_peer || st == mdp::message_status::delivered_by_peer)
+        CHECK(kind == 1 ? st == mdp::message_status::delivered
                         : st == mdp::message_status::datagram_exceeds_mtu);
         ended += kind == 2 ? 1 : 0;
     }
@@ -471,7 +468,7 @@ static void emsgsize_is_a_peer_error()
 
     auto s = a.stats_snapshot();
     CHECK_EQ(s.counters.messages_datagram_exceeds_mtu, ended);
-    CHECK_EQ(s.counters.messages_confirmed_received + s.counters.messages_datagram_exceeds_mtu, uint64_t{ 1 + 6 + 1 });
+    CHECK_EQ(s.counters.messages_confirmed + s.counters.messages_datagram_exceeds_mtu, uint64_t{ 1 + 6 + 1 });
     CHECK(s.counters.datagrams_refused_mtu >= 1);
     CHECK_EQ(s.counters.peers_refused_mtu, uint64_t{ 1 });
     // (the rest of a batch is refused one datagram at a time: wait until both counts stopped moving together)

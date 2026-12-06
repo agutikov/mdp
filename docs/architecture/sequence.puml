@@ -1,5 +1,5 @@
 @startuml
-' One message from application A to application B and its two confirmations.
+' One message from application A to application B and its confirmation.
 skinparam shadowing false
 skinparam defaultFontName Helvetica
 skinparam sequenceMessageAlign left
@@ -22,20 +22,16 @@ AS -> NET : sstate_prepare_data_msg copies into a slot, sstate_seal, sendmmsg\nd
 NET -> BR : recvmmsg into a slot, handle_datagram: parse, peer_for
 BR -> BW : handle_data_msg: classify(id) = fresh; deliver pushes the payload\ninto rx_queue (notify rx_cv); rwin.accept(id): confirmed_[id], due now
 
-== first confirmation: received ==
+== the confirmation ==
 BS -> BW : sender_prepare_service_messages: rwin.poll returns the entry received(id)\nand reschedules it with back-off (peer_heartbeat_delay)
 BS -> NET : sstate_prepare_confirmations: watermark, incarnation, entries; sendmmsg\nconfirmation(watermark, [received id])
 NET -> AR : recvmmsg, handle_confirm_msg: observe incarnation, answers our run
-AR -> AW : peer.on_entries: swin.settle(id): out of pending_, into awaiting_\n(deadline delivery_timeout); state received_by_peer
-AR -> AA : publish_events: push_event(received_by_peer, peer, id), notify event_cv\npoll_events returns it
+AR -> AW : peer.on_entries: swin.settle(id): out of pending_, nothing kept;\nstate delivered
+AR -> AA : publish_events: push_event(delivered, peer, id), notify event_cv\npoll_events returns it
 
-== second confirmation: delivered ==
-BA -> BW : receive(): rx_queue pop_front (a move), then peer.mtx:\nrwin.on_delivered(id): delivered_[id], due now
-BS -> BW : rwin.poll returns delivered(id), repeated with back-off\nup to delivered_repeats times
-BS -> NET : confirmation(watermark, [delivered id])
-NET -> AR : handle_confirm_msg
-AR -> AW : on_entries: awaiting_ erased; state delivered_by_peer
-AR -> AA : push_event(delivered_by_peer, peer, id)
+== the application takes the message ==
+BA -> BW : receive(): rx_queue pop_front (a move); nothing is sent to A
+AA -> AA : A's application may release the buffer at the event delivered
 
 == settling ==
 AS -> NET : the next confirmation or heartbeat of A to B carries A's watermark:\nsmallest pending id - 1 (or the last id sent when nothing is pending)
@@ -44,9 +40,9 @@ BR -> BW : ids up to w leave confirmed_ (their entries are no longer repeated)
 
 == a lost confirmation ==
 note over AS, BW
-The received entry is lost: id stays in pending_, its deadline passes, swin.poll returns it (attempt 1),
+The entry is lost: id stays in pending_, its deadline passes, swin.poll returns it (attempt 1),
 collect_tx puts it in backlog and then a slot; sendmmsg sends the data again (after packet_retransmission_timeout,
-each further wait doubles, up to a cap). B: classify(id) = duplicate, rwin.rearm(id): the received entry is
+each further wait doubles, up to a cap). B: classify(id) = duplicate, rwin.rearm(id): the entry is
 due now. After retransmission_retry_limit retransmissions A ends the message as timeout.
 end note
 @enduml

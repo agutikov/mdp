@@ -42,7 +42,7 @@ digraph threads {
     style="dashed"; color="#777777"; fontsize=11; labelloc=b;
     app_ctl  [label="start() / stop()\lconnect, disconnect, blacklist, reset_peer\lpeers, message_state, stats_snapshot\lstop(): request_stop sets stop_flag and shutdown(sock)\lwakes recvmmsg; joins both threads; waits on\lrx_drained_cv, then drop_unread\l", fillcolor="#f2f2f2"];
     app_send [label="send() / send_batch()   (queue_one)\lcopies the payload once, enqueues per peer\lnever waits: queue_full is a status\l", fillcolor="#f2f2f2"];
-    app_recv [label="receive(out, max, timeout)\lwaits on rx_cv up to timeout\lthen tells the sender: rwin.on_delivered\l", fillcolor="#f2f2f2"];
+    app_recv [label="receive(out, max, timeout)\lwaits on rx_cv up to timeout\lhands the messages over; sends nothing\l", fillcolor="#f2f2f2"];
     app_evt  [label="poll_events(out, max, timeout)\lwaits on event_cv up to timeout\l", fillcolor="#f2f2f2"];
   }
 
@@ -59,7 +59,7 @@ digraph threads {
   s_data -> evq [label="publish_events"];
 
   peers -> app_send [dir=back, label="get_peer_by_id;\nmtx: enqueue into out_queue"];
-  rxq -> app_recv [label="pop_front;\nthen mtx: on_delivered"];
+  rxq -> app_recv [label="pop_front"];
   evq -> app_evt [label="pop_front"];
   peers -> app_ctl [dir=both, label="connect, blacklist,\nstats_snapshot"];
   r_each -> cb [style=dotted, arrowhead=none];

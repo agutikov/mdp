@@ -57,12 +57,11 @@ constexpr uint8_t flag_service_type_mask = 0x0F;
 constexpr uint8_t service_confirmation = 0x01;
 constexpr uint8_t service_closing = 0x02;
 
-// Entry types of a confirmation: the message (all of it) was received; the
-// application took the message; some blocks of a multi-block message were
-// received (a window of its bitmap follows). The refused entry is in a closing notice only: the
-// message was refused because the sender of the notice is closing.
+// Entry types of a confirmation: the message (all of it) is held by the receiver, which is the one
+// confirmation of a message (the sender finishes the message when it reads it); some blocks of a multi-block
+// message were received (the bitmap of all its blocks follows). The refused entry is in a closing notice only: the
+// message was refused because the sender of the notice is closing. Any other type is malformed.
 constexpr uint8_t entry_received = 0x40;
-constexpr uint8_t entry_delivered = 0x08;
 constexpr uint8_t entry_blocks = 0x20;
 constexpr uint8_t entry_refused = 0x04;
 
@@ -277,7 +276,7 @@ struct parsed
         }
         return walk::complete;
     }
-    // Calls f for the entries that are one word (received, delivered), in order.
+    // Calls f for the entries that are one word (received), in order.
     template<class F>
     // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): handed to for_each_entry, which calls it repeatedly
     void for_each_word_entry(F&& f) const
@@ -301,7 +300,7 @@ struct parsed
 // 0. Its type is the confirmation or the closing notice; one of another type is `other` (not inspected further). A
 // confirmation payload is a multiple of 8 bytes, at least two words, at most one block; its watermark word has no flags and
 // is at most id_limit, its incarnation word is not 0 and has no bits above 56; every entry is of one of the entry types
-// received, delivered and blocks and has an id in 1..id_limit (entries after the first blocks entry are read when its bitmap
+// received and blocks and has an id in 1..id_limit (entries after the first blocks entry are read when its bitmap
 // size is known: see for_each_entry). A closing notice is a multiple of 8 bytes, at least 8, at most one block; its
 // incarnation word is not 0 and has no bits above 56; every word after it is an entry of the fourth type, refused, with an
 // id in 1..id_limit.

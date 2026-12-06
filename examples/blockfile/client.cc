@@ -231,8 +231,7 @@ private:
             ctx.poll_events(events, 4096);
             for (const auto& e : events) {
                 // a request that will not be answered
-                if (e.type != mdp::event_type::received_by_peer && e.type != mdp::event_type::delivered_by_peer &&
-                    e.type != mdp::event_type::delivery_timeout) {
+                if (e.type != mdp::event_type::delivered) {
                     out.unanswered += outstanding_.erase(e.id);
                 }
             }

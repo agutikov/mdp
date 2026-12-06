@@ -27,7 +27,6 @@ mdp::config node(size_t block, const std::string& extra = "")
     mdp::config cfg = mdp::config::from_string("packet_retransmission_timeout=20ms\n"
                                                "peer_heartbeat_delay=5ms\n"
                                                "retransmission_retry_limit=80\n"
-                                               "delivered_repeats=8\n"
                                                "log_level=error\n"
                                                "block_size=" +
                                                std::to_string(block) + "\n" + extra);

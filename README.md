@@ -27,7 +27,7 @@ In priority order:
 
 | Goal | Met today | Not yet |
 | --- | --- | --- |
-| 1 | Messages are independent: none waits for another, each is confirmed and retransmitted on its own; datagrams go in batches (`sendmmsg`/`recvmmsg`). A 4 KiB message is one datagram with 4 KiB blocks (MTU 9000), four with 1 KiB blocks (MTU 1500). | The cost per message limits the rate: each message is tracked in node-based maps under one lock per peer, and each delivered confirmation is sent `delivered_repeats` more times. One context has one sender and one receiver thread. A 4 KiB block plus an application header no longer fits one datagram. |
+| 1 | Messages are independent: none waits for another, each is confirmed and retransmitted on its own; datagrams go in batches (`sendmmsg`/`recvmmsg`). A 4 KiB message is one datagram with 4 KiB blocks (MTU 9000), four with 1 KiB blocks (MTU 1500). | The cost per message limits the rate: each message is tracked in node-based maps under one lock per peer. One context has one sender and one receiver thread. A 4 KiB block plus an application header no longer fits one datagram. |
 | 2 | Only missing messages and blocks are sent again; a complete message is delivered at once, whatever is still missing elsewhere. | The retransmission timeout is fixed (`packet_retransmission_timeout`, doubling up to `max_backoff_doublings` = 6 times, so 64 times as long), not derived from the round trip, and a receiver does not report a gap before it expires. New messages wait while the ids from the oldest unconfirmed message to the last one sent span `max_enqueued_packets`: a message lost again and again holds back the ones after it for its back-off. No flow or congestion control: a receiver that falls behind loses datagrams in its socket buffer, and each costs a timeout. |
 | 3 | Blocks of 1, 4 and 8 KiB; selective retransmission of blocks. | Every transmission copies its block into the datagram; no UDP segmentation or receive offload. |
 | 4 | Largest message 7.8 MiB with 1 KiB blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB: 4 MiB fits at MTU 1500, 256 MiB needs 8 KiB blocks. | All blocks of a message go out before any message queued after it, so a large message delays the small ones behind it. Reassembly memory is bounded for all peers together (`max_reassembly_bytes`, by default four times the largest message), not per peer; the sender's memory is bounded in messages, not bytes. |
@@ -84,8 +84,9 @@ In priority order:
 - An incomplete message that the receiver releases after `reassembly_timeout`
   ends as `timeout` at the sender (not delivered); the library warns at start
   when the timeout is short ([docs/protocol.md](docs/protocol.md)).
-- The delivered confirmation is repeated a fixed number of times, so the
-  `delivered_by_peer` event is best effort ([docs/api.md](docs/api.md)).
+- The event and state `delivered` mean the message is in the peer's application memory and the
+  sender may release its buffer; they do not say the peer's application called `receive()`
+  ([docs/api.md](docs/api.md)).
 - `peer_start_heartbeat_timeout` and `max_confirmation_delay` are accepted and
   stored but not used ([docs/config-keys.md](docs/config-keys.md)).
 - `stop()` is immediate; `stop(timeout)` runs the stop sequence: new peers and message ids are refused, what was confirmed is finished and reaches `receive()`, the rest is dropped and counted at the timeout (see "Stopping" in [docs/api.md](docs/api.md)).

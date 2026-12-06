@@ -201,7 +201,6 @@ struct run_result
     std::set<std::string> delivered_b;
     size_t delivered_b_count = 0;
     size_t b_confirmed = 0;
-    size_t b_delivered_confirmed = 0;
     uint64_t stale_dropped = 0;      // during B's run
     uint64_t duplicates_dropped = 0; // during B's run
     uint64_t peers_restarted = 0;
@@ -238,13 +237,12 @@ run_result sender_runs(bool with_a, int count_a, int count_b, const char* retran
     mdp::peer_id pr = b.connect(r_ep);
     auto sent = send_all(b, pr, "B", count_b);
     CHECK(wait_for_count([&] { return got.count_with("B:"); }, static_cast<size_t>(count_b)));
-    CHECK(wait_for_count([&] { return with_state(b, pr, sent, mdp::message_status::delivered_by_peer); }, sent.size()));
+    CHECK(wait_for_count([&] { return with_state(b, pr, sent, mdp::message_status::delivered); }, sent.size()));
     std::this_thread::sleep_for(100ms); // anything wrong would show now: duplicates, stale drops
     out.delivered_b = got.distinct_with("B:");
     out.delivered_b_count = got.count_with("B:");
     auto bs = b.stats_snapshot().counters;
-    out.b_confirmed = bs.messages_confirmed_received;
-    out.b_delivered_confirmed = bs.messages_confirmed_delivered;
+    out.b_confirmed = bs.messages_confirmed;
     auto rs = r.stats_snapshot().counters;
     out.stale_dropped = rs.stale_dropped - before.stale_dropped;
     out.duplicates_dropped = rs.duplicates_dropped - before.duplicates_dropped;
@@ -264,7 +262,6 @@ void second_run_of_a_sender()
     CHECK_EQ(after_a.delivered_b_count, 10u);
     CHECK_EQ(after_a.delivered_b.size(), 10u);
     CHECK_EQ(after_a.b_confirmed, 10u);
-    CHECK_EQ(after_a.b_delivered_confirmed, 10u);
     CHECK_EQ(after_a.stale_dropped, 0u);
     CHECK_EQ(after_a.duplicates_dropped, 0u);
     CHECK_EQ(after_a.peers_restarted, 1u);
@@ -308,7 +305,7 @@ void receiver_restart()
         collector got1(r1);
         pr = a.connect(r1.local_endpoint());
         sent = send_all(a, pr, "A1", 100);
-        CHECK(wait_for([&] { return with_state(a, pr, sent, mdp::message_status::delivered_by_peer) == sent.size(); }));
+        CHECK(wait_for([&] { return with_state(a, pr, sent, mdp::message_status::delivered) == sent.size(); }));
         for (auto& s : got1.distinct_with("A1:")) {
             delivered_somewhere.insert(s);
         }
@@ -324,7 +321,7 @@ void receiver_restart()
     // sent when A knows the new run
     CHECK(wait_for([&] { return w.restarts == 1; }));
     auto third = send_all(a, pr, "A3", 100);
-    CHECK(wait_for([&] { return with_state(a, pr, third, mdp::message_status::delivered_by_peer) == third.size(); }));
+    CHECK(wait_for([&] { return with_state(a, pr, third, mdp::message_status::delivered) == third.size(); }));
     CHECK_EQ(got2.count_with("A3:"), 100u);
     CHECK_EQ(got2.distinct_with("A3:").size(), 100u);
     // no message is delivered twice, and A claims nothing r2 did not deliver
@@ -335,9 +332,9 @@ void receiver_restart()
     for (auto& [id, s] : second) {
         auto st = a.message_state(pr, id);
         // (r1 announced that it was closing: a message queued before A saw the new run is refused, never sent)
-        CHECK(st == mdp::message_status::peer_restarted || st == mdp::message_status::received_by_peer ||
-              st == mdp::message_status::delivered_by_peer || st == mdp::message_status::refused_by_peer);
-        if (st == mdp::message_status::received_by_peer || st == mdp::message_status::delivered_by_peer) {
+        CHECK(st == mdp::message_status::peer_restarted || st == mdp::message_status::delivered ||
+              st == mdp::message_status::refused_by_peer);
+        if (st == mdp::message_status::delivered) {
             CHECK(distinct2.count(s) == 1);
         }
     }
@@ -402,13 +399,13 @@ void restart_with_pending_both_ways()
     // the old run's messages that R still held are not delivered to the new run, nor to R's application
     mute_r = false;
     auto fresh = send_all(a2, a2_to_r, "A2", 30);
-    CHECK(wait_for([&] { return with_state(a2, a2_to_r, fresh, mdp::message_status::delivered_by_peer) == 30; }));
+    CHECK(wait_for([&] { return with_state(a2, a2_to_r, fresh, mdp::message_status::delivered) == 30; }));
     CHECK_EQ(got_r.count_with("A2:"), 30u);
     CHECK_EQ(got_r.distinct_with("A2:").size(), 30u);
     // ids continue at R toward the same address: its next message is id 21 and arrives
     auto next = send_all(r, r_to_a, "R2", 5);
     CHECK_EQ(next.begin()->first, 21u);
-    CHECK(wait_for([&] { return with_state(r, r_to_a, next, mdp::message_status::delivered_by_peer) == 5; }));
+    CHECK(wait_for([&] { return with_state(r, r_to_a, next, mdp::message_status::delivered) == 5; }));
     CHECK_EQ(got_a2.distinct_with("R2:").size(), 5u);
     CHECK_EQ(got_a2.count_with("R:"), 0u); // none of the 20 that ended
 }
@@ -467,7 +464,7 @@ void hello_trouble(int drops, std::chrono::microseconds delay)
     b.start();
     mdp::peer_id pr = b.connect(r.local_endpoint());
     auto sent = send_all(b, pr, "B", 10);
-    CHECK(wait_for([&] { return with_state(b, pr, sent, mdp::message_status::delivered_by_peer) == 10; }));
+    CHECK(wait_for([&] { return with_state(b, pr, sent, mdp::message_status::delivered) == 10; }));
     std::this_thread::sleep_for(100ms);
     // nothing was put on the wire before the peer had answered, so nothing was dropped as stale or doubled
     CHECK_EQ(hf.data_before_heard.load(), 0);
@@ -508,7 +505,7 @@ void explicit_reset()
     mdp::peer_id ba = b.connect(a.local_endpoint());
     CHECK(!a.reset_peer(mdp::resolve("127.0.0.1", "9"))); // no such peer
     auto first = send_all(a, ab, "A1", 20);
-    CHECK(wait_for([&] { return with_state(a, ab, first, mdp::message_status::delivered_by_peer) == 20; }));
+    CHECK(wait_for([&] { return with_state(a, ab, first, mdp::message_status::delivered) == 20; }));
     // 5 messages are pending when A resets the pair
     mute_b = true;
     auto pending = send_all(a, ab, "A2", 5);
@@ -523,13 +520,13 @@ void explicit_reset()
     mute_b = false;
     auto after = send_all(a, ab, "A3", 20);
     CHECK_EQ(after.begin()->first, 26u); // ids continue
-    CHECK(wait_for([&] { return with_state(a, ab, after, mdp::message_status::delivered_by_peer) == 20; }));
+    CHECK(wait_for([&] { return with_state(a, ab, after, mdp::message_status::delivered) == 20; }));
     CHECK_EQ(got_b.count_with("A3:"), 20u);
     CHECK_EQ(got_b.distinct_with("A3:").size(), 20u);
     CHECK_EQ(got_b.count_with("A2:"), 0u); // nobody takes the ended messages
     // and the other direction works after it
     auto back = send_all(b, ba, "B1", 10);
-    CHECK(wait_for([&] { return with_state(b, ba, back, mdp::message_status::delivered_by_peer) == 10; }));
+    CHECK(wait_for([&] { return with_state(b, ba, back, mdp::message_status::delivered) == 10; }));
     CHECK_EQ(got_a.distinct_with("B1:").size(), 10u);
     CHECK_EQ(b.stats_snapshot().counters.peers_restarted, 1u);
     CHECK_EQ(a.stats_snapshot().counters.peers_restarted, 0u);
@@ -638,7 +635,7 @@ void receiving_rules()
     CHECK_EQ(counters().peers_restarted, 0u);
     // the same incarnation, repeated, changes nothing but is believed
     p.send(confirmation(0, { received(1) }, yi, inc));
-    CHECK(wait_for([&] { return y.message_state(py, 1) == mdp::message_status::received_by_peer; }, 2s));
+    CHECK(wait_for([&] { return y.message_state(py, 1) == mdp::message_status::delivered; }, 2s));
     p.send(confirmation(0, { received(1) }, yi, inc));
     std::this_thread::sleep_for(50ms);
     CHECK_EQ(counters().peers_restarted, 0u);
@@ -690,12 +687,13 @@ void receiving_rules()
 
 } // namespace
 
-// A delivered confirmation is sent once and then repeated `delivered_repeats` times, whatever the retry limit of data.
-static void delivered_confirmation_is_repeated_by_its_own_key()
+// receive() sends nothing: the entries a peer sees for a message are those of its one confirmation, whether or not the
+// application has taken the message. The waits of the confirmation are 40, 80, 160 and 320 ms from the first entry.
+static size_t entries_seen_for_one_message(bool application_takes)
 {
     namespace w = mdp::wire;
     const uint64_t inc = raw::peer_incarnation;
-    mdp::config cfg = config_on(free_port(), "delivered_repeats=2\nretransmission_retry_limit=7\n");
+    mdp::config cfg = config_on(free_port(), "retransmission_retry_limit=7\n");
     mdp::context y(cfg);
     y.start();
     const uint64_t yi = y.incarnation();
@@ -705,23 +703,38 @@ static void delivered_confirmation_is_repeated_by_its_own_key()
     p.send(raw::confirmation(0, {}, yi, inc));
     mdp::buffer pay = raw::filled(20, 3);
     p.send(raw::datagram(0, 1, pay.cspan()));
-    std::vector<mdp::received_message> in;
-    CHECK_EQ(y.receive(in, 10, 10s), 1u);
-    uint64_t sends = 0;
+    size_t sends = 0;
+    bool other = false;
     const auto count = [&](const w::parsed& x) {
         if (x.cls == w::pkt_class::confirmation) {
-            x.for_each_word_entry([&](const w::entry_view& e) { sends += e.type == w::entry_delivered && e.id == 1 ? 1 : 0; });
+            x.for_each_word_entry([&](const w::entry_view& e) {
+                sends += e.type == w::entry_received && e.id == 1 ? 1 : 0;
+                other = other || e.type != w::entry_received || e.id != 1;
+            });
         }
-        return sends > 3;
+        return false;
     };
-    CHECK(p.wait([&](const w::parsed& x) { return count(x) || sends == 3; }, 10s));
-    CHECK(!p.wait(count, 700ms)); // the waits are 20, 40, 80, 160ms: a fourth send would be in this window
-    CHECK_EQ(sends, 3u);
+    std::vector<mdp::received_message> in;
+    if (application_takes) {
+        CHECK_EQ(y.receive(in, 10, 10s), 1u);
+    }
+    p.wait(count, 450ms);
+    CHECK(!other);
+    return sends;
+}
+
+static void receive_sends_nothing()
+{
+    const size_t without = entries_seen_for_one_message(false);
+    const size_t with = entries_seen_for_one_message(true);
+    CHECK(without >= 2u);
+    CHECK(with >= 2u);
+    CHECK(with <= without + 1);
 }
 
 int main()
 {
-    delivered_confirmation_is_repeated_by_its_own_key();
+    receive_sends_nothing();
     receiving_rules();
     second_run_of_a_sender();
     second_run_at_full_rate();

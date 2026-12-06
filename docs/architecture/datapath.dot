@@ -17,7 +17,7 @@ digraph datapath {
     in_block [label="handle_block_msg (a block of a larger message)\lrwin.add_block into the reassembly buffer\l(rasm_ entry: data + bitmap; budget reserved first)\l"];
     in_conf [label="handle_confirm_msg / handle_closing_msg\lobserve incarnation; entries into swin\l(on_entries, on_block_entry, on_closing_notice)\l"];
     in_rxq [label="rx_queue (rx_entry: peer, id, payload buffer, generation)\lunder rx_mutex; bound config::max_rx_queue; full: dropped\lunconfirmed, the sender retransmits\l", fillcolor="#fff4d6"];
-    in_ev [label="events: publish_events -> push_event\l(received_by_peer, delivered_by_peer, timeout, ...)\l", fillcolor="#fff4d6"];
+    in_ev [label="events: publish_events -> push_event\l(delivered, timeout, ...)\l", fillcolor="#fff4d6"];
     in_app [label="receive() hands the payload buffer over: a move, no copy\lpoll_events() returns the events", fillcolor="#f2f2f2"];
     in_k -> in_slots [label="recvmmsg: COPY 1 (kernel to slot)", color="#aa0000", fontcolor="#aa0000", penwidth=2];
     in_slots -> in_filter [style=dashed];
@@ -37,7 +37,7 @@ digraph datapath {
     o_q [label="mdp_peer::out_queue (queued_message: id, payload, queued_at)\lunder mtx; payload is a shared_ptr<const buffer>:\lone buffer for all peers of one call\l", fillcolor="#fff4d6"];
     o_win [label="sender_window pending_ (kept until the received entry arrives)\ldeadlines: by_deadline_, block_deadlines_; the same shared_ptr\l(a retransmission copies from it again)\l", fillcolor="#fff4d6"];
     o_collect [label="collect_tx (mdp-send, per peer, under mtx)\lbacklog (due retransmissions), swin.take, swin.poll\lresult: tx_item list (shared_ptr, no copy)\l"];
-    o_conf [label="rwin.poll: entries due (received, delivered, blocks)\lsstate_prepare_confirmations / heartbeat / closing\l"];
+    o_conf [label="rwin.poll: entries due (received, blocks)\lsstate_prepare_confirmations / heartbeat / closing\l"];
     o_slots [label="sstate.payload_store + header_store: datagram_slots slots\lsstate.messages, iovecs (header + payload), tags (class, peer)\lowner: mdp-send; reused every round\l", fillcolor="#fff4d6"];
     o_seal [label="sstate_seal: checksum into the header (crc32c)\l"];
     o_batch [label="sender_build_batch: counts decided datagrams;\lwith a filter: slot_datagram copies into sstate.scratch,\lheld: multimap by release time (buffer copy), released\lbatch / batch_tags: the mmsghdr list handed to sendmmsg\l", fillcolor="#f6f6f6"];

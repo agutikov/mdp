@@ -39,7 +39,7 @@
  *   pins the peer: a pinned peer is never evicted. A peer that is not pinned
  *   and not blacklisted is evicted (config::on_peer_evicted is called) when it
  *   has been silent for config::peer_heartbeat_timeout and nothing is held for
- *   it or from it: no queued, unconfirmed or undelivered message, no
+ *   it or from it: no queued or unconfirmed message, no
  *   confirmation still owed or waiting to be passed by a watermark. A datagram
  *   from an evicted peer creates it again with a new id. A peer id is valid
  *   until the peer is evicted. blacklist() makes the context ignore an address:
@@ -71,8 +71,7 @@
  *   same address announces a greater incarnation: it is recognised as a new
  *   run at once, without waiting for eviction. What was received from the old
  *   run is forgotten; messages to it that were not confirmed end with the
- *   event and state peer_restarted (outcome unknown), those waiting for a
- *   delivered confirmation with delivery_timeout; config::on_peer_restarted is
+ *   event and state peer_restarted (outcome unknown); config::on_peer_restarted is
  *   called; the peer keeps its id and pin and message ids to it continue.
  *   Entries and the watermark of a confirmation count only when it answers
  *   this instance's current run. reset_peer() starts a new run toward one peer
@@ -99,10 +98,11 @@
  *   with a timeout event and the state timed_out: the outcome is then unknown,
  *   the peer may have received it. The peer's application gets each message at
  *   most once, and exactly once unless the sender reports a timeout. Messages
- *   arrive in the order they were received, not in id order. received_by_peer
- *   means the peer's library has the message; delivered_by_peer that the
- *   peer's application took it with receive() (best effort: the confirmation
- *   is repeated a limited number of times).
+ *   arrive in the order they were received, not in id order. One confirmation
+ *   ends a message: the event and state delivered mean the message is in the
+ *   peer's application memory, so the sender may release its buffer; they do not
+ *   say that the peer's application has called receive() or processed it, and
+ *   receive() sends nothing.
  *
  * Stopping
  *   stop() ends the threads at once: messages not yet confirmed stay
@@ -126,8 +126,7 @@
  *      the whole sequence, from another thread than the one in stop(). stop()
  *      waits until the delivery queue is empty, up to the application budget;
  *      what is left is dropped, counted in messages_dropped_at_stop and logged
- *      with the number. No delivered_by_peer confirmation is sent after the
- *      socket is closed.
+ *      with the number.
  *   It returns true when nothing was left: no own message pending, nothing owed,
  *   nothing incomplete, every peer saw the last confirmations, nothing dropped.
  *   A budget of 0 for both is the immediate stop(); a network budget of 0 closes

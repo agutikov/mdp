@@ -32,12 +32,11 @@
  * Latency histograms (config::latency_histograms, off by default). The library
  * stamps `steady_clock` readings it already takes: the send() call, the moment
  * the sender thread takes a message from its queue for the first datagram, the
- * moment the receiver thread handles the peer's confirmation of receipt (event
- * received_by_peer), the moment a received message enters the receive queue and
+ * moment the receiver thread handles the peer's confirmation (event
+ * delivered), the moment a received message enters the receive queue and
  * the moment receive() returns it. The differences are kept in fixed-memory
  * log-linear histograms (mdp/histogram.h, each percentile within 12.5 % above the
- * true value) per peer and for the instance, summarised in `latency`; the
- * second, delivered confirmation is not timed. Messages that were not confirmed
+ * true value) per peer and for the instance, summarised in `latency`. Messages that were not confirmed
  * (timed out, ended by a restart, refused by a closing peer) are in none of the sender-side histograms.
  * With the histograms off every summary is zero and `latency_histograms` is false:
  * a zero then means "not measured".
@@ -91,7 +90,7 @@
 // one definition that the structures below, the writers and the schema generator read
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 12
+#define MDP_STATS_SCHEMA_VERSION 13
 
 // clang-format off
 
@@ -140,10 +139,8 @@
     X(blocks_dropped_limit, "Blocks of a new message dropped unconfirmed because max_incomplete_messages or max_reassembly_bytes was reached") \
     X(reassemblies_expired, "Incomplete messages released after reassembly_timeout without a new block") \
     X(messages_delivered, "Messages handed to the application by receive()") \
-    X(messages_confirmed_received, "Confirmation entries received for messages we sent") \
-    X(messages_confirmed_delivered, "Delivered-to-application confirmations received for messages we sent") \
+    X(messages_confirmed, "Messages we sent that the peer confirmed (event delivered)") \
     X(messages_timed_out, "Messages abandoned after the retransmission limit") \
-    X(messages_delivery_timed_out, "Received-confirmed messages whose delivered-confirmation did not arrive in time") \
     X(messages_peer_restarted, "Messages ended because the peer started a new run before confirming them (outcome unknown)") \
     X(messages_refused_by_peer, "Messages ended because the peer was closing and refused them (known not delivered: the peer did not store them)") \
     X(messages_refused_closing, "Data datagrams of new messages refused while this instance is closing: not stored, not confirmed (a retransmission counts again)") \
@@ -191,8 +188,8 @@
 
 // Gauges kept for every peer, summed for the instance.
 #define MDP_GAUGES(X) \
-    X(pending_transmissions, "Sent messages waiting for a received-confirmation") \
-    X(pending_confirmations, "Confirmation entries we owe the peer: not yet passed by its watermark, or delivered entries still repeated") \
+    X(pending_transmissions, "Sent messages waiting for a confirmation") \
+    X(pending_confirmations, "Confirmation entries we owe the peer: not yet passed by its watermark") \
     X(incomplete_messages, "Messages being reassembled (received in part, not complete)") \
     X(reassembly_bytes, "Memory held by the messages being reassembled: message sizes and bitmaps") \
     X(delivery_queue_length, "Received messages waiting for receive()")
@@ -207,7 +204,7 @@
 // The latency kinds: X(name, description). Times are differences of steady_clock readings.
 #define MDP_LATENCY_KINDS(X) \
     X(queue_wait, "Messages the peer confirmed: send() call to the start of the sender-thread round that took the message from the queue for its first datagram (the call itself if it came later)") \
-    X(confirm, "Messages the peer confirmed: send() call to the handling of the peer's confirmation of receipt (retransmissions included; the application sees the event later, at poll_events())") \
+    X(confirm, "Messages the peer confirmed: send() call to the handling of the peer's confirmation (retransmissions included; the application sees the event later, at poll_events())") \
     X(network, "Messages the peer confirmed: first transmission to the handling of the confirmation (confirm = queue_wait + network for every message)") \
     X(receive_wait, "Messages returned by receive(): entry into the receive queue to the return of receive()")
 
@@ -359,7 +356,7 @@ struct stats
 // NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class record_kind
 {
-    confirmed,            // sent, and the peer confirmed receipt
+    confirmed,            // sent, and the peer confirmed it (event delivered)
     timed_out,            // sent (or kept waiting), given up after the retry limit
     peer_restarted,       // sent, ended because the peer started a new run
     refused_by_peer,      // the peer was closing and refused it: known not delivered

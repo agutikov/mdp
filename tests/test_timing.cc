@@ -47,7 +47,7 @@ static void send_all(mdp::context& a, mdp::context& b, int n, size_t size)
         events.clear();
         a.poll_events(events, 256, 0ms);
         for (const auto& e : events) {
-            confirmed += e.type == mdp::event_type::received_by_peer;
+            confirmed += e.type == mdp::event_type::delivered;
         }
         if (sent == n) {
             std::this_thread::sleep_for(1ms);
@@ -100,7 +100,7 @@ static void identities()
 
     // The sender: one sample per message the peer confirmed (the second, delivered confirmation is not timed).
     CHECK(sa.latency_histograms);
-    CHECK_EQ(sa.counters.messages_confirmed_received, static_cast<uint64_t>(N));
+    CHECK_EQ(sa.counters.messages_confirmed, static_cast<uint64_t>(N));
     CHECK_EQ(sa.latency.confirm.count, static_cast<uint64_t>(N));
     CHECK_EQ(sa.latency.queue_wait.count, static_cast<uint64_t>(N));
     CHECK_EQ(sa.latency.network.count, static_cast<uint64_t>(N));
@@ -179,7 +179,7 @@ static void off()
         CHECK_EQ(c->message_trace(rec), 0u);
         CHECK(rec.empty());
     }
-    CHECK_EQ(a.stats_snapshot().counters.messages_confirmed_received, 100u);
+    CHECK_EQ(a.stats_snapshot().counters.messages_confirmed, 100u);
 }
 
 // A message to a peer that never answers ends as a timeout: it is traced (never sent: no first
@@ -352,7 +352,7 @@ static void polled_under_load()
     for (mdp::context* c : { &a, &b }) {
         const mdp::stats s = c->stats_snapshot();
         CHECK_EQ(s.latency.receive_wait.count, static_cast<uint64_t>(N));
-        CHECK_EQ(s.latency.confirm.count, s.counters.messages_confirmed_received);
+        CHECK_EQ(s.latency.confirm.count, s.counters.messages_confirmed);
         CHECK_EQ(s.latency.confirm.sum_ns, s.latency.queue_wait.sum_ns + s.latency.network.sum_ns);
     }
     CHECK(polls > 10);

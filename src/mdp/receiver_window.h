@@ -5,9 +5,8 @@
 // argument, the entries to send are returned.
 //
 //   pccmid        highest watermark the peer announced: ids up to it are settled
-//   confirmed     ids accepted and confirmed (received entry) that pccmid has
+//   confirmed     ids accepted and confirmed (the one entry of a message) that pccmid has
 //                 not passed yet; they also are the duplicate-detection set
-//   delivered     delivered entries still being repeated (bounded retries)
 //   refused       ids of new messages refused while the instance is closing, named in the
 //                 closing notice (repeated with back-off) until the peer's watermark passes them
 //   reassembly    messages larger than one block that are not complete: the
@@ -32,7 +31,6 @@
 #include <optional>
 #include <set>
 #include <span>
-#include <tuple>
 #include <vector>
 
 namespace mdp {
@@ -87,7 +85,6 @@ public:
     {
         // A window built without a configuration takes the defaults of the keys.
         std::chrono::milliseconds delay = config{}.peer_heartbeat_delay; // base of the entry back-off; period of block reports
-        uint32_t delivered_repeats = config{}.delivered_repeats;         // repeats of a delivered entry
         uint32_t max_backoff_doublings = config{}.max_backoff_doublings; // of that back-off
         // Reassembly.
         size_t block_size = config{}.block_size; // payload of a full datagram
@@ -118,7 +115,7 @@ public:
     enum class block_verdict : uint8_t
     {
         accepted,          // stored (or a first block that started the message)
-        completed,         // the last block: delivered, confirmed (a plain received entry is due)
+        completed,         // the last block: queued for the application, confirmed (the plain entry is due)
         duplicate_block,   // the block was present: dropped, the report is repeated
         duplicate_message, // the message is complete already: dropped, its entry is re-armed
         stale,             // id <= pccmid
@@ -177,12 +174,9 @@ public:
     void on_watermark(uint64_t w);
 
     // The peer started a new run: everything known about the old one is dropped
-    // (watermark, confirmed and delivered entries, partial reassemblies, whose
+    // (watermark, confirmed entries, partial reassemblies, whose
     // memory returns to the budget).
     void reset();
-
-    // The application took message `id`: its delivered entry is due now.
-    void on_delivered(msg_id id, time_point now);
 
     // Releases the incomplete messages that got no new block for the reassembly
     // timeout; returns how many.
@@ -196,13 +190,12 @@ public:
 
     [[nodiscard]] uint64_t pccmid() const { return pccmid_; }
     [[nodiscard]] size_t confirmed() const { return confirmed_.size(); }
-    [[nodiscard]] size_t delivered() const { return delivered_.size(); }
     [[nodiscard]] size_t refused() const { return refused_.size(); }
     [[nodiscard]] size_t incomplete() const { return rasm_.size(); }
     [[nodiscard]] size_t reassembly_bytes() const { return rasm_bytes_; }
     // Entries not yet sent for the first time.
     [[nodiscard]] size_t unsent() const { return unsent_; }
-    [[nodiscard]] bool empty() const { return confirmed_.empty() && delivered_.empty() && rasm_.empty() && refused_.empty(); }
+    [[nodiscard]] bool empty() const { return confirmed_.empty() && rasm_.empty() && refused_.empty(); }
 
 private:
     struct rec
@@ -210,8 +203,8 @@ private:
         uint32_t sends = 0;
         time_point due;
     };
-    // (due, type, id)
-    using key = std::tuple<time_point, uint8_t, msg_id>;
+    // (due, id)
+    using key = std::pair<time_point, msg_id>;
 
     struct reassembly
     {
@@ -232,7 +225,6 @@ private:
     std::shared_ptr<reassembly_budget> budget_;
     uint64_t pccmid_ = 0;
     std::map<msg_id, rec> confirmed_;
-    std::map<msg_id, rec> delivered_;
     std::map<msg_id, rec> refused_;
     std::set<std::pair<time_point, msg_id>> refused_by_due_;
     std::set<key> by_due_;
@@ -242,7 +234,7 @@ private:
     std::set<std::pair<time_point, msg_id>> report_due_;
     size_t rasm_bytes_ = 0;
 
-    void set_due(std::map<msg_id, rec>& m, uint8_t type, msg_id id, time_point due);
+    void set_due(msg_id id, time_point due);
     void mark_dirty(msg_id id, reassembly& r, time_point now);
     void touch(msg_id id, reassembly& r, time_point now);
     void drop(std::map<msg_id, reassembly>::iterator it);

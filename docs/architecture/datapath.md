@@ -15,7 +15,7 @@
   unconfirmed and counted; the sender retransmits.
 - Send, right. `send()` copies the payload once into a shared buffer (copy 1), however many peers the call names.
   The buffer travels as a `shared_ptr` through the peer's `out_queue`, the sender window (kept until the
-  received-confirmation, which is what a retransmission copies from) and the transmit list. `mdp-send` copies the
+  confirmation, which is what a retransmission copies from) and the transmit list. `mdp-send` copies the
   message or block into a slot of `sstate.payload_store` (copy 2); the header is encoded into `sstate.header_store`;
   `sendmmsg` gathers header and payload from the slot with two `iovec` entries into the kernel (copy 3).
   Confirmations are encoded straight into the slot.

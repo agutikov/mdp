@@ -145,22 +145,22 @@ static void vectors()
     CHECK_EQ(p.incarnation(), raw::peer_incarnation);
     CHECK(same(raw::confirmation(7, {}, 0x123456789abcull).cspan(), hb7a));
 
-    // Confirmation: watermark 5, received 10, delivered 11.
+    // Confirmation: watermark 5, received 10 and 11.
     mdp::buffer conf =
-        hex("81000000000000000000002000000000ae983f0e00000000000000050062f3f95a001092400000000000000a080000000000000b");
+        hex("81000000000000000000002000000000f6a3f0e600000000000000050062f3f95a001092400000000000000a400000000000000b");
     p = parse(conf.cspan(), false, true, B);
     CHECK(p.cls == pkt_class::confirmation);
     CHECK_EQ(p.watermark(), 5u);
     CHECK_EQ(count_entries(p), 2u);
     CHECK_EQ(entry_type(nth_entry(p, 0)), entry_received);
     CHECK_EQ(entry_id(nth_entry(p, 0)), 10u);
-    CHECK_EQ(entry_type(nth_entry(p, 1)), entry_delivered);
+    CHECK_EQ(entry_type(nth_entry(p, 1)), entry_received);
     CHECK_EQ(entry_id(nth_entry(p, 1)), 11u);
-    CHECK(same(raw::confirmation(5, { raw::received(10), raw::delivered(11) }).cspan(), conf));
+    CHECK(same(raw::confirmation(5, { raw::received(10), raw::received(11) }).cspan(), conf));
 
     // encode_confirmation
     mdp::buffer out(32);
-    std::array<uint64_t, 2> e = { raw::received(10), raw::delivered(11) };
+    std::array<uint64_t, 2> e = { raw::received(10), raw::received(11) };
     encode_confirmation(out.span(), 5, raw::peer_incarnation, e);
     CHECK(same(conf.cspan().subspan(20), out));
 
@@ -243,8 +243,10 @@ static void validation()
     CHECK(why(raw::confirmation(0, { raw::received(10) | (uint64_t{ 8 } << 56) })) == malformed_reason::flags); // both types
     CHECK(why(raw::confirmation(0, { make_entry(0x04, 10) })) == malformed_reason::flags);
     CHECK(why(raw::confirmation(0, { raw::received(0) })) == malformed_reason::id);
-    CHECK(why(raw::confirmation(0, { raw::received(10), raw::delivered(id_limit + 1) })) == malformed_reason::id);
-    CHECK(why(raw::confirmation(0, { raw::received(10), raw::delivered(11) })) == malformed_reason::none);
+    CHECK(why(raw::confirmation(0, { raw::received(10), raw::received(id_limit + 1) })) == malformed_reason::id);
+    CHECK(why(raw::confirmation(0, { raw::received(10), raw::received(11) })) == malformed_reason::none);
+    // the entry type 0x08 of the removed second confirmation is not assigned
+    CHECK(why(raw::confirmation(0, { raw::received(10), raw::unassigned_entry(11) })) == malformed_reason::flags);
 
     // a header-only datagram of 20 bytes claiming 0 bytes: data, empty
     CHECK(why(raw::datagram(0, 1, {})) == malformed_reason::empty_message);

@@ -121,14 +121,12 @@ outcome run(uint64_t seed, const scenario& sc)
     sender_window::params sparams;
     sparams.retransmission_timeout = ms(sc.rto);
     sparams.max_retries = sc.max_retries;
-    sparams.delivery_timeout = ms(3000);
     if (sc.block_payload) {
         sparams.block_size = sc.block_payload;
     }
     sender_window S(sparams);
     receiver_window::params rparams;
     rparams.delay = ms(sc.delay);
-    rparams.delivered_repeats = 8;
     rparams.max_message_size = 1u << 20;
     rparams.block_size = sc.block_payload ? sc.block_payload : 1024;
     rparams.reassembly_timeout = ms(100000000); // expiry is tested apart: a released message cannot complete
@@ -138,7 +136,7 @@ outcome run(uint64_t seed, const scenario& sc)
 
     std::multimap<int64_t, packet> net;
     std::deque<std::pair<msg_id, std::shared_ptr<const buffer>>> rxq;
-    std::set<msg_id> unconfirmed; // sent; neither received-confirmed nor abandoned (sender's view)
+    std::set<msg_id> unconfirmed; // sent; neither confirmed nor abandoned (sender's view)
     std::set<msg_id> app_taken;
     std::set<msg_id> delivered_events;
     msg_id next_id = 0;
@@ -166,14 +164,9 @@ outcome run(uint64_t seed, const scenario& sc)
     auto sender_events = [&](const sender_window::actions& a) {
         for (const auto& e : a.events) {
             switch (e.kind) {
-                case sender_window::event_kind::received:
-                    if (!unconfirmed.erase(e.id)) {
-                        fail("received event for an id that was not unconfirmed: " + std::to_string(e.id));
-                    }
-                    break;
                 case sender_window::event_kind::delivered:
-                    if (!app_taken.count(e.id)) {
-                        fail("delivered event before the application took " + std::to_string(e.id));
+                    if (!unconfirmed.erase(e.id)) {
+                        fail("delivered event for an id that was not unconfirmed: " + std::to_string(e.id));
                     }
                     if (!delivered_events.insert(e.id).second) {
                         fail("delivered event twice");
@@ -183,8 +176,6 @@ outcome run(uint64_t seed, const scenario& sc)
                     unconfirmed.erase(e.id);
                     out.timed_out.insert(e.id);
                     orc.timed_out(0, e.id);
-                    break;
-                case sender_window::event_kind::delivery_timeout:
                     break;
                 case sender_window::event_kind::peer_restarted:
                     fail("peer_restarted in a run without restarts");
@@ -285,7 +276,6 @@ outcome run(uint64_t seed, const scenario& sc)
             if (!app_taken.insert(id).second) {
                 fail("application took " + std::to_string(id) + " twice");
             }
-            R.on_delivered(id, T(now));
             if (sc.stall && uniform(0, 999) < 2) {
                 stall_until = now + uniform(10, 100);
             }
@@ -369,9 +359,8 @@ outcome run(uint64_t seed, const scenario& sc)
     }
     out.ticks = now;
     if (out.problems.empty() && !(sending_done && S.empty() && R.empty() && rxq.empty())) {
-        out.problems.push_back("did not quiesce: pending " + std::to_string(S.pending()) + " awaiting " +
-                               std::to_string(S.awaiting_delivery()) + " confirmed " + std::to_string(R.confirmed()) +
-                               " delivered-entries " + std::to_string(R.delivered()) + " queue " + std::to_string(rxq.size()));
+        out.problems.push_back("did not quiesce: pending " + std::to_string(S.pending()) + " confirmed " +
+                               std::to_string(R.confirmed()) + " queue " + std::to_string(rxq.size()));
     }
     if (S.anomalies() != 0) {
         out.problems.push_back("sender window anomalies");

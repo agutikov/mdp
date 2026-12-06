@@ -19,7 +19,6 @@ static lossy::test_case make_case(size_t size, double loss, size_t block, int me
     c.fixed_size = size;
     c.max_size = size;
     c.seed = seed;
-    c.delivered_repeats = 8;
     // the message size limit is the size under test (at least 1 MiB); the reassembly limit leaves room for two
     const size_t limit = std::max<size_t>(size, 1 << 20);
     c.config = "block_size=" + std::to_string(block) + "\nmax_message_size=" + std::to_string(limit) +

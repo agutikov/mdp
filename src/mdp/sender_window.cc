@@ -127,15 +127,10 @@ sender_window::actions sender_window::abandon_all(time_point now, event_kind pen
             end_tracking(e, false, now);
         }
     }
-    for (const auto& [id, deadline] : awaiting_) {
-        a.events.push_back({ .kind = event_kind::delivery_timeout, .id = id });
-    }
     pending_.clear();
     by_deadline_.clear();
     block_deadlines_.clear();
     emit_queue_.clear();
-    awaiting_.clear();
-    awaiting_by_deadline_.clear();
     return a;
 }
 
@@ -244,14 +239,11 @@ void sender_window::settle(msg_id id, time_point now, actions& a)
 {
     const auto it = pending_.find(id);
     erase_deadlines(id, it->second);
-    a.events.push_back(ended(event_kind::received, id, it->second));
+    a.events.push_back(ended(event_kind::delivered, id, it->second));
     if (obs_ != nullptr) {
         end_tracking(it->second, true, now);
     }
     pending_.erase(it);
-    time_point d = now + params_.delivery_timeout;
-    awaiting_.emplace(id, d);
-    awaiting_by_deadline_.insert({ d, id });
 }
 
 sender_window::actions sender_window::on_entries(std::span<const uint64_t> entries, time_point now)
@@ -259,25 +251,8 @@ sender_window::actions sender_window::on_entries(std::span<const uint64_t> entri
     actions a;
     for (const uint64_t word : entries) {
         const msg_id id = wire::entry_id(word);
-        const uint8_t type = wire::entry_type(word);
-        if (type == wire::entry_received) {
-            if (pending_.contains(id)) {
-                settle(id, now, a);
-            } else {
-                a.ignored_entries++;
-            }
-        } else if (type == wire::entry_delivered) {
-            if (pending_.contains(id)) {
-                settle(id, now, a); // the received entry was lost
-            }
-            const auto it = awaiting_.find(id);
-            if (it != awaiting_.end()) {
-                awaiting_by_deadline_.erase({ it->second, id });
-                awaiting_.erase(it);
-                a.events.push_back({ .kind = event_kind::delivered, .id = id });
-            } else {
-                a.ignored_entries++;
-            }
+        if (wire::entry_type(word) == wire::entry_received && pending_.contains(id)) {
+            settle(id, now, a);
         } else {
             a.ignored_entries++;
         }
@@ -326,12 +301,6 @@ sender_window::actions sender_window::poll(time_point now)
         by_deadline_.insert({ e.deadline, id });
         a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = e.attempts });
     }
-    while (!awaiting_by_deadline_.empty() && awaiting_by_deadline_.begin()->first <= now) {
-        const msg_id id = awaiting_by_deadline_.begin()->second;
-        awaiting_by_deadline_.erase(awaiting_by_deadline_.begin());
-        awaiting_.erase(id);
-        a.events.push_back({ .kind = event_kind::delivery_timeout, .id = id });
-    }
     return a;
 }
 
@@ -354,9 +323,6 @@ time_point sender_window::next_deadline() const
     }
     if (!block_deadlines_.empty()) {
         t = std::min(t, std::get<0>(*block_deadlines_.begin()));
-    }
-    if (!awaiting_by_deadline_.empty()) {
-        t = std::min(t, awaiting_by_deadline_.begin()->first);
     }
     return t;
 }

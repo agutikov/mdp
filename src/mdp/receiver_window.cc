@@ -52,12 +52,12 @@ receiver_window::verdict receiver_window::classify(msg_id id) const
     return confirmed_.contains(id) ? verdict::duplicate : verdict::fresh;
 }
 
-void receiver_window::set_due(std::map<msg_id, rec>& m, uint8_t type, msg_id id, time_point due)
+void receiver_window::set_due(msg_id id, time_point due)
 {
-    rec& r = m[id];
-    by_due_.erase({ r.due, type, id });
+    rec& r = confirmed_[id];
+    by_due_.erase({ r.due, id });
     r.due = due;
-    by_due_.insert({ due, type, id });
+    by_due_.insert({ due, id });
 }
 
 void receiver_window::accept(msg_id id, time_point now)
@@ -66,13 +66,13 @@ void receiver_window::accept(msg_id id, time_point now)
         return;
     }
     unsent_++;
-    set_due(confirmed_, wire::entry_received, id, now);
+    set_due(id, now);
 }
 
 void receiver_window::rearm(msg_id id, time_point now)
 {
     if (confirmed_.contains(id)) {
-        set_due(confirmed_, wire::entry_received, id, now);
+        set_due(id, now);
     }
 }
 
@@ -211,7 +211,6 @@ void receiver_window::reset()
     }
     pccmid_ = 0;
     confirmed_.clear();
-    delivered_.clear();
     refused_.clear();
     refused_by_due_.clear();
     by_due_.clear();
@@ -244,7 +243,7 @@ void receiver_window::on_watermark(uint64_t w)
     }
     while (!confirmed_.empty() && confirmed_.begin()->first <= w) {
         const auto it = confirmed_.begin();
-        by_due_.erase({ it->second.due, wire::entry_received, it->first });
+        by_due_.erase({ it->second.due, it->first });
         if (it->second.sends == 0) {
             unsent_--;
         }
@@ -252,41 +251,25 @@ void receiver_window::on_watermark(uint64_t w)
     }
 }
 
-void receiver_window::on_delivered(msg_id id, time_point now)
-{
-    if (delivered_.contains(id)) {
-        return;
-    }
-    unsent_++;
-    set_due(delivered_, wire::entry_delivered, id, now);
-}
-
 std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, size_t max_words)
 {
     std::vector<entry_out> out;
     // Collect first: sending reschedules the entries.
     std::vector<key> due;
-    for (auto it = by_due_.begin(); it != by_due_.end() && std::get<0>(*it) <= now && due.size() < max_words; ++it) {
+    for (auto it = by_due_.begin(); it != by_due_.end() && it->first <= now && due.size() < max_words; ++it) {
         due.push_back(*it);
     }
     for (const key& k : due) {
-        const uint8_t type = std::get<1>(k);
-        const msg_id id = std::get<2>(k);
-        auto& m = type == wire::entry_received ? confirmed_ : delivered_;
-        rec& r = m[id];
+        const msg_id id = k.second;
+        rec& r = confirmed_[id];
         by_due_.erase(k);
         if (r.sends == 0) {
             unsent_--;
         }
-        out.push_back({ .word = wire::make_entry(type, id), .repeat = r.sends > 0 });
+        out.push_back({ .word = wire::make_entry(wire::entry_received, id), .repeat = r.sends > 0 });
         r.sends++;
-        // sends - 1 repeats are done; delivered_repeats + 1 would wrap for the largest value.
-        if (type == wire::entry_delivered && r.sends - 1 >= params_.delivered_repeats) {
-            m.erase(id);
-            continue;
-        }
         r.due = now + backoff(params_.delay, r.sends, params_.max_backoff_doublings);
-        by_due_.insert({ r.due, type, id });
+        by_due_.insert({ r.due, id });
     }
     // Progress reports of incomplete messages: the whole bitmap of the blocks present,
     // while one fits.

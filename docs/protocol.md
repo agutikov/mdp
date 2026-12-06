@@ -73,8 +73,11 @@ protocol does not negotiate it, and a datagram longer than the receiver's
   sender's complete-confirmed id: every message to the receiver of the packet
   up to that id is settled. An entry starts with a word that has its type in the
   top byte and the message id in the low 56 bits: `0x40` the message (all of it,
-  all its blocks) was received, `0x08` the application took the message,
-  `0x20` some blocks of a larger message are present. The blocks entry is the id
+  all its blocks) is held by the receiver: the one confirmation of a message, at
+  which the sender ends it (the event `delivered`: the message is in the peer's
+  application memory and the sender may release its buffer; nothing is sent when
+  the application calls `receive()`), `0x20` some blocks of a larger message are
+  present. Any other type is malformed. The blocks entry is the id
   word followed by the bitmap of all blocks of the message, from block 0 (bit `i`
   of byte `j` is block `8j + i`; `ceil(blocks / 64)` words, so the length is a
   multiple of 8 bytes; bits from the block count on are zero). The entry has no
@@ -125,15 +128,14 @@ is on its way; B has id 5 queued. A starts to stop and sends the notice (no ids)
 a heartbeat. B ends 5 as refused, unsent. Id 4 reaches A: not seen, refused, the
 next notice names 4; B ends 4 as refused, its watermark becomes 5 and B announces it.
 A's confirmed ids 1 to 3 and refused id 4 are passed: A closes the socket. B saw
-1, 2, 3 received and 4, 5 refused; A's application gets 1, 2 and 3. *A lost
+1, 2, 3 delivered and 4, 5 refused; A's application gets 1, 2 and 3. *A lost
 confirmation:* A has confirmed id 1 and the datagram was lost. A starts to stop: the
 confirmation is not passed by B's watermark, so A keeps the socket open and repeats
 it; B has it, its watermark becomes 1, A closes. Without the wait, A would close at
 once and B would send id 1 into the void and report a timeout after its retry limit,
 though A's application has the message.
 
-After step 2 no delivered confirmation is sent for what the application takes in
-step 3, and a message sent to the stopped context after the socket closed is given
+A message sent to the stopped context after the socket closed is given
 up at its sender after its retry limit.
 
 ## Incarnations
@@ -157,7 +159,7 @@ Rules of the receiver of a confirmation, per remote address:
 | --- | --- |
 | address not known yet, or no incarnation known | adopt it, nothing restarts |
 | equal to the known one | nothing |
-| greater | the peer started a new run: what was received from the old run (watermark, confirmed and delivered entries, incomplete messages) is dropped; messages to it that were pending end as `peer_restarted` (outcome unknown), those waiting for a delivered confirmation as `delivery_timeout`; message ids to it continue; the record, its id and its counters stay |
+| greater | the peer started a new run: what was received from the old run (watermark, confirmed entries, incomplete messages) is dropped; messages to it that were pending end as `peer_restarted` (outcome unknown); message ids to it continue; the record, its id and its counters stay |
 | smaller | a late datagram of an older run, or a clock that stepped back: the datagram is dropped whole and counted (`stale_incarnation`, warned) |
 
 The watermark and the entries of a confirmation count only when its answered
@@ -183,7 +185,7 @@ the sender never takes the old run's repeated entries for its own.
 
 ## Reliability and the packet filter
 
-A data packet is retransmitted with exponential back-off until a received confirmation arrives; a received message is confirmed until the watermark passes it; a delivered confirmation is sent once the application took the message and repeated `delivered_repeats` times. `config::filter` (see `mdp/filter.h`) can drop, duplicate and delay datagrams in tests.
+A data packet is retransmitted with exponential back-off until its confirmation arrives; a received message is confirmed until the watermark passes it. `config::filter` (see `mdp/filter.h`) can drop, duplicate and delay datagrams in tests.
 
 ## Validation
 

@@ -70,9 +70,10 @@ constexpr uint64_t received(uint64_t id)
 {
     return mdp::wire::make_entry(mdp::wire::entry_received, id);
 }
-constexpr uint64_t delivered(uint64_t id)
+// An entry of the type that no longer exists (the application took the message): a datagram that carries one is malformed.
+constexpr uint64_t unassigned_entry(uint64_t id)
 {
-    return mdp::wire::make_entry(mdp::wire::entry_delivered, id);
+    return mdp::wire::make_entry(0x08, id);
 }
 
 // The incarnation of the raw peer unless a test says otherwise.

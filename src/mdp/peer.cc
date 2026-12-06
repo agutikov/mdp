@@ -29,7 +29,6 @@ sender_window::params sender_params(const config& c)
     sender_window::params p;
     p.retransmission_timeout = c.packet_retransmission_timeout;
     p.max_retries = c.retransmission_retry_limit;
-    p.delivery_timeout = c.delivery_timeout;
     p.max_backoff_doublings = c.max_backoff_doublings;
     p.block_size = c.block_size;
     return p;
@@ -39,7 +38,6 @@ receiver_window::params receiver_params(const config& c, std::shared_ptr<reassem
 {
     receiver_window::params p;
     p.delay = c.peer_heartbeat_delay;
-    p.delivered_repeats = c.delivered_repeats;
     p.max_backoff_doublings = c.max_backoff_doublings;
     p.max_message_size = c.max_message_size;
     p.block_size = c.block_size;
@@ -98,7 +96,6 @@ void mdp_peer::end_queued(message_status status,
 
 void mdp_peer::drop_run_state(std::vector<sender_window::event>& events)
 {
-    generation++;
     auto a = swin.abandon_all(std::chrono::steady_clock::now());
     apply(a.events);
     events.insert(events.end(), a.events.begin(), a.events.end());
@@ -197,11 +194,8 @@ void mdp_peer::apply(const std::vector<sender_window::event>& events)
 {
     for (const auto& e : events) {
         switch (e.kind) {
-            case sender_window::event_kind::received:
-                set_state(e.id, message_status::sent, message_status::received_by_peer);
-                break;
             case sender_window::event_kind::delivered:
-                set_state(e.id, message_status::received_by_peer, message_status::delivered_by_peer);
+                set_state(e.id, message_status::sent, message_status::delivered);
                 break;
             case sender_window::event_kind::timeout:
                 set_state(e.id, message_status::sent, message_status::timed_out);
@@ -214,8 +208,6 @@ void mdp_peer::apply(const std::vector<sender_window::event>& events)
                 break;
             case sender_window::event_kind::refused_by_peer:
                 set_state(e.id, message_status::sent, message_status::refused_by_peer);
-                break;
-            case sender_window::event_kind::delivery_timeout:
                 break;
         }
     }
@@ -383,7 +375,7 @@ peer_stats mdp_peer::stats_snapshot()
     {
         std::scoped_lock lock(mtx);
         s.gauges.pending_transmissions = swin.pending();
-        s.gauges.pending_confirmations = rwin.confirmed() + rwin.delivered();
+        s.gauges.pending_confirmations = rwin.confirmed();
         s.gauges.incomplete_messages = rwin.incomplete();
         s.gauges.reassembly_bytes = rwin.reassembly_bytes();
         s.ccmid = swin.watermark();

@@ -252,7 +252,7 @@ static void wire_forms()
     CHECK(why(entry({ raw::received(3), 77, head, 1 })) == malformed_reason::flags);
     // one word entries after the first blocks entry are read when its bitmap is sized
     size_t n = 0;
-    CHECK(walk_of(entry({ head, 1ull << 56, raw::received(3), raw::delivered(4) }), { { 5, 4 } }, &n) == wire::walk::complete);
+    CHECK(walk_of(entry({ head, 1ull << 56, raw::received(3), raw::received(4) }), { { 5, 4 } }, &n) == wire::walk::complete);
     CHECK_EQ(n, 3u);
 }
 
@@ -282,7 +282,6 @@ static receiver_window::params rparams(size_t max_msgs = 1024, size_t max_bytes 
 {
     receiver_window::params p;
     p.delay = ms(100);
-    p.delivered_repeats = 3;
     p.block_size = P;
     p.max_message_size = 1u << 20;
     p.reassembly_timeout = ms(1000);
@@ -623,7 +622,6 @@ static sender_window::params sparams(uint32_t retries = 3)
     sender_window::params p;
     p.retransmission_timeout = ms(200);
     p.max_retries = retries;
-    p.delivery_timeout = ms(1000);
     p.block_size = P;
     return p;
 }
@@ -688,14 +686,14 @@ static void sender_selective()
     CHECK_EQ(a.retransmit[0].attempt, 1u);
     CHECK(s.next_deadline() == T(600)); // 200 * 2
     CHECK(s.take(T(599), 10).retransmit.empty());
-    // the plain received entry settles the message
+    // the plain entry ends the message
     std::array<uint64_t, 1> e = { raw::received(1) };
     a = s.on_entries(e, T(210));
     CHECK_EQ(a.events.size(), 1u);
-    CHECK(a.events[0].kind == ev::received && a.events[0].id == 1);
+    CHECK(a.events[0].kind == ev::delivered && a.events[0].id == 1);
     CHECK_EQ(s.pending(), 0u);
     CHECK_EQ(s.watermark(), 1u);
-    CHECK(s.next_deadline() == T(210 + 1000)); // only the delivery wait is left
+    CHECK(s.next_deadline() == time_point::max()); // nothing is left
     CHECK(s.take(T(5000), 10).retransmit.empty());
 }
 
@@ -719,7 +717,7 @@ static void sender_complete_by_bitmap_and_ignored()
     CHECK(a.events.empty());
     a = s.on_block_entry(1, bits_of({ 1, 3, 4 }, 5).cspan(), T(3));
     CHECK_EQ(a.events.size(), 1u);
-    CHECK(a.events[0].kind == ev::received);
+    CHECK(a.events[0].kind == ev::delivered);
     CHECK_EQ(s.pending(), 0u);
     CHECK_EQ(s.watermark(), 1u);
     CHECK_EQ(s.block_count(1), 0u);

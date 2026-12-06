@@ -48,8 +48,6 @@ digraph state {
       <TR><TD ALIGN="LEFT">by_deadline_: set (deadline, id), single-datagram messages</TD></TR>
       <TR><TD ALIGN="LEFT">block_deadlines_: set (deadline, id, block), blocks of larger messages</TD></TR>
       <TR><TD ALIGN="LEFT">emit_queue_: deque of ids with blocks never sent, in order</TD></TR>
-      <TR><TD ALIGN="LEFT">awaiting_: map id to deadline (received-confirmed, delivered not yet)</TD></TR>
-      <TR><TD ALIGN="LEFT">awaiting_by_deadline_: set (deadline, id)</TD></TR>
       <TR><TD ALIGN="LEFT">last_sent_, watermark_ (never decreases), anomalies_</TD></TR>
       <TR><TD ALIGN="LEFT">moved by: on_sent, take, poll (mdp-send, collect_tx);</TD></TR>
       <TR><TD ALIGN="LEFT">on_entries, on_block_entry, refuse (mdp-recv)</TD></TR>
@@ -60,15 +58,14 @@ digraph state {
       <TR><TD ALIGN="LEFT"><B>receiver_window</B>   rwin: pure state machine, time is an argument</TD></TR>
       <TR><TD ALIGN="LEFT">pccmid_: highest watermark the peer announced (ids up to it settled)</TD></TR>
       <TR><TD ALIGN="LEFT">confirmed_: map id to rec (sends, due): accepted ids; the duplicate set</TD></TR>
-      <TR><TD ALIGN="LEFT">delivered_: map id to rec: delivered entries still repeated</TD></TR>
       <TR><TD ALIGN="LEFT">refused_: map id to rec; refused_by_due_: set (due, id)</TD></TR>
-      <TR><TD ALIGN="LEFT">by_due_: set (due, type, id): when each entry is next sent</TD></TR>
+      <TR><TD ALIGN="LEFT">by_due_: set (due, id): when each entry is next sent</TD></TR>
       <TR><TD ALIGN="LEFT">rasm_: map id to reassembly (data, bitmap, have, times)</TD></TR>
       <TR><TD ALIGN="LEFT">expiry_: set (last progress + timeout, id)</TD></TR>
       <TR><TD ALIGN="LEFT">report_due_: set (due, id): progress reports of blocks</TD></TR>
       <TR><TD ALIGN="LEFT">unsent_, rasm_bytes_</TD></TR>
       <TR><TD ALIGN="LEFT">moved by: classify, accept, add_block, on_watermark (mdp-recv);</TD></TR>
-      <TR><TD ALIGN="LEFT">on_delivered (receive); poll, expire, poll_refused (mdp-send)</TD></TR>
+      <TR><TD ALIGN="LEFT">poll, expire, poll_refused (mdp-send)</TD></TR>
     </TABLE>>];
 
   clock [shape=note, label="No timer thread: every deadline above is an ordered set.\lmdp-send looks at the front of each set on every round\l(swin.poll, swin.take, rwin.poll, rwin.expire,\lsender_evict_idle_peers) and acts on what is due.\lBack-off: wait after the k-th send is base * 2^min(k, cap), the cap is cfg.max_backoff_doublings.\l", style=filled, fillcolor="#ffffff"];

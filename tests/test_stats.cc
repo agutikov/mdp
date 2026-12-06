@@ -118,18 +118,18 @@ static void scripted_sequence()
     CHECK_EQ(b.stats_snapshot().peers[0].pccmid, 7u);
 
     // 4. a confirmation: watermark 5 (the peer's watermark does not decrease:
-    // it stays 7), received entries 10 and 11, delivered entry 12; this instance
+    // it stays 7), entries 10, 11 and 12; this instance
     // sent no messages, so the entries are ignored
     d = inject(
-        b, r, raw::confirmation(5, { raw::received(10), raw::received(11), raw::delivered(12) }, b.incarnation()).cspan());
+        b, r, raw::confirmation(5, { raw::received(10), raw::received(11), raw::received(12) }, b.incarnation()).cspan());
     expect(d, "confirmation", 1, 60, &mdp::counters::rx_confirmation_packets, &mdp::counters::rx_confirmation_bytes);
-    CHECK_EQ(d(&mdp::counters::messages_confirmed_received), 0u);
+    CHECK_EQ(d(&mdp::counters::messages_confirmed), 0u);
     CHECK_EQ(d(&mdp::counters::confirmations_ignored), 3u);
     {
         auto p = b.stats_snapshot().peers[0];
         CHECK_EQ(p.ccmid, 0u);
         CHECK_EQ(p.pccmid, 7u);
-        CHECK_EQ(p.counters.messages_confirmed_received, 0u);
+        CHECK_EQ(p.counters.messages_confirmed, 0u);
         CHECK_EQ(p.counters.rx_confirmation_packets, 1u);
     }
 
@@ -187,7 +187,7 @@ static void scripted_sequence()
     // Counters of events that do not exist yet read 0; the received data
     // messages wait in the delivery queue (nobody called receive())
     CHECK_EQ(c.messages_delivered, 0u);
-    CHECK_EQ(c.messages_confirmed_delivered, 0u);
+    CHECK_EQ(c.messages_confirmed, 0u);
     CHECK_EQ(c.messages_timed_out, 0u);
     CHECK_EQ(c.retransmissions_data, 0u);
     CHECK_EQ(c.duplicates_dropped, 1u);

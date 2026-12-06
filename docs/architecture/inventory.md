@@ -77,16 +77,13 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `peer_by_id_` | `src/mdp/peer.h` | peers by id; under peer_mutex_ | [state.dot](state.svg) |
 | `held` | `src/mdp/receiver.h` | received datagrams a packet filter delayed, by release time; mdp-recv only | [instance.dot](instance.svg) |
 | `held` | `src/mdp/sender.h` | datagrams to send that a packet filter delayed, by release time; mdp-send only | [instance.dot](instance.svg) |
-| `pending_` | `src/mdp/sender_window.h` | messages sent and not yet received-confirmed; under the peer lock | [state.dot](state.svg) |
+| `pending_` | `src/mdp/sender_window.h` | messages sent and not yet confirmed; under the peer lock | [state.dot](state.svg) |
 | `by_deadline_` | `src/mdp/sender_window.h` | retransmission deadlines of single-datagram messages | [state.dot](state.svg) |
 | `block_deadlines_` | `src/mdp/sender_window.h` | retransmission deadlines of blocks | [state.dot](state.svg) |
-| `awaiting_` | `src/mdp/sender_window.h` | messages received-confirmed and waiting for the delivered confirmation | [state.dot](state.svg) |
-| `awaiting_by_deadline_` | `src/mdp/sender_window.h` | delivery timeouts of awaiting_ | [state.dot](state.svg) |
 | `confirmed_` | `src/mdp/receiver_window.h` | ids accepted and confirmed that the watermark has not passed; the duplicate set | [state.dot](state.svg) |
-| `delivered_` | `src/mdp/receiver_window.h` | delivered entries still being repeated | [state.dot](state.svg) |
 | `refused_` | `src/mdp/receiver_window.h` | ids refused while closing, named in the closing notice | [state.dot](state.svg) |
 | `refused_by_due_` | `src/mdp/receiver_window.h` | next naming of refused_ | [state.dot](state.svg) |
-| `by_due_` | `src/mdp/receiver_window.h` | when each entry of confirmed_ and delivered_ is next sent | [state.dot](state.svg) |
+| `by_due_` | `src/mdp/receiver_window.h` | when each entry of confirmed_ is next sent | [state.dot](state.svg) |
 | `rasm_` | `src/mdp/receiver_window.h` | messages being reassembled: buffer, bitmap of blocks | [state.dot](state.svg) |
 | `expiry_` | `src/mdp/receiver_window.h` | when an incomplete message is released for lack of progress | [state.dot](state.svg) |
 | `report_due_` | `src/mdp/receiver_window.h` | when the next progress report of an incomplete message is due | [state.dot](state.svg) |

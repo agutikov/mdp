@@ -471,7 +471,6 @@ void same_answer_at_every_value()
         c.duplicate = 0.08;
         c.reorder = 0.15;
         c.seed = seed++;
-        c.delivered_repeats = 8;
         c.retry_limit = v.retries;
         calls.reset_extremes();
         const auto o = lossy::run(c);

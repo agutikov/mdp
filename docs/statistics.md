@@ -43,11 +43,11 @@ any thread at any time, also after `stop()`.
 - **Reliability.** `retransmissions_data` counts data datagrams sent again (they
   are also in `tx_data_packets` and `messages_sent`; first sends are
   `messages_sent - retransmissions_data`); `messages_timed_out` messages given up;
-  `messages_confirmed_received` / `messages_confirmed_delivered` the first
-  received / delivered confirmation of a message; `confirmations_ignored` entries
+  `messages_confirmed` the messages the peer confirmed (event `delivered`; do not read it
+  as `messages_delivered`, which counts what `receive()` returned on this side);
+  `confirmations_ignored` entries
   for messages that were not waiting (repeats, late ones);
-  `filter_tx_dropped`, `filter_rx_dropped`, `filter_duplicated`, `filter_corrupted`, `filter_delayed` what a packet filter did; `peers_evicted` idle peers removed; `peers_restarted` peers recognised as a new run (a greater incarnation) and `messages_peer_restarted` the messages that ended because of it (outcome unknown); `stale_incarnation` confirmations dropped because they come from an older run of the peer or answer an older run of this instance; `messages_delivery_timed_out` received messages whose delivered confirmation did
-  not come; `duplicates_dropped`, `stale_dropped`, `rx_queue_full`, `reordered_seen`
+  `filter_tx_dropped`, `filter_rx_dropped`, `filter_duplicated`, `filter_corrupted`, `filter_delayed` what a packet filter did; `peers_evicted` idle peers removed; `peers_restarted` peers recognised as a new run (a greater incarnation) and `messages_peer_restarted` the messages that ended because of it (outcome unknown); `stale_incarnation` confirmations dropped because they come from an older run of the peer or answer an older run of this instance; `duplicates_dropped`, `stale_dropped`, `rx_queue_full`, `reordered_seen`
   on the receiving side; `window_anomalies` is expected to stay 0.
 - **Decided datagrams.** `tx_decided_packets` / `tx_decided_bytes` count the datagrams the
   sender decides to send, taken when it prepares them, before the packet filter: a datagram the
@@ -101,9 +101,9 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
 - **Stamps.** All are `steady_clock` readings the library takes anyway: the `send()` call,
   the start of the sender-thread round that takes the message from its queue for its first
   datagram (the call itself if it came later), the moment the receiver thread handles the peer's
-  confirmation of receipt (the event `received_by_peer`; the application sees the event at
+  confirmation (the event `delivered`; the application sees the event at
   `poll_events()`, later), the moment a received message enters the receive queue, and the return
-  of `receive()`. The second, delivered confirmation is not stamped.
+  of `receive()`.
 - **Histograms** (`latency_histograms=true`): per peer and for the instance (evicted peers
   included), four kinds in `latency`: `queue_wait` (call to first datagram), `confirm` (call to
   confirmation), `network` (first datagram to confirmation) of the messages the peer confirmed, so
@@ -139,7 +139,7 @@ receiver the distance of reordering, in `recovery`, per peer and for the instanc
   power of the number of earlier retransmissions (at most 6).
 - `retry_count`: one sample per message that reached an outcome at the sender (confirmed, timed out, ended by
   a restart, a path that cannot carry a datagram, a refusal by a closing peer): its retransmissions, the blocks of a larger message
-  together. The count of samples is `messages_confirmed_received + messages_timed_out +
+  together. The count of samples is `messages_confirmed + messages_timed_out +
   messages_peer_restarted + messages_datagram_exceeds_mtu + messages_refused_by_peer`; after a drain their sum is
   `tx_decided_retransmission_packets`.
 - `block_retry_count`: one sample per transmitted block of such a larger message: how often it was sent again.

@@ -4,8 +4,10 @@
 // one peer. A pure state machine: no sockets, no threads, no clock; the time is
 // an argument and what has to happen is returned.
 //
-//   pending            transmitted, no received-confirmation yet (retransmitted)
-//   awaiting_delivery  received-confirmed, no delivered-confirmation yet
+//   pending            transmitted, not confirmed yet (retransmitted)
+//
+// A message ends when the peer confirms it (event `delivered`), is given up, refused or ended by a restart; the
+// window keeps no record of it after that.
 //
 // A message larger than one block (`params::block_size`) is pending until
 // every one of its blocks is confirmed. Its blocks are handed out by take(), at
@@ -90,7 +92,6 @@ public:
         // A window built without a configuration takes the defaults of the keys.
         std::chrono::milliseconds retransmission_timeout = config{}.packet_retransmission_timeout;
         uint32_t max_retries = config{}.retransmission_retry_limit;
-        std::chrono::milliseconds delivery_timeout = config{}.delivery_timeout;
         uint32_t max_backoff_doublings = config{}.max_backoff_doublings;
         // Payload of a full datagram: a message larger than this is sent as blocks.
         uint64_t block_size = std::numeric_limits<uint64_t>::max();
@@ -107,21 +108,18 @@ public:
 
     enum class event_kind : uint8_t
     {
-        received,             // received-confirmed
-        delivered,            // delivered-confirmed
+        delivered,            // confirmed by the peer
         timeout,              // abandoned after the retry limit (outcome unknown)
         refused_by_peer,      // the peer is closing and refused the message: known not delivered
-        delivery_timeout,     // received, but no delivered-confirmation in time
         peer_restarted,       // the peer started a new run: the outcome is unknown
         datagram_exceeds_mtu, // a datagram to the peer did not fit the path MTU: the outcome is unknown
     };
 
     // Stamps (steady_clock) of the message an event ends, for the timing statistics: set
-    // for received, timeout and peer_restarted events of messages that were sent (zero
-    // for the second confirmation, which is not timed).
+    // for delivered, timeout and peer_restarted events of messages that were sent.
     struct event
     {
-        event_kind kind = event_kind::received;
+        event_kind kind = event_kind::delivered;
         msg_id id = 0;
         // NOLINTBEGIN(readability-redundant-member-init): an event is made with these members left out, which
         // -Wmissing-field-initializers refuses without an initialiser here
@@ -157,7 +155,7 @@ public:
     // are settled for the watermark (it never holds the watermark back).
     void skip(msg_id id) { last_sent_ = std::max(last_sent_, id); }
 
-    // Entry words of a confirmation (wire::make_entry): received, delivered.
+    // Entry words of a confirmation (wire::make_entry): received.
     actions on_entries(std::span<const uint64_t> entries, time_point now);
 
     // The peer refused these ids (it is closing, closing notice): every one that is pending ends with
@@ -185,8 +183,7 @@ public:
     actions take(time_point now, size_t max);
 
     // The peer started a new run (or the state toward it is reset): every pending
-    // message ends with `peer_restarted` (its outcome is unknown), every message
-    // that waits for a delivered-confirmation with `delivery_timeout`; all
+    // message ends with `peer_restarted` (its outcome is unknown); all
     // deadlines are gone. Ids continue: the watermark becomes the last id sent. `pending_kind` is
     // the event of the pending messages (peer_restarted, or datagram_exceeds_mtu when the path to
     // the peer cannot carry a datagram).
@@ -201,8 +198,7 @@ public:
     uint64_t watermark();
 
     [[nodiscard]] size_t pending() const { return pending_.size(); }
-    [[nodiscard]] size_t awaiting_delivery() const { return awaiting_.size(); }
-    [[nodiscard]] bool empty() const { return pending_.empty() && awaiting_.empty(); }
+    [[nodiscard]] bool empty() const { return pending_.empty(); }
     [[nodiscard]] uint64_t last_sent() const { return last_sent_; }
     [[nodiscard]] uint64_t anomalies() const { return anomalies_; }
 
@@ -240,8 +236,6 @@ private:
     std::set<std::pair<time_point, msg_id>> by_deadline_; // single-packet messages
     std::set<std::tuple<time_point, msg_id, uint32_t>> block_deadlines_;
     std::deque<msg_id> emit_queue_; // messages with blocks never sent, in order
-    std::map<msg_id, time_point> awaiting_;
-    std::set<std::pair<time_point, msg_id>> awaiting_by_deadline_;
     uint64_t last_sent_ = 0;
     uint64_t watermark_ = 0;
     uint64_t anomalies_ = 0;
@@ -256,7 +250,7 @@ private:
     void note_retransmission(entry& e, time_point previous, bool first_of_datagram, time_point now);
     void end_tracking(const entry& e, bool confirmed, time_point now);
 
-    void settle(msg_id id, time_point now, actions& a); // pending -> awaiting_delivery
+    void settle(msg_id id, time_point now, actions& a); // pending -> ended, event `delivered`
     void erase_deadlines(msg_id id, entry& e);
     void abandon(msg_id id, time_point now, actions& a);
     static event ended(event_kind kind, msg_id id, const entry& e);

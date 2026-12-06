@@ -77,12 +77,11 @@ std::chrono::milliseconds longest_of(const duration_key& key, const config& c)
 }
 
 // The duration keys the library waits for (the reserved ones are not read).
-constexpr std::array<duration_key, 5> duration_keys{
+constexpr std::array<duration_key, 4> duration_keys{
     {
         { .name = "peer_heartbeat_delay", .member = &config::peer_heartbeat_delay, .doubled = true },
         { .name = "peer_heartbeat_timeout", .member = &config::peer_heartbeat_timeout },
         { .name = "packet_retransmission_timeout", .member = &config::packet_retransmission_timeout, .doubled = true },
-        { .name = "delivery_timeout", .member = &config::delivery_timeout },
         { .name = "reassembly_timeout", .member = &config::reassembly_timeout },
     },
 };
@@ -177,9 +176,9 @@ config validated(config c)
         throw std::invalid_argument("mdp::config: queue limits must be at least 1");
     }
     if (c.peer_heartbeat_delay.count() <= 0 || c.packet_retransmission_timeout.count() <= 0 ||
-        c.delivery_timeout.count() <= 0 || c.peer_heartbeat_timeout.count() <= 0) {
-        throw std::invalid_argument("mdp::config: heartbeat delay, retransmission timeout, delivery timeout and heartbeat "
-                                    "timeout must be positive");
+        c.peer_heartbeat_timeout.count() <= 0) {
+        throw std::invalid_argument("mdp::config: heartbeat delay, retransmission timeout and heartbeat timeout must be "
+                                    "positive");
     }
     for (const auto& key : duration_keys) {
         c.*key.member = std::min(c.*key.member, longest_of(key, c));
@@ -367,7 +366,6 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
             .peer = peer,
             .id = id,
             .payload = std::move(payload),
-            .generation = peer->generation,
             .entered = stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{},
         });
         peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
@@ -402,27 +400,21 @@ void context::impl::time_outcome(mdp_peer& peer, const sender_window::event& e, 
 void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window::event> ended, time_point now)
 {
     for (const auto& e : ended) {
-        if (recovery && peer.recovery && e.kind != sender_window::event_kind::delivered &&
-            e.kind != sender_window::event_kind::delivery_timeout) {
+        if (recovery && peer.recovery) {
             recovery->retry_count(e.retries);
             peer.recovery->retry_count(e.retries);
         }
         switch (e.kind) {
-            case sender_window::event_kind::received:
-                add(peer.ctrs.messages_confirmed_received);
-                add(ctrs.messages_confirmed_received);
+            case sender_window::event_kind::delivered:
+                add(peer.ctrs.messages_confirmed);
+                add(ctrs.messages_confirmed);
                 time_outcome(peer, e, record_kind::confirmed, now);
 #ifdef MDP_MUTATIONS
                 if (mutation::active("stall_drain") && e.id % 100 == 0) {
                     break; // the application is never told: what it waits for never comes
                 }
 #endif
-                push_event(event_type::received_by_peer, peer.id, e.id);
-                break;
-            case sender_window::event_kind::delivered:
-                add(peer.ctrs.messages_confirmed_delivered);
-                add(ctrs.messages_confirmed_delivered);
-                push_event(event_type::delivered_by_peer, peer.id, e.id);
+                push_event(event_type::delivered, peer.id, e.id);
                 break;
             case sender_window::event_kind::timeout:
                 add(peer.ctrs.messages_timed_out);
@@ -430,11 +422,6 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
                 time_outcome(peer, e, record_kind::timed_out, now);
                 SPDLOG_LOGGER_DEBUG(log, "[sender] message {} to {} timed out: outcome unknown", e.id, to_string(peer.addr));
                 push_event(event_type::timeout, peer.id, e.id);
-                break;
-            case sender_window::event_kind::delivery_timeout:
-                add(peer.ctrs.messages_delivery_timed_out);
-                add(ctrs.messages_delivery_timed_out);
-                push_event(event_type::delivery_timeout, peer.id, e.id);
                 break;
             case sender_window::event_kind::peer_restarted:
                 add(peer.ctrs.messages_peer_restarted);

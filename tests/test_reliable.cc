@@ -84,7 +84,7 @@ static void messages_wait_for_the_peer()
         got += in.size();
     }
     CHECK_EQ(got, static_cast<size_t>(N));
-    CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_confirmed_delivered >= N; }));
+    CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_confirmed >= N; }));
     CHECK_EQ(a.stats_snapshot().counters.retransmissions_data, 0u);
 }
 
@@ -126,23 +126,17 @@ static void retransmit_until_the_peer_confirms()
     }
     CHECK_EQ(got.size(), static_cast<size_t>(N));
 
-    // every message: received and delivered by the peer, exactly once, state released
-    CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_confirmed_delivered >= N; }));
+    // every message: delivered to the peer, exactly once, state released
+    CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_confirmed >= N; }));
     std::vector<mdp::event> ev;
-    std::set<uint64_t> rec, del;
+    std::set<uint64_t> del;
     a.poll_events(ev, 100000);
     for (auto& e : ev) {
-        if (e.type == mdp::event_type::received_by_peer) {
-            CHECK(rec.insert(e.id).second);
-        } else if (e.type == mdp::event_type::delivered_by_peer) {
-            CHECK(del.insert(e.id).second);
-        } else {
-            CHECK(false);
-        }
+        CHECK(e.type == mdp::event_type::delivered);
+        CHECK(del.insert(e.id).second);
     }
-    CHECK_EQ(rec.size(), static_cast<size_t>(N));
     CHECK_EQ(del.size(), static_cast<size_t>(N));
-    CHECK(a.message_state(pb, 7) == mdp::message_status::delivered_by_peer);
+    CHECK(a.message_state(pb, 7) == mdp::message_status::delivered);
     CHECK(wait_for([&] {
         auto s = a.stats_snapshot();
         auto t = b.stats_snapshot();
@@ -261,8 +255,8 @@ static void idle_peers_are_evicted()
             b.receive(in, 1, 50ms);
             return !in.empty();
         }));
-        // b learns the watermark and the delivered confirmation is sent; then a goes away
-        CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_confirmed_delivered == 1; }));
+        // b learns the watermark; then a goes away
+        CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_confirmed == 1; }));
         std::this_thread::sleep_for(100ms);
         a.stop();
     }
