@@ -6,7 +6,10 @@
 //
 //   pccmid        highest watermark the peer announced: ids up to it are settled
 //   confirmed     ids accepted and confirmed (the one entry of a message) that pccmid has
-//                 not passed yet; they also are the duplicate-detection set
+//                 not passed yet; they also are the duplicate-detection set. A record per id in a
+//                 ring indexed by the id, the ids that are due in lists linked through the records
+//                 (one list of the entries due at the moment they were armed, one per number of sends:
+//                 within a list the due times grow, so the next entry due is at the front of a list)
 //   refused       ids of new messages refused while the instance is closing, named in the
 //                 closing notice (repeated with back-off) until the peer's watermark passes them
 //   reassembly    messages larger than one block that are not complete: the
@@ -22,6 +25,7 @@
 #include "sender_window.h"
 #include "wire.h"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -86,6 +90,9 @@ public:
         // A window built without a configuration takes the defaults of the keys.
         std::chrono::milliseconds delay = config{}.peer_heartbeat_delay; // base of the entry back-off; period of block reports
         uint32_t max_backoff_doublings = config{}.max_backoff_doublings; // of that back-off
+        // Largest span of ids between the watermark and an id the window keeps a record of in its ring; a record of an
+        // id beyond it is kept apart (a peer that does not keep to the span of its own queue costs time, not memory).
+        size_t id_span = config{}.max_enqueued_packets;
         // Reassembly.
         size_t block_size = config{}.block_size; // payload of a full datagram
         size_t max_message_size = config{}.message_size_limit();
@@ -189,13 +196,15 @@ public:
     std::vector<entry_out> poll(time_point now, size_t max_words);
 
     [[nodiscard]] uint64_t pccmid() const { return pccmid_; }
-    [[nodiscard]] size_t confirmed() const { return confirmed_.size(); }
+    [[nodiscard]] size_t confirmed() const { return confirmed_count_; }
     [[nodiscard]] size_t refused() const { return refused_.size(); }
     [[nodiscard]] size_t incomplete() const { return rasm_.size(); }
     [[nodiscard]] size_t reassembly_bytes() const { return rasm_bytes_; }
     // Entries not yet sent for the first time.
     [[nodiscard]] size_t unsent() const { return unsent_; }
-    [[nodiscard]] bool empty() const { return confirmed_.empty() && rasm_.empty() && refused_.empty(); }
+    [[nodiscard]] bool empty() const { return confirmed_count_ == 0 && rasm_.empty() && refused_.empty(); }
+    // Bytes of the records of the confirmed ids: the ring, and the records kept apart.
+    [[nodiscard]] size_t record_bytes() const { return ring_.size() * sizeof(record) + far_.size() * sizeof(far_node); }
 
 private:
     struct rec
@@ -203,8 +212,30 @@ private:
         uint32_t sends = 0;
         time_point due;
     };
-    // (due, id)
-    using key = std::pair<time_point, msg_id>;
+
+    // The lists: 0 is the entries armed to be due at once (accepted, or a duplicate arrived), 1 + k the entries sent k times
+    // (k = max_backoff_doublings or more: the last), whose wait is the same for all of them.
+    static constexpr size_t lists = 1 + 1 + 16;
+    static constexpr uint32_t no_list = ~0U;
+    static constexpr size_t first_ring = 64; // records of the ring at the first id; it doubles up to params.id_span
+
+    // The record of a confirmed id; id 0 is a free slot of the ring (ids start at 1).
+    struct record
+    {
+        msg_id id = 0;
+        time_point due;
+        uint32_t sends = 0;
+        uint32_t list = no_list; // the list it is linked in
+        msg_id prev = 0;         // neighbours in that list (ids; 0: none)
+        msg_id next = 0;
+    };
+    // A list of records in the order of (due, id), by the ids of its two ends.
+    struct list
+    {
+        msg_id head = 0;
+        msg_id tail = 0;
+    };
+    using far_node = std::pair<const msg_id, record>;
 
     struct reassembly
     {
@@ -224,10 +255,13 @@ private:
     params params_;
     std::shared_ptr<reassembly_budget> budget_;
     uint64_t pccmid_ = 0;
-    std::map<msg_id, rec> confirmed_;
+    std::vector<record> ring_;     // the record of id i is ring_[i & (size - 1)] while i - pccmid_ <= size
+    std::map<msg_id, record> far_; // records of ids beyond the span of the ring
+    std::array<list, lists> due_lists_{};
+    uint32_t nonempty_ = 0; // bit l: due_lists_[l] is not empty
+    size_t confirmed_count_ = 0;
     std::map<msg_id, rec> refused_;
     std::set<std::pair<time_point, msg_id>> refused_by_due_;
-    std::set<key> by_due_;
     size_t unsent_ = 0;
     std::map<msg_id, reassembly> rasm_;
     std::set<std::pair<time_point, msg_id>> expiry_;
@@ -235,6 +269,14 @@ private:
     size_t rasm_bytes_ = 0;
 
     void set_due(msg_id id, time_point due);
+    record* find(msg_id id);
+    const record* find(msg_id id) const;
+    record& create(msg_id id);
+    void grow(size_t span);
+    void link(size_t l, record& r);
+    void unlink(record& r);
+    void erase(record& r);
+    static size_t list_of(uint32_t sends, uint32_t doublings);
     void mark_dirty(msg_id id, reassembly& r, time_point now);
     void touch(msg_id id, reassembly& r, time_point now);
     void drop(std::map<msg_id, reassembly>::iterator it);
