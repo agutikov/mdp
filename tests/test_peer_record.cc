@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 using namespace std::chrono_literals;
 
@@ -38,6 +39,20 @@ static void evicted_record_takes_no_message()
     CHECK(p->evict_if_idle(std::chrono::steady_clock::now() + 1h, 1s));
     mdp::msg_id id = 0;
     CHECK(p->enqueue(payload, 10, 10, id) == mdp::mdp_peer::enqueue_result::evicted);
+    CHECK_EQ(id, mdp::msg_id{ 0 });
+    CHECK(p->out_queue.empty());
+}
+
+// The path was refused between the check in send() and the enqueue: the message is refused, not queued behind a queue that
+// refuse_path() already ended (nothing sends to a refused peer, so it would never get an outcome).
+static void no_message_is_queued_after_the_path_was_refused()
+{
+    const mdp::config cfg;
+    auto p = idle_record(cfg);
+    std::vector<mdp::sender_window::event> events;
+    CHECK(p->refuse_path(events));
+    mdp::msg_id id = 0;
+    CHECK(p->enqueue(std::make_shared<const mdp::buffer>(100), 10, 10, id) == mdp::mdp_peer::enqueue_result::path_refused);
     CHECK_EQ(id, mdp::msg_id{ 0 });
     CHECK(p->out_queue.empty());
 }
@@ -112,6 +127,7 @@ int main()
     held_as_long_as_the_retransmissions_take();
     evicted_record_takes_no_message();
     queued_message_keeps_the_record();
+    no_message_is_queued_after_the_path_was_refused();
     marked_while_the_check_waits([](mdp::mdp_peer& p) { p.pinned = true; });
     marked_while_the_check_waits([](mdp::mdp_peer& p) { p.blacklisted = true; });
     return CHECK_RESULT();

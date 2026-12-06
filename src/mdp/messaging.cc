@@ -141,6 +141,10 @@ sent_message queue_one(const context::impl& in, peer_id id, std::span<const std:
             r.status = send_status::unknown_peer;
             r.id = 0;
             break;
+        case mdp_peer::enqueue_result::path_refused: // since the check above
+            r.status = send_status::datagram_exceeds_mtu;
+            r.id = 0;
+            break;
     }
     return r;
 }

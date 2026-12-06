@@ -95,9 +95,11 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     enum class enqueue_result : uint8_t
     {
         ok,
-        full,      // queued + unconfirmed messages reached the limit
-        exhausted, // ids passed 2^53
-        evicted,   // the record left the table: nothing would ever send what it queued
+        full,         // queued + unconfirmed messages reached the limit
+        exhausted,    // ids passed 2^53
+        evicted,      // the record left the table: nothing would ever send what it queued
+        path_refused, // the largest datagram does not fit the path (mtu_refused): nothing is sent to the peer, so nothing is
+                      // queued
     };
     // Queues a message and gives it the next id.
     enqueue_result enqueue(payload_ptr payload, size_t max_messages, size_t max_tracked, msg_id& id_out);

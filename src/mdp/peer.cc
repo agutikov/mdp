@@ -162,6 +162,11 @@ mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messa
     if (evicted) {
         return enqueue_result::evicted;
     }
+    // refuse_path() sets the flag and then ends the queue under this lock: a message queued here with the flag clear is ended
+    // by it, one queued after it would never be.
+    if (mtu_refused.load(std::memory_order_relaxed)) {
+        return enqueue_result::path_refused;
+    }
     if (out_queue.size() + swin.pending() >= max_messages) {
         return enqueue_result::full;
     }
