@@ -86,8 +86,7 @@ void mdp_peer::end_queued(message_status status,
                           Due due)
 {
     while (!out_queue.empty() && due(out_queue.front())) {
-        const queued_message m = std::move(out_queue.front());
-        out_queue.pop_front();
+        const queued_message m = pop_queued();
         swin.skip(m.id);
         set_state(m.id, message_status::queued, status);
         events.push_back({ .kind = kind, .id = m.id, .queued_at = m.queued_at, .first_tx = {}, .size = m.payload->size() });
@@ -171,6 +170,9 @@ mdp_peer::enqueue_result mdp_peer::enqueue(payload_ptr payload, size_t max_messa
         return enqueue_result::exhausted;
     }
     id_out = ++last_id;
+    if (!swin.is_multipart(payload->size())) {
+        queued_single++;
+    }
     out_queue.push_back({ .id = id_out, .payload = std::move(payload), .queued_at = std::chrono::steady_clock::now() });
     tracked.push_back(message_status::queued);
     while (tracked.size() > max_tracked) {
@@ -215,6 +217,7 @@ void mdp_peer::apply(const std::vector<sender_window::event>& events)
 
 void mdp_peer::collect_tx(time_point now,
                           size_t room,
+                          size_t block_reserve,
                           size_t max_span,
                           std::vector<tx_item>& items,
                           std::vector<sender_window::event>& events)
@@ -247,11 +250,7 @@ void mdp_peer::collect_tx(time_point now,
         backlog.pop_front();
         room--;
     }
-    // Blocks of messages already started (retransmissions first), then the
-    // queued messages in order: a message is started only when the blocks of the
-    // earlier ones are all out or the room is used up.
-    for (;;) {
-        auto t = swin.take(now, room);
+    const auto add_blocks = [&](sender_window::actions& t) {
         apply(t.events);
         events.insert(events.end(), t.events.begin(), t.events.end());
         for (auto& x : t.retransmit) {
@@ -264,18 +263,45 @@ void mdp_peer::collect_tx(time_point now,
             });
             room--;
         }
-        if (room == 0 || out_queue.empty() || swin.last_sent() - swin.watermark() >= max_span) {
-            break;
+        return !t.retransmit.empty();
+    };
+    // Blocks whose own deadline passed go first, whatever waits.
+    auto due = swin.take(now, room, 0);
+    add_blocks(due);
+    // Then the queued messages in order, started while more than the blocks' share of the room is left; then the
+    // blocks never sent; once those are all out the queue goes on with the room left.
+    bool moved = true;
+    while (moved && room > 0) {
+        moved = false;
+        while (room > 0 && !out_queue.empty() && swin.last_sent() - swin.watermark() < max_span) {
+            const bool single = !swin.is_multipart(out_queue.front().payload->size());
+            if (swin.blocks_waiting() && (single ? room <= block_reserve : queued_single == 0)) {
+                break;
+            }
+            queued_message m = pop_queued();
+            swin.on_sent(m.id, m.payload, now, m.queued_at);
+            set_state(m.id, message_status::queued, message_status::sent);
+            moved = true;
+            if (single) {
+                items.push_back({ .id = m.id, .payload = std::move(m.payload), .retransmission = false });
+                room--;
+            }
         }
-        queued_message m = std::move(out_queue.front());
-        out_queue.pop_front();
-        swin.on_sent(m.id, m.payload, now, m.queued_at);
-        set_state(m.id, message_status::queued, message_status::sent);
-        if (!swin.is_multipart(m.payload->size())) {
-            items.push_back({ .id = m.id, .payload = std::move(m.payload), .retransmission = false });
-            room--;
+        if (room > 0 && swin.blocks_waiting()) {
+            auto t = swin.take(now, room);
+            moved = add_blocks(t) || moved;
         }
     }
+}
+
+mdp_peer::queued_message mdp_peer::pop_queued()
+{
+    queued_message m = std::move(out_queue.front());
+    out_queue.pop_front();
+    if (!swin.is_multipart(m.payload->size())) {
+        queued_single--;
+    }
+    return m;
 }
 
 mdp_peer::closing_notice mdp_peer::on_closing_notice(const observation& o, std::span<const uint64_t> ids, time_point now)

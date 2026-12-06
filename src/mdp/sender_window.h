@@ -13,7 +13,9 @@
 // every one of its blocks is confirmed. Its blocks are handed out by take(), at
 // most as many as the caller has room for, first those whose own deadline
 // passed (selective retransmission: a block the peer's bitmap confirmed is
-// never sent again), then blocks never sent, messages in order of their ids.
+// never sent again), then blocks never sent, messages in order of their ids. A message is
+// started (on_sent) before its first block is handed out: the caller may start later messages
+// before the blocks of earlier ones are out, so that a message of one datagram does not wait for them.
 //
 // The watermark announced to the peer is (smallest pending id) - 1, or the last
 // transmitted id when nothing is pending; it never decreases.
@@ -147,8 +149,9 @@ public:
 
     // The first transmission of `id` (ids are strictly increasing) happens now.
     // For a message sent as blocks nothing is transmitted yet: take() hands out
-    // its blocks. `queued_at` is the time of the send() call, kept for the events; the first
-    // transmission is stamped `now`, or `queued_at` if that is later (the round began before the call).
+    // its blocks, and stamps the first transmission when it hands out the first. `queued_at` is the time of the
+    // send() call, kept for the events; the first transmission is stamped `now`, or `queued_at` if that is later
+    // (the round began before the call).
     void on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at = {});
 
     // Message `id` was given up before it was ever transmitted: the ids up to it
@@ -177,10 +180,13 @@ public:
     actions poll(time_point now);
 
     // At most `max` blocks to transmit now: those whose deadline passed
-    // (retransmissions), then never-sent ones (`retransmit`, attempt 0). Their
+    // (retransmissions), then never-sent ones (`retransmit`, attempt 0), at most `max_new` of them. Their
     // deadlines start now. A message with a due block whose retries are used up
     // is abandoned (event `timeout`, all its state erased) when that block is reached.
-    actions take(time_point now, size_t max);
+    actions take(time_point now, size_t max, size_t max_new = std::numeric_limits<size_t>::max());
+
+    // True while a started message has a block never handed out.
+    [[nodiscard]] bool blocks_waiting();
 
     // The peer started a new run (or the state toward it is reset): every pending
     // message ends with `peer_restarted` (its outcome is unknown); all

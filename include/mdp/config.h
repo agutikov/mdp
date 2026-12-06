@@ -242,6 +242,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(receive_slots, count, "1024", applied, "Datagrams one recvmmsg() call takes at most; each slot is block_size + 20 bytes and 96 bytes of records, allocated once with the context (about 1.1 MiB at the default with 1K blocks); 1 to 65536") \
     X(send_slots, count, "1024", applied, "Datagrams the sender thread prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 1.2 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
     X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of the sender thread; 1 to 65536") \
+    X(block_share_percent, count, "50", applied, "Share of a round's data datagrams for one peer that the blocks of larger messages keep while a queued message waits, in percent of max_data_datagrams_per_peer (one datagram at least): the rest of the round starts the queued messages first, so a small message is not sent after every block of a large one; 100: the blocks of the started messages go before the next queued message; 1 to 100") \
     X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of the sender thread; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
     X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
     X(max_rx_held_datagrams, count, "100000", applied, "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216") \
@@ -301,6 +302,9 @@ struct config
     // The datagrams for one peer in one round of the sender thread, at most (each 1 to 65536): of data, of
     // confirmation entries and of closing notices.
     size_t max_data_datagrams_per_peer = 32;
+    // The share of that round (percent, 1 to 100) that the blocks of larger messages keep while a queued
+    // message waits; the queued messages are started with the rest.
+    size_t block_share_percent = 50;
     size_t max_confirmation_datagrams_per_peer = 32;
     size_t max_closing_datagrams_per_peer = 4;
 

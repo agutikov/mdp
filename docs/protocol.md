@@ -220,8 +220,20 @@ holds the watermark back, until every block is confirmed.
 The sender prepares service datagrams (confirmations, heartbeats) of all peers
 before data in every round of the sender thread, and sends at most
 `max_data_datagrams_per_peer` (32) data datagrams per peer per round
-(retransmissions first, then blocks and messages in order of their ids), so a
-large message cannot starve confirmations.
+(retransmissions first, then queued messages in order of their ids and the blocks
+of the larger messages already started), so a large message cannot starve
+confirmations. A message of one datagram is not sent after every block of a large
+one: while a message waits in the queue and blocks wait to be sent, the blocks keep
+`block_share_percent` (50) percent of the datagrams of the round for the peer
+and the queued messages are started with the rest. A message queued behind a large
+one is therefore sent in the next round, whatever the size of the large one, and
+the large one gets at least that share of every round, however many small messages
+wait. Ids are started in order, so a larger message queued behind another is
+started (nothing is sent for it) when a message of one datagram waits behind it.
+Messages are not ordered among themselves (the receiver delivers each when it is
+complete), and the watermark stays below the large message until all its blocks are
+confirmed; the messages after it are confirmed one by one, and
+`max_enqueued_packets` bounds how many ids may be sent beyond it.
 
 The receiver keeps a buffer of the announced size and the bitmap of the blocks
 present for every incomplete message, and reports its progress (the whole

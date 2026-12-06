@@ -90,6 +90,8 @@ constexpr std::array<duration_key, 4> duration_keys{
 constexpr size_t most_slots = 65536;
 // The most datagrams of one kind for one peer in one round.
 constexpr size_t most_datagrams_per_peer = 65536;
+// The most of a round that blocks may keep: all of it, in percent.
+constexpr size_t most_block_share = 100;
 // The most received datagrams a packet filter can be let to hold back.
 constexpr size_t most_held_datagrams = size_t{ 1 } << 24U;
 // The most doublings of a back-off: a wait of 2^16 times its base.
@@ -113,6 +115,7 @@ constexpr std::array ranged_keys{
         .least = 1,
         .most = most_datagrams_per_peer,
     },
+    ranged_key{ .name = "block_share_percent", .member = &config::block_share_percent, .least = 1, .most = most_block_share },
     ranged_key{
         .name = "max_confirmation_datagrams_per_peer",
         .member = &config::max_confirmation_datagrams_per_peer,

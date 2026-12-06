@@ -81,12 +81,16 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     };
     uint64_t last_id = 0; // last id given by enqueue(); tests may set it
     std::deque<queued_message> out_queue;
+    size_t queued_single = 0; // messages of out_queue that are one datagram (under mtx, with out_queue)
     // Message ids are consecutive from 1: `tracked[i]` is the state of id `tracked_base + i`.
     std::deque<message_status> tracked;
     uint64_t tracked_base = 1;
     sender_window swin;
     std::deque<sender_window::transmission> backlog; // retransmissions waiting for a datagram slot
     uint64_t anomalies_reported = 0;
+
+    // Takes the first queued message out of out_queue (under mtx).
+    queued_message pop_queued();
 
     enum class enqueue_result : uint8_t
     {
@@ -107,11 +111,16 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         uint32_t block = 0;
     };
     // What to transmit now (at most `room` datagrams): retransmissions that are
-    // due, then blocks of larger messages already started and queued messages
-    // (in order) while the span last sent - watermark is below `max_span`.
+    // due, then queued messages (in order) while the span last sent - watermark is below `max_span`, and
+    // the blocks of larger messages already started. While a message waits in the queue and blocks wait to be
+    // sent, the blocks keep `block_reserve` datagrams of the room (at most the room left): the queued
+    // messages are started with what is more, and a larger message is started ahead of its predecessor's
+    // blocks only when a message of one datagram waits behind it. `block_reserve` of the whole room
+    // sends every block of the started messages before the next queued message.
     // Events (timeouts) go to `events`.
     void collect_tx(time_point now,
                     size_t room,
+                    size_t block_reserve,
                     size_t max_span,
                     std::vector<tx_item>& items,
                     std::vector<sender_window::event>& events);

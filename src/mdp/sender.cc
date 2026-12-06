@@ -30,6 +30,8 @@ namespace mdp {
 
 namespace {
 
+constexpr size_t percent = 100;
+
 // Prepares one datagram slot for a datagram with the header `h` and `payload_len` bytes of payload; returns where the
 // caller writes the payload (the checksum is stored just before sending).
 std::byte* sstate_prepare_msg(sender_state& sstate,
@@ -294,7 +296,11 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     const size_t room = sstate.datagram_slots - sstate.msg_count;
     std::vector<mdp_peer::tx_item> items;
     std::vector<sender_window::event> events;
-    peer.collect_tx(now, std::min(room, inst.cfg.max_data_datagrams_per_peer), inst.cfg.max_enqueued_packets, items, events);
+    const size_t allowance = std::min(room, inst.cfg.max_data_datagrams_per_peer);
+    // The share of the round that blocks keep while a queued message waits: a percentage of the allowance, one datagram at
+    // least.
+    const size_t block_reserve = std::max<size_t>(1, ((allowance * inst.cfg.block_share_percent) + percent - 1) / percent);
+    peer.collect_tx(now, allowance, block_reserve, inst.cfg.max_enqueued_packets, items, events);
     inst.publish_events(peer, events, now);
     inst.note_anomalies(peer);
     const uint64_t p = sstate.payload_max_size;

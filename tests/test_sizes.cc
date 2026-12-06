@@ -425,12 +425,13 @@ struct at
 // A delivered entry is repeated 8 times: with 16 doublings the last repeats lie seconds apart. Without
 // doubling every wait is the timeout of 10 ms: more retransmissions, so that a slow run (a sanitizer build, one
 // datagram a round) does not use them up.
-constexpr const char* all_smallest = "receive_slots=1\nsend_slots=1\nmax_data_datagrams_per_peer=1\n"
+constexpr const char* all_smallest = "receive_slots=1\nsend_slots=1\nmax_data_datagrams_per_peer=1\nblock_share_percent=1\n"
                                      "max_confirmation_datagrams_per_peer=1\nmax_closing_datagrams_per_peer=1\n"
                                      "max_rx_held_datagrams=1\nmax_backoff_doublings=0";
-constexpr const char* all_largest = "receive_slots=65536\nsend_slots=65536\nmax_data_datagrams_per_peer=65536\n"
-                                    "max_confirmation_datagrams_per_peer=65536\nmax_closing_datagrams_per_peer=65536\n"
-                                    "max_rx_held_datagrams=16777216\nmax_backoff_doublings=16";
+constexpr const char* all_largest =
+    "receive_slots=65536\nsend_slots=65536\nmax_data_datagrams_per_peer=65536\nblock_share_percent=100\n"
+    "max_confirmation_datagrams_per_peer=65536\nmax_closing_datagrams_per_peer=65536\n"
+    "max_rx_held_datagrams=16777216\nmax_backoff_doublings=16";
 
 constexpr std::array values{
     at{ .keys = "receive_slots=1", .receive_slots = 1 },
@@ -442,6 +443,9 @@ constexpr std::array values{
     at{ .keys = "max_data_datagrams_per_peer=1" },
     at{ .keys = "max_data_datagrams_per_peer=256" },
     at{ .keys = "max_data_datagrams_per_peer=65536" },
+    at{ .keys = "block_share_percent=1" },
+    at{ .keys = "block_share_percent=50" },
+    at{ .keys = "block_share_percent=100" },
     at{ .keys = "max_confirmation_datagrams_per_peer=1" },
     at{ .keys = "max_confirmation_datagrams_per_peer=256" },
     at{ .keys = "max_confirmation_datagrams_per_peer=65536" },

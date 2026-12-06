@@ -242,6 +242,16 @@ never what is delivered. With $B$ = `block_size`:
   data (first transmissions, retransmissions, blocks), of confirmation entries
   ($B/8 - 2$ one-word entries each) and of closing notices ($B/8 - 1$ refused ids
   each). No memory of their own; what is left over goes in the next round.
+- `block_share_percent`: the share of the data datagrams of one peer in a round that
+  the blocks of larger messages keep while a queued message waits (percent of
+  `max_data_datagrams_per_peer`, one datagram at least). Within a round, for one peer:
+  retransmissions, then queued messages in order of their ids are started with the
+  rest of the round (a message of one datagram takes a datagram, a larger one only
+  starts), then the blocks never sent take what is left. The order changes when
+  a message is sent, never what is delivered. At the default a message of one
+  datagram queued behind a 64 MiB message goes out in the next round, and the
+  64 MiB message keeps 16 of every 32 datagrams while small ones wait; 100 sends every
+  block of the started messages before the next queued message.
 - `max_rx_held_datagrams`: the received datagrams a packet filter holds back at
   once; one it delays beyond that is dropped, counted `filter_rx_dropped`, and sent
   again by its sender. Nothing is allocated in advance; each held datagram costs its

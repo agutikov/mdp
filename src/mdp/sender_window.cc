@@ -74,8 +74,6 @@ void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now, time
     entry e;
     e.payload = std::move(payload);
     e.queued_at = queued_at;
-    // `now` is the start of the sender round; a message queued during the round has not waited for it.
-    e.first_tx = std::max(now, queued_at);
     if (is_multipart(e.payload->size())) {
         auto b = std::make_unique<block_state>();
         b->count = static_cast<uint32_t>(blocks::block_count(e.payload->size(), params_.block_size));
@@ -88,6 +86,8 @@ void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now, time
         pending_.emplace(id, std::move(e));
         return;
     }
+    // `now` is the start of the sender round; a message queued during the round has not waited for it.
+    e.first_tx = std::max(now, queued_at);
     e.deadline = now + params_.retransmission_timeout;
     by_deadline_.insert({ e.deadline, id });
     pending_.emplace(id, std::move(e));
@@ -192,7 +192,19 @@ sender_window::actions sender_window::on_block_entry(msg_id id, std::span<const 
     return a;
 }
 
-sender_window::actions sender_window::take(time_point now, size_t max)
+bool sender_window::blocks_waiting()
+{
+    while (!emit_queue_.empty()) {
+        const auto it = pending_.find(emit_queue_.front());
+        if (it != pending_.end() && it->second.blocks->next_new < it->second.blocks->count) {
+            return true;
+        }
+        emit_queue_.pop_front();
+    }
+    return false;
+}
+
+sender_window::actions sender_window::take(time_point now, size_t max, size_t max_new)
 {
     actions a;
     size_t budget = max;
@@ -219,13 +231,13 @@ sender_window::actions sender_window::take(time_point now, size_t max)
         a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = m.attempts[b], .block = b, .multipart = true });
         budget--;
     }
-    while (budget > 0 && !emit_queue_.empty()) {
+    budget = std::min(budget, max_new);
+    while (budget > 0 && blocks_waiting()) {
         const auto it = pending_.find(emit_queue_.front());
-        if (it == pending_.end() || it->second.blocks->next_new >= it->second.blocks->count) {
-            emit_queue_.pop_front();
-            continue;
-        }
         block_state& m = *it->second.blocks;
+        if (m.next_new == 0) {
+            it->second.first_tx = std::max(now, it->second.queued_at);
+        }
         const uint32_t b = m.next_new++;
         m.deadline[b] = now + params_.retransmission_timeout;
         block_deadlines_.insert({ m.deadline[b], it->first, b });

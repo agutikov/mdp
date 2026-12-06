@@ -55,6 +55,7 @@ static void round_trip()
                        "receive_slots=2K\n"
                        "send_slots=3\n"
                        "max_data_datagrams_per_peer=5\n"
+                       "block_share_percent=75\n"
                        "max_confirmation_datagrams_per_peer=6\n"
                        "max_closing_datagrams_per_peer=7\n"
                        "max_rx_held_datagrams=8\n"
@@ -82,6 +83,7 @@ static void round_trip()
     CHECK_EQ(c.receive_slots, 2048u);
     CHECK_EQ(c.send_slots, 3u);
     CHECK_EQ(c.max_data_datagrams_per_peer, 5u);
+    CHECK_EQ(c.block_share_percent, 75u);
     CHECK_EQ(c.max_confirmation_datagrams_per_peer, 6u);
     CHECK_EQ(c.max_closing_datagrams_per_peer, 7u);
     CHECK_EQ(c.max_rx_held_datagrams, 8u);
@@ -218,6 +220,7 @@ static constexpr std::array size_keys{
     size_key{ "receive_slots", "1024", 1, 65536 },
     size_key{ "send_slots", "1024", 1, 65536 },
     size_key{ "max_data_datagrams_per_peer", "32", 1, 65536 },
+    size_key{ "block_share_percent", "50", 1, 100 },
     size_key{ "max_confirmation_datagrams_per_peer", "32", 1, 65536 },
     size_key{ "max_closing_datagrams_per_peer", "4", 1, 65536 },
     size_key{ "max_rx_held_datagrams", "100000", 1, 16777216 },
