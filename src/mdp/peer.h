@@ -187,8 +187,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     closing_notice on_closing_notice(const observation& o, std::span<const uint64_t> ids, time_point now);
 
     // The path to the peer cannot carry a datagram: every message that is queued or sent
-    // and not confirmed ends (events are appended; with datagram_exceeds_mtu), nothing is kept for retransmission, and the peer is refused for data.
-    // Returns true when the peer was not refused before.
+    // and not confirmed ends (events are appended; with datagram_exceeds_mtu), nothing is kept for retransmission, and the peer
+    // is refused for data. Returns true when the peer was not refused before.
     bool refuse_path(std::vector<sender_window::event>& events);
 
     // Explicit reset toward this peer: a new, greater incarnation of ours, and the state of the old run dropped.

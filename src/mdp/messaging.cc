@@ -333,8 +333,7 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
             }); // the queue entry owns it: handed over, not copied
             add(e.peer->ctrs.messages_delivered);
             add(impl_->ctrs.messages_delivered);
-            taken.push_back(
-                { .peer = std::move(e.peer), .id = e.id, .entered = e.entered, .size = size });
+            taken.push_back({ .peer = std::move(e.peer), .id = e.id, .entered = e.entered, .size = size });
             impl_->rx_queue.pop_front();
         }
         if (impl_->rx_queue.empty() && !taken.empty()) {

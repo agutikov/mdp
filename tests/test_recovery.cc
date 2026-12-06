@@ -555,9 +555,7 @@ void common(const outcome& o, int n)
     const auto& cb = o.b.counters;
     const uint64_t N = static_cast<uint64_t>(n);
     // sent = confirmed + timed out + outstanding, and what was confirmed is what the receiver's application got.
-    CHECK_EQ(N,
-             ca.messages_confirmed + ca.messages_timed_out + ca.messages_peer_restarted +
-                 o.a.gauges.pending_transmissions);
+    CHECK_EQ(N, ca.messages_confirmed + ca.messages_timed_out + ca.messages_peer_restarted + o.a.gauges.pending_transmissions);
     CHECK_EQ(ca.messages_timed_out, 0u);
     CHECK_EQ(o.a.gauges.pending_transmissions, 0u);
     CHECK_EQ(cb.messages_delivered, ca.messages_confirmed);

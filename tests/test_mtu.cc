@@ -459,8 +459,7 @@ static void emsgsize_is_a_peer_error()
     for (const auto& [id, kind] : outcome) {
         CHECK(sent_to_narrow.count(id) == 1);
         const auto st = a.message_state(pn, id);
-        CHECK(kind == 1 ? st == mdp::message_status::delivered
-                        : st == mdp::message_status::datagram_exceeds_mtu);
+        CHECK(kind == 1 ? st == mdp::message_status::delivered : st == mdp::message_status::datagram_exceeds_mtu);
         ended += kind == 2 ? 1 : 0;
     }
     CHECK(ended >= 1);

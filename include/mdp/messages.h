@@ -70,10 +70,10 @@ struct received_message
 // NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class event_type
 {
-    delivered,         // the peer confirmed the message: it is in the peer's application memory and the sender may release its buffer
-    timeout,           // given up after the retry limit: the outcome is unknown (the peer may have it)
-    refused_by_peer,   // the peer is closing and refused the message: it was not stored, known not delivered
-    peer_restarted,    // the peer started a new run before confirming the message: the outcome is unknown (it may have had it)
+    delivered, // the peer confirmed the message: it is in the peer's application memory and the sender may release its buffer
+    timeout,   // given up after the retry limit: the outcome is unknown (the peer may have it)
+    refused_by_peer, // the peer is closing and refused the message: it was not stored, known not delivered
+    peer_restarted,  // the peer started a new run before confirming the message: the outcome is unknown (it may have had it)
     datagram_exceeds_mtu, // the kernel refused a datagram to the peer as larger than the path MTU: the peer is refused, nothing
                           // more is sent to it, the outcome is unknown
 };
