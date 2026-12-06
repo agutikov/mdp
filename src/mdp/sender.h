@@ -7,14 +7,18 @@
 #include "stat_counters.h"
 #include "wire.h"
 
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
 #include <deque>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <sys/socket.h>
 #include <sys/uio.h>
+#include <thread>
 #include <vector>
 
 namespace mdp {
@@ -41,9 +45,91 @@ struct tx_tag
     bool block = false;          // a block of a message larger than one datagram
 };
 
+// How the send thread waits for work. A round that found nothing to send waits here; whoever publishes work for the send
+// thread (the application's send(), the receive thread, start and stop) calls notify() after publishing it. The wait is
+// left at once by a notification and after `max_wait` at the latest, so every deadline is met as late as the length of the
+// wait and a notification that is missed costs `max_wait`.
+//
+// `pending_` says that work was published since the send thread last looked; it is cleared at the top of every round,
+// before the queues are read. `asleep_` says that the send thread is in the wait or entering it. A notifier publishes,
+// then sets `pending_` (a read-modify-write: the full barrier between its publication and its read of `asleep_`), and
+// calls only when the thread is asleep; the thread sets `asleep_`, then reads `pending_` (the same barrier), so either
+// the notifier sees `asleep_` or the thread sees `pending_`. A notifier that finds `pending_` set does nothing more: the
+// thread has not looked since and will see its work too, so a busy thread, and one that was notified and has not yet
+// run, are not notified again.
+class sender_wake
+{
+public:
+    // For any thread: the work is published; makes the send thread's next round (or its wait) start now.
+    void notify() const
+    {
+        if (pending_.exchange(true, std::memory_order_seq_cst)) {
+            return;
+        }
+        if (asleep_.load(std::memory_order_seq_cst)) {
+            wake();
+        }
+    }
+
+    // For any thread, from request_stop(): the same, also when `pending_` is already set (the thread may be about to
+    // clear it after the flag it must see was stored).
+    void notify_stop() const
+    {
+        pending_.store(true, std::memory_order_seq_cst);
+        if (asleep_.load(std::memory_order_seq_cst)) {
+            wake();
+        }
+    }
+
+    // The send thread, at the top of a round: what is published after this is for the next round.
+    void begin_round() { pending_.exchange(false, std::memory_order_seq_cst); }
+
+    // The send thread, after a round that found nothing: first pauses for `pause` (none: 0), during which a notification
+    // costs no system call and only marks the work, then waits for a notification, at most `max_wait`; the wait is not
+    // entered when work was published during the round or the pause, or `stop` is set.
+    void wait(std::chrono::nanoseconds max_wait, const std::atomic<bool>& stop, std::chrono::nanoseconds pause)
+    {
+        if (pause.count() > 0) {
+            std::this_thread::sleep_for(pause);
+        }
+        asleep_.store(true, std::memory_order_seq_cst);
+        if (!pending_.load(std::memory_order_seq_cst) && !stop.load(std::memory_order_acquire)) {
+            std::unique_lock lock(mutex_);
+            cv_.wait_for(lock, max_wait, [&] {
+                return pending_.load(std::memory_order_seq_cst) || stop.load(std::memory_order_acquire);
+            });
+        }
+        asleep_.store(false, std::memory_order_seq_cst);
+    }
+
+private:
+    // The lock taken and released between a notifier's store and its notification: the thread tests `pending_` under
+    // the mutex, so it either sees the store or is already waiting when the notification comes.
+    void wake() const
+    {
+        {
+            std::scoped_lock lock(mutex_);
+        }
+        cv_.notify_one();
+    }
+
+    // Mutable: a notification is a call on the instance that a const caller (send() takes a const instance) may make.
+    mutable std::atomic<bool> pending_{ false };
+    mutable std::atomic<bool> asleep_{ false };
+    mutable std::mutex mutex_;
+    mutable std::condition_variable cv_;
+};
+
 struct sender_state
 {
-    static constexpr std::chrono::milliseconds idle_sleep{ 1 };        // the wait of a round with nothing to send
+    static constexpr std::chrono::milliseconds max_idle_wait{ 1 }; // the longest wait of a round with nothing to send
+    // When datagrams are sent faster than one per gather_interval on average (and at least gather_min_datagrams between two
+    // waits), the wait is preceded by a pause of gather_pause: work that arrives meanwhile is sent in one call instead of
+    // one call, one wake-up and one sleep for each few datagrams. A sender that is notified at once at such a rate spends more
+    // on its own round trips than the batching it lost saved.
+    static constexpr std::chrono::microseconds gather_pause{ 200 };
+    static constexpr std::chrono::microseconds gather_interval{ 10 };
+    static constexpr size_t gather_min_datagrams = 2;
     static constexpr std::chrono::milliseconds eviction_period{ 100 }; // between two looks for idle peers
 
     const size_t datagram_slots; // datagrams prepared in one round, at most (config::send_slots)
@@ -81,6 +167,10 @@ struct sender_state
     std::deque<held_datagram> released;
 
     std::chrono::steady_clock::time_point next_eviction_check;
+
+    sender_wake wake;
+    std::chrono::steady_clock::time_point wait_entered; // when the send thread last began to wait
+    size_t sent_since_wait = 0;                         // datagrams sent since then
 
     size_t msg_confirms_capacity; // words of entries that a confirmation datagram holds
 

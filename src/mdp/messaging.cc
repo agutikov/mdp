@@ -127,6 +127,7 @@ sent_message queue_one(const context::impl& in, peer_id id, std::span<const std:
     }
     switch (peer->enqueue(copy, in.cfg.max_enqueued_messages, in.cfg.max_tracked_messages, r.id)) {
         case mdp_peer::enqueue_result::ok:
+            in.sstate.wake.notify();
             break;
         case mdp_peer::enqueue_result::full:
             r.status = send_status::queue_full;
@@ -224,6 +225,7 @@ peer_id context::connect(const endpoint& address)
     if (created) {
         SPDLOG_LOGGER_INFO(impl_->log, "[peers] new peer {}", to_string(address));
     }
+    impl_->sstate.wake.notify(); // the hello to the peer
     return peer->id;
 }
 
@@ -255,6 +257,7 @@ bool context::reset_peer(const endpoint& address)
     if (impl_->cfg.on_peer_restarted) {
         impl_->cfg.on_peer_restarted(peer->id, peer->addr);
     }
+    impl_->sstate.wake.notify(); // the hello of the new incarnation
     SPDLOG_LOGGER_INFO(
         impl_->log, "[peers] reset toward {}: new incarnation, {} message(s) ended", to_string(address), events.size());
     return true;

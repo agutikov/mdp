@@ -486,9 +486,16 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
     sstate_seal(inst);
     sender_build_batch(inst, now);
     if (sstate.batch.empty()) {
-        // Nothing wakes this thread, so it sleeps and looks again: what is queued meanwhile waits up to idle_sleep
-        // (and the scheduler's wake-up), and an idle instance wakes once per idle_sleep.
-        std::this_thread::sleep_for(sender_state::idle_sleep);
+        // Whoever publishes work calls sstate.wake: the wait ends then. The timeout is for what is due by the clock
+        // (retransmissions, confirmations, heartbeats, packets a filter held), read at the top of the next round, and
+        // makes an idle instance wake once per max_idle_wait.
+        const size_t sent = std::exchange(sstate.sent_since_wait, 0);
+        const auto cycle = now - sstate.wait_entered;
+        sstate.wait_entered = now;
+        const bool gather = sent >= sender_state::gather_min_datagrams &&
+                            cycle < sender_state::gather_interval * static_cast<std::chrono::microseconds::rep>(sent);
+        sstate.wake.wait(
+            sender_state::max_idle_wait, inst.stop_flag, gather ? sender_state::gather_pause : std::chrono::microseconds{ 0 });
         return;
     }
 
@@ -539,6 +546,7 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
 
         msg_sent += sent;
     }
+    sstate.sent_since_wait += msg_sent;
 }
 
 // Removes peers that are idle: unpinned, silent for peer_heartbeat_timeout, with
@@ -567,6 +575,7 @@ void sender_evict_idle_peers(context::impl& inst, std::chrono::steady_clock::tim
 void sender_thread_task(context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
+    sstate.wake.begin_round(); // before any queue is read: work published from here on is for the next round
     sstate.msg_count = 0;
     const auto now = std::chrono::steady_clock::now();
     sender_evict_idle_peers(inst, now);

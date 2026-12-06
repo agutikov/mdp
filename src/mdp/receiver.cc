@@ -505,6 +505,7 @@ void release_held(context::impl& inst)
         const auto h = std::move(held.begin()->second);
         held.erase(held.begin());
         handle_datagram(inst, h.addr, h.datagram.cspan(), false);
+        inst.sstate.wake.notify();
     }
 }
 
@@ -526,6 +527,8 @@ void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
         msg->msg_hdr.msg_flags = 0;
         msg->msg_len = 0;
     }
+    // What the datagrams made due (confirmations, hellos, room in the windows) is for the send thread: once for the batch.
+    inst.sstate.wake.notify();
 }
 
 void receiver_thread_task(context::impl& inst)

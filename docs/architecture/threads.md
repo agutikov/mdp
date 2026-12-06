@@ -10,15 +10,23 @@
 - `mdp-recv` waits in `recvmmsg` on the one UDP socket, and takes whatever is queued, up to `receiver_state::slots` datagrams per
   call (the key `receive_slots`). It handles each datagram where it stands: parse, find or create the peer, update that peer's windows under
   the peer lock, queue a message for the application, publish events. It sends nothing itself.
-- `mdp-send` never waits on a condition. It runs rounds: evict idle peers, prepare the confirmations that are due,
-  prepare the data and retransmissions that are due, then `sendmmsg`. A round that prepared nothing sleeps one
-  millisecond (`sleep_for(1ms)`); a round that prepared something starts the next one at once. Every deadline of the protocol
-  (retransmission, confirmation back-off, heartbeat, reassembly timeout, idle eviction) is checked by this loop
-  against ordered sets (see [state.md](state.md)).
+- `mdp-send` runs rounds: evict idle peers, prepare the confirmations that are due, prepare the data and retransmissions that
+  are due, then `sendmmsg`. A round that prepared something starts the next one at once. A round that prepared nothing waits in
+  `sender_wake::wait` (`src/mdp/sender.h`) until work is published for the thread, and for one millisecond at most. Every
+  deadline of the protocol (retransmission, confirmation back-off, heartbeat, reassembly timeout, idle eviction) is checked by
+  this loop against ordered sets (see [state.md](state.md)), at the top of a round: one that falls due while the thread waits is met
+  when the wait ends, at the latest after that millisecond, and an idle context wakes `mdp-send` once a millisecond.
+- Whoever publishes work for `mdp-send` calls `sender_wake::notify` after publishing it: `send()` (after the message is queued),
+  `mdp-recv` (once for each batch of datagrams it handled: confirmations owed, windows opened, a hello), `connect`, `reset_peer`,
+  `begin_closing` and `request_stop`. A notification sets a flag (`pending_`); only when `mdp-send` is in the wait (`asleep_`) it
+  also takes the mutex and signals the condition variable, one system call. `mdp-send` clears the flag at the top of every round,
+  so a thread that is busy, or was notified and has not yet run, is not notified again. When it sends datagrams faster than one in
+  ten microseconds (and at least two between two waits) the wait is preceded by a pause of 200 microseconds in which no
+  notification calls: what arrives meanwhile goes in one `sendmmsg` and one wake-up, as it did with the one-millisecond sleep, and
+  a request that is alone in flight, whose datagrams come at a longer interval, is sent as soon as it is queued.
 - The application sits on the other side of two queues: `rx_queue` (messages, woken by `rx_cv`) and `events`
-  (woken by `event_cv`). `send()` does not wake `mdp-send`: it enqueues under the peer lock and the next round finds
-  the message.
-- `stop()` runs the stop sequence, then `request_stop` sets `stop_flag` and calls `shutdown` on the socket so that
+  (woken by `event_cv`).
+- `stop()` runs the stop sequence, then `request_stop` sets `stop_flag`, notifies `mdp-send` (which leaves its wait) and calls `shutdown` on the socket so that
   the blocked `recvmmsg` returns; both threads are joined; the socket is closed.
 - Callbacks run on the thread that notices: `on_peer_restarted` on `mdp-recv` (or the caller's thread inside
   `reset_peer`), `on_peer_evicted` on `mdp-send`, `on_error` on whichever library thread failed. A packet filter runs
@@ -39,6 +47,7 @@
 - `src/mdp/receiver.cc`: `receiver_thread_loop`, `receiver_thread_task`, `handle_rcvd_msgs`, `release_held`, `filter_rx`, `handle_datagram`, `peer_for`
 - `src/mdp/sender.cc`: `sender_thread_loop`, `sender_thread_task`, `sender_evict_idle_peers`, `sender_prepare_service_messages`, `sender_prepare_data_messages`, `sender_send_messages`, `sender_build_batch`
 - `src/mdp/messaging.cc`: `queue_one`, `receive`, `poll_events`
+- `src/mdp/sender.h`: `sender_wake`, `pending_`, `asleep_`, `max_idle_wait`, `gather_pause`
 - `src/mdp/instance.h`: `rx_mutex`, `rx_cv`, `rx_drained_cv`, `event_mutex`, `event_cv`, `lifecycle_mutex`, `error_mutex`, `stop_flag`
 - `src/mdp/peer.h`: `mtx`, `peer_mutex_`, `hello_due`
 - `src/mdp/receiver_window.h`: `reassembly_budget`

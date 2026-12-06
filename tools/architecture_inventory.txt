@@ -12,7 +12,7 @@ loop | src/mdp/receiver.cc | receiver_thread_loop | docs/architecture/threads.do
 loop | src/mdp/receiver.cc | receiver_thread_task | docs/architecture/threads.dot | | one blocking recvmmsg and the handling of what it returned
 loop | src/mdp/receiver.cc | handle_rcvd_msgs | docs/architecture/threads.dot | | per datagram of a recvmmsg result: filter, handle_datagram
 loop | src/mdp/receiver.cc | release_held | docs/architecture/threads.dot | | releases the datagrams a packet filter delayed and that are due
-loop | src/mdp/sender.cc | sender_thread_loop | docs/architecture/threads.dot | | mdp-send: sender_thread_task until stop; no wait except the empty-batch sleep
+loop | src/mdp/sender.cc | sender_thread_loop | docs/architecture/threads.dot | | mdp-send: sender_thread_task until stop; waits only when a round sent nothing (sender_wake::wait: a notification or 1 ms)
 loop | src/mdp/sender.cc | sender_thread_task | docs/architecture/threads.dot | | one round: evict, service messages, data messages, send
 loop | src/mdp/sender.cc | sender_evict_idle_peers | docs/architecture/threads.dot | | scans the peers for idle ones at most every next_eviction_check
 loop | src/mdp/sender.cc | sender_prepare_service_messages | docs/architecture/threads.dot | | per peer: expiry, confirmations, heartbeat, closing notice
@@ -69,10 +69,12 @@ mutex | src/mdp/instance.h | event_mutex | docs/architecture/locks.dot | context
 mutex | src/mdp/instance.h | lifecycle_mutex | docs/architecture/locks.dot | context::impl::lifecycle_mutex | start() and stop()
 mutex | src/mdp/instance.h | error_mutex | docs/architecture/locks.dot | context::impl::error_mutex | the first error
 mutex | src/mdp/receiver_window.h | m_ | docs/architecture/locks.dot | reassembly_budget::m_ | the reassembly budget shared by all peers
+mutex | src/mdp/sender.h | mutex_ | docs/architecture/locks.dot | sender_wake::mutex_ | the send thread's wait: held only to test the flags and to order a notification after it
 mutex | src/mdp/timing.h | mutex_ | docs/architecture/locks.dot | trace_ring::mutex_ | the message trace ring
 mutex | src/mdp/filter.cc | m | docs/architecture/locks.dot | loss_filter::state::direction::m | the random generator and script of one direction of the loss filter
 condvar | src/mdp/instance.h | rx_cv | docs/architecture/locks.dot | | receive() waits for a message; with rx_mutex
 condvar | src/mdp/instance.h | rx_drained_cv | docs/architecture/locks.dot | | stop() waits for the application to empty rx_queue; with rx_mutex
+condvar | src/mdp/sender.h | cv_ | docs/architecture/locks.dot | | the send thread waits for work; notified by send(), mdp-recv, stop; with sender_wake::mutex_
 condvar | src/mdp/instance.h | event_cv | docs/architecture/locks.dot | | poll_events() waits for an event; with event_mutex
 
 # ---- storage of the timing statistics

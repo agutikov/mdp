@@ -274,7 +274,10 @@ The two library threads are named `mdp-recv` and `mdp-send`. `receiver_cpu` and
 `sender_cpu` (see config-keys.md) pin them to one CPU each; `start()` throws
 `std::system_error` if the CPU does not exist or is not allowed, and the context
 is then stopped: another `start()` throws `std::logic_error`. Without them
-the threads run wherever the system puts them.
+the threads run wherever the system puts them. `mdp-send` waits only when a round
+had nothing to send, and `send()` and the receive thread end the wait at once; what
+falls due by the clock (a retransmission, a heartbeat) is found at the latest one
+millisecond later, and a context without traffic wakes `mdp-send` once a millisecond.
 
 ## Packet filter corruption
 

@@ -20,7 +20,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `receiver_thread_task` | `src/mdp/receiver.cc` | one blocking recvmmsg and the handling of what it returned | [threads.dot](threads.svg) |
 | `handle_rcvd_msgs` | `src/mdp/receiver.cc` | per datagram of a recvmmsg result: filter, handle_datagram | [threads.dot](threads.svg) |
 | `release_held` | `src/mdp/receiver.cc` | releases the datagrams a packet filter delayed and that are due | [threads.dot](threads.svg) |
-| `sender_thread_loop` | `src/mdp/sender.cc` | mdp-send: sender_thread_task until stop; no wait except the empty-batch sleep | [threads.dot](threads.svg) |
+| `sender_thread_loop` | `src/mdp/sender.cc` | mdp-send: sender_thread_task until stop; waits only when a round sent nothing (sender_wake::wait: a notification or 1 ms) | [threads.dot](threads.svg) |
 | `sender_thread_task` | `src/mdp/sender.cc` | one round: evict, service messages, data messages, send | [threads.dot](threads.svg) |
 | `sender_evict_idle_peers` | `src/mdp/sender.cc` | scans the peers for idle ones at most every next_eviction_check | [threads.dot](threads.svg) |
 | `sender_prepare_service_messages` | `src/mdp/sender.cc` | per peer: expiry, confirmations, heartbeat, closing notice | [threads.dot](threads.svg) |
@@ -99,6 +99,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `lifecycle_mutex` | `src/mdp/instance.h` | start() and stop() | [locks.dot](locks.svg) |
 | `error_mutex` | `src/mdp/instance.h` | the first error | [locks.dot](locks.svg) |
 | `m_` | `src/mdp/receiver_window.h` | the reassembly budget shared by all peers | [locks.dot](locks.svg) |
+| `mutex_` | `src/mdp/sender.h` | the send thread's wait: held only to test the flags and to order a notification after it | [locks.dot](locks.svg) |
 | `mutex_` | `src/mdp/timing.h` | the message trace ring | [locks.dot](locks.svg) |
 | `m` | `src/mdp/filter.cc` | the random generator and script of one direction of the loss filter | [locks.dot](locks.svg) |
 
@@ -108,6 +109,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 | --- | --- | --- | --- |
 | `rx_cv` | `src/mdp/instance.h` | receive() waits for a message; with rx_mutex | [locks.dot](locks.svg) |
 | `rx_drained_cv` | `src/mdp/instance.h` | stop() waits for the application to empty rx_queue; with rx_mutex | [locks.dot](locks.svg) |
+| `cv_` | `src/mdp/sender.h` | the send thread waits for work; notified by send(), mdp-recv, stop; with sender_wake::mutex_ | [locks.dot](locks.svg) |
 | `event_cv` | `src/mdp/instance.h` | poll_events() waits for an event; with event_mutex | [locks.dot](locks.svg) |
 
 ## Histograms

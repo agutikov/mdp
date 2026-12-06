@@ -465,6 +465,7 @@ void context::impl::note_anomalies(mdp_peer& peer)
 void context::impl::request_stop()
 {
     stop_flag.store(true, std::memory_order_release);
+    sstate.wake.notify_stop();
     // Wake the threads blocked in receive() and poll_events(). Each lock is taken and released between the store
     // above and the notification: a waiter tests stop_flag under its mutex, so it either sees the flag or is already
     // waiting when the notification comes.
@@ -587,6 +588,7 @@ void context::impl::begin_closing()
     for (const auto& peer : peers.get_all_peers()) {
         peer->hello_due.store(true, std::memory_order_relaxed);
     }
+    sstate.wake.notify();
     SPDLOG_LOGGER_INFO(log, "[context] stopping: no new peers or message ids are taken, the peers are told");
 }
 
