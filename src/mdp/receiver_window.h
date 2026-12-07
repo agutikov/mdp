@@ -204,7 +204,7 @@ public:
     [[nodiscard]] size_t unsent() const { return unsent_; }
     [[nodiscard]] bool empty() const { return confirmed_count_ == 0 && rasm_.empty() && refused_.empty(); }
     // Bytes of the records of the confirmed ids: the ring, and the records kept apart.
-    [[nodiscard]] size_t record_bytes() const { return ring_.size() * sizeof(record) + far_.size() * sizeof(far_node); }
+    [[nodiscard]] size_t record_bytes() const { return (ring_.size() * sizeof(record)) + (far_.size() * sizeof(far_node)); }
 
 private:
     struct rec
@@ -269,10 +269,10 @@ private:
     size_t rasm_bytes_ = 0;
 
     void set_due(msg_id id, time_point due);
-    record* find(msg_id id);
-    const record* find(msg_id id) const;
+    [[nodiscard]] record* find(msg_id id);
+    [[nodiscard]] const record* find(msg_id id) const;
     record& create(msg_id id);
-    void grow(size_t span);
+    void grow(size_t size);
     void link(size_t l, record& r);
     void unlink(record& r);
     void erase(record& r);

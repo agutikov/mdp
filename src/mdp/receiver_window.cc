@@ -62,7 +62,17 @@ receiver_window::record* receiver_window::find(msg_id id)
 
 const receiver_window::record* receiver_window::find(msg_id id) const
 {
-    return const_cast<receiver_window*>(this)->find(id);
+    if (!ring_.empty()) {
+        const record& r = ring_[id & (ring_.size() - 1)];
+        if (r.id == id) {
+            return &r;
+        }
+    }
+    if (far_.empty()) {
+        return nullptr;
+    }
+    const auto it = far_.find(id);
+    return it == far_.end() ? nullptr : &it->second;
 }
 
 receiver_window::verdict receiver_window::classify(msg_id id) const
@@ -152,7 +162,7 @@ void receiver_window::erase(record& r)
 
 size_t receiver_window::list_of(uint32_t sends, uint32_t doublings)
 {
-    return 1 + std::min<size_t>(std::min(sends, doublings), lists - 2);
+    return 1 + std::min<size_t>({ sends, doublings, lists - 2 });
 }
 
 void receiver_window::set_due(msg_id id, time_point due)
