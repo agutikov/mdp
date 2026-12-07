@@ -209,13 +209,16 @@ struct sender_state
         payload_store(datagram_slots * payload_max_size), iovecs(datagram_slots), tags(datagram_slots),
         msg_confirms_capacity((payload_max_size / sizeof(uint64_t)) - wire::confirmation_prefix_words)
     {
+        segmentation = cfg.send_segmentation;
         // As large as a batch gets: no round allocates.
         batch.reserve(datagram_slots);
         batch_tags.reserve(datagram_slots);
-        gso_messages.reserve(datagram_slots);
-        gso_datagrams.reserve(datagram_slots);
-        gso_iovecs.reserve(2 * datagram_slots);
-        gso_controls.resize(datagram_slots);
+        if (segmentation) {
+            gso_messages.reserve(datagram_slots);
+            gso_datagrams.reserve(datagram_slots);
+            gso_iovecs.reserve(2 * datagram_slots);
+            gso_controls.resize(datagram_slots);
+        }
         for (size_t i = 0; i < datagram_slots; i++) {
             messages[i] = {};
             messages[i].msg_hdr.msg_iov = &iovecs[i].header_iovec;

@@ -19,6 +19,11 @@
   message or block into a slot of `sstate.payload_store` (copy 2); the header is encoded into `sstate.header_store`;
   `sendmmsg` gathers header and payload from the slot with two `iovec` entries into the kernel (copy 3).
   Confirmations are encoded straight into the slot.
+  With `send_segmentation` (default true) `sstate_group` turns the batch into messages: a run of datagrams to one peer that are
+  equal in size, the last one possibly shorter, at most 64 and at most 65507 bytes, is one message with the control message
+  `UDP_SEGMENT` (`sstate.gso_messages`, `sstate.gso_iovecs`), which the kernel cuts into the same datagrams again; the datagrams
+  on the wire are the same. A refusal other than the size turns it off for the instance and the datagrams are sent one by one
+  (`tests/test_segmentation.cc` holds the rules of the kernel for it and the same messages either way).
 - Slots of both directions are allocated when the context is created and reused; the batch size of a call is the
   slot count (`receiver_state::slots` for receive, `sender_state::datagram_slots` for send: the keys
   `receive_slots` and `send_slots`), and per round

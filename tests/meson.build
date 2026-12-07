@@ -37,6 +37,14 @@ test('mtu', executable('test_mtu', 'test_mtu.cc',
         export_dynamic : true),
     timeout : 120)
 
+# Equal datagrams to one peer as one message with UDP_SEGMENT: the rules of the kernel for it, the same messages either way.
+test('segmentation', executable('test_segmentation', 'test_segmentation.cc',
+        include_directories : [inc, tests_inc, internal_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep],
+        export_dynamic : true),
+    timeout : 180)
+
 # The stop sequence: closing, the closing notice, the linger, the application's drain, invariance under faults.
 test('stop_sequence', executable('test_stop', 'test_stop.cc',
         include_directories : [inc, tests_inc, internal_inc],
