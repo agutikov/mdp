@@ -158,7 +158,7 @@ void span_limit()
     receiver_window win(p);
     reference::receiver_window ref(p);
     const uint64_t span = p.id_span;
-    CHECK_EQ(span, uint64_t{ 65536 });
+    CHECK_EQ(span, uint64_t{ 131072 }); // the default of max_enqueued_packets
     for (uint64_t id = 1; id <= span; id++) {
         win.accept(id, T(0));
         ref.accept(id, T(0));
