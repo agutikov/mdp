@@ -10,11 +10,11 @@
 - The window state machines hold the protocol's state. `sender_window` is what this context has sent to the peer:
   messages pending a confirmation (`pending_`) and their deadlines as sets ordered by time; a message that is
   confirmed leaves it and nothing of it is kept. `receiver_window` is what the peer has sent
-  here: the highest watermark, the ids accepted and still being confirmed (`confirmed_`, which is also the
-  duplicate test), partial reassemblies, and the sets that say
-  when the next entry or progress report is due. Neither window has a clock, a socket or a thread: the time is an
+  here: the highest watermark, the ids accepted and still being confirmed (a record each in `ring_`, indexed by the id and grown to
+  `max_enqueued_packets`, with an id beyond its span in `far_`; the ring is also the duplicate test), partial
+  reassemblies, and the lists and sets that say when the next entry or progress report is due. Neither window has a clock, a socket or a thread: the time is an
   argument and the result says what to send.
-- Deadlines are not timers. Each is an element of an ordered set; `mdp-send` reads the front of each set on every
+- Deadlines are not timers. Each is an element of an ordered set or the front of a list; `mdp-send` reads the front of each on every
   round and acts on what is due (`poll`, `take`, `expire`, `evict_if_idle`).
 - Fields under `mtx`, atomics and fields that only `mdp-send` touches are separated in the picture; the atomics
   are what other threads read without the lock (for example `hello_due`, set by `mdp-recv` when a datagram shows the
@@ -32,7 +32,7 @@
 - `src/mdp/peer.h`: `mdp_peer`, `peer_table`, `out_queue`, `tracked`, `backlog`, `hello_due`, `peer_by_addr_`, `peer_by_id_`
 - `src/mdp/peer.cc`: `get_or_create_peer`, `erase`, `evict_if_idle`, `collect_tx`, `observe`
 - `src/mdp/sender_window.h`: `sender_window`, `pending_`, `by_deadline_`, `block_deadlines_`, `emit_queue_`, `watermark_`
-- `src/mdp/receiver_window.h`: `receiver_window`, `pccmid_`, `confirmed_`, `refused_`, `refused_by_due_`, `by_due_`, `rasm_`, `expiry_`, `report_due_`, `reassembly_budget`
+- `src/mdp/receiver_window.h`: `receiver_window`, `pccmid_`, `ring_`, `far_`, `due_lists_`, `refused_`, `refused_by_due_`, `rasm_`, `expiry_`, `report_due_`, `reassembly_budget`
 - `src/mdp/instance.h`: `rx_entry`, `rx_queue`, `events`, `impl`
 - `src/mdp/receiver.h`: `receiver_state`, `storage`, `held`
 - `src/mdp/sender.h`: `sender_state`, `tx_tag`, `released`, `batch`, `batch_tags`

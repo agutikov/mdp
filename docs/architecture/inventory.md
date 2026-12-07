@@ -68,6 +68,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 | Name | Declared in | What it is | Picture |
 | --- | --- | --- | --- |
 | `ring_` | `src/mdp/timing.h` | the message trace: fixed-size ring of message records, any thread, under trace_ring::mutex_ | [instance.dot](instance.svg) |
+| `ring_` | `src/mdp/receiver_window.h` | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, grown to max_enqueued_packets; under the peer lock | [state.dot](state.svg) |
 
 ## Maps and sets
 
@@ -80,10 +81,9 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `pending_` | `src/mdp/sender_window.h` | messages sent and not yet confirmed; under the peer lock | [state.dot](state.svg) |
 | `by_deadline_` | `src/mdp/sender_window.h` | retransmission deadlines of single-datagram messages | [state.dot](state.svg) |
 | `block_deadlines_` | `src/mdp/sender_window.h` | retransmission deadlines of blocks | [state.dot](state.svg) |
-| `confirmed_` | `src/mdp/receiver_window.h` | ids accepted and confirmed that the watermark has not passed; the duplicate set | [state.dot](state.svg) |
+| `far_` | `src/mdp/receiver_window.h` | records of the confirmed ids beyond the span of the ring | [state.dot](state.svg) |
 | `refused_` | `src/mdp/receiver_window.h` | ids refused while closing, named in the closing notice | [state.dot](state.svg) |
 | `refused_by_due_` | `src/mdp/receiver_window.h` | next naming of refused_ | [state.dot](state.svg) |
-| `by_due_` | `src/mdp/receiver_window.h` | when each entry of confirmed_ is next sent | [state.dot](state.svg) |
 | `rasm_` | `src/mdp/receiver_window.h` | messages being reassembled: buffer, bitmap of blocks | [state.dot](state.svg) |
 | `expiry_` | `src/mdp/receiver_window.h` | when an incomplete message is released for lack of progress | [state.dot](state.svg) |
 | `report_due_` | `src/mdp/receiver_window.h` | when the next progress report of an incomplete message is due | [state.dot](state.svg) |

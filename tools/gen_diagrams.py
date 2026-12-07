@@ -77,7 +77,7 @@ SCANS = (
     ("map", re.compile(r"\bstd::(?:unordered_)?(?:multi)?(?:map|set)<[^;]*>\s+" + NAME + r"\s*[;{=(]"), None),
     ("slots", re.compile(r"\bstd::vector<(?:struct )?(?:mmsghdr|iovec|sockaddr_in|mdp_iovecs|tx_tag)>\s+" + NAME + r"\s*[;{=(]"), None),
     ("slots", re.compile(r"(?<![\w:])(?:mdp::)?buffer\s+" + NAME + r"\s*;"), ("receiver.h", "sender.h")),
-    ("ring", re.compile(r"\bstd::vector<message_record>\s+" + NAME + r"\s*[;{=(]"), None),
+    ("ring", re.compile(r"\bstd::vector<(?:message_record|record)>\s+" + NAME + r"\s*[;{=(]"), None),
     ("histogram", re.compile(r"\bstd::array<concurrent_histogram,[^;]*>\s+" + NAME + r"\s*[;{=]"), None),
 )
 

@@ -20,7 +20,7 @@ AA -> AW : send(peer, payload): queue_one copies the payload, enqueue\nid = ++la
 AS -> AW : collect_tx: established, id leaves out_queue,\nswin.on_sent (pending_, deadline now + retransmission timeout), state sent
 AS -> NET : sstate_prepare_data_msg copies into a slot, sstate_seal, sendmmsg\ndata(id, size, payload)
 NET -> BR : recvmmsg into a slot, handle_datagram: parse, peer_for
-BR -> BW : handle_data_msg: classify(id) = fresh; deliver pushes the payload\ninto rx_queue (notify rx_cv); rwin.accept(id): confirmed_[id], due now
+BR -> BW : handle_data_msg: classify(id) = fresh; deliver pushes the payload\ninto rx_queue (notify rx_cv); rwin.accept(id): a record in ring_[id], on the list of the entries due now
 
 == the confirmation ==
 BS -> BW : sender_prepare_service_messages: rwin.poll returns the entry received(id)\nand reschedules it with back-off (peer_heartbeat_delay)
@@ -36,7 +36,7 @@ AA -> AA : A's application may release the buffer at the event delivered
 == settling ==
 AS -> NET : the next confirmation or heartbeat of A to B carries A's watermark:\nsmallest pending id - 1 (or the last id sent when nothing is pending)
 NET -> BR : handle_confirm_msg: rwin.on_watermark(w)
-BR -> BW : ids up to w leave confirmed_ (their entries are no longer repeated)
+BR -> BW : ids up to w leave ring_ (their entries are no longer repeated)
 
 == a lost confirmation ==
 note over AS, BW

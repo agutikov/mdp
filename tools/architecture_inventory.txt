@@ -53,10 +53,10 @@ map | src/mdp/sender.h | held | docs/architecture/instance.dot | sstate.held | d
 map | src/mdp/sender_window.h | pending_ | docs/architecture/state.dot | | messages sent and not yet confirmed; under the peer lock
 map | src/mdp/sender_window.h | by_deadline_ | docs/architecture/state.dot | | retransmission deadlines of single-datagram messages
 map | src/mdp/sender_window.h | block_deadlines_ | docs/architecture/state.dot | | retransmission deadlines of blocks
-map | src/mdp/receiver_window.h | confirmed_ | docs/architecture/state.dot | | ids accepted and confirmed that the watermark has not passed; the duplicate set
+ring | src/mdp/receiver_window.h | ring_ | docs/architecture/state.dot | | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, grown to max_enqueued_packets; under the peer lock
+map | src/mdp/receiver_window.h | far_ | docs/architecture/state.dot | | records of the confirmed ids beyond the span of the ring
 map | src/mdp/receiver_window.h | refused_ | docs/architecture/state.dot | | ids refused while closing, named in the closing notice
 map | src/mdp/receiver_window.h | refused_by_due_ | docs/architecture/state.dot | | next naming of refused_
-map | src/mdp/receiver_window.h | by_due_ | docs/architecture/state.dot | | when each entry of confirmed_ is next sent
 map | src/mdp/receiver_window.h | rasm_ | docs/architecture/state.dot | | messages being reassembled: buffer, bitmap of blocks
 map | src/mdp/receiver_window.h | expiry_ | docs/architecture/state.dot | | when an incomplete message is released for lack of progress
 map | src/mdp/receiver_window.h | report_due_ | docs/architecture/state.dot | | when the next progress report of an incomplete message is due
@@ -88,3 +88,4 @@ ignore | src/mdp/config.cc | dict | local of the configuration parser
 ignore | src/mdp/config.cc | d | local of the configuration printer
 ignore | src/mdp/context.cc | left | local of drop_unread
 ignore | src/mdp/context.cc | io | local io_context of resolve(), address resolution only
+ignore | src/mdp/receiver_window.cc | bigger | the new ring while ring_ grows (a local variable)
