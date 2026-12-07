@@ -47,6 +47,12 @@ struct receiver_state
         return clock_per_call ? call_time : std::chrono::steady_clock::now();
     }
 
+    // config::receive_gather_pause: the datagrams since the thread last looked, and when that was. With the key at 0 they
+    // are not kept.
+    static constexpr std::chrono::microseconds gather_interval{ 10 }; // faster than one datagram per this: pause
+    static constexpr size_t gather_min_datagrams = 2;                 // fewer are no load to gather
+    std::chrono::steady_clock::time_point gathered_at;
+
     const bool coalescing;
     const size_t datagram_size; // header + block_size: the same for data and confirmations; a longer datagram is cut to it
                                 // and is malformed

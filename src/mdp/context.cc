@@ -98,8 +98,8 @@ constexpr size_t most_held_datagrams = size_t{ 1 } << 24U;
 // The most doublings of a back-off: a wait of 2^16 times its base.
 constexpr uint32_t most_backoff_doublings = 16;
 
-// The longest pause or sleep of the sender thread, and the longest interval its rule compares with.
-constexpr std::chrono::microseconds longest_send_pause{ 10'000 };
+// The longest pause or sleep of a library thread, and the longest interval the sender's rule compares with.
+constexpr std::chrono::microseconds longest_pause{ 10'000 };
 constexpr std::chrono::microseconds longest_send_interval{ 1'000'000 };
 
 // The keys that size the datagram slots and bound what is done in one round, with the ends of their ranges.
@@ -156,8 +156,11 @@ config validated(config c)
         throw std::invalid_argument("mdp::config::" + std::string(refused->name) + ": must be " +
                                     std::to_string(refused->least) + " to " + std::to_string(refused->most));
     }
-    if (c.send_wait_pause.count() < 0 || c.send_wait_pause > longest_send_pause) {
+    if (c.send_wait_pause.count() < 0 || c.send_wait_pause > longest_pause) {
         throw std::invalid_argument("mdp::config::send_wait_pause: must be 0us to 10ms");
+    }
+    if (c.receive_gather_pause.count() < 0 || c.receive_gather_pause > longest_pause) {
+        throw std::invalid_argument("mdp::config::receive_gather_pause: must be 0us to 10ms");
     }
     if (c.send_wait_interval.count() < 0 || c.send_wait_interval > longest_send_interval) {
         throw std::invalid_argument("mdp::config::send_wait_interval: must be 0us to 1s");

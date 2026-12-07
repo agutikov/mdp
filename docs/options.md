@@ -16,6 +16,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `send_from_payload` | key | `false` | `true`, `false` |
 | `send_segmentation` | key | `true` | `true`, `false` |
 | `send_segmentation_max_message` | key | `4194304` | bytes |
+| `receive_gather_pause` | key | `0us` | `0us` (no pause) to `10ms` |
 | `receive_coalescing` | key | `true` | `true`, `false` |
 
 ## The receiver thread's clock (`receive_clock`)
@@ -58,6 +59,14 @@ and `sendmmsg` reads it from there. With `send_from_payload=true` the datagram's
 `send()` made, so that the one copy in the library on the way out after `send()` is gone. The slot holds a reference to
 the buffer until the kernel has taken the datagrams: a confirmation that arrives meanwhile ends the message but not the
 bytes. What a packet filter reads, and holds back, are copies as without the key.
+
+## Gathering on the receive side (`receive_gather_pause`)
+
+The receive call returns as soon as one datagram is there, so a receiver thread that is quicker than the arrival makes
+many calls of few datagrams, and wakes the sender thread after each. With a pause, when at least 2 datagrams came faster
+than one per 10 microseconds since the last look, the thread sleeps that long before its next call and the datagrams
+collect in the socket buffer, which must hold them (the pause times the arrival rate). With `receive_coalescing` a call
+already takes many datagrams at a high rate, and there is less left to gather.
 
 ## Segmentation and coalescing
 

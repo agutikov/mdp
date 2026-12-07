@@ -28,6 +28,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -530,8 +531,10 @@ size_t coalesced_length(msghdr& message)
     return 0;
 }
 
-void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
+// Handles the messages of one call; returns the datagrams they held.
+size_t handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
 {
+    size_t datagrams = 0;
     for (size_t i = 0; i < rcvd_count; i++) {
         struct mmsghdr* msg = &inst.rstate.messages[i];
 
@@ -542,7 +545,9 @@ void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
         if (each == 0 || each > length) {
             each = length;
         }
-        add(inst.io_ctrs.recvmmsg_datagrams, each < length ? (length + each - 1) / each : 1);
+        const size_t held_by_it = each < length ? (length + each - 1) / each : 1;
+        datagrams += held_by_it;
+        add(inst.io_ctrs.recvmmsg_datagrams, held_by_it);
         size_t offset = 0;
         bool more = true; // once for an empty datagram too
         while (more) {
@@ -567,6 +572,21 @@ void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
     }
     // What the datagrams made due (confirmations, hellos, room in the windows) is for the send thread: once for the batch.
     inst.sstate.wake.notify();
+    return datagrams;
+}
+
+// config::receive_gather_pause: while datagrams come fast the thread waits before it asks for more, so that they collect
+// in the socket buffer.
+void receive_gather(context::impl& inst, size_t datagrams)
+{
+    receiver_state& rstate = inst.rstate;
+    const auto now = std::chrono::steady_clock::now();
+    const auto cycle = now - rstate.gathered_at;
+    rstate.gathered_at = now;
+    if (datagrams >= receiver_state::gather_min_datagrams &&
+        cycle < receiver_state::gather_interval * static_cast<std::chrono::microseconds::rep>(datagrams)) {
+        std::this_thread::sleep_for(inst.cfg.receive_gather_pause);
+    }
 }
 
 void receiver_thread_task(context::impl& inst)
@@ -600,7 +620,10 @@ void receiver_thread_task(context::impl& inst)
         inst.rstate.call_time = std::chrono::steady_clock::now();
     }
     add(inst.io_ctrs.recvmmsg_calls);
-    handle_rcvd_msgs(inst, received);
+    const size_t datagrams = handle_rcvd_msgs(inst, received);
+    if (inst.cfg.receive_gather_pause.count() > 0) {
+        receive_gather(inst, datagrams);
+    }
 }
 
 } // namespace

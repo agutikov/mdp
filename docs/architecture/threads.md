@@ -9,7 +9,8 @@
   `io_context` (it only holds the socket handle). Everything else is the caller's own threads.
 - `mdp-recv` waits in `recvmmsg` on the one UDP socket, and takes whatever is queued, up to `receiver_state::slots` datagrams per
   call (the key `receive_slots`). It handles each datagram where it stands: parse, find or create the peer, update that peer's windows under
-  the peer lock, queue a message for the application, publish events. It sends nothing itself.
+  the peer lock, queue a message for the application, publish events. It sends nothing itself. With `receive_gather_pause`
+  (off by default) it pauses before its next call while datagrams come fast.
 - `mdp-send` runs rounds: evict idle peers, prepare the confirmations that are due, prepare the data and retransmissions that
   are due, then `sendmmsg`. A round that prepared something starts the next one at once. A round that prepared nothing waits in
   `sender_wake::wait` (`src/mdp/sender.h`) until work is published for the thread, and for one millisecond at most. Every
@@ -45,7 +46,7 @@
 ## Where in the code
 
 - `src/mdp/context.cc`: `start`, `stop`, `place_thread`, `request_stop`, `fail`, `quiescent`, `begin_closing`, `drop_unread`, `push_event`, `deliver`
-- `src/mdp/receiver.cc`: `receiver_thread_loop`, `receiver_thread_task`, `handle_rcvd_msgs`, `release_held`, `filter_rx`, `handle_datagram`, `peer_for`
+- `src/mdp/receiver.cc`: `receiver_thread_loop`, `receiver_thread_task`, `handle_rcvd_msgs`, `receive_gather`, `release_held`, `filter_rx`, `handle_datagram`, `peer_for`
 - `src/mdp/sender.cc`: `sender_thread_loop`, `sender_thread_task`, `sender_evict_idle_peers`, `sender_prepare_service_messages`, `sender_prepare_data_messages`, `sender_send_messages`, `sender_wait`, `sender_build_batch`
 - `src/mdp/messaging.cc`: `queue_one`, `receive`, `poll_events`
 - `src/mdp/sender.h`: `sender_wake`, `pending_`, `asleep_`, `max_idle_wait`, `sender_gathers`

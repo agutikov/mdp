@@ -406,6 +406,7 @@ std::span<const key_entry> keys()
         MDP_KEY(flag, send_from_payload),
         MDP_KEY(flag, send_segmentation),
         MDP_KEY(size, send_segmentation_max_message),
+        MDP_KEY(short_duration, receive_gather_pause),
         MDP_KEY(flag, receive_coalescing),
         MDP_KEY(size, max_confirmation_datagrams_per_peer),
         MDP_KEY(size, max_closing_datagrams_per_peer),
