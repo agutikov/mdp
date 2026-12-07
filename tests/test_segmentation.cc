@@ -23,6 +23,7 @@
 #include <linux/udp.h>
 #include <netinet/in.h>
 #include <random>
+#include <string>
 #include <sys/socket.h>
 #include <thread>
 #include <unistd.h>
@@ -212,7 +213,7 @@ static mdp::stats counted(bool coalescing, bool joined, size_t size, size_t coun
     const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
     const mdp::endpoint to = a.local_endpoint();
     CHECK(::connect(fd, to.data(), static_cast<socklen_t>(to.size())) == 0);
-    const std::vector<char> bytes((size * count) + last, 'x');
+    const std::string bytes((size * count) + last, 'x');
     if (joined) {
         const int segment = static_cast<int>(size);
         CHECK(::setsockopt(fd, IPPROTO_UDP, UDP_SEGMENT, &segment, sizeof(segment)) == 0);
