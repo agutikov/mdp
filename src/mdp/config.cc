@@ -300,6 +300,7 @@ std::span<const key_entry> keys()
         MDP_KEY(size, block_share_percent),
         MDP_KEY(flag, send_segmentation),
         MDP_KEY(size, send_segmentation_max_message),
+        MDP_KEY(flag, receive_coalescing),
         MDP_KEY(size, max_confirmation_datagrams_per_peer),
         MDP_KEY(size, max_closing_datagrams_per_peer),
         MDP_KEY(size, max_rx_held_datagrams),

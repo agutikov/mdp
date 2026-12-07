@@ -7,7 +7,10 @@
 #include "stat_counters.h"
 #include "wire.h"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <map>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -25,19 +28,32 @@ struct receiver_state
     };
     std::multimap<std::chrono::steady_clock::time_point, held_datagram> held;
 
-    // One contiguous slot per datagram: the whole datagram, header included. As many as config::receive_slots,
-    // the most one recvmmsg() call takes.
+    // One contiguous slot per message of recvmmsg(): without receive coalescing a message is one datagram, the whole of it
+    // with the header, and there are config::receive_slots slots, the most one call takes. With config::receive_coalescing
+    // the kernel may hand over several datagrams of one sender as one message (UDP_GRO): a slot then holds the longest such
+    // message and the control message that names the length of its datagrams, and there are coalesced_slots of them at most.
+    static constexpr size_t coalesced_slot_size = 65535; // no UDP datagram, joined or not, is longer
+    static constexpr size_t coalesced_slots = 64;        // 4 MiB of slots, and up to 64 messages of many datagrams a call
+    struct control
+    {
+        alignas(cmsghdr) std::array<std::byte, CMSG_SPACE(sizeof(int))> raw{};
+    };
+    const bool coalescing;
+    const size_t datagram_size; // header + block_size: the same for data and confirmations; a longer datagram is cut to it
+                                // and is malformed
+    const size_t slot_size;
     const size_t slots;
     std::vector<struct mmsghdr> messages;
     std::vector<struct sockaddr_in> addrs;
     std::vector<struct iovec> iovecs;
+    std::vector<control> controls;
     buffer storage;
-    size_t slot_size; // header + block_size: the same for data and confirmations; a larger datagram arrives truncated and is
-                      // malformed
 
     explicit receiver_state(const config& cfg) :
-        slots(cfg.receive_slots), messages(slots), addrs(slots), iovecs(slots),
-        storage(slots * (datagram_header_size + cfg.block_size)), slot_size(datagram_header_size + cfg.block_size)
+        coalescing(cfg.receive_coalescing), datagram_size(datagram_header_size + cfg.block_size),
+        slot_size(coalescing ? coalesced_slot_size : datagram_size),
+        slots(coalescing ? std::min(cfg.receive_slots, coalesced_slots) : cfg.receive_slots), messages(slots), addrs(slots),
+        iovecs(slots), controls(coalescing ? slots : 0), storage(slots * slot_size)
     {
         for (size_t i = 0; i < slots; i++) {
             messages[i] = {};
@@ -47,6 +63,10 @@ struct receiver_state
             messages[i].msg_hdr.msg_iovlen = 1;
             messages[i].msg_hdr.msg_name = &addrs[i];
             messages[i].msg_hdr.msg_namelen = sizeof(addrs[i]);
+            if (coalescing) {
+                messages[i].msg_hdr.msg_control = controls[i].raw.data();
+                messages[i].msg_hdr.msg_controllen = controls[i].raw.size();
+            }
         }
     }
 

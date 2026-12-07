@@ -239,12 +239,13 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(latency_histograms, flag, "false", applied, "Time the messages: histograms of the time from send() to the first datagram and to the peer's confirmation, and from a message entering the receive queue to receive(), per peer and for the instance (statistics `latency`); about 16 KiB per peer; off: nothing is stamped or stored") \
     X(message_trace_capacity, count, "0", applied, "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated") \
     X(recovery_histograms, flag, "false", applied, "Measure recovery: distributions of the time between a datagram and its retransmission, of the retransmissions per message and per block, of the recovery time of a loss event and of the reorder distance, per peer and for the instance (statistics `recovery`); about 20 KiB per peer; off: nothing is tracked or stored") \
-    X(receive_slots, count, "1024", applied, "Datagrams one recvmmsg() call takes at most; each slot is block_size + 20 bytes and 96 bytes of records, allocated once with the context (about 1.1 MiB at the default with 1K blocks); 1 to 65536") \
+    X(receive_slots, count, "1024", applied, "Messages one recvmmsg() call takes at most, each one datagram: a slot is block_size + 20 bytes and 96 bytes of records, allocated once with the context (about 1.1 MiB at 1K blocks); with receive_coalescing a message is up to 65535 bytes of datagrams and so is a slot, and no more than 64 are used; 1 to 65536") \
     X(send_slots, count, "1024", applied, "Datagrams the sender thread prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 1.2 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
     X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of the sender thread; 1 to 65536") \
     X(block_share_percent, count, "50", applied, "Share of a round's data datagrams for one peer that the blocks of larger messages keep while a queued message waits, in percent of max_data_datagrams_per_peer (one datagram at least): the rest of the round starts the queued messages first, so a small message is not sent after every block of a large one; 100: the blocks of the started messages go before the next queued message; 1 to 100") \
     X(send_segmentation, flag, "true", applied, "Send equal datagrams to one peer as one message with UDP_SEGMENT (Linux), which the kernel cuts into the same datagrams again: fewer calls into the kernel per datagram, the same datagrams on the wire; true is used where the kernel takes it and is turned off for the instance at the first refusal; false sends one datagram per message") \
     X(send_segmentation_max_message, size, "4194304", applied, "Longest message whose datagrams send_segmentation joins: the blocks of a longer message are sent one by one, because nothing but the sender's speed paces so long a burst and a receiver that falls behind loses what its socket buffer cannot hold; 0 joins service datagrams only") \
+    X(receive_coalescing, flag, "true", applied, "Ask the kernel to hand several datagrams of one sender over as one message (UDP_GRO), which the receiver thread cuts into the same datagrams again: fewer trips through the socket per datagram, the same datagrams handled; the receive slots are then at most 64 of 65535 bytes each (receive_slots can lower their number) in place of receive_slots of block_size + 20 bytes") \
     X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of the sender thread; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
     X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
     X(max_rx_held_datagrams, count, "100000", applied, "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216") \
@@ -296,7 +297,7 @@ struct config
     size_t socket_send_buffer = size_t{ 16 } * 1024 * 1024;
 
     // Datagram slots: allocated once with the context, never resized.
-    // Datagrams one recvmmsg() call takes at most (1 to 65536).
+    // Messages one recvmmsg() call takes at most (1 to 65536); with receive_coalescing no more than 64.
     size_t receive_slots = 1024;
     // Datagrams the sender thread prepares in one round at most (1 to 65536).
     size_t send_slots = 1024;
@@ -311,6 +312,8 @@ struct config
     bool send_segmentation = true;
     // The longest message whose datagrams are joined that way; the blocks of a longer one are sent one by one.
     size_t send_segmentation_max_message = size_t{ 4 } << 20U;
+    // The kernel may hand several datagrams of one sender over as one message (UDP_GRO) when true.
+    bool receive_coalescing = true;
     size_t max_confirmation_datagrams_per_peer = 32;
     size_t max_closing_datagrams_per_peer = 4;
 

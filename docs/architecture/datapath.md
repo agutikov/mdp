@@ -11,6 +11,9 @@
   A block of a larger message is copied into the message's reassembly buffer (copy 2); the complete buffer is moved
   to the queue. Confirmations and closing notices carry no payload to the application: they move the sender
   window and become events.
+  With `receive_coalescing` the socket asks for `UDP_GRO`: the kernel may put several datagrams of one sender into one slot,
+  one behind the other, and name their length in a control message (`rstate.controls`); `handle_rcvd_msgs` cuts the slot into
+  them again and every one goes the same way as one received alone. A slot is then 65535 bytes and there are 64 at most.
 - A datagram that cannot be queued (`rx_queue` at `config::max_rx_queue`, reassembly limits) is dropped
   unconfirmed and counted; the sender retransmits.
 - Send, right. `send()` copies the payload once into a shared buffer (copy 1), however many peers the call names.
@@ -38,7 +41,7 @@
 ## Where in the code
 
 - `src/mdp/receiver.cc`: `receiver_thread_task`, `handle_rcvd_msgs`, `filter_rx`, `handle_datagram`, `peer_for`, `handle_data_msg`, `handle_block_msg`, `handle_confirm_msg`, `handle_closing_msg`
-- `src/mdp/receiver.h`: `receiver_state`, `slots`, `held`
+- `src/mdp/receiver.h`: `receiver_state`, `slots`, `controls`, `held`
 - `src/mdp/receiver_window.cc`: `classify`, `add_block`, `poll`
 - `src/mdp/context.cc`: `deliver`, `publish_events`, `push_event`
 - `src/mdp/messaging.cc`: `queue_one`, `receive`

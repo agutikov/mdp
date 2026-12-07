@@ -11,6 +11,7 @@
 #include "timing.h"
 #include "wire.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -18,8 +19,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <linux/udp.h>
 #include <memory>
 #include <mutex>
+#include <netinet/in.h>
 #include <optional>
 #include <span>
 #include <string>
@@ -509,20 +512,49 @@ void release_held(context::impl& inst)
     }
 }
 
+// The length of each datagram of a message that the kernel joined (the last one may be shorter); 0 when it is one datagram.
+size_t coalesced_length(msghdr& message)
+{
+    for (cmsghdr* c = CMSG_FIRSTHDR(&message); c != nullptr; c = CMSG_NXTHDR(&message, c)) {
+        if (c->cmsg_level == IPPROTO_UDP && c->cmsg_type == UDP_GRO) {
+            int length = 0;
+            std::memcpy(&length, CMSG_DATA(c), sizeof(length));
+            return length > 0 ? static_cast<size_t>(length) : 0;
+        }
+    }
+    return 0;
+}
+
 void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
 {
     for (size_t i = 0; i < rcvd_count; i++) {
         struct mmsghdr* msg = &inst.rstate.messages[i];
 
         const endpoint addr = from_msghdr(&msg->msg_hdr);
-        const auto datagram = inst.rstate.slot(i).first(msg->msg_len);
-        const bool truncated = (static_cast<unsigned>(msg->msg_hdr.msg_flags) & static_cast<unsigned>(MSG_TRUNC)) != 0;
-        if (inst.cfg.filter) {
-            filter_rx(inst, addr, datagram, truncated);
-        } else {
-            handle_datagram(inst, addr, datagram, truncated);
+        const size_t length = msg->msg_len;
+        const bool cut = (static_cast<unsigned>(msg->msg_hdr.msg_flags) & static_cast<unsigned>(MSG_TRUNC)) != 0;
+        size_t each = inst.rstate.coalescing ? coalesced_length(msg->msg_hdr) : 0;
+        if (each == 0 || each > length) {
+            each = length;
         }
+        add(inst.io_ctrs.recvmmsg_datagrams, each < length ? (length + each - 1) / each : 1);
+        size_t offset = 0;
+        // Once for an empty datagram too.
+        do {
+            const size_t own = std::min(each, length - offset);
+            const auto datagram = inst.rstate.slot(i).subspan(offset, std::min(own, inst.rstate.datagram_size));
+            const bool truncated = cut || own > inst.rstate.datagram_size;
+            if (inst.cfg.filter) {
+                filter_rx(inst, addr, datagram, truncated);
+            } else {
+                handle_datagram(inst, addr, datagram, truncated);
+            }
+            offset += own;
+        } while (offset < length);
         msg->msg_hdr.msg_namelen = sizeof(inst.rstate.addrs[i]);
+        if (inst.rstate.coalescing) {
+            msg->msg_hdr.msg_controllen = inst.rstate.controls[i].raw.size();
+        }
 
         msg->msg_hdr.msg_flags = 0;
         msg->msg_len = 0;
@@ -559,7 +591,6 @@ void receiver_thread_task(context::impl& inst)
 
     const auto received = static_cast<size_t>(r);
     add(inst.io_ctrs.recvmmsg_calls);
-    add(inst.io_ctrs.recvmmsg_datagrams, received);
     handle_rcvd_msgs(inst, received);
 }
 

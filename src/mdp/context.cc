@@ -256,6 +256,13 @@ context::impl::impl(config c) :
     }
     log = base->clone(to_string(local));
     log->set_level(cfg.log.level);
+    if (rstate.coalescing) {
+        const int on = 1;
+        if (::setsockopt(sock.native_handle(), IPPROTO_UDP, UDP_GRO, &on, sizeof(on)) != 0) {
+            SPDLOG_LOGGER_WARN(log,
+                               "[socket] receive_coalescing: the kernel does not take UDP_GRO, datagrams arrive one by one");
+        }
+    }
     for (const auto& key : duration_keys) {
         if (cfg.*key.member == longest_of(key, cfg)) {
             SPDLOG_LOGGER_WARN(log, "[context] {}: {}ms and longer count as never", key.name, longest_of(key, cfg).count());

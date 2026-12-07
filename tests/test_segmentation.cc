@@ -1,12 +1,14 @@
 // Sending equal datagrams to one peer as one message with UDP_SEGMENT (config keys send_segmentation and
-// send_segmentation_max_message).
+// send_segmentation_max_message), and taking several as one message with UDP_GRO (receive_coalescing).
 //
 // sendmmsg() and setsockopt() are defined in this executable. The first looks at every message that leaves an instance,
 // checks the rules of the kernel for a segmented one (at most 64 segments and 65507 bytes, every segment the segment size
 // but the last, which is not larger), counts them, and can fail one with a chosen error. The second can refuse the
 // UDP_SEGMENT option as a kernel without it would. With segmentation on the traffic below is sent that way, with it off
 // never; the blocks of a message above the limit are never joined; an error that says segmentation is not taken turns it
-// off, any other does not; the messages that arrive are the same in every case, for every block size.
+// off, any other does not; the messages that arrive are the same in every case, for every block size. recvmmsg() is defined
+// here too and counts the messages that arrive joined; what a context counts for the datagrams of a joined message, the ones
+// too long for its block size among them, is what it counts for the same datagrams sent one by one.
 #include "check.h"
 #include "mdp/context.h"
 #include "wire.h"
@@ -23,6 +25,7 @@
 #include <random>
 #include <sys/socket.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 using namespace std::chrono_literals;
@@ -36,6 +39,7 @@ static std::atomic<int> fail_with{ 0 };
 static std::atomic<int> failed_fd{ -1 };
 static std::atomic<uint64_t> segmented_after_failure{ 0 };
 static std::atomic<bool> refuse_option{ false };
+static std::atomic<uint64_t> coalesced_messages{ 0 };
 
 static size_t segment_of(const struct mmsghdr& m)
 {
@@ -103,6 +107,22 @@ extern "C" int sendmmsg(int fd, struct mmsghdr* msgs, unsigned vlen, int flags)
     return real(fd, msgs, vlen, flags);
 }
 
+extern "C" int recvmmsg(int fd, struct mmsghdr* msgs, unsigned vlen, int flags, struct timespec* to)
+{
+    static auto real =
+        reinterpret_cast<int (*)(int, struct mmsghdr*, unsigned, int, struct timespec*)>(dlsym(RTLD_NEXT, "recvmmsg"));
+    const int r = real(fd, msgs, vlen, flags, to);
+    for (int i = 0; i < r; i++) {
+        msghdr h = msgs[i].msg_hdr;
+        for (cmsghdr* c = CMSG_FIRSTHDR(&h); c != nullptr; c = CMSG_NXTHDR(&h, c)) {
+            if (c->cmsg_level == IPPROTO_UDP && c->cmsg_type == UDP_GRO) {
+                coalesced_messages++;
+            }
+        }
+    }
+    return r;
+}
+
 extern "C" int setsockopt(int fd, int level, int name, const void* value, socklen_t len) noexcept
 {
     static auto real = reinterpret_cast<int (*)(int, int, int, const void*, socklen_t)>(dlsym(RTLD_NEXT, "setsockopt"));
@@ -142,6 +162,7 @@ static void run(size_t block, const std::string& keys, size_t count)
     segmented_blocks = 0;
     segmented_after_failure = 0;
     failed_fd = -1;
+    coalesced_messages = 0;
     mdp::context a(node(block, keys));
     mdp::context b(node(block, keys));
     const mdp::peer_id pb = a.connect(b.local_endpoint());
@@ -183,6 +204,59 @@ static void run(size_t block, const std::string& keys, size_t count)
     CHECK(!b.failed());
 }
 
+// `count` datagrams of `size` bytes and one of `last` from one socket to a context, joined into one message or each alone;
+// returns what the context counted for them. They are shorter than a header or no datagram of the protocol: malformed.
+static mdp::stats counted(bool coalescing, bool joined, size_t size, size_t count, size_t last)
+{
+    mdp::context a(node(1024, std::string("receive_coalescing=") + (coalescing ? "true" : "false")));
+    const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    const mdp::endpoint to = a.local_endpoint();
+    CHECK(::connect(fd, to.data(), static_cast<socklen_t>(to.size())) == 0);
+    const std::vector<char> bytes((size * count) + last, 'x');
+    if (joined) {
+        const int segment = static_cast<int>(size);
+        CHECK(::setsockopt(fd, IPPROTO_UDP, UDP_SEGMENT, &segment, sizeof(segment)) == 0);
+        CHECK(::send(fd, bytes.data(), bytes.size(), 0) == static_cast<ssize_t>(bytes.size()));
+    } else {
+        for (size_t i = 0; i < count; i++) {
+            CHECK(::send(fd, bytes.data(), size, 0) == static_cast<ssize_t>(size));
+        }
+        CHECK(::send(fd, bytes.data(), last, 0) == static_cast<ssize_t>(last));
+    }
+    ::close(fd);
+    a.start();
+    const auto end = std::chrono::steady_clock::now() + 10s;
+    while (a.stats_snapshot().counters.rx_packets < count + 1 && std::chrono::steady_clock::now() < end) {
+        std::this_thread::sleep_for(2ms);
+    }
+    auto s = a.stats_snapshot();
+    a.stop();
+    return s;
+}
+
+static void same_counts_joined_or_not()
+{
+    // 8 bytes: shorter than a header. 600: a header whose size exceeds the datagram. 3000: longer than a datagram of 1K
+    // blocks, cut to it and handled as truncated.
+    for (const size_t size : { size_t(8), size_t(600), size_t(3000) }) {
+        const auto want = counted(false, false, size, 5, 4);
+        CHECK_EQ(want.counters.rx_packets, 6u);
+        CHECK_EQ(want.io.recvmmsg_datagrams, 6u);
+        for (const bool coalescing : { false, true }) {
+            coalesced_messages = 0;
+            const auto got = counted(coalescing, true, size, 5, 4);
+            CHECK_EQ(coalesced_messages.load(), uint64_t{ coalescing ? 1U : 0U });
+            CHECK_EQ(got.counters.rx_packets, want.counters.rx_packets);
+            CHECK_EQ(got.counters.rx_bytes, want.counters.rx_bytes);
+            CHECK_EQ(got.counters.rx_malformed_packets, want.counters.rx_malformed_packets);
+            CHECK_EQ(got.counters.rx_malformed_bytes, want.counters.rx_malformed_bytes);
+            CHECK_EQ(got.counters.malformed_short_header, want.counters.malformed_short_header);
+            CHECK_EQ(got.counters.malformed_size_exceeds_datagram, want.counters.malformed_size_exceeds_datagram);
+            CHECK_EQ(got.io.recvmmsg_datagrams, want.io.recvmmsg_datagrams);
+        }
+    }
+}
+
 int main()
 {
     constexpr size_t count = 3000;
@@ -194,6 +268,12 @@ int main()
 
         run(block, "send_segmentation=false", count);
         CHECK_EQ(segmented_messages.load(), uint64_t{ 0 });
+
+        // Joined datagrams arrive joined where the receiver asks for it; the same messages either way.
+        run(block, "receive_coalescing=true", count);
+        CHECK(coalesced_messages.load() > 0);
+        run(block, "receive_coalescing=false", count);
+        CHECK_EQ(coalesced_messages.load(), uint64_t{ 0 });
 
         // Messages of one block are joined, the blocks of longer ones are not.
         run(block, "send_segmentation_max_message=" + std::to_string(block), count);
@@ -220,5 +300,7 @@ int main()
     run(4096, "send_segmentation=true", count);
     CHECK_EQ(segmented_messages.load(), uint64_t{ 0 });
     refuse_option = false;
+
+    same_counts_joined_or_not();
     return CHECK_RESULT();
 }

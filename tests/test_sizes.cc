@@ -206,12 +206,20 @@ void stop_recording()
 
 // ---- 1. the socket calls ---------------------------------------------------------------------------
 
-// 100 datagrams wait in the socket when the receiver thread starts: it takes them in calls of `slots`, so in
-// ceil(100 / slots) calls, each given exactly `slots` slots.
-void receive_calls(size_t slots)
+// The slots every recvmmsg() is given: receive_slots, and with receive_coalescing 64 of them at most.
+unsigned receive_vlen(size_t slots, bool coalescing)
+{
+    return static_cast<unsigned>(coalescing ? std::min<size_t>(slots, 64) : slots);
+}
+
+// 100 datagrams wait in the socket when the receiver thread starts: it takes them in calls of receive_vlen(), so in
+// ceil(100 / receive_vlen()) calls.
+void receive_calls(size_t slots, bool coalescing)
 {
     calls.reset_extremes();
-    mdp::context a(quiet_config("receive_slots=" + std::to_string(slots)));
+    mdp::context a(
+        quiet_config("receive_slots=" + std::to_string(slots) + ";receive_coalescing=" + (coalescing ? "true" : "false")));
+    const unsigned vlen = receive_vlen(slots, coalescing);
     raw::socket_to r(a.local_endpoint());
     const auto junk = raw::filled(8, 0); // shorter than a header: counted as malformed, nothing else
     for (int i = 0; i < 100; i++) {
@@ -221,10 +229,10 @@ void receive_calls(size_t slots)
     CHECK(wait_for([&] { return a.stats_snapshot().counters.rx_packets == 100; }));
     const auto s = a.stats_snapshot();
     CHECK_EQ(s.io.recvmmsg_datagrams, 100u);
-    CHECK_EQ(s.io.recvmmsg_calls, (100 + slots - 1) / slots);
+    CHECK_EQ(s.io.recvmmsg_calls, (100 + vlen - 1) / vlen);
     a.stop();
-    CHECK_EQ(calls.least_recv_slots.load(), slots);
-    CHECK_EQ(calls.most_recv_slots.load(), slots);
+    CHECK_EQ(calls.least_recv_slots.load(), vlen);
+    CHECK_EQ(calls.most_recv_slots.load(), vlen);
 }
 
 // send_slots=6, max_data_datagrams_per_peer=4, two peers A (the lower id) and B with 10 messages of one datagram
@@ -487,8 +495,9 @@ void same_answer_at_every_value()
         const auto o = lossy::run(c);
         std::printf("%s%s\n", o.ok ? "" : "FAILED ", o.summary.c_str());
         std::fflush(stdout);
-        CHECK_EQ(calls.least_recv_slots.load(), v.receive_slots);
-        CHECK_EQ(calls.most_recv_slots.load(), v.receive_slots);
+        const unsigned vlen = receive_vlen(v.receive_slots, mdp::config{}.receive_coalescing);
+        CHECK_EQ(calls.least_recv_slots.load(), vlen);
+        CHECK_EQ(calls.most_recv_slots.load(), vlen);
         CHECK(calls.most_send_batch.load() <= v.send_slots);
     }
 }
@@ -497,9 +506,11 @@ void same_answer_at_every_value()
 
 int main()
 {
-    receive_calls(1);
-    receive_calls(64);
-    receive_calls(65536);
+    for (const bool coalescing : { false, true }) {
+        receive_calls(1, coalescing);
+        receive_calls(64, coalescing);
+        receive_calls(65536, coalescing);
+    }
     rounds_of_the_sender();
     confirmations_of_a_round(1, { 1, 1, 1, 1, 1, 1, 1, 1 });
     confirmations_of_a_round(32, { 8 });
