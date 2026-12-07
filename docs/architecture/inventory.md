@@ -62,6 +62,8 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `scratch` | `src/mdp/sender.h` | one whole datagram, what a packet filter reads | [instance.dot](instance.svg) |
 | `batch` | `src/mdp/sender.h` | the mmsghdr list of this round, handed to sendmmsg | [instance.dot](instance.svg) |
 | `batch_tags` | `src/mdp/sender.h` | tags of the datagrams of batch | [instance.dot](instance.svg) |
+| `gso_messages` | `src/mdp/sender.h` | the batch as messages for UDP_SEGMENT: runs of equal datagrams to one peer | [instance.dot](instance.svg) |
+| `gso_iovecs` | `src/mdp/sender.h` | the iovecs of gso_messages | [instance.dot](instance.svg) |
 
 ## Rings
 

@@ -165,7 +165,7 @@ struct sender_state
     bool segmentation = true;
     struct gso_control
     {
-        alignas(cmsghdr) std::array<std::byte, 24> raw{}; // CMSG_SPACE of a 16-bit value
+        alignas(cmsghdr) std::array<std::byte, CMSG_SPACE(sizeof(uint16_t))> raw{};
     };
     std::vector<struct mmsghdr> gso_messages;
     std::vector<size_t> gso_datagrams;

@@ -47,6 +47,7 @@ digraph instance {
       <TR><TD ALIGN="LEFT">sstate.tags: vector of tx_tag (class, peer, retransmission) per slot</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.scratch: one datagram, what the filter reads</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.batch, sstate.batch_tags: what sendmmsg takes this round</TD></TR>
+      <TR><TD ALIGN="LEFT">sstate.gso_messages, sstate.gso_iovecs: the batch as runs of equal datagrams (UDP_SEGMENT)</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.held: multimap (release time, held_datagram: peer, tag, buffer)</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.released: deque of held_datagram due this round</TD></TR>
       <TR><TD ALIGN="LEFT">next_eviction_check: time of the next idle-peer scan</TD></TR>

@@ -44,6 +44,8 @@ slots | src/mdp/sender.h | tags | docs/architecture/instance.dot | sstate.tags |
 slots | src/mdp/sender.h | scratch | docs/architecture/instance.dot | sstate.scratch | one whole datagram, what a packet filter reads
 slots | src/mdp/sender.h | batch | docs/architecture/instance.dot | sstate.batch | the mmsghdr list of this round, handed to sendmmsg
 slots | src/mdp/sender.h | batch_tags | docs/architecture/instance.dot | sstate.batch_tags | tags of the datagrams of batch
+slots | src/mdp/sender.h | gso_messages | docs/architecture/instance.dot | sstate.gso_messages | the batch as messages for UDP_SEGMENT: runs of equal datagrams to one peer
+slots | src/mdp/sender.h | gso_iovecs | docs/architecture/instance.dot | sstate.gso_iovecs | the iovecs of gso_messages
 
 # ---- maps and sets
 map | src/mdp/peer.h | peer_by_addr_ | docs/architecture/state.dot | | peers by remote endpoint; under peer_mutex_
