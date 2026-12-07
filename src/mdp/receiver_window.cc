@@ -6,6 +6,7 @@
 #include "wire.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -44,25 +45,131 @@ receiver_window::~receiver_window()
     }
 }
 
+receiver_window::record* receiver_window::find(msg_id id)
+{
+    if (!ring_.empty()) {
+        record& r = ring_[id & (ring_.size() - 1)];
+        if (r.id == id) {
+            return &r;
+        }
+    }
+    if (far_.empty()) {
+        return nullptr;
+    }
+    const auto it = far_.find(id);
+    return it == far_.end() ? nullptr : &it->second;
+}
+
+const receiver_window::record* receiver_window::find(msg_id id) const
+{
+    return const_cast<receiver_window*>(this)->find(id);
+}
+
 receiver_window::verdict receiver_window::classify(msg_id id) const
 {
     if (id <= pccmid_) {
         return verdict::stale;
     }
-    return confirmed_.contains(id) ? verdict::duplicate : verdict::fresh;
+    return find(id) != nullptr ? verdict::duplicate : verdict::fresh;
+}
+
+// A new record for `id`, above the watermark and not there yet; in the ring when it is within the ring's span (which
+// grows to the one the window may have), else apart.
+receiver_window::record& receiver_window::create(msg_id id)
+{
+    const size_t span = id - pccmid_;
+    const size_t most = std::bit_ceil(std::max<size_t>(params_.id_span, first_ring));
+    if (span > ring_.size() && ring_.size() < most) {
+        grow(std::min(std::bit_ceil(std::max(span, first_ring)), most));
+    }
+    confirmed_count_++;
+    record fresh;
+    fresh.id = id;
+    if (span <= ring_.size()) {
+        return ring_[id & (ring_.size() - 1)] = fresh;
+    }
+    return far_.emplace(id, fresh).first->second;
+}
+
+void receiver_window::grow(size_t size)
+{
+    std::vector<record> bigger(size);
+    for (const record& r : ring_) {
+        if (r.id != 0) {
+            bigger[r.id & (size - 1)] = r;
+        }
+    }
+    ring_ = std::move(bigger);
+}
+
+// Puts the record in list `l` after the last one that is not due later than it (the lists are in the order of (due, id);
+// a record that is later than the end is almost always the last, so this is a step or two).
+void receiver_window::link(size_t l, record& r)
+{
+    list& q = due_lists_[l];
+    r.list = static_cast<uint32_t>(l);
+    record* after = q.tail != 0 ? find(q.tail) : nullptr;
+    while (after != nullptr && std::pair(after->due, after->id) > std::pair(r.due, r.id)) {
+        after = after->prev != 0 ? find(after->prev) : nullptr;
+    }
+    r.prev = after != nullptr ? after->id : 0;
+    r.next = after != nullptr ? after->next : q.head;
+    (after != nullptr ? after->next : q.head) = r.id;
+    if (r.next != 0) {
+        find(r.next)->prev = r.id;
+    } else {
+        q.tail = r.id;
+    }
+    nonempty_ |= 1U << l;
+}
+
+void receiver_window::unlink(record& r)
+{
+    if (r.list == no_list) {
+        return;
+    }
+    list& q = due_lists_[r.list];
+    (r.prev != 0 ? find(r.prev)->next : q.head) = r.next;
+    (r.next != 0 ? find(r.next)->prev : q.tail) = r.prev;
+    if (q.head == 0) {
+        nonempty_ &= ~(1U << r.list);
+    }
+    r.list = no_list;
+    r.prev = r.next = 0;
+}
+
+// The record leaves the window: out of its list, its slot free.
+void receiver_window::erase(record& r)
+{
+    unlink(r);
+    confirmed_count_--;
+    if (&r >= ring_.data() && &r < ring_.data() + ring_.size()) {
+        r = record{};
+    } else {
+        far_.erase(r.id);
+    }
+}
+
+size_t receiver_window::list_of(uint32_t sends, uint32_t doublings)
+{
+    return 1 + std::min<size_t>(std::min(sends, doublings), lists - 2);
 }
 
 void receiver_window::set_due(msg_id id, time_point due)
 {
-    rec& r = confirmed_[id];
-    by_due_.erase({ r.due, id });
-    r.due = due;
-    by_due_.insert({ due, id });
+    record* r = find(id);
+    if (r == nullptr) {
+        r = &create(id);
+    } else {
+        unlink(*r);
+    }
+    r->due = due;
+    link(0, *r);
 }
 
 void receiver_window::accept(msg_id id, time_point now)
 {
-    if (confirmed_.contains(id) || id <= pccmid_) {
+    if (id <= pccmid_ || find(id) != nullptr) {
         return;
     }
     unsent_++;
@@ -71,7 +178,7 @@ void receiver_window::accept(msg_id id, time_point now)
 
 void receiver_window::rearm(msg_id id, time_point now)
 {
-    if (confirmed_.contains(id)) {
+    if (find(id) != nullptr) {
         set_due(id, now);
     }
 }
@@ -144,7 +251,7 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b,
     if (b.id <= pccmid_) {
         return block_verdict::stale;
     }
-    if (confirmed_.contains(b.id)) {
+    if (find(b.id) != nullptr) {
         rearm(b.id, now);
         return block_verdict::duplicate_message;
     }
@@ -210,10 +317,13 @@ void receiver_window::reset()
         drop(rasm_.begin());
     }
     pccmid_ = 0;
-    confirmed_.clear();
+    ring_.assign(ring_.size(), record{});
+    far_.clear();
+    due_lists_ = {};
+    nonempty_ = 0;
+    confirmed_count_ = 0;
     refused_.clear();
     refused_by_due_.clear();
-    by_due_.clear();
     unsent_ = 0;
 }
 
@@ -232,6 +342,7 @@ void receiver_window::on_watermark(uint64_t w)
     if (w <= pccmid_) {
         return;
     }
+    const uint64_t old = pccmid_;
     pccmid_ = w;
     while (!rasm_.empty() && rasm_.begin()->first <= w) {
         drop(rasm_.begin());
@@ -241,35 +352,53 @@ void receiver_window::on_watermark(uint64_t w)
         refused_by_due_.erase({ it->second.due, it->first });
         refused_.erase(it);
     }
-    while (!confirmed_.empty() && confirmed_.begin()->first <= w) {
-        const auto it = confirmed_.begin();
-        by_due_.erase({ it->second.due, it->first });
-        if (it->second.sends == 0) {
+    // The ids that pccmid has passed leave: the slots of the ring from the old watermark, then the records apart.
+    const uint64_t last = w - old;
+    for (uint64_t i = 1; confirmed_count_ != 0 && i <= std::min<uint64_t>(last, ring_.size()); i++) {
+        record& r = ring_[(old + i) & (ring_.size() - 1)];
+        if (r.id == old + i) {
+            if (r.sends == 0) {
+                unsent_--;
+            }
+            erase(r);
+        }
+    }
+    while (!far_.empty() && far_.begin()->first <= w) {
+        if (far_.begin()->second.sends == 0) {
             unsent_--;
         }
-        confirmed_.erase(it);
+        erase(far_.begin()->second);
     }
 }
 
 std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, size_t max_words)
 {
     std::vector<entry_out> out;
-    // Collect first: sending reschedules the entries.
-    std::vector<key> due;
-    for (auto it = by_due_.begin(); it != by_due_.end() && it->first <= now && due.size() < max_words; ++it) {
-        due.push_back(*it);
-    }
-    for (const key& k : due) {
-        const msg_id id = k.second;
-        rec& r = confirmed_[id];
-        by_due_.erase(k);
+    // Collect first: sending reschedules the entries. The next entry due is the earliest of the fronts of the lists.
+    while (out.size() < max_words && nonempty_ != 0) {
+        const record* best = nullptr;
+        for (uint32_t bits = nonempty_; bits != 0; bits &= bits - 1) {
+            const record* h = find(due_lists_[static_cast<size_t>(std::countr_zero(bits))].head);
+            if (h->due <= now && (best == nullptr || std::pair(h->due, h->id) < std::pair(best->due, best->id))) {
+                best = h;
+            }
+        }
+        if (best == nullptr) {
+            break;
+        }
+        record& r = *find(best->id);
+        unlink(r);
         if (r.sends == 0) {
             unsent_--;
         }
-        out.push_back({ .word = wire::make_entry(wire::entry_received, id), .repeat = r.sends > 0 });
+        out.push_back({ .word = wire::make_entry(wire::entry_received, r.id), .repeat = r.sends > 0 });
+        // Out of its list until all are collected: an entry whose wait is none is not collected again by this call.
+    }
+    for (const entry_out& e : out) {
+        record& r = *find(wire::entry_id(e.word));
         r.sends++;
         r.due = now + backoff(params_.delay, r.sends, params_.max_backoff_doublings);
-        by_due_.insert({ r.due, id });
+        link(list_of(r.sends, params_.max_backoff_doublings), r);
     }
     // Progress reports of incomplete messages: the whole bitmap of the blocks present,
     // while one fits.
