@@ -395,6 +395,7 @@ std::span<const key_entry> keys()
                       const std::string& v) { c.receive_clock = parse_name(key, v, receive_clock_names); },
             .get = [](const config& c) { return name_of(c.receive_clock, receive_clock_names); },
         },
+        MDP_KEY(flag, payload_pool),
         MDP_KEY(flag, peer_traffic_counters),
         {
             .name = "send_wait",

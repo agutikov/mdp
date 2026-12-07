@@ -37,9 +37,9 @@
 ![locks of one context](locks.svg)
 
 - Every mutex and condition variable is in the second picture with what it guards and who takes it. The only
-  places where one of them is held while another is taken are the two red edges: `deliver()` locks `rx_mutex`
+  places where one of them is held while another is taken are the two red edges (`deliver()` locks `rx_mutex`
   while the peer lock is held, and the windows reserve and release reassembly memory in the budget under the peer
-  lock. The order is written at the top of `src/mdp/peer.h`.
+  lock) and, with `payload_pool`, a leaf of the free lists taken where a payload is let go under a lock. The order is written at the top of `src/mdp/peer.h`.
 - The per-peer lock is the one both library threads and the application meet at; the instance-wide queues have their
   own mutexes so that `receive()` and `poll_events()` never take a peer lock while holding them.
 
@@ -54,4 +54,5 @@
 - `src/mdp/peer.h`: `mtx`, `peer_mutex_`, `hello_due`
 - `src/mdp/receiver_window.h`: `reassembly_budget`
 - `src/mdp/timing.h`: `trace_ring`
+- `src/mdp/payload_pool.cc`: `shared_list`, `thread_lists`, `pooled_copy`, `release_block`
 - `src/mdp/filter.cc`: `loss_filter`

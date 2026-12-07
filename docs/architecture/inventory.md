@@ -105,6 +105,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `m_` | `src/mdp/receiver_window.h` | the reassembly budget shared by all peers | [locks.dot](locks.svg) |
 | `mutex_` | `src/mdp/sender.h` | the send thread's wait: held only to test the flags and to order a notification after it | [locks.dot](locks.svg) |
 | `mutex_` | `src/mdp/timing.h` | the message trace ring | [locks.dot](locks.svg) |
+| `mutex` | `src/mdp/payload_pool.cc` | the free payload blocks of one size (payload_pool) | [locks.dot](locks.svg) |
 | `m` | `src/mdp/filter.cc` | the random generator and script of one direction of the loss filter | [locks.dot](locks.svg) |
 
 ## Condition variables

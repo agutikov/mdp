@@ -1,4 +1,4 @@
-lib_sources = files('context.cc', 'stats.cc', 'timing.cc', 'peer.cc', 'messaging.cc', 'config.cc', 'receiver.cc', 'sender.cc', 'wire.cc', 'sender_window.cc', 'receiver_window.cc', 'filter.cc', 'mtu.cc')
+lib_sources = files('context.cc', 'stats.cc', 'timing.cc', 'peer.cc', 'messaging.cc', 'config.cc', 'receiver.cc', 'sender.cc', 'wire.cc', 'sender_window.cc', 'receiver_window.cc', 'payload_pool.cc', 'filter.cc', 'mtu.cc')
 
 
 mdp_lib = library('mdp', lib_sources,

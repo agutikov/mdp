@@ -75,6 +75,7 @@ mutex | src/mdp/instance.h | error_mutex | docs/architecture/locks.dot | context
 mutex | src/mdp/receiver_window.h | m_ | docs/architecture/locks.dot | reassembly_budget::m_ | the reassembly budget shared by all peers
 mutex | src/mdp/sender.h | mutex_ | docs/architecture/locks.dot | sender_wake::mutex_ | the send thread's wait: held only to test the flags and to order a notification after it
 mutex | src/mdp/timing.h | mutex_ | docs/architecture/locks.dot | trace_ring::mutex_ | the message trace ring
+mutex | src/mdp/payload_pool.cc | mutex | docs/architecture/locks.dot | shared_list::mutex | the free payload blocks of one size (payload_pool)
 mutex | src/mdp/filter.cc | m | docs/architecture/locks.dot | loss_filter::state::direction::m | the random generator and script of one direction of the loss filter
 condvar | src/mdp/instance.h | rx_cv | docs/architecture/locks.dot | | receive() waits for a message; with rx_mutex
 condvar | src/mdp/instance.h | rx_drained_cv | docs/architecture/locks.dot | | stop() waits for the application to empty rx_queue; with rx_mutex

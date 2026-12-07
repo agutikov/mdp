@@ -7,6 +7,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 
 | Option | Kind | Default | Values |
 | --- | --- | --- | --- |
+| `payload_pool` | key | `false` | `true`, `false` |
 | `receive_clock` | key | `datagram` | `datagram`, `call` |
 | `confirmation_repeat_delay` | key | `0s` (`peer_heartbeat_delay`) | durations |
 | `peer_traffic_counters` | key | `true` | `true`, `false` |
@@ -20,6 +21,17 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `receive_gather_pause` | key | `0s` | `0s` (no pause) to `10ms` |
 | `receive_coalescing` | key | `true` | `true`, `false` |
 | `sender_window` | build | `map` | `map`, `ring` |
+
+## Payload storage from free lists (`payload_pool`)
+
+Every message costs a heap allocation where `send()` copies it and another where a received datagram is copied into the
+`mdp::buffer` the application gets, each released by another thread than the one that made it. With `payload_pool=true`
+these two come from free lists by power-of-two size, 64 bytes to 1 MiB (a larger payload is allocated as before). The
+lists belong to the process, not to a context, because a delivered buffer lives as long as the application holds it; a
+thread keeps a few blocks of each size and trades them with the shared list in batches. A freed block is kept for the next
+payload, at most 256 MiB of each size, and is not returned to the system: memory stays at what was once in flight. A
+payload takes the whole block of its size, so up to twice its bytes. Messages of several datagrams are put together in a
+buffer from the heap as before.
 
 ## The receiver thread's clock (`receive_clock`)
 

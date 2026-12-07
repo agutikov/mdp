@@ -5,6 +5,7 @@
 #include "mdp/config.h"
 #include "mdp/context.h"
 #include "mutation.h" // NOLINT(misc-include-cleaner): used inside #ifdef MDP_MUTATIONS
+#include "payload_pool.h"
 #include "peer.h"
 #include "sender_window.h"
 #include "stat_counters.h"
@@ -240,7 +241,8 @@ bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer,
         refuse_new(inst, *peer, p.h.id, now);
         return true;
     }
-    if (buffer msg(p.payload); !inst.deliver(peer, p.h.id, std::move(msg))) {
+    if (buffer msg = inst.cfg.payload_pool ? pooled_copy(p.payload) : buffer(p.payload);
+        !inst.deliver(peer, p.h.id, std::move(msg))) {
         // Not confirmed: the sender retransmits when there is room.
         add(peer->ctrs.rx_queue_full);
         add(inst.ctrs.rx_queue_full);

@@ -7,6 +7,7 @@
 #include "mdp/config.h"
 #include "mdp/messages.h"
 #include "mdp/stats.h"
+#include "payload_pool.h"
 #include "peer.h"
 #include "sender_window.h"
 #include "stat_counters.h"
@@ -123,7 +124,7 @@ sent_message queue_one(const context::impl& in, peer_id id, std::span<const std:
         return r;
     }
     if (!copy) {
-        copy = std::make_shared<const buffer>(payload);
+        copy = std::make_shared<const buffer>(in.cfg.payload_pool ? pooled_copy(payload) : buffer(payload));
     }
     switch (peer->enqueue(copy, in.cfg.max_enqueued_messages, in.cfg.max_tracked_messages, r.id)) {
         case mdp_peer::enqueue_result::ok:

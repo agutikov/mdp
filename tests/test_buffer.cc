@@ -1,18 +1,119 @@
-// mdp::buffer: ownership, copy from a span, resize within capacity.
+// mdp::buffer: ownership, copy from a span, resize within capacity, storage given with its release function; and the free
+// lists of payload storage (src/mdp/payload_pool.h).
 #include "check.h"
 
 #include "mdp/buffer.h"
+#include "payload_pool.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
+#include <random>
+#include <thread>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 static_assert(!std::is_copy_constructible_v<mdp::buffer>);
 static_assert(!std::is_copy_assignable_v<mdp::buffer>);
 static_assert(std::is_nothrow_move_constructible_v<mdp::buffer>);
 
+namespace {
+
+int released = 0;
+void note_release(std::byte* storage) noexcept
+{
+    released++;
+    delete[] storage;
+}
+
+// Storage that a buffer was given goes back through its function, once, wherever the buffer was moved to.
+void adopted()
+{
+    {
+        auto a = mdp::buffer::adopt(new std::byte[16], 10, 16, &note_release);
+        CHECK_EQ(a.size(), 10u);
+        CHECK_EQ(a.capacity(), 16u);
+        mdp::buffer b(std::move(a));
+        mdp::buffer c;
+        c = std::move(b);
+        CHECK(c.resize(16));
+        CHECK_EQ(released, 0);
+    }
+    CHECK_EQ(released, 1);
+}
+
+std::vector<std::byte> bytes_of(size_t size, uint32_t seed)
+{
+    std::mt19937 rng(seed);
+    std::vector<std::byte> v(size);
+    for (std::byte& x : v) {
+        x = static_cast<std::byte>(rng() & 0xFFU);
+    }
+    return v;
+}
+
+// A pooled copy holds the bytes in storage of the next power of two, which the next copy of that size gets again; beyond
+// the largest block it is a plain copy.
+void pooled()
+{
+    const auto small = bytes_of(5000, 1);
+    const std::byte* first = nullptr;
+    {
+        const mdp::buffer b = mdp::pooled_copy(small);
+        CHECK_EQ(b.size(), 5000u);
+        CHECK_EQ(b.capacity(), 8192u);
+        CHECK(std::ranges::equal(b.cspan(), small));
+        first = b.data();
+    }
+    {
+        const auto other = bytes_of(8192, 2);
+        const mdp::buffer b = mdp::pooled_copy(other);
+        CHECK(b.data() == first);
+        CHECK(std::ranges::equal(b.cspan(), other));
+    }
+    CHECK_EQ(mdp::pooled_copy(bytes_of(1, 3)).capacity(), mdp::pool_smallest_block);
+    CHECK_EQ(mdp::pooled_copy(bytes_of(mdp::pool_largest_block, 4)).capacity(), mdp::pool_largest_block);
+    CHECK_EQ(mdp::pooled_copy(bytes_of(mdp::pool_largest_block + 1, 5)).capacity(), mdp::pool_largest_block + 1);
+    CHECK(mdp::pooled_copy({}).empty());
+}
+
+// Taken by one thread and released by another, many times: the bytes stay each buffer's own, and the blocks come back
+// through the shared list, which stays within its bound.
+void across_threads()
+{
+    constexpr int rounds = 200;
+    constexpr int in_round = 300;
+    for (int r = 0; r < rounds; r++) {
+        std::vector<std::pair<mdp::buffer, uint32_t>> made;
+        made.reserve(in_round);
+        for (int i = 0; i < in_round; i++) {
+            const auto seed = static_cast<uint32_t>((r * in_round) + i);
+            made.emplace_back(mdp::pooled_copy(bytes_of(100 + (seed % 4000), seed)), seed);
+        }
+        std::thread other([&made] {
+            for (const auto& [b, seed] : made) {
+                CHECK(std::ranges::equal(b.cspan(), bytes_of(100 + (seed % 4000), seed)));
+            }
+            made.clear();
+        });
+        other.join();
+        if (check::failures() != 0) {
+            return;
+        }
+    }
+    const size_t kept = mdp::pool_free_bytes(4096);
+    CHECK(kept > 0);
+    CHECK(kept <= mdp::pool_bytes_per_size);
+}
+
+} // namespace
+
 int main()
 {
+    adopted();
+    pooled();
+    across_threads();
     mdp::buffer empty;
     CHECK_EQ(empty.size(), 0u);
     CHECK_EQ(empty.capacity(), 0u);
