@@ -165,6 +165,11 @@ struct named
     const char* name;
 };
 
+constexpr std::array receive_clock_names{
+    named{ receive_clock_source::datagram, "datagram" },
+    named{ receive_clock_source::call, "call" },
+};
+
 constexpr std::array send_wait_names{
     named{ send_wait_policy::gather_by_rate, "gather_by_rate" },
     named{ send_wait_policy::no_gather, "no_gather" },
@@ -382,6 +387,13 @@ std::span<const key_entry> keys()
         MDP_KEY(size, send_slots),
         MDP_KEY(size, max_data_datagrams_per_peer),
         MDP_KEY(size, block_share_percent),
+        {
+            .name = "receive_clock",
+            .set = [](config& c,
+                      const char* key,
+                      const std::string& v) { c.receive_clock = parse_name(key, v, receive_clock_names); },
+            .get = [](const config& c) { return name_of(c.receive_clock, receive_clock_names); },
+        },
         MDP_KEY(flag, peer_traffic_counters),
         {
             .name = "send_wait",

@@ -71,7 +71,7 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
         SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", to_string(addr));
         inst.check_new_peer(*peer);
     }
-    peer->last_rx_ns.store(to_ns(std::chrono::steady_clock::now()), std::memory_order_relaxed);
+    peer->last_rx_ns.store(to_ns(inst.rstate.now()), std::memory_order_relaxed);
     if (inst.cfg.peer_traffic_counters) {
         count_rx(peer->ctrs, p.cls, p.why, len);
     }
@@ -141,7 +141,7 @@ void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::chrono::s
 // was evicted meanwhile.
 bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    const auto now = std::chrono::steady_clock::now();
+    const auto now = inst.rstate.now();
     if (inst.cfg.peer_traffic_counters) {
         add(peer->ctrs.blocks_received);
     }
@@ -209,7 +209,7 @@ bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer
 // with the peer's new record).
 bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    const auto now = std::chrono::steady_clock::now();
+    const auto now = inst.rstate.now();
     std::unique_lock<std::mutex> lock(peer->mtx);
     if (peer->evicted) {
         return false;
@@ -328,7 +328,7 @@ bool observe_datagram(context::impl& inst,
 // A closing notice: the peer is stopping. The ids it names ended as refused (known not delivered).
 bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    const auto now = std::chrono::steady_clock::now();
+    const auto now = inst.rstate.now();
     mdp_peer::observation o;
     if (!observe_datagram(inst, peer, p, p.closing_incarnation(), o, now)) {
         return false;
@@ -356,7 +356,7 @@ bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
 
 bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    const auto now = std::chrono::steady_clock::now();
+    const auto now = inst.rstate.now();
     // Whose confirmation is it, and which run of ours does it answer? A greater incarnation is
     // a new run of the peer; entries and the watermark count only when it answers our run.
     mdp_peer::observation o;
@@ -508,6 +508,7 @@ void release_held(context::impl& inst)
 {
     auto& held = inst.rstate.held;
     const auto now = std::chrono::steady_clock::now();
+    inst.rstate.call_time = now;
     while (!held.empty() && held.begin()->first <= now) {
         const auto h = std::move(held.begin()->second);
         held.erase(held.begin());
@@ -595,6 +596,9 @@ void receiver_thread_task(context::impl& inst)
     }
 
     const auto received = static_cast<size_t>(r);
+    if (inst.rstate.clock_per_call) {
+        inst.rstate.call_time = std::chrono::steady_clock::now();
+    }
     add(inst.io_ctrs.recvmmsg_calls);
     handle_rcvd_msgs(inst, received);
 }

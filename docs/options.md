@@ -7,6 +7,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 
 | Option | Kind | Default | Values |
 | --- | --- | --- | --- |
+| `receive_clock` | key | `datagram` | `datagram`, `call` |
 | `peer_traffic_counters` | key | `true` | `true`, `false` |
 | `send_wait` | key | `gather_by_rate` | `gather_by_rate`, `no_gather`, `gather_after_short_wait`, `gather_after_round`, `fixed_sleep` |
 | `send_wait_pause` | key | `200us` | `0us` to `10ms` |
@@ -16,6 +17,14 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `send_segmentation` | key | `true` | `true`, `false` |
 | `send_segmentation_max_message` | key | `4194304` | bytes |
 | `receive_coalescing` | key | `true` | `true`, `false` |
+
+## The receiver thread's clock (`receive_clock`)
+
+While the receiver thread handles a datagram it reads the clock to stamp when the peer was last heard, when the
+confirmation is due, when a reassembly last made progress and when a sent message ended. With `receive_clock=call` it
+reads the clock once when a receive call returns and uses that time for all the call's datagrams (with
+`receive_coalescing` these can be thousands). The timeouts are seconds and the heartbeat a hundred milliseconds, far
+above the handling of one call; the latency statistics of a confirmation (`latency_histograms`) get that coarse.
 
 ## Counters per peer (`peer_traffic_counters`)
 
