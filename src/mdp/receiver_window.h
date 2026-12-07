@@ -88,8 +88,9 @@ public:
     struct params
     {
         // A window built without a configuration takes the defaults of the keys.
-        std::chrono::milliseconds delay = config{}.peer_heartbeat_delay; // base of the entry back-off; period of block reports
-        uint32_t max_backoff_doublings = config{}.max_backoff_doublings; // of that back-off
+        std::chrono::milliseconds delay = config{}.peer_heartbeat_delay; // of refused ids' back-off; period of block reports
+        std::chrono::milliseconds repeat_delay = config{}.confirmation_repeat_base(); // base of the entry back-off
+        uint32_t max_backoff_doublings = config{}.max_backoff_doublings;              // of that back-off
         // Largest span of ids between the watermark and an id the window keeps a record of in its ring; a record of an
         // id beyond it is kept apart (a peer that does not keep to the span of its own queue costs time, not memory).
         size_t id_span = config{}.max_enqueued_packets;

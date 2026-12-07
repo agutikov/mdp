@@ -18,6 +18,7 @@ A duration of a hundred years or more counts as never: it is held there (for
 | `peer_start_heartbeat_timeout` | duration, `<n>ms` or `<n>s` | `30s` | reserved | How long a newly connected peer may stay silent before it is considered lost |
 | `peer_heartbeat_delay` | duration, `<n>ms` or `<n>s` | `100ms` | applied | Interval between service packets to a peer and base of the confirmation retransmission back-off |
 | `peer_heartbeat_timeout` | duration, `<n>ms` or `<n>s` | `10s` | applied | How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted |
+| `confirmation_repeat_delay` | duration, `<n>ms` or `<n>s` | `0s` | applied | Base of the back-off with which a confirmation entry is repeated until the sender's watermark has passed it: the first repeat comes twice this after the entry was sent, each further wait doubles, max_backoff_doublings times at most; 0 takes peer_heartbeat_delay. A confirmation that is lost is also sent again when the sender, not having it, sends the data again |
 | `max_confirmation_delay` | duration, `<n>ms` or `<n>s` | `10ms` | reserved | Longest time a received message waits before it is confirmed |
 | `packet_retransmission_timeout` | duration, `<n>ms` or `<n>s` | `200ms` | applied | Time after which an unconfirmed data packet is sent again; each further wait doubles, max_backoff_doublings times at most |
 | `retransmission_retry_limit` | integer | `10` | applied | Retransmissions of a data packet before the message is reported as timed out (0: never retransmit) |

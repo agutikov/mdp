@@ -78,7 +78,7 @@ public:
             }
             out.push_back({ .word = wire::make_entry(wire::entry_received, id), .repeat = r.sends > 0 });
             r.sends++;
-            r.due = now + backoff(params_.delay, r.sends, params_.max_backoff_doublings);
+            r.due = now + backoff(params_.repeat_delay, r.sends, params_.max_backoff_doublings);
             by_due_.insert({ r.due, id });
         }
         return out;

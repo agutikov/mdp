@@ -407,7 +407,7 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
     for (const entry_out& e : out) {
         record& r = *find(wire::entry_id(e.word));
         r.sends++;
-        r.due = now + backoff(params_.delay, r.sends, params_.max_backoff_doublings);
+        r.due = now + backoff(params_.repeat_delay, r.sends, params_.max_backoff_doublings);
         link(list_of(r.sends, params_.max_backoff_doublings), r);
     }
     // Progress reports of incomplete messages: the whole bitmap of the blocks present,

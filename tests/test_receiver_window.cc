@@ -51,7 +51,7 @@ uint64_t run(const scenario& sc, uint64_t seed, uint64_t events)
     std::mt19937_64 rng(seed);
     const auto below = [&](uint64_t n) { return n == 0 ? uint64_t{ 0 } : rng() % n; };
     receiver_window::params p;
-    p.delay = ms(sc.delay_ms);
+    p.repeat_delay = ms(sc.delay_ms);
     p.max_backoff_doublings = sc.doublings;
     p.id_span = sc.id_span;
     receiver_window win(p);

@@ -38,6 +38,7 @@ receiver_window::params receiver_params(const config& c, std::shared_ptr<reassem
 {
     receiver_window::params p;
     p.delay = c.peer_heartbeat_delay;
+    p.repeat_delay = c.confirmation_repeat_base();
     p.max_backoff_doublings = c.max_backoff_doublings;
     p.id_span = c.max_enqueued_packets;
     p.max_message_size = c.max_message_size;

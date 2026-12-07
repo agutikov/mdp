@@ -78,9 +78,10 @@ std::chrono::milliseconds longest_of(const duration_key& key, const config& c)
 }
 
 // The duration keys the library waits for (the reserved ones are not read).
-constexpr std::array<duration_key, 4> duration_keys{
+constexpr std::array<duration_key, 5> duration_keys{
     {
         { .name = "peer_heartbeat_delay", .member = &config::peer_heartbeat_delay, .doubled = true },
+        { .name = "confirmation_repeat_delay", .member = &config::confirmation_repeat_delay, .doubled = true },
         { .name = "peer_heartbeat_timeout", .member = &config::peer_heartbeat_timeout },
         { .name = "packet_retransmission_timeout", .member = &config::packet_retransmission_timeout, .doubled = true },
         { .name = "reassembly_timeout", .member = &config::reassembly_timeout },

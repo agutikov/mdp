@@ -348,6 +348,7 @@ std::span<const key_entry> keys()
         MDP_KEY(duration, peer_start_heartbeat_timeout),
         MDP_KEY(duration, peer_heartbeat_delay),
         MDP_KEY(duration, peer_heartbeat_timeout),
+        MDP_KEY(duration, confirmation_repeat_delay),
         MDP_KEY(duration, max_confirmation_delay),
         MDP_KEY(duration, packet_retransmission_timeout),
         MDP_KEY(count, retransmission_retry_limit),

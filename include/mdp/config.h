@@ -239,6 +239,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(peer_start_heartbeat_timeout, duration, "30s", reserved, "How long a newly connected peer may stay silent before it is considered lost") \
     X(peer_heartbeat_delay, duration, "100ms", applied, "Interval between service packets to a peer and base of the confirmation retransmission back-off") \
     X(peer_heartbeat_timeout, duration, "10s", applied, "How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted") \
+    X(confirmation_repeat_delay, duration, "0s", applied, "Base of the back-off with which a confirmation entry is repeated until the sender's watermark has passed it: the first repeat comes twice this after the entry was sent, each further wait doubles, max_backoff_doublings times at most; 0 takes peer_heartbeat_delay. A confirmation that is lost is also sent again when the sender, not having it, sends the data again") \
     X(max_confirmation_delay, duration, "10ms", reserved, "Longest time a received message waits before it is confirmed") \
     X(packet_retransmission_timeout, duration, "200ms", applied, "Time after which an unconfirmed data packet is sent again; each further wait doubles, max_backoff_doublings times at most") \
     X(retransmission_retry_limit, count, "10", applied, "Retransmissions of a data packet before the message is reported as timed out (0: never retransmit)") \
@@ -296,6 +297,8 @@ struct config
     // unused-symbol-ok: reserved key (MDP_CONFIG_KEYS), accepted and stored
     std::chrono::milliseconds peer_start_heartbeat_timeout{ 30'000 }; // reserved
     std::chrono::milliseconds peer_heartbeat_delay{ 100 };
+    // The base of the repeats of confirmation entries; 0: peer_heartbeat_delay (confirmation_repeat_base()).
+    std::chrono::milliseconds confirmation_repeat_delay{ 0 };
     std::chrono::milliseconds peer_heartbeat_timeout{ 10'000 };
     // unused-symbol-ok: reserved key (MDP_CONFIG_KEYS), accepted and stored
     std::chrono::milliseconds max_confirmation_delay{ 10 }; // reserved
@@ -420,6 +423,10 @@ struct config
     // 0 defaults resolved.
     size_t message_size_limit() const { return max_message_size != 0 ? max_message_size : max_message_size_for(block_size); }
     size_t reassembly_limit() const { return max_reassembly_bytes != 0 ? max_reassembly_bytes : 4 * message_size_limit(); }
+    std::chrono::milliseconds confirmation_repeat_base() const
+    {
+        return confirmation_repeat_delay.count() != 0 ? confirmation_repeat_delay : peer_heartbeat_delay;
+    }
 
     // The string form is "key=value" pairs separated by newlines or semicolons;
     // blanks around keys and values are ignored and a line starting with '#' is

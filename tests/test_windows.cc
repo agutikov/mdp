@@ -36,6 +36,7 @@ static receiver_window::params rp()
 {
     receiver_window::params p;
     p.delay = ms(100);
+    p.repeat_delay = ms(100);
     return p;
 }
 
@@ -304,6 +305,29 @@ static void one_confirmation()
     CHECK(has(a, ev::peer_restarted, 2));
 }
 
+// 7. the repeats of an entry have their own base (config::confirmation_repeat_delay), which the configuration takes from
+// peer_heartbeat_delay when it is 0
+static void repeat_delay()
+{
+    receiver_window::params p = rp();
+    p.repeat_delay = ms(300);
+    receiver_window r(p);
+    r.accept(1, T(1));
+    std::vector<int64_t> sends;
+    for (int64_t t = 1; t <= 4300; t++) {
+        for (auto& o : r.poll(T(t), 10)) {
+            CHECK_EQ(o.word, R(1));
+            sends.push_back(t);
+        }
+    }
+    CHECK((sends == std::vector<int64_t>{ 1, 601, 1801, 4201 }));
+
+    CHECK(config{}.confirmation_repeat_base() == ms(100));
+    CHECK(config::from_string("peer_heartbeat_delay=40ms").confirmation_repeat_base() == ms(40));
+    CHECK(config::from_string("peer_heartbeat_delay=40ms;confirmation_repeat_delay=300ms").confirmation_repeat_base() ==
+          ms(300));
+}
+
 static void misuse()
 {
     sender_window s(sp());
@@ -335,6 +359,7 @@ int main()
     watermark_with_a_hole();
     timeout_after_delivery();
     one_confirmation();
+    repeat_delay();
     misuse();
     backoff_cap();
     return CHECK_RESULT();

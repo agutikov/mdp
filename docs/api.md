@@ -260,7 +260,8 @@ described together in [options.md](options.md). With $B$ = `block_size`:
   bounded.
 - `max_backoff_doublings` = $d$: the wait after the $k$-th send is the base times
   $2^{\min(k, d)}$, for data (`packet_retransmission_timeout`) and for
-  confirmations and refused ids (`peer_heartbeat_delay`). With $R$ =
+  refused ids (`peer_heartbeat_delay`) and for the repeats of confirmation entries
+  (`confirmation_repeat_delay`, 0: `peer_heartbeat_delay`). With $R$ =
   `retransmission_retry_limit`, $t_0$ the timeout and $m = \min(R + 1, d)$, a
   message to a silent peer is given up after
   $t_0 (2^m - 1 + (R + 1 - m) 2^d)$: 76.6 s at the defaults. No memory.

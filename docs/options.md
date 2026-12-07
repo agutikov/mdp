@@ -8,6 +8,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | Option | Kind | Default | Values |
 | --- | --- | --- | --- |
 | `receive_clock` | key | `datagram` | `datagram`, `call` |
+| `confirmation_repeat_delay` | key | `0s` (`peer_heartbeat_delay`) | durations |
 | `peer_traffic_counters` | key | `true` | `true`, `false` |
 | `send_wait` | key | `gather_by_rate` | `gather_by_rate`, `no_gather`, `gather_after_short_wait`, `gather_after_round`, `fixed_sleep` |
 | `send_wait_pause` | key | `200us` | `0us` to `10ms` |
@@ -26,6 +27,16 @@ confirmation is due, when a reassembly last made progress and when a sent messag
 reads the clock once when a receive call returns and uses that time for all the call's datagrams (with
 `receive_coalescing` these can be thousands). The timeouts are seconds and the heartbeat a hundred milliseconds, far
 above the handling of one call; the latency statistics of a confirmation (`latency_histograms`) get that coarse.
+
+## Repeats of confirmations (`confirmation_repeat_delay`)
+
+A confirmation entry is sent when the message is complete and then again, with a doubling wait, until the sender's
+watermark shows that it has it. The first repeat comes after twice `peer_heartbeat_delay` (200 ms at the default), which
+on a link without loss is mostly a repeat of what already arrived. `confirmation_repeat_delay` sets the base of these
+waits alone, leaving heartbeats, hellos, closing notices and block reports at `peer_heartbeat_delay`. A larger value means
+fewer confirmation datagrams; when a confirmation is lost, the sender sends the data again after
+`packet_retransmission_timeout` and the duplicate is answered at once, so a base above that timeout costs a retransmission
+of data for each lost confirmation.
 
 ## Counters per peer (`peer_traffic_counters`)
 
