@@ -20,7 +20,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `send_segmentation_max_message` | key | `4194304` | bytes |
 | `receive_gather_pause` | key | `0s` | `0s` (no pause) to `10ms` |
 | `receive_coalescing` | key | `true` | `true`, `false` |
-| `sender_window` | build | `map` | `map`, `ring` |
+| `sender_window` | build | `ring` | `map`, `ring` |
 | `allocator` | build | `system` | `system`, `jemalloc`, `tcmalloc`, `mimalloc` |
 
 ## Payload storage from free lists (`payload_pool_bytes`)
@@ -97,11 +97,12 @@ already takes many datagrams at a high rate, and there is less left to gather.
 ## The sender window's records (`-Dsender_window=`)
 
 What the sender waits for, a record per message not yet confirmed, is found by its id at every confirmation and by its
-deadline at every round. `map` keeps an ordered map by id and an ordered set by deadline: two allocations per message,
-memory by the messages that are pending. `ring` keeps the records in a ring indexed by the id, which grows with the span
-from the oldest pending id to the newest up to `max_enqueued_packets` (rounded up to a power of two) and does not shrink,
-and links them into deadline lists by how often a message was sent: no allocation per message, memory by the widest span
-a peer has had. Every call returns the same in both (`tests/test_sender_window.cc`, both forms are compiled into every
+deadline at every round. `ring` keeps the records in a ring indexed by the id, which grows with the span from the oldest
+pending id to the newest up to `max_enqueued_packets` (rounded up to a power of two) and does not shrink, and links them
+into deadline lists by how often a message was sent: no allocation per message, memory by the widest span a peer has had
+(about 11 MiB for a peer that once had the whole default span in flight). `map` keeps an ordered map by id and an ordered
+set by deadline: two allocations per message, memory by the messages that are pending, for a process with very many peers
+or little memory. Every call returns the same in both (`tests/test_sender_window.cc`, both forms are compiled into every
 build).
 
 ## The allocator (`-Dallocator=`)

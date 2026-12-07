@@ -8,8 +8,8 @@
   received datagrams, by id for `send()`). Both library threads and the application find it there, so it outlives
   its removal from the table for as long as any of them holds it; `evicted` tells a holder that the record is gone.
 - The window state machines hold the protocol's state. `sender_window` is what this context has sent to the peer:
-  messages pending a confirmation (`pending_`, an ordered map and set by default, a ring indexed by id with
-  `-Dsender_window=ring`) and their deadlines in order of time; a message that is
+  messages pending a confirmation (`pending_`, a ring indexed by id by default, an ordered map and set with
+  `-Dsender_window=map`) and their deadlines in order of time; a message that is
   confirmed leaves it and nothing of it is kept. `receiver_window` is what the peer has sent
   here: the highest watermark, the ids accepted and still being confirmed (a record each in `ring_`, indexed by the id and grown to
   `max_enqueued_packets`, with an id beyond its span in `far_`; the ring is also the duplicate test), partial

@@ -35,7 +35,7 @@ digraph datapath {
     label="send path"; style="rounded"; color="#3366aa"; fontsize=12;
     o_app [label="send(peer, payload)", fillcolor="#f2f2f2"];
     o_q [label="mdp_peer::out_queue (queued_message: id, payload, queued_at)\lunder mtx; payload is a shared_ptr<const buffer>:\lone buffer for all peers of one call\l", fillcolor="#fff4d6"];
-    o_win [label="sender_window pending_ (kept until the received entry arrives)\ldeadlines: by_deadline_, block_deadlines_; the same shared_ptr\l(a retransmission copies from it again)\l", fillcolor="#fff4d6"];
+    o_win [label="sender_window pending_ (kept until the received entry arrives)\ldeadlines: lists by attempts, block_deadlines_; the same shared_ptr\l(a retransmission copies from it again)\l", fillcolor="#fff4d6"];
     o_collect [label="collect_tx (mdp-send, per peer, under mtx)\lbacklog (due retransmissions), swin.take, swin.poll\lresult: tx_item list (shared_ptr, no copy)\l"];
     o_conf [label="rwin.poll: entries due (received, blocks)\lsstate_prepare_confirmations / heartbeat / closing\l"];
     o_slots [label="sstate.payload_store + header_store: datagram_slots slots\lsstate.messages, iovecs (header + payload), tags (class, peer)\lowner: mdp-send; reused every round\l", fillcolor="#fff4d6"];
