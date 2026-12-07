@@ -164,7 +164,7 @@ struct sender_state
     // (tx_tag::segmentable). A kernel or device that does not take segmentation turns it off for good (`segmentation`).
     static constexpr size_t gso_max_segments = 64; // UDP_MAX_SEGMENTS of the kernel
     static constexpr size_t gso_max_bytes = 65507; // the largest UDP payload
-    bool segmentation = true;
+    bool segmentation;
     struct gso_control
     {
         alignas(cmsghdr) std::array<std::byte, CMSG_SPACE(sizeof(uint16_t))> raw{};
@@ -209,9 +209,9 @@ struct sender_state
         datagram_slots(cfg.send_slots), messages(datagram_slots), payload_max_size(cfg.block_size),
         scratch(wire::header_size + cfg.block_size), header_store(datagram_slots * wire::header_size),
         payload_store(datagram_slots * payload_max_size), iovecs(datagram_slots), tags(datagram_slots),
+        segmentation(cfg.send_segmentation),
         msg_confirms_capacity((payload_max_size / sizeof(uint64_t)) - wire::confirmation_prefix_words)
     {
-        segmentation = cfg.send_segmentation;
         // As large as a batch gets: no round allocates.
         batch.reserve(datagram_slots);
         batch_tags.reserve(datagram_slots);

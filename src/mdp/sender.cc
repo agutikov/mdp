@@ -549,6 +549,7 @@ void sstate_group(sender_state& sstate)
 // stopping.
 bool send_one_by_one(context::impl& inst, std::chrono::steady_clock::time_point now, size_t msg_sent)
 {
+    // cppcheck-suppress constVariableReference ; sendmmsg() takes the batch non-const
     sender_state& sstate = inst.sstate;
     const size_t count = sstate.batch.size();
     while (msg_sent < count) {
@@ -636,7 +637,7 @@ size_t send_segmented(context::impl& inst)
             return datagrams;
         }
         const auto sent = static_cast<size_t>(r);
-        size_t first = datagrams;
+        const size_t first = datagrams;
         for (size_t g = group; g < group + sent; g++) {
             for (size_t j = 0; j < sstate.gso_datagrams[g]; j++) {
                 sstate.batch[datagrams + j].msg_len = static_cast<unsigned int>(datagram_length(sstate.batch[datagrams + j]));

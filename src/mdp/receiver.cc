@@ -539,8 +539,8 @@ void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
         }
         add(inst.io_ctrs.recvmmsg_datagrams, each < length ? (length + each - 1) / each : 1);
         size_t offset = 0;
-        // Once for an empty datagram too.
-        do {
+        bool more = true; // once for an empty datagram too
+        while (more) {
             const size_t own = std::min(each, length - offset);
             const auto datagram = inst.rstate.slot(i).subspan(offset, std::min(own, inst.rstate.datagram_size));
             const bool truncated = cut || own > inst.rstate.datagram_size;
@@ -550,7 +550,8 @@ void handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
                 handle_datagram(inst, addr, datagram, truncated);
             }
             offset += own;
-        } while (offset < length);
+            more = offset < length;
+        }
         msg->msg_hdr.msg_namelen = sizeof(inst.rstate.addrs[i]);
         if (inst.rstate.coalescing) {
             msg->msg_hdr.msg_controllen = inst.rstate.controls[i].raw.size();
