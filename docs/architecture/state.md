@@ -8,7 +8,8 @@
   received datagrams, by id for `send()`). Both library threads and the application find it there, so it outlives
   its removal from the table for as long as any of them holds it; `evicted` tells a holder that the record is gone.
 - The window state machines hold the protocol's state. `sender_window` is what this context has sent to the peer:
-  messages pending a confirmation (`pending_`) and their deadlines as sets ordered by time; a message that is
+  messages pending a confirmation (`pending_`, an ordered map and set by default, a ring indexed by id with
+  `-Dsender_window=ring`) and their deadlines in order of time; a message that is
   confirmed leaves it and nothing of it is kept. `receiver_window` is what the peer has sent
   here: the highest watermark, the ids accepted and still being confirmed (a record each in `ring_`, indexed by the id and grown to
   `max_enqueued_packets`, with an id beyond its span in `far_`; the ring is also the duplicate test), partial
@@ -31,7 +32,8 @@
 
 - `src/mdp/peer.h`: `mdp_peer`, `peer_table`, `out_queue`, `tracked`, `backlog`, `hello_due`, `peer_by_addr_`, `peer_by_id_`
 - `src/mdp/peer.cc`: `get_or_create_peer`, `erase`, `evict_if_idle`, `collect_tx`, `observe`
-- `src/mdp/sender_window.h`: `sender_window`, `pending_`, `by_deadline_`, `block_deadlines_`, `emit_queue_`, `watermark_`
+- `src/mdp/sender_window.h`: `sender_window`, `pending_`, `block_deadlines_`, `emit_queue_`, `watermark_`
+- `src/mdp/pending_store.h`: `sender_entry`, `pending_map`, `pending_ring`, `pending_`, `by_deadline_`, `ring_`, `far_`
 - `src/mdp/receiver_window.h`: `receiver_window`, `pccmid_`, `ring_`, `far_`, `due_lists_`, `refused_`, `refused_by_due_`, `rasm_`, `expiry_`, `report_due_`, `reassembly_budget`
 - `src/mdp/instance.h`: `rx_entry`, `rx_queue`, `events`, `impl`
 - `src/mdp/receiver.h`: `receiver_state`, `storage`, `held`

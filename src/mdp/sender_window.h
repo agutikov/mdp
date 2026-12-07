@@ -24,6 +24,7 @@
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
+#include "pending_store.h"
 #include "wire.h"
 
 #include <algorithm>
@@ -31,7 +32,6 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
-#include <map>
 #include <memory>
 #include <set>
 #include <span>
@@ -39,8 +39,6 @@
 #include <vector>
 
 namespace mdp {
-
-using time_point = std::chrono::steady_clock::time_point;
 
 // How many times its base the longest wait of a back-off is that doubles `doublings` times
 // (config::max_backoff_doublings).
@@ -84,9 +82,9 @@ public:
     virtual void unrecovered() = 0;
 };
 
-class sender_window
+// What the window takes and returns, whichever the form of its records.
+struct sender_window_types
 {
-public:
     using payload_ptr = std::shared_ptr<const buffer>;
 
     struct params
@@ -97,6 +95,8 @@ public:
         uint32_t max_backoff_doublings = config{}.max_backoff_doublings;
         // Payload of a full datagram: a message larger than this is sent as blocks.
         uint64_t block_size = std::numeric_limits<uint64_t>::max();
+        // How far the newest id waited for may be above the oldest (config::max_enqueued_packets): pending_ring grows to it.
+        size_t id_span = config{}.max_enqueued_packets;
     };
 
     struct transmission
@@ -138,8 +138,14 @@ public:
         std::vector<event> events;
         uint32_t ignored_entries = 0; // entries for ids that are not waiting
     };
+};
 
-    explicit sender_window(params p) : params_(p) {}
+// `Store` keeps the records of the pending messages (pending_store.h).
+template<class Store>
+class basic_sender_window : public sender_window_types
+{
+public:
+    explicit basic_sender_window(params p) : params_(p), pending_(p.id_span) {}
 
     // Where recovery is reported (null: nothing is tracked). Set before the window is used.
     void set_observer(recovery_observer* obs) { obs_ = obs; }
@@ -204,7 +210,7 @@ public:
     uint64_t watermark();
 
     [[nodiscard]] size_t pending() const { return pending_.size(); }
-    [[nodiscard]] bool empty() const { return pending_.empty(); }
+    [[nodiscard]] bool empty() const { return pending_.size() == 0; }
     [[nodiscard]] uint64_t last_sent() const { return last_sent_; }
     [[nodiscard]] uint64_t anomalies() const { return anomalies_; }
 
@@ -215,31 +221,11 @@ public:
     [[nodiscard]] size_t blocks_unsent() const;
 
 private:
-    // State of a message sent as blocks.
-    struct block_state
-    {
-        uint32_t count = 0;
-        uint32_t next_new = 0; // blocks below it were transmitted at least once
-        uint32_t confirmed = 0;
-        uint32_t retries = 0; // blocks sent again, all blocks together
-        buffer bits;          // confirmed blocks, bit i of byte j = block 8j + i
-        std::vector<uint32_t> attempts;
-        std::vector<time_point> deadline;
-    };
-
-    struct entry
-    {
-        payload_ptr payload;
-        uint32_t attempts = 0;
-        time_point deadline;
-        time_point queued_at, first_tx;
-        bool retried = false;                // a datagram of it was sent again and it is counted in retried_pending_
-        std::unique_ptr<block_state> blocks; // null for a single-packet message
-    };
+    using block_state = sender_block_state;
+    using entry = sender_entry;
 
     params params_;
-    std::map<msg_id, entry> pending_;
-    std::set<std::pair<time_point, msg_id>> by_deadline_; // single-packet messages
+    Store pending_; // the messages waited for, and the order of the deadlines of those of one datagram
     std::set<std::tuple<time_point, msg_id, uint32_t>> block_deadlines_;
     std::deque<msg_id> emit_queue_; // messages with blocks never sent, in order
     uint64_t last_sent_ = 0;
@@ -261,5 +247,15 @@ private:
     void abandon(msg_id id, time_point now, actions& a);
     static event ended(event_kind kind, msg_id id, const entry& e);
 };
+
+extern template class basic_sender_window<pending_map>;
+extern template class basic_sender_window<pending_ring>;
+
+// The form a context uses: the build option sender_window.
+#ifdef MDP_SENDER_WINDOW_RING
+using sender_window = basic_sender_window<pending_ring>;
+#else
+using sender_window = basic_sender_window<pending_map>;
+#endif
 
 } // namespace mdp

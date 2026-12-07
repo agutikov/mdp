@@ -6,5 +6,7 @@ option('mdp_trace', type : 'boolean', value : false,
     description : 'Compile the trace log level (per-packet lines) into the library')
 option('mutations', type : 'boolean', value : false,
     description : 'Test build: compile deliberate defects into the library, switched on by the environment variable MDP_MUTATION (src/mdp/mutation.h); the default build contains none')
+option('sender_window', type : 'combo', choices : ['map', 'ring'], value : 'map',
+    description : 'The records of what a sender window waits for: map = ordered map and set, ring = a ring indexed by message id with deadline lists (src/mdp/pending_store.h); the datagrams, events and statistics are the same')
 option('src_warnings', type : 'combo', choices : ['off', 'gate', 'review'], value : 'off',
     description : 'Extra warnings for the targets of src/ and the headers of include/ they compile (third-party headers are system headers and stay quiet): gate = the flags both g++ and clang++ are clean with, as errors; review = the whole set, reported and not errors')

@@ -31,6 +31,7 @@ sender_window::params sender_params(const config& c)
     p.max_retries = c.retransmission_retry_limit;
     p.max_backoff_doublings = c.max_backoff_doublings;
     p.block_size = c.block_size;
+    p.id_span = c.max_enqueued_packets;
     return p;
 }
 

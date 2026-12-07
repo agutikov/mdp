@@ -2,6 +2,7 @@
 
 #include "blocks.h"
 #include "mdp/config.h"
+#include "pending_store.h"
 #include "wire.h"
 
 #include <algorithm>
@@ -13,7 +14,8 @@
 
 namespace mdp {
 
-sender_window::event sender_window::ended(event_kind kind, msg_id id, const entry& e)
+template<class Store>
+typename basic_sender_window<Store>::event basic_sender_window<Store>::ended(event_kind kind, msg_id id, const entry& e)
 {
     return {
         .kind = kind,
@@ -25,7 +27,8 @@ sender_window::event sender_window::ended(event_kind kind, msg_id id, const entr
     };
 }
 
-void sender_window::note_retransmission(entry& e, time_point previous, bool first_of_datagram, time_point now)
+template<class Store>
+void basic_sender_window<Store>::note_retransmission(entry& e, time_point previous, bool first_of_datagram, time_point now)
 {
     obs_->retransmission(now - previous);
     if (!first_of_datagram) {
@@ -43,7 +46,8 @@ void sender_window::note_retransmission(entry& e, time_point previous, bool firs
     episode_start_ = std::min(episode_start_, previous);
 }
 
-void sender_window::end_tracking(const entry& e, bool confirmed, time_point now)
+template<class Store>
+void basic_sender_window<Store>::end_tracking(const entry& e, bool confirmed, time_point now)
 {
     if (e.blocks) {
         for (uint32_t b = 0; b < e.blocks->next_new; b++) {
@@ -64,7 +68,8 @@ void sender_window::end_tracking(const entry& e, bool confirmed, time_point now)
     }
 }
 
-void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at)
+template<class Store>
+void basic_sender_window<Store>::on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at)
 {
     if (id <= last_sent_) {
         anomalies_++;
@@ -83,20 +88,21 @@ void sender_window::on_sent(msg_id id, payload_ptr payload, time_point now, time
         b->deadline.assign(b->count, time_point{});
         e.blocks = std::move(b);
         emit_queue_.push_back(id);
-        pending_.emplace(id, std::move(e));
+        pending_.add(id, std::move(e));
         return;
     }
     // `now` is the start of the sender round; a message queued during the round has not waited for it.
     e.first_tx = std::max(now, queued_at);
     e.deadline = now + params_.retransmission_timeout;
-    by_deadline_.insert({ e.deadline, id });
-    pending_.emplace(id, std::move(e));
+    pending_.add(id, std::move(e));
+    pending_.arm(id, *pending_.find(id));
 }
 
-void sender_window::erase_deadlines(msg_id id, entry& e)
+template<class Store>
+void basic_sender_window<Store>::erase_deadlines(msg_id id, entry& e)
 {
     if (!e.blocks) {
-        by_deadline_.erase({ e.deadline, id });
+        pending_.disarm(id, e);
         return;
     }
     block_state& m = *e.blocks;
@@ -107,69 +113,76 @@ void sender_window::erase_deadlines(msg_id id, entry& e)
     }
 }
 
-void sender_window::abandon(msg_id id, time_point now, actions& a)
+template<class Store>
+void basic_sender_window<Store>::abandon(msg_id id, time_point now, actions& a)
 {
-    const auto it = pending_.find(id);
-    erase_deadlines(id, it->second);
-    a.events.push_back(ended(event_kind::timeout, id, it->second));
+    entry& e = *pending_.find(id);
+    erase_deadlines(id, e);
+    a.events.push_back(ended(event_kind::timeout, id, e));
     if (obs_ != nullptr) {
-        end_tracking(it->second, false, now);
+        end_tracking(e, false, now);
     }
-    pending_.erase(it);
+    pending_.erase(id);
 }
 
-sender_window::actions sender_window::abandon_all(time_point now, event_kind pending_kind)
+template<class Store>
+typename basic_sender_window<Store>::actions basic_sender_window<Store>::abandon_all(time_point now, event_kind pending_kind)
 {
     actions a;
-    for (auto& [id, e] : pending_) {
+    pending_.for_each([&](msg_id id, const entry& e) {
         a.events.push_back(ended(pending_kind, id, e));
         if (obs_ != nullptr) {
             end_tracking(e, false, now);
         }
-    }
+    });
     pending_.clear();
-    by_deadline_.clear();
     block_deadlines_.clear();
     emit_queue_.clear();
     return a;
 }
 
-bool sender_window::block_wanted(msg_id id, uint32_t block) const
+template<class Store>
+bool basic_sender_window<Store>::block_wanted(msg_id id, uint32_t block) const
 {
-    const auto it = pending_.find(id);
-    if (it == pending_.end() || !it->second.blocks) {
+    const entry* e = pending_.find(id);
+    if (e == nullptr || !e->blocks) {
         return false;
     }
-    const block_state& m = *it->second.blocks;
+    const block_state& m = *e->blocks;
     return block < m.count && !blocks::bit_get(m.bits.cspan(), block);
 }
 
-size_t sender_window::blocks_unsent() const
+template<class Store>
+size_t basic_sender_window<Store>::blocks_unsent() const
 {
     size_t n = 0;
-    for (const auto& [id, e] : pending_) {
+    pending_.for_each([&](msg_id /*id*/, const entry& e) {
         if (e.blocks) {
             n += e.blocks->count - e.blocks->next_new;
         }
-    }
+    });
     return n;
 }
 
-uint32_t sender_window::block_count(msg_id id) const
+template<class Store>
+uint32_t basic_sender_window<Store>::block_count(msg_id id) const
 {
-    const auto it = pending_.find(id);
-    return it == pending_.end() || !it->second.blocks ? 0 : it->second.blocks->count;
+    const entry* e = pending_.find(id);
+    return e == nullptr || !e->blocks ? 0 : e->blocks->count;
 }
 
-sender_window::actions sender_window::on_block_entry(msg_id id, std::span<const std::byte> bits, time_point now)
+template<class Store>
+typename basic_sender_window<Store>::actions basic_sender_window<Store>::on_block_entry(msg_id id,
+                                                                                        std::span<const std::byte> bits,
+                                                                                        time_point now)
 {
     actions a;
-    const auto it = pending_.find(id);
-    if (it == pending_.end() || !it->second.blocks) {
+    const entry* e = pending_.find(id);
+    if (e == nullptr || !e->blocks) {
         a.ignored_entries++;
         return a;
     }
-    block_state& m = *it->second.blocks;
+    block_state& m = *e->blocks;
     if (bits.size() != wire::window_bytes(m.count)) {
         a.ignored_entries++;
         return a;
@@ -192,11 +205,12 @@ sender_window::actions sender_window::on_block_entry(msg_id id, std::span<const 
     return a;
 }
 
-bool sender_window::blocks_waiting()
+template<class Store>
+bool basic_sender_window<Store>::blocks_waiting()
 {
     while (!emit_queue_.empty()) {
-        const auto it = pending_.find(emit_queue_.front());
-        if (it != pending_.end() && it->second.blocks->next_new < it->second.blocks->count) {
+        const entry* e = pending_.find(emit_queue_.front());
+        if (e != nullptr && e->blocks->next_new < e->blocks->count) {
             return true;
         }
         emit_queue_.pop_front();
@@ -204,13 +218,14 @@ bool sender_window::blocks_waiting()
     return false;
 }
 
-sender_window::actions sender_window::take(time_point now, size_t max, size_t max_new)
+template<class Store>
+typename basic_sender_window<Store>::actions basic_sender_window<Store>::take(time_point now, size_t max, size_t max_new)
 {
     actions a;
     size_t budget = max;
     while (!block_deadlines_.empty() && std::get<0>(*block_deadlines_.begin()) <= now) {
         auto [dl, id, b] = *block_deadlines_.begin();
-        entry& e = pending_.find(id)->second;
+        entry& e = *pending_.find(id);
         block_state& m = *e.blocks;
         if (m.attempts[b] >= params_.max_retries) {
             abandon(id, now, a);
@@ -233,37 +248,41 @@ sender_window::actions sender_window::take(time_point now, size_t max, size_t ma
     }
     budget = std::min(budget, max_new);
     while (budget > 0 && blocks_waiting()) {
-        const auto it = pending_.find(emit_queue_.front());
-        block_state& m = *it->second.blocks;
+        const msg_id id = emit_queue_.front();
+        entry& e = *pending_.find(id);
+        block_state& m = *e.blocks;
         if (m.next_new == 0) {
-            it->second.first_tx = std::max(now, it->second.queued_at);
+            e.first_tx = std::max(now, e.queued_at);
         }
         const uint32_t b = m.next_new++;
         m.deadline[b] = now + params_.retransmission_timeout;
-        block_deadlines_.insert({ m.deadline[b], it->first, b });
-        a.retransmit.push_back({ .id = it->first, .payload = it->second.payload, .attempt = 0, .block = b, .multipart = true });
+        block_deadlines_.insert({ m.deadline[b], id, b });
+        a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = 0, .block = b, .multipart = true });
         budget--;
     }
     return a;
 }
 
-void sender_window::settle(msg_id id, time_point now, actions& a)
+template<class Store>
+void basic_sender_window<Store>::settle(msg_id id, time_point now, actions& a)
 {
-    const auto it = pending_.find(id);
-    erase_deadlines(id, it->second);
-    a.events.push_back(ended(event_kind::delivered, id, it->second));
+    entry& e = *pending_.find(id);
+    erase_deadlines(id, e);
+    a.events.push_back(ended(event_kind::delivered, id, e));
     if (obs_ != nullptr) {
-        end_tracking(it->second, true, now);
+        end_tracking(e, true, now);
     }
-    pending_.erase(it);
+    pending_.erase(id);
 }
 
-sender_window::actions sender_window::on_entries(std::span<const uint64_t> entries, time_point now)
+template<class Store>
+typename basic_sender_window<Store>::actions basic_sender_window<Store>::on_entries(std::span<const uint64_t> entries,
+                                                                                    time_point now)
 {
     actions a;
     for (const uint64_t word : entries) {
         const msg_id id = wire::entry_id(word);
-        if (wire::entry_type(word) == wire::entry_received && pending_.contains(id)) {
+        if (wire::entry_type(word) == wire::entry_received && pending_.find(id) != nullptr) {
             settle(id, now, a);
         } else {
             a.ignored_entries++;
@@ -272,33 +291,34 @@ sender_window::actions sender_window::on_entries(std::span<const uint64_t> entri
     return a;
 }
 
-sender_window::actions sender_window::refuse(std::span<const uint64_t> ids, time_point now)
+template<class Store>
+typename basic_sender_window<Store>::actions basic_sender_window<Store>::refuse(std::span<const uint64_t> ids, time_point now)
 {
     actions a;
     for (const uint64_t id : ids) {
-        const auto it = pending_.find(id);
-        if (it == pending_.end()) {
+        entry* e = pending_.find(id);
+        if (e == nullptr) {
             a.ignored_entries++;
             continue;
         }
-        erase_deadlines(id, it->second);
-        a.events.push_back(ended(event_kind::refused_by_peer, id, it->second));
+        erase_deadlines(id, *e);
+        a.events.push_back(ended(event_kind::refused_by_peer, id, *e));
         if (obs_ != nullptr) {
-            end_tracking(it->second, false, now);
+            end_tracking(*e, false, now);
         }
-        pending_.erase(it);
+        pending_.erase(id);
     }
     return a;
 }
 
-sender_window::actions sender_window::poll(time_point now)
+template<class Store>
+typename basic_sender_window<Store>::actions basic_sender_window<Store>::poll(time_point now)
 {
     actions a;
-    while (!by_deadline_.empty() && by_deadline_.begin()->first <= now) {
-        const msg_id id = by_deadline_.begin()->second;
-        by_deadline_.erase(by_deadline_.begin());
-        const auto it = pending_.find(id);
-        entry& e = it->second;
+    for (sender_due due = pending_.earliest(); due && due->first <= now; due = pending_.earliest()) {
+        const msg_id id = due->second;
+        entry& e = *pending_.find(id);
+        pending_.disarm(id, e);
         if (e.attempts >= params_.max_retries) {
             abandon(id, now, a);
             continue;
@@ -310,15 +330,16 @@ sender_window::actions sender_window::poll(time_point now)
             note_retransmission(e, previous, e.attempts == 1, now);
         }
         e.deadline = now + backoff(params_.retransmission_timeout, e.attempts, params_.max_backoff_doublings);
-        by_deadline_.insert({ e.deadline, id });
+        pending_.arm(id, e);
         a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = e.attempts });
     }
     return a;
 }
 
-uint64_t sender_window::watermark()
+template<class Store>
+uint64_t basic_sender_window<Store>::watermark()
 {
-    const uint64_t w = pending_.empty() ? last_sent_ : pending_.begin()->first - 1;
+    const uint64_t w = pending_.size() == 0 ? last_sent_ : pending_.oldest() - 1;
     if (w < watermark_) {
         anomalies_++;
         return watermark_;
@@ -327,16 +348,20 @@ uint64_t sender_window::watermark()
     return w;
 }
 
-time_point sender_window::next_deadline() const
+template<class Store>
+time_point basic_sender_window<Store>::next_deadline() const
 {
     time_point t = time_point::max();
-    if (!by_deadline_.empty()) {
-        t = by_deadline_.begin()->first;
+    if (const sender_due due = pending_.earliest()) {
+        t = due->first;
     }
     if (!block_deadlines_.empty()) {
         t = std::min(t, std::get<0>(*block_deadlines_.begin()));
     }
     return t;
 }
+
+template class basic_sender_window<pending_map>;
+template class basic_sender_window<pending_ring>;
 
 } // namespace mdp

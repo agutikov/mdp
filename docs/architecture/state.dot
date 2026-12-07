@@ -44,8 +44,10 @@ digraph state {
   swin [label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
       <TR><TD ALIGN="LEFT"><B>sender_window</B>   swin: pure state machine, time is an argument</TD></TR>
-      <TR><TD ALIGN="LEFT">pending_: map id to entry (payload, attempts, deadline, queued_at, first_tx, blocks)</TD></TR>
-      <TR><TD ALIGN="LEFT">by_deadline_: set (deadline, id), single-datagram messages</TD></TR>
+      <TR><TD ALIGN="LEFT">pending_: the entries by id (payload, attempts, deadline, queued_at, first_tx, blocks) and the</TD></TR>
+      <TR><TD ALIGN="LEFT">order of the deadlines of single-datagram messages, in one of two forms (build option sender_window):</TD></TR>
+      <TR><TD ALIGN="LEFT">pending_map: pending_ map id to entry, by_deadline_ set (deadline, id)</TD></TR>
+      <TR><TD ALIGN="LEFT">pending_ring: ring_ a record per id, slot id mod size; far_ map beyond its span; lists by attempts</TD></TR>
       <TR><TD ALIGN="LEFT">block_deadlines_: set (deadline, id, block), blocks of larger messages</TD></TR>
       <TR><TD ALIGN="LEFT">emit_queue_: deque of ids with blocks never sent, in order</TD></TR>
       <TR><TD ALIGN="LEFT">last_sent_, watermark_ (never decreases), anomalies_</TD></TR>

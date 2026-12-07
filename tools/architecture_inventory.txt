@@ -52,8 +52,10 @@ map | src/mdp/peer.h | peer_by_addr_ | docs/architecture/state.dot | | peers by 
 map | src/mdp/peer.h | peer_by_id_ | docs/architecture/state.dot | | peers by id; under peer_mutex_
 map | src/mdp/receiver.h | held | docs/architecture/instance.dot | rstate.held | received datagrams a packet filter delayed, by release time; mdp-recv only
 map | src/mdp/sender.h | held | docs/architecture/instance.dot | sstate.held | datagrams to send that a packet filter delayed, by release time; mdp-send only
-map | src/mdp/sender_window.h | pending_ | docs/architecture/state.dot | | messages sent and not yet confirmed; under the peer lock
-map | src/mdp/sender_window.h | by_deadline_ | docs/architecture/state.dot | | retransmission deadlines of single-datagram messages
+map | src/mdp/pending_store.h | pending_ | docs/architecture/state.dot | | messages sent and not yet confirmed (sender window, map form); under the peer lock
+map | src/mdp/pending_store.h | by_deadline_ | docs/architecture/state.dot | | retransmission deadlines of single-datagram messages (map form)
+ring | src/mdp/pending_store.h | ring_ | docs/architecture/state.dot | | messages sent and not yet confirmed (ring form), a slot per id, grown to max_enqueued_packets; under the peer lock
+map | src/mdp/pending_store.h | far_ | docs/architecture/state.dot | | records of the messages beyond the span of that ring
 map | src/mdp/sender_window.h | block_deadlines_ | docs/architecture/state.dot | | retransmission deadlines of blocks
 ring | src/mdp/receiver_window.h | ring_ | docs/architecture/state.dot | | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, grown to max_enqueued_packets; under the peer lock
 map | src/mdp/receiver_window.h | far_ | docs/architecture/state.dot | | records of the confirmed ids beyond the span of the ring
@@ -91,3 +93,4 @@ ignore | src/mdp/config.cc | d | local of the configuration printer
 ignore | src/mdp/context.cc | left | local of drop_unread
 ignore | src/mdp/context.cc | io | local io_context of resolve(), address resolution only
 ignore | src/mdp/receiver_window.cc | bigger | the new ring while ring_ grows (a local variable)
+ignore | src/mdp/pending_store.h | old | the earlier ring while pending_ring::ring_ grows (a local variable)

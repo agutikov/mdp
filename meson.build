@@ -46,6 +46,12 @@ elif get_option('src_warnings') == 'review'
     src_args = cxx.get_supported_arguments(src_warnings_clean + src_warnings_open)
 endif
 
+# Which form of the sender window's records a context uses (src/mdp/pending_store.h). Both are compiled into every
+# build; the definition names the one, for the library and for the tests that include its headers.
+if get_option('sender_window') == 'ring'
+    add_project_arguments('-DMDP_SENDER_WINDOW_RING', language : 'cpp')
+endif
+
 # Trace log lines are compiled in only with -Dmdp_trace=true: spdlog removes
 # the call sites above SPDLOG_ACTIVE_LEVEL at compile time.
 trace_args = ['-DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG']
