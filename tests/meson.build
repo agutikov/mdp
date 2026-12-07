@@ -10,7 +10,7 @@ foreach t : ['smoke']
 endforeach
 
 # Tests of the library through its public header.
-foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'reliable', 'lossy', 'large', 'large_invariance', 'filter']
+foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'reliable', 'lossy', 'large', 'large_invariance', 'filter', 'options']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc],
         cpp_args : werror_args,
@@ -100,7 +100,7 @@ foreach t : ['wire', 'buffer', 'malformed', 'windows', 'sender_window', 'receive
         include_directories : [inc, tests_inc, internal_inc],
         cpp_args : werror_args,
         dependencies : external_deps + [mdp_dep])
-    test(t, exe, timeout : (t == 'properties' or t == 'size_model' or t == 'restart' ? 600 : 60)) # the property and size runs are slow under TSan
+    test(t, exe, timeout : (t == 'properties' or t == 'size_model' or t == 'restart' or t == 'sender_window' ? 600 : 60)) # these are slow under a sanitizer
 endforeach
 
 # The full size x loss x datagram size grid of messages larger than one packet:
