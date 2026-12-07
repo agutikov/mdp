@@ -16,7 +16,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `send_from_payload` | key | `false` | `true`, `false` |
 | `send_segmentation` | key | `true` | `true`, `false` |
 | `send_segmentation_max_message` | key | `4194304` | bytes |
-| `receive_gather_pause` | key | `0us` | `0us` (no pause) to `10ms` |
+| `receive_gather_pause` | key | `0s` | `0s` (no pause) to `10ms` |
 | `receive_coalescing` | key | `true` | `true`, `false` |
 
 ## The receiver thread's clock (`receive_clock`)
