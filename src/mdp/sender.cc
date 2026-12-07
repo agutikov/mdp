@@ -35,7 +35,7 @@ namespace {
 constexpr size_t percent = 100;
 
 // Prepares one datagram slot for a datagram with the header `h` and `payload_len` bytes of payload; returns where the
-// caller writes the payload (the checksum is stored just before sending).
+// caller writes the payload (the checksum is stored just before sending). The payload iovec points there.
 std::byte* sstate_prepare_msg(sender_state& sstate,
                               const endpoint& addr,
                               const wire::header& h,
@@ -63,6 +63,7 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
 
     wire::encode_header(h, sstate.header_of(slot));
 
+    sstate.iovecs[slot].payload_iovec.iov_base = sstate.payload_area(slot).data();
     sstate.iovecs[slot].payload_iovec.iov_len = payload_len;
     sstate.tags[slot] = tag;
     sstate.msg_count++;
@@ -287,6 +288,25 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     }
 }
 
+// The payload of the datagram prepared last: `len` bytes of the message at `offset`. A copy into its slot, or, with
+// config::send_from_payload, the slot's iovec pointed at the message's own buffer, which the slot then holds.
+void sstate_fill_payload(sender_state& sstate,
+                         std::byte* slot_area,
+                         std::shared_ptr<const buffer>& message,
+                         size_t offset,
+                         size_t len)
+{
+    const auto bytes = message->cspan().subspan(offset, len);
+    if (sstate.pinned.empty()) {
+        std::ranges::copy(bytes, slot_area);
+        return;
+    }
+    const size_t slot = sstate.msg_count - 1;
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): sendmmsg() takes a mutable base it only reads
+    sstate.iovecs[slot].payload_iovec.iov_base = const_cast<std::byte*>(bytes.data());
+    sstate.pinned[slot] = std::move(message);
+}
+
 // Moves what has to be transmitted into the datagram batch: retransmissions that
 // are due and messages queued by send(), a few per peer per round.
 void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_point now)
@@ -306,27 +326,20 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     inst.publish_events(peer, events, now);
     inst.note_anomalies(peer);
     const uint64_t p = sstate.payload_max_size;
-    for (const auto& m : items) {
-        std::byte* data = nullptr;
-        if (m.multipart) {
-            // One copy of the block's slice into the datagram.
-            const uint64_t n = m.payload->size();
-            const uint64_t len = blocks::block_length(n, p, m.block);
-            data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block);
-            if (data != nullptr) {
-                std::ranges::copy(m.payload->cspan().subspan(blocks::block_offset(m.block, p), len), data);
-            }
-        } else {
-            data = sstate_prepare_data_msg(sstate, peer, static_cast<uint32_t>(m.payload->size()), m.id);
-            if (data != nullptr) {
-                std::ranges::copy(m.payload->cspan(), data);
-            }
-        }
+    for (auto& m : items) {
+        const uint64_t n = m.payload->size();
+        const uint64_t offset = m.multipart ? blocks::block_offset(m.block, p) : 0;
+        const uint64_t len = m.multipart ? blocks::block_length(n, p, m.block) : n;
+        std::byte* data =
+            m.multipart
+                ? sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block)
+                : sstate_prepare_data_msg(sstate, peer, static_cast<uint32_t>(n), m.id);
         if (data != nullptr) {
             tx_tag& tag = sstate.tags[sstate.msg_count - 1];
             tag.retransmission = m.retransmission;
             // The blocks of a long message are a burst that nothing bounds: they are not made cheaper to send.
-            tag.segmentable = m.payload->size() <= inst.cfg.send_segmentation_max_message;
+            tag.segmentable = n <= inst.cfg.send_segmentation_max_message;
+            sstate_fill_payload(sstate, data, m.payload, offset, len);
         }
     }
 }
@@ -424,6 +437,7 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
         const size_t payload = h.datagram.size() - wire::header_size;
         std::ranges::copy(h.datagram.cspan().first(header.size()), header.begin());
         std::ranges::copy(h.datagram.cspan().subspan(header.size(), payload), sstate.payload_area(used).begin());
+        sstate.iovecs[used].payload_iovec.iov_base = sstate.payload_area(used).data();
         sstate.iovecs[used].payload_iovec.iov_len = payload;
         struct mmsghdr m = {};
         m.msg_hdr.msg_iov = &sstate.iovecs[used].header_iovec;
@@ -700,6 +714,15 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
     sstate.sent_since_wait += msg_sent;
 }
 
+// The kernel has copied what it was given: the slots let go of the messages they pointed into (config::send_from_payload).
+void sstate_unpin(sender_state& sstate)
+{
+    const size_t prepared = std::min(sstate.msg_count, sstate.pinned.size());
+    for (size_t i = 0; i < prepared; i++) {
+        sstate.pinned[i].reset();
+    }
+}
+
 // Removes peers that are idle: unpinned, silent for peer_heartbeat_timeout, with
 // no state of any kind (see mdp_peer::evict_if_idle).
 void sender_evict_idle_peers(context::impl& inst, std::chrono::steady_clock::time_point now)
@@ -759,6 +782,7 @@ void sender_thread_task(context::impl& inst)
     }
 
     sender_send_messages(inst, now);
+    sstate_unpin(sstate);
 }
 
 } // namespace

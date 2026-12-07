@@ -11,6 +11,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `send_wait_pause` | key | `200us` | `0us` to `10ms` |
 | `send_wait_interval` | key | `10us` | `0us` to `1s` |
 | `send_wait_min_datagrams` | key | `2` | 1 to 65536 |
+| `send_from_payload` | key | `false` | `true`, `false` |
 | `send_segmentation` | key | `true` | `true`, `false` |
 | `send_segmentation_max_message` | key | `4194304` | bytes |
 | `receive_coalescing` | key | `true` | `true`, `false` |
@@ -31,6 +32,14 @@ messages). The pause delays what it gathers by up to `send_wait_pause`. The poli
 - `gather_after_round`: at least `send_wait_min_datagrams` went since the last wait, however slowly.
 - `fixed_sleep`: no waiting for notifications; the thread sleeps `send_wait_pause` and looks again, whether there is
   traffic or not.
+
+## Sending from the message's buffer (`send_from_payload`)
+
+By default the sender thread copies each datagram's payload (a message, or one block of it) into the datagram's slot,
+and `sendmmsg` reads it from there. With `send_from_payload=true` the datagram's second `iovec` points into the buffer
+`send()` made, so that the one copy in the library on the way out after `send()` is gone. The slot holds a reference to
+the buffer until the kernel has taken the datagrams: a confirmation that arrives meanwhile ends the message but not the
+bytes. What a packet filter reads, and holds back, are copies as without the key.
 
 ## Segmentation and coalescing
 
