@@ -224,7 +224,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(block_size, size, "1024", applied, "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K; a datagram larger than the MTU is an error, never fragmented); a message larger than a block is sent as blocks; both ends must use the same value") \
     X(max_message_size, size, "0", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 24) * block_size (7.8 MiB for 1K, 127.2 MiB for 4K, 510.5 MiB for 8K); a lower value is allowed") \
     X(max_enqueued_messages, count, "100000", applied, "Messages to one peer that are queued or sent and not yet confirmed; beyond it send() fails with queue_full") \
-    X(max_enqueued_packets, count, "65536", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep)") \
+    X(max_enqueued_packets, count, "131072", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep)") \
     X(max_incomplete_messages, count, "1024", applied, "Messages being reassembled, all peers together; beyond it blocks of new messages are dropped unconfirmed and the sender retransmits") \
     X(max_reassembly_bytes, size, "0", applied, "Memory of the messages being reassembled (message sizes and bitmaps), all peers together; 0 is four times the largest message size in effect, otherwise at least max_message_size; beyond it blocks of new messages are dropped unconfirmed") \
     X(reassembly_timeout, duration, "30s", applied, "An incomplete message that received no new block for this long is dropped; it should exceed 2^max_backoff_doublings (64) times packet_retransmission_timeout") \
@@ -279,7 +279,7 @@ struct config
 
     // Resources.
     size_t max_enqueued_messages = 100'000;
-    size_t max_enqueued_packets = 65'536;
+    size_t max_enqueued_packets = 131'072;
     size_t max_pending_confirmations = 1'000'000;
     size_t max_rx_queue = 100'000;
     size_t max_incomplete_messages = 1024;
