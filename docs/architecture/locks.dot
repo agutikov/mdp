@@ -22,7 +22,7 @@ digraph locks {
 
   filter [label="loss_filter::state::direction::m   (tx and rx: one each)\lguards: random generator, script position, counters\lof that direction; held while it decides one datagram; leaf\ltaken by: mdp-send (tx), mdp-recv (rx)\l"];
 
-  pool [label="shared_list::mutex   (one per block size, one set per process; payload_pool)\lguards: that size's free blocks\lleaf: nothing is taken while it is held\ltaken by: a thread whose own list of a size is empty or full, wherever it\lmakes or lets go of a pooled buffer, under the peer lock too\l"];
+  pool [label="shared_list::mutex   (one per block size, one set per process; payload_pool_bytes)\lguards: that size's free blocks\lleaf: nothing is taken while it is held\ltaken by: a thread whose own list of a size is empty or full, wherever it\lmakes or lets go of a pooled buffer, under the peer lock too\l"];
 
   err [label="context::impl::error_mutex\lguards: first_error\lleaf; fail() releases it before the log line,\lrequest_stop and on_error\ltaken by: either library thread (fail), application (failed, last_error)\l"];
 

@@ -241,7 +241,7 @@ bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer,
         refuse_new(inst, *peer, p.h.id, now);
         return true;
     }
-    if (buffer msg = inst.cfg.payload_pool ? pooled_copy(p.payload) : buffer(p.payload);
+    if (buffer msg = inst.cfg.payload_pool_bytes != 0 ? pooled_copy(p.payload) : buffer(p.payload);
         !inst.deliver(peer, p.h.id, std::move(msg))) {
         // Not confirmed: the sender retransmits when there is room.
         add(peer->ctrs.rx_queue_full);

@@ -1,10 +1,14 @@
 #include "payload_pool.h"
 
+#include "mdp/buffer.h"
+
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
-#include <cstdint>
+#include <cstddef>
 #include <mutex>
+#include <span>
 #include <vector>
 
 namespace mdp {
@@ -41,9 +45,12 @@ struct shared_list
     std::vector<std::byte*> free; // guarded by mutex; the blocks, prefix included
 };
 
+std::atomic<size_t> bytes_kept_per_size{ 0 }; // the bound of each shared list (pool_keep)
+
 // Never destroyed: threads release buffers while the process ends.
 std::array<shared_list, sizes>& shared()
 {
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): kept for as long as the process
     static auto* const lists = new std::array<shared_list, sizes>();
     return *lists;
 }
@@ -51,10 +58,11 @@ std::array<shared_list, sizes>& shared()
 // Moves the last `count` blocks of a thread's list to the shared one; what that does not take is freed.
 void give_back(size_t index, std::vector<std::byte*>& own, size_t count)
 {
-    shared_list& list = shared()[index];
+    const size_t bound = bytes_kept_per_size.load(std::memory_order_relaxed);
     {
+        shared_list& list = shared()[index];
         const std::scoped_lock lock(list.mutex);
-        while (count > 0 && !own.empty() && list.free.size() * block_bytes(index) < pool_bytes_per_size) {
+        while (count > 0 && !own.empty() && (list.free.size() + 1) * block_bytes(index) <= bound) {
             list.free.push_back(own.back());
             own.pop_back();
             count--;
@@ -120,6 +128,7 @@ std::byte* take_block(size_t index)
 }
 
 // The release function of a pooled buffer.
+// cppcheck-suppress constParameterCallback
 void release_block(std::byte* bytes) noexcept
 {
     std::byte* block = bytes - prefix; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic): its prefix
@@ -136,6 +145,14 @@ void release_block(std::byte* bytes) noexcept
 }
 
 } // namespace
+
+void pool_keep(size_t bytes_per_size)
+{
+    size_t before = bytes_kept_per_size.load(std::memory_order_relaxed);
+    while (before < bytes_per_size &&
+           !bytes_kept_per_size.compare_exchange_weak(before, bytes_per_size, std::memory_order_relaxed)) {
+    }
+}
 
 buffer pooled_copy(std::span<const std::byte> bytes)
 {

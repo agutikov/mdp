@@ -13,6 +13,10 @@
 #include <string>
 #include <vector>
 
+#ifndef MDP_ALLOCATOR_NAME
+#define MDP_ALLOCATOR_NAME "libc" // for tools that read this file outside a build with the option
+#endif
+
 using namespace std::chrono_literals;
 
 int main()

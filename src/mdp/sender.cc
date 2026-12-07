@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 #include <linux/udp.h>
+#include <memory>
 #include <mutex>
 #include <netinet/in.h>
 #include <span>

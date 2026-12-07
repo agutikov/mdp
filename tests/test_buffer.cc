@@ -82,6 +82,7 @@ void pooled()
 // through the shared list, which stays within its bound.
 void across_threads()
 {
+    constexpr size_t bound = size_t{ 1 } << 20U;
     constexpr int rounds = 200;
     constexpr int in_round = 300;
     for (int r = 0; r < rounds; r++) {
@@ -104,13 +105,16 @@ void across_threads()
     }
     const size_t kept = mdp::pool_free_bytes(4096);
     CHECK(kept > 0);
-    CHECK(kept <= mdp::pool_bytes_per_size);
+    CHECK(kept <= bound);
 }
 
 } // namespace
 
 int main()
 {
+    // 300 buffers of up to 4 KiB a round: more than a bound of 1 MiB per size keeps.
+    mdp::pool_keep(size_t{ 1 } << 20U);
+    mdp::pool_keep(1); // a smaller one does not lower it
     adopted();
     pooled();
     across_threads();

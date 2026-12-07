@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace mdp {
 
@@ -133,7 +134,7 @@ std::chrono::microseconds parse_short_duration(const std::string& key, const std
     } else {
         bad(key, text, "expected a duration like 20us, 100ms or 2s");
     }
-    if (v > static_cast<uint64_t>(std::numeric_limits<int64_t>::max() / mult)) {
+    if (std::cmp_greater(v, std::numeric_limits<int64_t>::max() / mult)) {
         bad(key, text, "out of range");
     }
     return std::chrono::microseconds(static_cast<int64_t>(v) * mult);
@@ -161,31 +162,32 @@ std::string format_short_duration(std::chrono::microseconds d)
 template<class E>
 struct named
 {
-    E value;
-    const char* name;
+    E value{};
+    const char* name = nullptr;
 };
 
 constexpr std::array receive_clock_names{
-    named{ receive_clock_source::datagram, "datagram" },
-    named{ receive_clock_source::call, "call" },
+    named{ .value = receive_clock_source::datagram, .name = "datagram" },
+    named{ .value = receive_clock_source::call, .name = "call" },
 };
 
 constexpr std::array send_wait_names{
-    named{ send_wait_policy::gather_by_rate, "gather_by_rate" },
-    named{ send_wait_policy::no_gather, "no_gather" },
-    named{ send_wait_policy::gather_after_short_wait, "gather_after_short_wait" },
-    named{ send_wait_policy::gather_after_round, "gather_after_round" },
-    named{ send_wait_policy::fixed_sleep, "fixed_sleep" },
+    named{ .value = send_wait_policy::gather_by_rate, .name = "gather_by_rate" },
+    named{ .value = send_wait_policy::no_gather, .name = "no_gather" },
+    named{ .value = send_wait_policy::gather_after_short_wait, .name = "gather_after_short_wait" },
+    named{ .value = send_wait_policy::gather_after_round, .name = "gather_after_round" },
+    named{ .value = send_wait_policy::fixed_sleep, .name = "fixed_sleep" },
 };
 
 template<class E, size_t N>
 E parse_name(const std::string& key, const std::string& text, const std::array<named<E>, N>& names)
 {
+    const auto found = std::ranges::find_if(names, [&text](const named<E>& n) { return text == n.name; });
+    if (found != names.end()) {
+        return found->value;
+    }
     std::string expected;
     for (const auto& n : names) {
-        if (text == n.name) {
-            return n.value;
-        }
         expected += expected.empty() ? "" : ", ";
         expected += n.name;
     }
@@ -195,12 +197,8 @@ E parse_name(const std::string& key, const std::string& text, const std::array<n
 template<class E, size_t N>
 std::string name_of(E value, const std::array<named<E>, N>& names)
 {
-    for (const auto& n : names) {
-        if (n.value == value) {
-            return n.name;
-        }
-    }
-    return "?";
+    const auto found = std::ranges::find_if(names, [value](const named<E>& n) { return n.value == value; });
+    return found != names.end() ? found->name : "?";
 }
 
 endpoint parse_endpoint(const std::string& key, const std::string& text)
@@ -395,7 +393,7 @@ std::span<const key_entry> keys()
                       const std::string& v) { c.receive_clock = parse_name(key, v, receive_clock_names); },
             .get = [](const config& c) { return name_of(c.receive_clock, receive_clock_names); },
         },
-        MDP_KEY(flag, payload_pool),
+        MDP_KEY(size, payload_pool_bytes),
         MDP_KEY(flag, peer_traffic_counters),
         {
             .name = "send_wait",

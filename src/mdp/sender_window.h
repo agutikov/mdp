@@ -40,6 +40,9 @@
 
 namespace mdp {
 
+// The time the windows take (the stores of pending_store.h take the same).
+using time_point = std::chrono::steady_clock::time_point;
+
 // How many times its base the longest wait of a back-off is that doubles `doublings` times
 // (config::max_backoff_doublings).
 constexpr uint32_t backoff_factor(uint32_t doublings)
@@ -243,12 +246,14 @@ private:
     void end_tracking(const entry& e, bool confirmed, time_point now);
 
     void settle(msg_id id, time_point now, actions& a); // pending -> ended, event `delivered`
-    void erase_deadlines(msg_id id, entry& e);
+    void erase_deadlines(msg_id id, const entry& e);
     void abandon(msg_id id, time_point now, actions& a);
     static event ended(event_kind kind, msg_id id, const entry& e);
 };
 
+// unused-symbol-ok: both forms are instantiated in sender_window.cc; the build uses one, the test of the windows both
 extern template class basic_sender_window<pending_map>;
+// unused-symbol-ok: see the line above
 extern template class basic_sender_window<pending_ring>;
 
 // The form a context uses: the build option sender_window.

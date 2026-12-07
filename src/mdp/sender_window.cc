@@ -15,7 +15,7 @@
 namespace mdp {
 
 template<class Store>
-typename basic_sender_window<Store>::event basic_sender_window<Store>::ended(event_kind kind, msg_id id, const entry& e)
+basic_sender_window<Store>::event basic_sender_window<Store>::ended(event_kind kind, msg_id id, const entry& e)
 {
     return {
         .kind = kind,
@@ -99,7 +99,7 @@ void basic_sender_window<Store>::on_sent(msg_id id, payload_ptr payload, time_po
 }
 
 template<class Store>
-void basic_sender_window<Store>::erase_deadlines(msg_id id, entry& e)
+void basic_sender_window<Store>::erase_deadlines(msg_id id, const entry& e)
 {
     if (!e.blocks) {
         pending_.disarm(id, e);
@@ -116,7 +116,7 @@ void basic_sender_window<Store>::erase_deadlines(msg_id id, entry& e)
 template<class Store>
 void basic_sender_window<Store>::abandon(msg_id id, time_point now, actions& a)
 {
-    entry& e = *pending_.find(id);
+    const entry& e = *pending_.find(id);
     erase_deadlines(id, e);
     a.events.push_back(ended(event_kind::timeout, id, e));
     if (obs_ != nullptr) {
@@ -126,7 +126,7 @@ void basic_sender_window<Store>::abandon(msg_id id, time_point now, actions& a)
 }
 
 template<class Store>
-typename basic_sender_window<Store>::actions basic_sender_window<Store>::abandon_all(time_point now, event_kind pending_kind)
+basic_sender_window<Store>::actions basic_sender_window<Store>::abandon_all(time_point now, event_kind pending_kind)
 {
     actions a;
     pending_.for_each([&](msg_id id, const entry& e) {
@@ -172,9 +172,9 @@ uint32_t basic_sender_window<Store>::block_count(msg_id id) const
 }
 
 template<class Store>
-typename basic_sender_window<Store>::actions basic_sender_window<Store>::on_block_entry(msg_id id,
-                                                                                        std::span<const std::byte> bits,
-                                                                                        time_point now)
+basic_sender_window<Store>::actions basic_sender_window<Store>::on_block_entry(msg_id id,
+                                                                               std::span<const std::byte> bits,
+                                                                               time_point now)
 {
     actions a;
     const entry* e = pending_.find(id);
@@ -219,7 +219,7 @@ bool basic_sender_window<Store>::blocks_waiting()
 }
 
 template<class Store>
-typename basic_sender_window<Store>::actions basic_sender_window<Store>::take(time_point now, size_t max, size_t max_new)
+basic_sender_window<Store>::actions basic_sender_window<Store>::take(time_point now, size_t max, size_t max_new)
 {
     actions a;
     size_t budget = max;
@@ -266,7 +266,7 @@ typename basic_sender_window<Store>::actions basic_sender_window<Store>::take(ti
 template<class Store>
 void basic_sender_window<Store>::settle(msg_id id, time_point now, actions& a)
 {
-    entry& e = *pending_.find(id);
+    const entry& e = *pending_.find(id);
     erase_deadlines(id, e);
     a.events.push_back(ended(event_kind::delivered, id, e));
     if (obs_ != nullptr) {
@@ -276,8 +276,7 @@ void basic_sender_window<Store>::settle(msg_id id, time_point now, actions& a)
 }
 
 template<class Store>
-typename basic_sender_window<Store>::actions basic_sender_window<Store>::on_entries(std::span<const uint64_t> entries,
-                                                                                    time_point now)
+basic_sender_window<Store>::actions basic_sender_window<Store>::on_entries(std::span<const uint64_t> entries, time_point now)
 {
     actions a;
     for (const uint64_t word : entries) {
@@ -292,11 +291,11 @@ typename basic_sender_window<Store>::actions basic_sender_window<Store>::on_entr
 }
 
 template<class Store>
-typename basic_sender_window<Store>::actions basic_sender_window<Store>::refuse(std::span<const uint64_t> ids, time_point now)
+basic_sender_window<Store>::actions basic_sender_window<Store>::refuse(std::span<const uint64_t> ids, time_point now)
 {
     actions a;
     for (const uint64_t id : ids) {
-        entry* e = pending_.find(id);
+        const entry* e = pending_.find(id);
         if (e == nullptr) {
             a.ignored_entries++;
             continue;
@@ -312,7 +311,7 @@ typename basic_sender_window<Store>::actions basic_sender_window<Store>::refuse(
 }
 
 template<class Store>
-typename basic_sender_window<Store>::actions basic_sender_window<Store>::poll(time_point now)
+basic_sender_window<Store>::actions basic_sender_window<Store>::poll(time_point now)
 {
     actions a;
     for (sender_due due = pending_.earliest(); due && due->first <= now; due = pending_.earliest()) {

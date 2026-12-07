@@ -5,7 +5,7 @@
  * mdp::buffer: owning, move-only block of raw bytes.
  *
  * The storage is the buffer's own from the heap, or given to it with the function
- * that takes it back (adopt(); config::payload_pool).
+ * that takes it back (adopt(); config::payload_pool_bytes).
  * Raw data (payloads, datagrams, serialized headers) is held in a buffer and
  * passed around as std::span<const std::byte> / std::span<std::byte> views;
  * std::vector holds elements, not raw data. All storage is obtained in the
