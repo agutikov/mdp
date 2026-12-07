@@ -23,6 +23,7 @@
 #include <span>
 #include <sys/socket.h>
 #include <system_error>
+#include <thread>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -652,6 +653,33 @@ size_t send_segmented(context::impl& inst)
     return datagrams;
 }
 
+// What the send thread does after the round that began at `now` found nothing to send. Whoever publishes work calls
+// sstate.wake: the wait ends then. The timeout is for what is due by the clock (retransmissions, confirmations,
+// heartbeats, packets a filter held), read at the top of the next round, and makes an idle instance wake once per
+// max_idle_wait.
+void sender_wait(context::impl& inst, std::chrono::steady_clock::time_point now)
+{
+    sender_state& sstate = inst.sstate;
+    const config& cfg = inst.cfg;
+    if (cfg.send_wait == send_wait_policy::fixed_sleep) {
+        std::this_thread::sleep_for(cfg.send_wait_pause);
+        return;
+    }
+    const size_t sent = std::exchange(sstate.sent_since_wait, 0);
+    const auto cycle = now - sstate.wait_entered;
+    sstate.wait_entered = now;
+    if (sender_gathers(cfg, sent, cycle, sstate.last_wait)) {
+        std::this_thread::sleep_for(cfg.send_wait_pause);
+    }
+    if (cfg.send_wait != send_wait_policy::gather_after_short_wait) {
+        sstate.wake.wait(sender_state::max_idle_wait, inst.stop_flag);
+        return;
+    }
+    const auto entered = std::chrono::steady_clock::now();
+    sstate.wake.wait(sender_state::max_idle_wait, inst.stop_flag);
+    sstate.last_wait = std::chrono::steady_clock::now() - entered;
+}
+
 void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     // cppcheck-suppress constVariableReference ; sendmmsg() takes the batch non-const
@@ -659,16 +687,7 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
     sstate_seal(inst);
     sender_build_batch(inst, now);
     if (sstate.batch.empty()) {
-        // Whoever publishes work calls sstate.wake: the wait ends then. The timeout is for what is due by the clock
-        // (retransmissions, confirmations, heartbeats, packets a filter held), read at the top of the next round, and
-        // makes an idle instance wake once per max_idle_wait.
-        const size_t sent = std::exchange(sstate.sent_since_wait, 0);
-        const auto cycle = now - sstate.wait_entered;
-        sstate.wait_entered = now;
-        const bool gather = sent >= sender_state::gather_min_datagrams &&
-                            cycle < sender_state::gather_interval * static_cast<std::chrono::microseconds::rep>(sent);
-        sstate.wake.wait(
-            sender_state::max_idle_wait, inst.stop_flag, gather ? sender_state::gather_pause : std::chrono::microseconds{ 0 });
+        sender_wait(inst, now);
         return;
     }
 

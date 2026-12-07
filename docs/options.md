@@ -1,0 +1,39 @@
+# Options of the data path
+
+Ways of doing the same work that can be chosen: a configuration key ([config-keys.md](config-keys.md)) where the
+choice is made at run time, a build option (`meson_options.txt`) where it is made when the library is built. None of them
+changes which messages are delivered, in what bytes, or what an event says about them: they change speed, memory, the
+timing of datagrams and, for one, which counters are kept. The defaults are what the library does when nothing is said.
+
+| Option | Kind | Default | Values |
+| --- | --- | --- | --- |
+| `send_wait` | key | `gather_by_rate` | `gather_by_rate`, `no_gather`, `gather_after_short_wait`, `gather_after_round`, `fixed_sleep` |
+| `send_wait_pause` | key | `200us` | `0us` to `10ms` |
+| `send_wait_interval` | key | `10us` | `0us` to `1s` |
+| `send_wait_min_datagrams` | key | `2` | 1 to 65536 |
+| `send_segmentation` | key | `true` | `true`, `false` |
+| `send_segmentation_max_message` | key | `4194304` | bytes |
+| `receive_coalescing` | key | `true` | `true`, `false` |
+
+## The sender thread's wait (`send_wait`)
+
+A round of the sender thread that finds nothing to send waits for a notification (`send()`, a received batch, `connect`,
+`stop`), at most one millisecond ([architecture/threads.md](architecture/threads.md)). A thread that is woken for every
+few datagrams spends more on the wake-ups than on the datagrams; a pause before the wait, during which a notification
+costs no system call, lets the work collect and go out in one `sendmmsg` (and, with `send_segmentation`, in longer joined
+messages). The pause delays what it gathers by up to `send_wait_pause`. The policies differ in when they pause:
+
+- `gather_by_rate`: the datagrams since the last wait are at least `send_wait_min_datagrams` and went faster than one per
+  `send_wait_interval`. A message that is alone in flight is not delayed.
+- `no_gather`: never. The least delay, the most calls and wake-ups.
+- `gather_after_short_wait`: the last wait ended within `send_wait_interval`. A round trip shorter than the interval is
+  taken for a load.
+- `gather_after_round`: at least `send_wait_min_datagrams` went since the last wait, however slowly.
+- `fixed_sleep`: no waiting for notifications; the thread sleeps `send_wait_pause` and looks again, whether there is
+  traffic or not.
+
+## Segmentation and coalescing
+
+`send_segmentation` sends equal datagrams to one peer as one message that the kernel cuts into the same datagrams
+(`UDP_SEGMENT`), for messages up to `send_segmentation_max_message`; `receive_coalescing` takes several datagrams of one
+sender as one message (`UDP_GRO`) and cuts it again. [config-keys.md](config-keys.md) says what each does and where it stops.

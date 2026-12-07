@@ -115,6 +115,30 @@ std::chrono::milliseconds parse_duration(const std::string& key, const std::stri
     return std::chrono::milliseconds(static_cast<int64_t>(v * mult));
 }
 
+constexpr int64_t us_per_ms = 1000;
+
+// "<n>us", "<n>ms" or "<n>s".
+std::chrono::microseconds parse_short_duration(const std::string& key, const std::string& text)
+{
+    size_t used = 0;
+    const uint64_t v = parse_number(key, text, used);
+    const std::string unit = text.substr(used);
+    int64_t mult = 0;
+    if (unit == "us") {
+        mult = 1;
+    } else if (unit == "ms") {
+        mult = us_per_ms;
+    } else if (unit == "s") {
+        mult = us_per_ms * ms_per_s;
+    } else {
+        bad(key, text, "expected a duration like 20us, 100ms or 2s");
+    }
+    if (v > static_cast<uint64_t>(std::numeric_limits<int64_t>::max() / mult)) {
+        bad(key, text, "out of range");
+    }
+    return std::chrono::microseconds(static_cast<int64_t>(v) * mult);
+}
+
 std::string format_duration(std::chrono::milliseconds d)
 {
     const int64_t ms = d.count();
@@ -122,6 +146,56 @@ std::string format_duration(std::chrono::milliseconds d)
         return std::to_string(ms / ms_per_s) + "s";
     }
     return std::to_string(ms) + "ms";
+}
+
+std::string format_short_duration(std::chrono::microseconds d)
+{
+    const int64_t us = d.count();
+    if (us % us_per_ms == 0) {
+        return format_duration(std::chrono::milliseconds(us / us_per_ms));
+    }
+    return std::to_string(us) + "us";
+}
+
+// The values of a key that names one of a few things, with their names.
+template<class E>
+struct named
+{
+    E value;
+    const char* name;
+};
+
+constexpr std::array send_wait_names{
+    named{ send_wait_policy::gather_by_rate, "gather_by_rate" },
+    named{ send_wait_policy::no_gather, "no_gather" },
+    named{ send_wait_policy::gather_after_short_wait, "gather_after_short_wait" },
+    named{ send_wait_policy::gather_after_round, "gather_after_round" },
+    named{ send_wait_policy::fixed_sleep, "fixed_sleep" },
+};
+
+template<class E, size_t N>
+E parse_name(const std::string& key, const std::string& text, const std::array<named<E>, N>& names)
+{
+    std::string expected;
+    for (const auto& n : names) {
+        if (text == n.name) {
+            return n.value;
+        }
+        expected += expected.empty() ? "" : ", ";
+        expected += n.name;
+    }
+    bad(key, text, "expected one of " + expected);
+}
+
+template<class E, size_t N>
+std::string name_of(E value, const std::array<named<E>, N>& names)
+{
+    for (const auto& n : names) {
+        if (n.value == value) {
+            return n.name;
+        }
+    }
+    return "?";
 }
 
 endpoint parse_endpoint(const std::string& key, const std::string& text)
@@ -181,6 +255,16 @@ constexpr key_entry duration_key(const char* name)
         name,
         [](config& c, const char* key, const std::string& v) { c.*Member = parse_duration(key, v); },
         [](const config& c) { return format_duration(c.*Member); },
+    };
+}
+
+template<auto Member>
+constexpr key_entry short_duration_key(const char* name)
+{
+    return {
+        name,
+        [](config& c, const char* key, const std::string& v) { c.*Member = parse_short_duration(key, v); },
+        [](const config& c) { return format_short_duration(c.*Member); },
     };
 }
 
@@ -298,6 +382,14 @@ std::span<const key_entry> keys()
         MDP_KEY(size, send_slots),
         MDP_KEY(size, max_data_datagrams_per_peer),
         MDP_KEY(size, block_share_percent),
+        {
+            .name = "send_wait",
+            .set = [](config& c, const char* key, const std::string& v) { c.send_wait = parse_name(key, v, send_wait_names); },
+            .get = [](const config& c) { return name_of(c.send_wait, send_wait_names); },
+        },
+        MDP_KEY(short_duration, send_wait_pause),
+        MDP_KEY(short_duration, send_wait_interval),
+        MDP_KEY(size, send_wait_min_datagrams),
         MDP_KEY(flag, send_segmentation),
         MDP_KEY(size, send_segmentation_max_message),
         MDP_KEY(flag, receive_coalescing),

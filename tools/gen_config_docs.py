@@ -17,6 +17,7 @@ OUT = os.path.join(ROOT, "docs", "config-keys.md")
 KINDS = {
     "endpoint": "IPv4 `ip:port`",
     "duration": "duration, `<n>ms` or `<n>s`",
+    "short_duration": "duration, `<n>us`, `<n>ms` or `<n>s`",
     "size": "bytes, optional `K`/`M`/`G` suffix",
     "count": "integer",
     "level": "log level",

@@ -223,7 +223,8 @@ same way.
 The sizes of an instance are configuration keys, fixed when the context is made
 (ranges and defaults: [config-keys.md](config-keys.md); a value outside its range
 is `std::invalid_argument` from the constructor). They change speed and memory,
-never what is delivered. With $B$ = `block_size`:
+never what is delivered. The keys that choose between ways of doing the same work are
+described together in [options.md](options.md). With $B$ = `block_size`:
 
 - `receive_slots`: the datagrams one receive call takes. Memory, allocated by the
   constructor: $N_{rx} (B + 20 + 96)$ bytes on x86-64 (about 1.1 MiB at the default

@@ -3,11 +3,13 @@
 // makes the test hang to its timeout: no verdict reads a clock.
 #include "check.h"
 
+#include "mdp/config.h"
 #include "sender.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -23,11 +25,11 @@ void notified_before_the_wait()
     sender_wake wake;
     const std::atomic<bool> stop{ false };
     wake.notify();
-    wake.wait(forever, stop, std::chrono::nanoseconds{ 0 });
+    wake.wait(forever, stop);
     // The send thread clears the announcement at the top of its round: the next wait is a real one again.
     wake.begin_round();
     wake.notify();
-    wake.wait(forever, stop, std::chrono::nanoseconds{ 0 });
+    wake.wait(forever, stop);
 }
 
 // A notification during the wait ends it.
@@ -43,7 +45,7 @@ void notified_during_the_wait()
         wake.notify();
     });
     waiting.store(true);
-    wake.wait(forever, stop, std::chrono::nanoseconds{ 0 });
+    wake.wait(forever, stop);
     notifier.join();
 }
 
@@ -61,7 +63,7 @@ void stopped()
         wake.notify_stop();
     });
     wake.begin_round();
-    wake.wait(forever, stop, std::chrono::nanoseconds{ 0 });
+    wake.wait(forever, stop);
     stopper.join();
     CHECK(stop.load());
 }
@@ -83,7 +85,7 @@ void ping_pong()
             to_b.begin_round();
             const uint64_t seen = b_work.load();
             if (seen == b_done) {
-                to_b.wait(forever, stop, std::chrono::nanoseconds{ 0 });
+                to_b.wait(forever, stop);
                 continue;
             }
             b_done = seen;
@@ -97,7 +99,7 @@ void ping_pong()
         to_a.begin_round();
         const uint64_t seen = a_work.load();
         if (seen == a_done) {
-            to_a.wait(forever, stop, std::chrono::nanoseconds{ 0 });
+            to_a.wait(forever, stop);
             continue;
         }
         a_done = seen;
@@ -133,7 +135,7 @@ void many_notifiers()
         wake.begin_round();
         const uint64_t now = published.load();
         if (now == taken) {
-            wake.wait(forever, stop, std::chrono::nanoseconds{ 0 });
+            wake.wait(forever, stop);
             continue;
         }
         taken = now;
@@ -144,13 +146,48 @@ void many_notifiers()
     CHECK_EQ(taken, per_thread * threads);
 }
 
+// When the send thread pauses before a wait, per policy (config::send_wait), as computed examples: a load (24 datagrams
+// in the 150 us since the last wait, which lasted 8 us), one request open (2 in 35 us, a wait of 30 us) and an idle
+// instance (nothing in a millisecond, a wait of a millisecond).
+void pauses_by_policy()
+{
+    using std::chrono::microseconds;
+    struct want
+    {
+        send_wait_policy policy;
+        const char* interval;
+        bool load;
+        bool one_open;
+        bool idle;
+    };
+    const want table[] = {
+        { send_wait_policy::gather_by_rate, "10us", true, false, false },
+        { send_wait_policy::no_gather, "10us", false, false, false },
+        { send_wait_policy::gather_after_short_wait, "50us", true, true, false },
+        { send_wait_policy::gather_after_round, "10us", true, true, false },
+        { send_wait_policy::fixed_sleep, "10us", false, false, false },
+    };
+    for (const want& w : table) {
+        config cfg = config::from_string(std::string("send_wait_interval=") + w.interval);
+        cfg.send_wait = w.policy;
+        CHECK_EQ(sender_gathers(cfg, 24, microseconds{ 150 }, microseconds{ 8 }), w.load);
+        CHECK_EQ(sender_gathers(cfg, 2, microseconds{ 35 }, microseconds{ 30 }), w.one_open);
+        CHECK_EQ(sender_gathers(cfg, 0, microseconds{ 1000 }, microseconds{ 1000 }), w.idle);
+    }
+    // The fewest datagrams that make a load, and the edge of the rate: 2 datagrams in 20 us are one per 10 us, not faster.
+    config cfg;
+    CHECK(!sender_gathers(cfg, 1, microseconds{ 1 }, microseconds{ 1 }));
+    CHECK(sender_gathers(cfg, 2, microseconds{ 19 }, microseconds{ 1 }));
+    CHECK(!sender_gathers(cfg, 2, microseconds{ 20 }, microseconds{ 1 }));
+    cfg.send_wait_min_datagrams = 3;
+    CHECK(!sender_gathers(cfg, 2, microseconds{ 1 }, microseconds{ 1 }));
+}
+
 } // namespace
 
-// The numbers that docs/architecture/threads.md names.
+// The number that docs/architecture/threads.md names (the pause, the interval and the fewest datagrams are configuration
+// keys, see docs/config-keys.md).
 static_assert(sender_state::max_idle_wait == std::chrono::milliseconds{ 1 });
-static_assert(sender_state::gather_pause == std::chrono::microseconds{ 200 });
-static_assert(sender_state::gather_interval == std::chrono::microseconds{ 10 });
-static_assert(sender_state::gather_min_datagrams == 2);
 
 int main()
 {
@@ -159,5 +196,6 @@ int main()
     stopped();
     ping_pong();
     many_notifiers();
+    pauses_by_policy();
     return CHECK_RESULT();
 }

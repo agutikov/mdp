@@ -98,6 +98,10 @@ constexpr size_t most_held_datagrams = size_t{ 1 } << 24U;
 // The most doublings of a back-off: a wait of 2^16 times its base.
 constexpr uint32_t most_backoff_doublings = 16;
 
+// The longest pause or sleep of the sender thread, and the longest interval its rule compares with.
+constexpr std::chrono::microseconds longest_send_pause{ 10'000 };
+constexpr std::chrono::microseconds longest_send_interval{ 1'000'000 };
+
 // The keys that size the datagram slots and bound what is done in one round, with the ends of their ranges.
 struct ranged_key
 {
@@ -117,6 +121,12 @@ constexpr std::array ranged_keys{
         .most = most_datagrams_per_peer,
     },
     ranged_key{ .name = "block_share_percent", .member = &config::block_share_percent, .least = 1, .most = most_block_share },
+    ranged_key{
+        .name = "send_wait_min_datagrams",
+        .member = &config::send_wait_min_datagrams,
+        .least = 1,
+        .most = most_datagrams_per_peer,
+    },
     ranged_key{
         .name = "max_confirmation_datagrams_per_peer",
         .member = &config::max_confirmation_datagrams_per_peer,
@@ -145,6 +155,12 @@ config validated(config c)
     if (refused != ranged_keys.end()) {
         throw std::invalid_argument("mdp::config::" + std::string(refused->name) + ": must be " +
                                     std::to_string(refused->least) + " to " + std::to_string(refused->most));
+    }
+    if (c.send_wait_pause.count() < 0 || c.send_wait_pause > longest_send_pause) {
+        throw std::invalid_argument("mdp::config::send_wait_pause: must be 0us to 10ms");
+    }
+    if (c.send_wait_interval.count() < 0 || c.send_wait_interval > longest_send_interval) {
+        throw std::invalid_argument("mdp::config::send_wait_interval: must be 0us to 1s");
     }
     if (c.max_backoff_doublings > most_backoff_doublings) {
         throw std::invalid_argument("mdp::config::max_backoff_doublings: must be 0 to " +

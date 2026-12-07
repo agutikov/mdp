@@ -86,14 +86,11 @@ public:
     // The send thread, at the top of a round: what is published after this is for the next round.
     void begin_round() { pending_.exchange(false, std::memory_order_seq_cst); }
 
-    // The send thread, after a round that found nothing: first pauses for `pause` (none: 0), during which a notification
-    // costs no system call and only marks the work, then waits for a notification, at most `max_wait`; the wait is not
-    // entered when work was published during the round or the pause, or `stop` is set.
-    void wait(std::chrono::nanoseconds max_wait, const std::atomic<bool>& stop, std::chrono::nanoseconds pause)
+    // The send thread, after a round that found nothing: waits for a notification, at most `max_wait`; the wait is not
+    // entered when work was published since the round began (during the round or a pause before this call: a notification
+    // then costs no system call and only marks the work), or `stop` is set.
+    void wait(std::chrono::nanoseconds max_wait, const std::atomic<bool>& stop)
     {
-        if (pause.count() > 0) {
-            std::this_thread::sleep_for(pause);
-        }
         asleep_.store(true, std::memory_order_seq_cst);
         if (!pending_.load(std::memory_order_seq_cst) && !stop.load(std::memory_order_acquire)) {
             std::unique_lock lock(mutex_);
@@ -122,16 +119,30 @@ private:
     mutable std::condition_variable cv_;
 };
 
+// Whether the send thread pauses before its next wait (config::send_wait): `sent` datagrams went since the last wait
+// was entered, `cycle` ago, and the wait before this one lasted `waited`. With each policy that pauses, work that arrives
+// meanwhile is sent in one call instead of one call, one wake-up and one sleep for each few datagrams: a sender that is
+// notified at once at a high rate spends more on its own round trips than the batching it lost saved.
+inline bool sender_gathers(const config& cfg, size_t sent, std::chrono::nanoseconds cycle, std::chrono::nanoseconds waited)
+{
+    switch (cfg.send_wait) {
+        case send_wait_policy::gather_by_rate:
+            return sent >= cfg.send_wait_min_datagrams &&
+                   cycle < cfg.send_wait_interval * static_cast<std::chrono::microseconds::rep>(sent);
+        case send_wait_policy::gather_after_short_wait:
+            return waited < cfg.send_wait_interval;
+        case send_wait_policy::gather_after_round:
+            return sent >= cfg.send_wait_min_datagrams;
+        case send_wait_policy::no_gather:
+        case send_wait_policy::fixed_sleep:
+            break;
+    }
+    return false;
+}
+
 struct sender_state
 {
-    static constexpr std::chrono::milliseconds max_idle_wait{ 1 }; // the longest wait of a round with nothing to send
-    // When datagrams are sent faster than one per gather_interval on average (and at least gather_min_datagrams between two
-    // waits), the wait is preceded by a pause of gather_pause: work that arrives meanwhile is sent in one call instead of
-    // one call, one wake-up and one sleep for each few datagrams. A sender that is notified at once at such a rate spends more
-    // on its own round trips than the batching it lost saved.
-    static constexpr std::chrono::microseconds gather_pause{ 200 };
-    static constexpr std::chrono::microseconds gather_interval{ 10 };
-    static constexpr size_t gather_min_datagrams = 2;
+    static constexpr std::chrono::milliseconds max_idle_wait{ 1 };     // the longest wait of a round with nothing to send
     static constexpr std::chrono::milliseconds eviction_period{ 100 }; // between two looks for idle peers
 
     const size_t datagram_slots; // datagrams prepared in one round, at most (config::send_slots)
@@ -190,6 +201,7 @@ struct sender_state
     sender_wake wake;
     std::chrono::steady_clock::time_point wait_entered; // when the send thread last began to wait
     size_t sent_since_wait = 0;                         // datagrams sent since then
+    std::chrono::nanoseconds last_wait{ 0 };            // how long it lasted (kept for gather_after_short_wait)
 
     size_t msg_confirms_capacity; // words of entries that a confirmation datagram holds
 
