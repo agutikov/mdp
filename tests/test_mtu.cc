@@ -13,11 +13,13 @@
 #include "mdp/context.h"
 #include "mtu.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <dlfcn.h>
+#include <linux/udp.h>
 #include <map>
 #include <mutex>
 #include <netinet/in.h>
@@ -34,6 +36,23 @@ static std::atomic<int> emsgsize_port{ 0 };
 static std::atomic<size_t> emsgsize_limit{ 0 };
 static std::atomic<uint64_t> emsgsize_refused{ 0 };
 
+// The UDP_SEGMENT of a message (0: none): the kernel cuts the message into datagrams of that size.
+static size_t segment_of(const struct mmsghdr& m)
+{
+    if (m.msg_hdr.msg_control == nullptr) {
+        return 0;
+    }
+    msghdr h = m.msg_hdr;
+    for (cmsghdr* c = CMSG_FIRSTHDR(&h); c != nullptr; c = CMSG_NXTHDR(&h, c)) {
+        if (c->cmsg_level == IPPROTO_UDP && c->cmsg_type == UDP_SEGMENT) {
+            uint16_t segment = 0;
+            std::memcpy(&segment, CMSG_DATA(c), sizeof(segment));
+            return segment;
+        }
+    }
+    return 0;
+}
+
 static bool too_big(const struct mmsghdr& m)
 {
     const int port = emsgsize_port.load();
@@ -48,7 +67,9 @@ static bool too_big(const struct mmsghdr& m)
     for (size_t i = 0; i < m.msg_hdr.msg_iovlen; i++) {
         bytes += m.msg_hdr.msg_iov[i].iov_len;
     }
-    return bytes > emsgsize_limit.load();
+    // With UDP_SEGMENT the kernel refuses a datagram that is too big, not the message of which it is a part.
+    const size_t segment = segment_of(m);
+    return (segment != 0 ? std::min(bytes, segment) : bytes) > emsgsize_limit.load();
 }
 
 extern "C" int sendmmsg(int fd, struct mmsghdr* msgs, unsigned vlen, int flags)
@@ -60,7 +81,8 @@ extern "C" int sendmmsg(int fd, struct mmsghdr* msgs, unsigned vlen, int flags)
         n++;
     }
     if (n == 0 && vlen > 0) {
-        emsgsize_refused++;
+        // (a refused message of several datagrams is sent again one datagram at a time: only the datagram is counted)
+        emsgsize_refused += segment_of(msgs[0]) == 0 ? 1 : 0;
         errno = EMSGSIZE;
         return -1;
     }

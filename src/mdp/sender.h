@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <array>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
@@ -155,6 +156,22 @@ struct sender_state
     std::vector<struct mmsghdr> batch;
     std::vector<tx_tag> batch_tags;
 
+    // Segmentation offload (UDP_SEGMENT): consecutive datagrams of the batch for one peer that have the same size (the last one
+    // may be shorter) go to the kernel as one message that it cuts into datagrams again, so that the datagrams on the wire are
+    // the same and the kernel's work per datagram is smaller. `gso_messages` are those messages, `gso_datagrams` the datagrams
+    // of each; a send that the kernel refuses for it turns it off for good (segmentation) and the datagrams are sent one by one.
+    static constexpr size_t gso_max_segments = 64;       // UDP_MAX_SEGMENTS of the kernel
+    static constexpr size_t gso_max_bytes = 65507;       // the largest UDP payload
+    bool segmentation = true;
+    struct gso_control
+    {
+        alignas(cmsghdr) std::array<std::byte, 24> raw{}; // CMSG_SPACE of a 16-bit value
+    };
+    std::vector<struct mmsghdr> gso_messages;
+    std::vector<size_t> gso_datagrams;
+    std::vector<iovec> gso_iovecs;
+    std::vector<gso_control> gso_controls;
+
     // Datagrams a packet filter holds back, by release time; and the ones
     // released this round (their addresses and storage are used by `batch`).
     struct held_datagram
@@ -195,6 +212,10 @@ struct sender_state
         // As large as a batch gets: no round allocates.
         batch.reserve(datagram_slots);
         batch_tags.reserve(datagram_slots);
+        gso_messages.reserve(datagram_slots);
+        gso_datagrams.reserve(datagram_slots);
+        gso_iovecs.reserve(2 * datagram_slots);
+        gso_controls.resize(datagram_slots);
         for (size_t i = 0; i < datagram_slots; i++) {
             messages[i] = {};
             messages[i].msg_hdr.msg_iov = &iovecs[i].header_iovec;

@@ -17,6 +17,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <linux/udp.h>
+#include <netinet/in.h>
 #include <mutex>
 #include <span>
 #include <sys/socket.h>
@@ -478,32 +480,74 @@ void count_sent(context::impl& inst, size_t first, size_t n)
     }
 }
 
-void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_point now)
-{
-    // cppcheck-suppress constVariableReference ; sendmmsg() takes the batch non-const
-    sender_state& sstate = inst.sstate;
-    sstate_seal(inst);
-    sender_build_batch(inst, now);
-    if (sstate.batch.empty()) {
-        // Whoever publishes work calls sstate.wake: the wait ends then. The timeout is for what is due by the clock
-        // (retransmissions, confirmations, heartbeats, packets a filter held), read at the top of the next round, and
-        // makes an idle instance wake once per max_idle_wait.
-        const size_t sent = std::exchange(sstate.sent_since_wait, 0);
-        const auto cycle = now - sstate.wait_entered;
-        sstate.wait_entered = now;
-        const bool gather = sent >= sender_state::gather_min_datagrams &&
-                            cycle < sender_state::gather_interval * static_cast<std::chrono::microseconds::rep>(sent);
-        sstate.wake.wait(
-            sender_state::max_idle_wait, inst.stop_flag, gather ? sender_state::gather_pause : std::chrono::microseconds{ 0 });
-        return;
-    }
 
+// The size of datagram `m` of the batch: its two iovecs.
+size_t datagram_length(const struct mmsghdr& m)
+{
+    return m.msg_hdr.msg_iov[0].iov_len + m.msg_hdr.msg_iov[1].iov_len;
+}
+
+// Makes of the batch the messages that go to the kernel with UDP_SEGMENT: a run of datagrams to one address, equal in size but
+// for the last, is one message of several datagrams.
+void sstate_group(sender_state& sstate)
+{
+    sstate.gso_messages.clear();
+    sstate.gso_datagrams.clear();
+    sstate.gso_iovecs.clear();
+    const size_t n = sstate.batch.size();
+    size_t i = 0;
+    while (i < n) {
+        const struct mmsghdr& first = sstate.batch[i];
+        const size_t size = datagram_length(first);
+        const size_t limit = std::min(sender_state::gso_max_segments, sender_state::gso_max_bytes / size);
+        size_t k = 1;
+        size_t total = size;
+        bool short_last = false;
+        while (i + k < n && k < limit && !short_last) {
+            const struct mmsghdr& next = sstate.batch[i + k];
+            const size_t next_size = datagram_length(next);
+            if (next.msg_hdr.msg_name != first.msg_hdr.msg_name || next_size > size || total + next_size > sender_state::gso_max_bytes) {
+                break;
+            }
+            total += next_size;
+            short_last = next_size < size;
+            k++;
+        }
+        struct mmsghdr m = {};
+        m.msg_hdr.msg_name = first.msg_hdr.msg_name;
+        m.msg_hdr.msg_namelen = first.msg_hdr.msg_namelen;
+        const size_t at = sstate.gso_iovecs.size();
+        for (size_t j = 0; j < k; j++) {
+            sstate.gso_iovecs.push_back(sstate.batch[i + j].msg_hdr.msg_iov[0]);
+            sstate.gso_iovecs.push_back(sstate.batch[i + j].msg_hdr.msg_iov[1]);
+        }
+        m.msg_hdr.msg_iov = sstate.gso_iovecs.data() + at;
+        m.msg_hdr.msg_iovlen = 2 * k;
+        if (k > 1) {
+            auto& control = sstate.gso_controls[sstate.gso_messages.size()];
+            m.msg_hdr.msg_control = control.raw.data();
+            m.msg_hdr.msg_controllen = control.raw.size();
+            auto* c = reinterpret_cast<struct cmsghdr*>(control.raw.data()); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+            c->cmsg_level = IPPROTO_UDP;
+            c->cmsg_type = UDP_SEGMENT;
+            c->cmsg_len = CMSG_LEN(sizeof(uint16_t));
+            const auto segment = static_cast<uint16_t>(size);
+            std::memcpy(CMSG_DATA(c), &segment, sizeof(segment));
+        }
+        sstate.gso_messages.push_back(m);
+        sstate.gso_datagrams.push_back(k);
+        i += k;
+    }
+}
+
+// Sends the batch from datagram `msg_sent` on, one datagram to a message. Returns false when the instance failed or is stopping.
+bool send_one_by_one(context::impl& inst, std::chrono::steady_clock::time_point now, size_t msg_sent)
+{
+    sender_state& sstate = inst.sstate;
     const size_t count = sstate.batch.size();
-    size_t msg_sent = 0;
-    // Send packets
     while (msg_sent < count) {
         if (inst.stopping()) {
-            return;
+            return false;
         }
         const int r =
             sendmmsg(inst.sock.native_handle(), sstate.batch.data() + msg_sent, static_cast<unsigned int>(count - msg_sent), 0);
@@ -525,7 +569,7 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
             }
             // stop() shuts the socket down to wake the receiver: a send that races it fails with EPIPE; that is not a failure.
             if (inst.stopping()) {
-                return;
+                return false;
             }
 
             SPDLOG_LOGGER_ERROR(inst.log, "[sender] sendmmsg() failed, stopping the instance");
@@ -534,7 +578,7 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
                 .sys_errno = err,
                 .message = "sendmmsg() failed: " + std::generic_category().message(err),
             });
-            return;
+            return false;
         }
         const auto sent = static_cast<size_t>(r);
         add(inst.io_ctrs.sendmmsg_calls);
@@ -545,6 +589,79 @@ void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
 
         msg_sent += sent;
     }
+    return true;
+}
+
+// Sends the batch with segmentation; returns the datagrams it took (the rest is for send_one_by_one: the kernel refused a message, and
+// unless that was its size, segmentation is off from now on).
+size_t send_segmented(context::impl& inst)
+{
+    sender_state& sstate = inst.sstate;
+    sstate_group(sstate);
+    const size_t groups = sstate.gso_messages.size();
+    size_t group = 0;
+    size_t datagrams = 0;
+    while (group < groups) {
+        if (inst.stopping()) {
+            return datagrams;
+        }
+        const int r = sendmmsg(
+            inst.sock.native_handle(), sstate.gso_messages.data() + group, static_cast<unsigned int>(groups - group), 0);
+        if (r <= 0) {
+            const int err = errno;
+            if (err == EAGAIN || err == EWOULDBLOCK || err == EINTR || err == ECONNREFUSED) {
+                continue;
+            }
+            if (err != EMSGSIZE) {
+                SPDLOG_LOGGER_WARN(inst.log,
+                                   "[sender] sendmmsg() with UDP_SEGMENT failed ({}): datagrams are sent one by one from now on",
+                                   std::generic_category().message(err));
+                sstate.segmentation = false;
+            }
+            return datagrams;
+        }
+        const auto sent = static_cast<size_t>(r);
+        size_t first = datagrams;
+        for (size_t g = group; g < group + sent; g++) {
+            for (size_t j = 0; j < sstate.gso_datagrams[g]; j++) {
+                sstate.batch[datagrams + j].msg_len = static_cast<unsigned int>(datagram_length(sstate.batch[datagrams + j]));
+            }
+            datagrams += sstate.gso_datagrams[g];
+        }
+        add(inst.io_ctrs.sendmmsg_calls);
+        add(inst.io_ctrs.sendmmsg_datagrams, datagrams - first);
+        count_sent(inst, first, datagrams - first);
+        group += sent;
+    }
+    return datagrams;
+}
+
+void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_point now)
+{
+    // cppcheck-suppress constVariableReference ; sendmmsg() takes the batch non-const
+    sender_state& sstate = inst.sstate;
+    sstate_seal(inst);
+    sender_build_batch(inst, now);
+    if (sstate.batch.empty()) {
+        // Whoever publishes work calls sstate.wake: the wait ends then. The timeout is for what is due by the clock
+        // (retransmissions, confirmations, heartbeats, packets a filter held), read at the top of the next round, and
+        // makes an idle instance wake once per max_idle_wait.
+        const size_t sent = std::exchange(sstate.sent_since_wait, 0);
+        const auto cycle = now - sstate.wait_entered;
+        sstate.wait_entered = now;
+        const bool gather = sent >= sender_state::gather_min_datagrams &&
+                            cycle < sender_state::gather_interval * static_cast<std::chrono::microseconds::rep>(sent);
+        sstate.wake.wait(
+            sender_state::max_idle_wait, inst.stop_flag, gather ? sender_state::gather_pause : std::chrono::microseconds{ 0 });
+        return;
+    }
+
+    const size_t count = sstate.batch.size();
+    size_t msg_sent = sstate.segmentation ? send_segmented(inst) : 0;
+    if (msg_sent < count && !send_one_by_one(inst, now, msg_sent)) {
+        return;
+    }
+    msg_sent = count;
     sstate.sent_since_wait += msg_sent;
 }
 
