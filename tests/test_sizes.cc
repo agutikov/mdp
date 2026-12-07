@@ -85,16 +85,17 @@ void lower_to(std::atomic<unsigned>& a, unsigned v)
     }
 }
 
-outgoing read_datagram(const msghdr& m)
+// The datagram of a message whose header is iovec `at`: a message holds one, or with UDP_SEGMENT one for every pair.
+outgoing read_datagram(const msghdr& m, size_t at)
 {
     outgoing d;
     d.port = ntohs(static_cast<const sockaddr_in*>(m.msg_name)->sin_port);
-    const auto* header = static_cast<const std::byte*>(m.msg_iov[0].iov_base);
+    const auto* header = static_cast<const std::byte*>(m.msg_iov[at].iov_base);
     d.flags = static_cast<uint8_t>(header[0]);
     d.id = mdp::wire::get_u64(std::span<const std::byte, 8>(header, 8)) & mdp::wire::id_mask;
     if (!d.data()) {
-        const auto* payload = static_cast<const std::byte*>(m.msg_iov[1].iov_base);
-        for (size_t i = 0; i + 8 <= m.msg_iov[1].iov_len; i += 8) {
+        const auto* payload = static_cast<const std::byte*>(m.msg_iov[at + 1].iov_base);
+        for (size_t i = 0; i + 8 <= m.msg_iov[at + 1].iov_len; i += 8) {
             d.words.push_back(mdp::wire::get_u64(std::span<const std::byte, 8>(payload + i, 8)));
         }
     }
@@ -106,7 +107,11 @@ outgoing read_datagram(const msghdr& m)
 extern "C" int sendmmsg(int fd, struct mmsghdr* msgs, unsigned vlen, int flags)
 {
     static auto real = reinterpret_cast<int (*)(int, struct mmsghdr*, unsigned, int)>(dlsym(RTLD_NEXT, "sendmmsg"));
-    raise_to(calls.most_send_batch, vlen);
+    unsigned datagrams = 0;
+    for (unsigned i = 0; i < vlen; i++) {
+        datagrams += static_cast<unsigned>(msgs[i].msg_hdr.msg_iovlen / 2);
+    }
+    raise_to(calls.most_send_batch, datagrams);
     {
         std::unique_lock lock(calls.m);
         if (calls.closed) {
@@ -117,7 +122,9 @@ extern "C" int sendmmsg(int fd, struct mmsghdr* msgs, unsigned vlen, int flags)
         } else if (calls.recording) {
             auto& round = calls.rounds.emplace_back();
             for (unsigned i = 0; i < vlen; i++) {
-                round.push_back(read_datagram(msgs[i].msg_hdr));
+                for (size_t at = 0; at < msgs[i].msg_hdr.msg_iovlen; at += 2) {
+                    round.push_back(read_datagram(msgs[i].msg_hdr, at));
+                }
             }
         }
     }

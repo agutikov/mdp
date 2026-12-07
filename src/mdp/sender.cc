@@ -18,8 +18,8 @@
 #include <cstdio>
 #include <cstring>
 #include <linux/udp.h>
-#include <netinet/in.h>
 #include <mutex>
+#include <netinet/in.h>
 #include <span>
 #include <sys/socket.h>
 #include <system_error>
@@ -322,7 +322,10 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
             }
         }
         if (data != nullptr) {
-            sstate.tags[sstate.msg_count - 1].retransmission = m.retransmission;
+            tx_tag& tag = sstate.tags[sstate.msg_count - 1];
+            tag.retransmission = m.retransmission;
+            // The blocks of a long message are a burst that nothing bounds: they are not made cheaper to send.
+            tag.segmentable = m.payload->size() <= inst.cfg.send_segmentation_max_message;
         }
     }
 }
@@ -480,15 +483,14 @@ void count_sent(context::impl& inst, size_t first, size_t n)
     }
 }
 
-
 // The size of datagram `m` of the batch: its two iovecs.
 size_t datagram_length(const struct mmsghdr& m)
 {
     return m.msg_hdr.msg_iov[0].iov_len + m.msg_hdr.msg_iov[1].iov_len;
 }
 
-// Makes of the batch the messages that go to the kernel with UDP_SEGMENT: a run of datagrams to one address, equal in size but
-// for the last, is one message of several datagrams.
+// Makes of the batch the messages that go to the kernel with UDP_SEGMENT: a run of segmentable datagrams to one address, equal
+// in size but for the last, is one message of several datagrams.
 void sstate_group(sender_state& sstate)
 {
     sstate.gso_messages.clear();
@@ -499,14 +501,16 @@ void sstate_group(sender_state& sstate)
     while (i < n) {
         const struct mmsghdr& first = sstate.batch[i];
         const size_t size = datagram_length(first);
-        const size_t limit = std::min(sender_state::gso_max_segments, sender_state::gso_max_bytes / size);
+        const size_t limit =
+            sstate.batch_tags[i].segmentable ? std::min(sender_state::gso_max_segments, sender_state::gso_max_bytes / size) : 1;
         size_t k = 1;
         size_t total = size;
         bool short_last = false;
         while (i + k < n && k < limit && !short_last) {
             const struct mmsghdr& next = sstate.batch[i + k];
             const size_t next_size = datagram_length(next);
-            if (next.msg_hdr.msg_name != first.msg_hdr.msg_name || next_size > size || total + next_size > sender_state::gso_max_bytes) {
+            if (!sstate.batch_tags[i + k].segmentable || next.msg_hdr.msg_name != first.msg_hdr.msg_name || next_size > size ||
+                total + next_size > sender_state::gso_max_bytes) {
                 break;
             }
             total += next_size;
@@ -527,7 +531,8 @@ void sstate_group(sender_state& sstate)
             auto& control = sstate.gso_controls[sstate.gso_messages.size()];
             m.msg_hdr.msg_control = control.raw.data();
             m.msg_hdr.msg_controllen = control.raw.size();
-            auto* c = reinterpret_cast<struct cmsghdr*>(control.raw.data()); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+            auto* c =
+                reinterpret_cast<struct cmsghdr*>(control.raw.data()); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
             c->cmsg_level = IPPROTO_UDP;
             c->cmsg_type = UDP_SEGMENT;
             c->cmsg_len = CMSG_LEN(sizeof(uint16_t));
@@ -540,7 +545,8 @@ void sstate_group(sender_state& sstate)
     }
 }
 
-// Sends the batch from datagram `msg_sent` on, one datagram to a message. Returns false when the instance failed or is stopping.
+// Sends the batch from datagram `msg_sent` on, one datagram to a message. Returns false when the instance failed or is
+// stopping.
 bool send_one_by_one(context::impl& inst, std::chrono::steady_clock::time_point now, size_t msg_sent)
 {
     sender_state& sstate = inst.sstate;
@@ -592,8 +598,15 @@ bool send_one_by_one(context::impl& inst, std::chrono::steady_clock::time_point 
     return true;
 }
 
-// Sends the batch with segmentation; returns the datagrams it took (the rest is for send_one_by_one: the kernel refused a message, and
-// unless that was its size, segmentation is off from now on).
+// The errors with which a kernel or a device says that it does not take segmentation (the others are not about it).
+bool refuses_segmentation(int err)
+{
+    return err == EINVAL || err == EIO || err == EOPNOTSUPP || err == ENOPROTOOPT;
+}
+
+// Sends the batch with segmentation; returns the datagrams it took. The rest is for send_one_by_one: the kernel refused a
+// message (a size, an error that is not about segmentation and is handled there, or segmentation itself, which is then off from
+// now on).
 size_t send_segmented(context::impl& inst)
 {
     sender_state& sstate = inst.sstate;
@@ -612,10 +625,12 @@ size_t send_segmented(context::impl& inst)
             if (err == EAGAIN || err == EWOULDBLOCK || err == EINTR || err == ECONNREFUSED) {
                 continue;
             }
-            if (err != EMSGSIZE) {
-                SPDLOG_LOGGER_WARN(inst.log,
-                                   "[sender] sendmmsg() with UDP_SEGMENT failed ({}): datagrams are sent one by one from now on",
-                                   std::generic_category().message(err));
+            // stop() shuts the socket down: a send that races it fails, which says nothing about segmentation.
+            if (refuses_segmentation(err) && !inst.stopping()) {
+                SPDLOG_LOGGER_WARN(
+                    inst.log,
+                    "[sender] sendmmsg() with UDP_SEGMENT failed ({}): datagrams are sent one by one from now on",
+                    std::generic_category().message(err));
                 sstate.segmentation = false;
             }
             return datagrams;

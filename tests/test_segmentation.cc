@@ -1,19 +1,24 @@
-// Sending equal datagrams to one peer as one message with UDP_SEGMENT (config key send_segmentation).
+// Sending equal datagrams to one peer as one message with UDP_SEGMENT (config keys send_segmentation and
+// send_segmentation_max_message).
 //
-// A sendmmsg() interposed in this executable looks at every message that leaves the instance and checks the rules of the
-// kernel for it (at most 64 segments and 65507 bytes, every segment the segment size but the last, which is not larger),
-// and counts the datagrams that went in segmented messages. With the key true the traffic below is sent that way, with it
-// false never; the messages that arrive are the same either way, for every block size.
+// sendmmsg() and setsockopt() are defined in this executable. The first looks at every message that leaves an instance,
+// checks the rules of the kernel for a segmented one (at most 64 segments and 65507 bytes, every segment the segment size
+// but the last, which is not larger), counts them, and can fail one with a chosen error. The second can refuse the
+// UDP_SEGMENT option as a kernel without it would. With segmentation on the traffic below is sent that way, with it off
+// never; the blocks of a message above the limit are never joined; an error that says segmentation is not taken turns it
+// off, any other does not; the messages that arrive are the same in every case, for every block size.
 #include "check.h"
 #include "mdp/context.h"
+#include "wire.h"
+
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <dlfcn.h>
 #include <linux/udp.h>
-#include <map>
 #include <netinet/in.h>
 #include <random>
 #include <sys/socket.h>
@@ -24,8 +29,13 @@ using namespace std::chrono_literals;
 
 static std::atomic<uint64_t> segmented_messages{ 0 };
 static std::atomic<uint64_t> segmented_datagrams{ 0 };
-static std::atomic<uint64_t> plain_messages{ 0 };
+static std::atomic<uint64_t> segmented_blocks{ 0 };
 static std::atomic<uint64_t> rule_violations{ 0 };
+// The error the next segmented message fails with (0: none), and what the socket it was on did afterwards.
+static std::atomic<int> fail_with{ 0 };
+static std::atomic<int> failed_fd{ -1 };
+static std::atomic<uint64_t> segmented_after_failure{ 0 };
+static std::atomic<bool> refuse_option{ false };
 
 static size_t segment_of(const struct mmsghdr& m)
 {
@@ -43,77 +53,115 @@ static size_t segment_of(const struct mmsghdr& m)
     return 0;
 }
 
+// The iovecs of a message are pairs (header, payload): a datagram each.
+static void check_segmented(const struct mmsghdr& m, size_t segment)
+{
+    const auto& h = m.msg_hdr;
+    size_t bytes = 0;
+    for (size_t k = 0; k < h.msg_iovlen; k++) {
+        bytes += h.msg_iov[k].iov_len;
+    }
+    const size_t datagrams = (bytes + segment - 1) / segment;
+    bool ok = h.msg_iovlen % 2 == 0 && datagrams >= 2 && datagrams <= 64 && bytes <= 65507 && h.msg_iovlen == 2 * datagrams;
+    for (size_t d = 0; ok && d < datagrams; d++) {
+        const size_t own = h.msg_iov[2 * d].iov_len + h.msg_iov[(2 * d) + 1].iov_len;
+        ok = d + 1 < datagrams ? own == segment : own <= segment && own > 0;
+        const auto* header = static_cast<const std::byte*>(h.msg_iov[2 * d].iov_base);
+        const auto flags =
+            mdp::wire::decode_header(std::span<const std::byte, mdp::wire::header_size>(header, mdp::wire::header_size)).flags;
+        if ((flags & mdp::wire::flag_service) == 0 && (flags & mdp::wire::flag_multipart) != 0) {
+            segmented_blocks++;
+        }
+    }
+    if (!ok) {
+        rule_violations++;
+    }
+    segmented_messages++;
+    segmented_datagrams += datagrams;
+}
+
 extern "C" int sendmmsg(int fd, struct mmsghdr* msgs, unsigned vlen, int flags)
 {
     static auto real = reinterpret_cast<int (*)(int, struct mmsghdr*, unsigned, int)>(dlsym(RTLD_NEXT, "sendmmsg"));
     for (unsigned i = 0; i < vlen; i++) {
         const size_t segment = segment_of(msgs[i]);
         if (segment == 0) {
-            plain_messages++;
             continue;
         }
-        // The iovecs are pairs (header, payload): a datagram each.
-        const auto& h = msgs[i].msg_hdr;
-        size_t bytes = 0;
-        for (size_t k = 0; k < h.msg_iovlen; k++) {
-            bytes += h.msg_iov[k].iov_len;
+        const int err = fail_with.exchange(0);
+        if (err != 0) {
+            // Nothing of this call is sent: the kernel reports an error only when it took no message.
+            failed_fd = fd;
+            errno = err;
+            return -1;
         }
-        const size_t datagrams = (bytes + segment - 1) / segment;
-        bool ok = h.msg_iovlen % 2 == 0 && datagrams >= 2 && datagrams <= 64 && bytes <= 65507 && h.msg_iovlen == 2 * datagrams;
-        for (size_t d = 0; ok && d < datagrams; d++) {
-            const size_t own = h.msg_iov[2 * d].iov_len + h.msg_iov[2 * d + 1].iov_len;
-            ok = d + 1 < datagrams ? own == segment : own <= segment && own > 0;
+        if (fd == failed_fd) {
+            segmented_after_failure++;
         }
-        if (!ok) {
-            rule_violations++;
-        }
-        segmented_messages++;
-        segmented_datagrams += datagrams;
+        check_segmented(msgs[i], segment);
     }
     return real(fd, msgs, vlen, flags);
 }
 
-static mdp::config node(size_t block, bool segmentation)
+extern "C" int setsockopt(int fd, int level, int name, const void* value, socklen_t len) noexcept
+{
+    static auto real = reinterpret_cast<int (*)(int, int, int, const void*, socklen_t)>(dlsym(RTLD_NEXT, "setsockopt"));
+    if (refuse_option && level == IPPROTO_UDP && name == UDP_SEGMENT) {
+        errno = ENOPROTOOPT;
+        return -1;
+    }
+    return real(fd, level, name, value, len);
+}
+
+static mdp::config node(size_t block, const std::string& keys)
 {
     mdp::config cfg = mdp::config::from_string("packet_retransmission_timeout=20ms\n"
                                                "peer_heartbeat_delay=5ms\n"
                                                "log_level=off\n"
                                                "block_size=" +
-                                               std::to_string(block) + "\nsend_segmentation=" + (segmentation ? "true" : "false"));
+                                               std::to_string(block) + "\n" + keys);
     cfg.listen = mdp::resolve("127.0.0.1", "0");
     return cfg;
 }
 
-// Sends `count` messages of sizes from one block up to three blocks (the same sequence for every setting), so the batches
-// hold runs of equal datagrams and runs that end in a shorter one; returns the hash of what arrived, by message order.
-static uint64_t run(size_t block, bool segmentation, size_t count, bool& all_arrived)
+static uint64_t fnv(const std::byte* p, size_t n)
 {
-    mdp::context a(node(block, segmentation));
-    mdp::context b(node(block, segmentation));
-    a.start();
-    b.start();
+    uint64_t sum = 14695981039346656037ULL;
+    for (size_t i = 0; i < n; i++) {
+        sum = (sum ^ static_cast<uint8_t>(p[i])) * 1099511628211ULL;
+    }
+    return sum;
+}
+
+// Sends `count` messages of sizes from one block up to three blocks (the same sequence for every setting), so the batches
+// hold runs of equal datagrams and runs that end in a shorter one; every one must arrive with its bytes.
+static void run(size_t block, const std::string& keys, size_t count)
+{
+    segmented_messages = 0;
+    segmented_datagrams = 0;
+    segmented_blocks = 0;
+    segmented_after_failure = 0;
+    failed_fd = -1;
+    mdp::context a(node(block, keys));
+    mdp::context b(node(block, keys));
     const mdp::peer_id pb = a.connect(b.local_endpoint());
     std::mt19937_64 rng(block);
-    std::map<uint64_t, uint64_t> sums; // by the first 8 bytes of the payload: the message number
+    std::vector<mdp::buffer> messages;
     uint64_t expected = 0;
     for (size_t n = 0; n < count; n++) {
-        const size_t size = std::max<size_t>(8, 1 + rng() % (3 * block));
+        const size_t size = std::max<size_t>(8, 1 + (rng() % (3 * block)));
         mdp::buffer m(size);
         std::memset(m.data(), static_cast<int>(n & 0xFF), size);
         std::memcpy(m.data(), &n, sizeof(n));
-        uint64_t sum = 14695981039346656037ULL;
-        for (size_t i = 0; i < size; i++) {
-            sum = (sum ^ static_cast<uint8_t>(m.data()[i])) * 1099511628211ULL;
-        }
-        expected += sum ^ n;
-        for (;;) {
-            const auto r = a.send(pb, m.cspan());
-            if (r.status == mdp::send_status::ok) {
-                break;
-            }
-            std::this_thread::sleep_for(1ms);
-        }
+        expected += fnv(m.data(), size) ^ n;
+        messages.push_back(std::move(m));
     }
+    // Queued before the threads start: the first rounds are full.
+    for (const auto& m : messages) {
+        CHECK(a.send(pb, m.cspan()).status == mdp::send_status::ok);
+    }
+    a.start();
+    b.start();
     uint64_t got = 0;
     size_t received = 0;
     std::vector<mdp::received_message> in;
@@ -123,41 +171,54 @@ static uint64_t run(size_t block, bool segmentation, size_t count, bool& all_arr
         for (const auto& r : in) {
             uint64_t n = 0;
             std::memcpy(&n, r.payload.data(), sizeof(n));
-            uint64_t sum = 14695981039346656037ULL;
-            for (size_t i = 0; i < r.payload.size(); i++) {
-                sum = (sum ^ static_cast<uint8_t>(r.payload.data()[i])) * 1099511628211ULL;
-            }
-            got += sum ^ n;
+            got += fnv(r.payload.data(), r.payload.size()) ^ n;
             received++;
         }
         in.clear();
     }
-    all_arrived = received == count && got == expected;
+    CHECK_EQ(received, count);
+    CHECK_EQ(got, expected);
+    CHECK_EQ(rule_violations.load(), uint64_t{ 0 });
     CHECK(!a.failed());
     CHECK(!b.failed());
-    return got;
 }
 
 int main()
 {
-    for (size_t block : { size_t(1024), size_t(4096), size_t(8192) }) {
-        uint64_t hash[2] = {};
-        for (const bool segmentation : { true, false }) {
-            segmented_messages = 0;
-            segmented_datagrams = 0;
-            rule_violations = 0;
-            bool arrived = false;
-            hash[segmentation ? 0 : 1] = run(block, segmentation, 3000, arrived);
-            CHECK(arrived);
-            CHECK_EQ(rule_violations.load(), uint64_t{ 0 });
-            if (segmentation) {
-                CHECK(segmented_messages.load() > 0);
-                CHECK(segmented_datagrams.load() > segmented_messages.load());
-            } else {
-                CHECK_EQ(segmented_messages.load(), uint64_t{ 0 });
-            }
-        }
-        CHECK_EQ(hash[0], hash[1]);
+    constexpr size_t count = 3000;
+    for (const size_t block : { size_t(1024), size_t(4096), size_t(8192) }) {
+        run(block, "send_segmentation=true", count);
+        CHECK(segmented_messages.load() > 0);
+        CHECK(segmented_datagrams.load() > segmented_messages.load());
+        CHECK(segmented_blocks.load() > 0);
+
+        run(block, "send_segmentation=false", count);
+        CHECK_EQ(segmented_messages.load(), uint64_t{ 0 });
+
+        // Messages of one block are joined, the blocks of longer ones are not.
+        run(block, "send_segmentation_max_message=" + std::to_string(block), count);
+        CHECK(segmented_messages.load() > 0);
+        CHECK_EQ(segmented_blocks.load(), uint64_t{ 0 });
     }
+
+    // An error that is not about segmentation: the datagrams go out one by one once, and are joined again after.
+    fail_with = ENOBUFS;
+    run(4096, "send_segmentation=true", count);
+    CHECK_EQ(fail_with.load(), 0);
+    CHECK(segmented_after_failure.load() > 0);
+
+    // Errors that say segmentation is not taken: off for the instance, and nothing is lost.
+    for (const int err : { EINVAL, EIO }) {
+        fail_with = err;
+        run(4096, "send_segmentation=true", count);
+        CHECK_EQ(fail_with.load(), 0);
+        CHECK_EQ(segmented_after_failure.load(), uint64_t{ 0 });
+    }
+
+    // A kernel without the option is never given a joined message.
+    refuse_option = true;
+    run(4096, "send_segmentation=true", count);
+    CHECK_EQ(segmented_messages.load(), uint64_t{ 0 });
+    refuse_option = false;
     return CHECK_RESULT();
 }

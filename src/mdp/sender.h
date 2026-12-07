@@ -7,9 +7,9 @@
 #include "stat_counters.h"
 #include "wire.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
-#include <array>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
@@ -44,6 +44,7 @@ struct tx_tag
     uint32_t retransmitted_entries = 0;
     bool retransmission = false; // a data datagram sent again
     bool block = false;          // a block of a message larger than one datagram
+    bool segmentable = true;     // may share one message to the kernel with its neighbours (UDP_SEGMENT)
 };
 
 // How the send thread waits for work. A round that found nothing to send waits here; whoever publishes work for the send
@@ -159,9 +160,10 @@ struct sender_state
     // Segmentation offload (UDP_SEGMENT): consecutive datagrams of the batch for one peer that have the same size (the last one
     // may be shorter) go to the kernel as one message that it cuts into datagrams again, so that the datagrams on the wire are
     // the same and the kernel's work per datagram is smaller. `gso_messages` are those messages, `gso_datagrams` the datagrams
-    // of each; a send that the kernel refuses for it turns it off for good (segmentation) and the datagrams are sent one by one.
-    static constexpr size_t gso_max_segments = 64;       // UDP_MAX_SEGMENTS of the kernel
-    static constexpr size_t gso_max_bytes = 65507;       // the largest UDP payload
+    // of each. A datagram of a message longer than config::send_segmentation_max_message stays a message of its own
+    // (tx_tag::segmentable). A kernel or device that does not take segmentation turns it off for good (`segmentation`).
+    static constexpr size_t gso_max_segments = 64; // UDP_MAX_SEGMENTS of the kernel
+    static constexpr size_t gso_max_bytes = 65507; // the largest UDP payload
     bool segmentation = true;
     struct gso_control
     {

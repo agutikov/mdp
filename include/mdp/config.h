@@ -244,6 +244,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of the sender thread; 1 to 65536") \
     X(block_share_percent, count, "50", applied, "Share of a round's data datagrams for one peer that the blocks of larger messages keep while a queued message waits, in percent of max_data_datagrams_per_peer (one datagram at least): the rest of the round starts the queued messages first, so a small message is not sent after every block of a large one; 100: the blocks of the started messages go before the next queued message; 1 to 100") \
     X(send_segmentation, flag, "true", applied, "Send equal datagrams to one peer as one message with UDP_SEGMENT (Linux), which the kernel cuts into the same datagrams again: fewer calls into the kernel per datagram, the same datagrams on the wire; true is used where the kernel takes it and is turned off for the instance at the first refusal; false sends one datagram per message") \
+    X(send_segmentation_max_message, size, "4194304", applied, "Longest message whose datagrams send_segmentation joins: the blocks of a longer message are sent one by one, because nothing but the sender's speed paces so long a burst and a receiver that falls behind loses what its socket buffer cannot hold; 0 joins service datagrams only") \
     X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of the sender thread; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
     X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
     X(max_rx_held_datagrams, count, "100000", applied, "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216") \
@@ -308,6 +309,8 @@ struct config
     size_t block_share_percent = 50;
     // Datagrams of equal size to one peer go to the kernel as one message (UDP_SEGMENT) when true.
     bool send_segmentation = true;
+    // The longest message whose datagrams are joined that way; the blocks of a longer one are sent one by one.
+    size_t send_segmentation_max_message = size_t{ 4 } << 20U;
     size_t max_confirmation_datagrams_per_peer = 32;
     size_t max_closing_datagrams_per_peer = 4;
 

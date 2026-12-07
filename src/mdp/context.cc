@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <linux/udp.h>
 #include <memory>
 #include <mutex>
 #include <netinet/in.h>
@@ -239,6 +240,11 @@ context::impl::impl(config c) :
         socket_sizes.socket_send_buffer = static_cast<uint64_t>(sb.value());
     }
     socket_sizes.max_datagram_on_wire = max_datagram_on_wire(cfg.block_size);
+    if (sstate.segmentation) {
+        // A kernel without UDP_SEGMENT would send a joined message as one datagram: ask before the first one.
+        const int none = 0;
+        sstate.segmentation = ::setsockopt(sock.native_handle(), IPPROTO_UDP, UDP_SEGMENT, &none, sizeof(none)) == 0;
+    }
     if (cfg.filter) {
         // The receiver thread releases datagrams the filter held back: it must wake up.
         timeval tv{ .tv_sec = 0, .tv_usec = filtered_receive_timeout_us };

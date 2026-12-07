@@ -22,8 +22,11 @@
   With `send_segmentation` (default true) `sstate_group` turns the batch into messages: a run of datagrams to one peer that are
   equal in size, the last one possibly shorter, at most 64 and at most 65507 bytes, is one message with the control message
   `UDP_SEGMENT` (`sstate.gso_messages`, `sstate.gso_iovecs`), which the kernel cuts into the same datagrams again; the datagrams
-  on the wire are the same. A refusal other than the size turns it off for the instance and the datagrams are sent one by one
-  (`tests/test_segmentation.cc` holds the rules of the kernel for it and the same messages either way).
+  on the wire are the same. The datagrams of a message longer than `send_segmentation_max_message` are never joined: nothing
+  but the sender's speed paces so long a burst. A kernel or device that does not take segmentation turns it off for the instance
+  (the option is asked for at construction; later `EINVAL`, `EIO`, `EOPNOTSUPP`, `ENOPROTOOPT`); after any other error of a
+  joined message the rest of the batch is sent one datagram to a message, where the error is handled as without the key
+  (`tests/test_segmentation.cc` holds the rules of the kernel, these cases and the same messages either way).
 - Slots of both directions are allocated when the context is created and reused; the batch size of a call is the
   slot count (`receiver_state::slots` for receive, `sender_state::datagram_slots` for send: the keys
   `receive_slots` and `send_slots`), and per round
