@@ -29,7 +29,7 @@ In priority order:
 | --- | --- | --- |
 | 1 | Messages are independent: none waits for another, each is confirmed and retransmitted on its own; datagrams go in batches (`sendmmsg`/`recvmmsg`). A 4 KiB message is one datagram with 4 KiB blocks (MTU 9000), four with 1 KiB blocks (MTU 1500). | The cost per message limits the rate: each message is tracked in node-based maps under one lock per peer. One context has one sender and one receiver thread. A 4 KiB block plus an application header no longer fits one datagram. |
 | 2 | Only missing messages and blocks are sent again; a complete message is delivered at once, whatever is still missing elsewhere. | The retransmission timeout is fixed (`packet_retransmission_timeout`, doubling up to `max_backoff_doublings` = 6 times, so 64 times as long), not derived from the round trip, and a receiver does not report a gap before it expires. New messages wait while the ids from the oldest unconfirmed message to the last one sent span `max_enqueued_packets`: a message lost again and again holds back the ones after it for its back-off. No flow or congestion control: a receiver that falls behind loses datagrams in its socket buffer, and each costs a timeout. |
-| 3 | Blocks of 1, 4 and 8 KiB; selective retransmission of blocks. Equal datagrams to one peer go to the kernel as one message that it cuts again (`UDP_SEGMENT`, `send_segmentation`, for messages up to `send_segmentation_max_message`), and joined datagrams can be taken as one message (`UDP_GRO`, `receive_coalescing`). | Every transmission copies its block into the datagram. |
+| 3 | Blocks of 1, 4 and 8 KiB; selective retransmission of blocks. Equal datagrams to one peer go to the kernel as one message that it cuts again (`UDP_SEGMENT`, `send_segmentation`, for messages up to `send_segmentation_max_message`), and joined datagrams can be taken as one message (`UDP_GRO`, `receive_coalescing`). | By default every transmission copies its block into the datagram (`send_from_payload` hands the kernel the message's own bytes). |
 | 4 | Largest message 7.8 MiB with 1 KiB blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB: 4 MiB fits at MTU 1500, 256 MiB needs 8 KiB blocks. | All blocks of a message go out before any message queued after it, so a large message delays the small ones behind it. Reassembly memory is bounded for all peers together (`max_reassembly_bytes`, by default four times the largest message), not per peer; the sender's memory is bounded in messages, not bytes. |
 | 5 | `send` and `receive` take whole messages; the payload is an `mdp::buffer`. | No request/response pairing: the application matches answers to requests itself. |
 | 6 | Several contexts per process, each on its own port; statistics per peer; a datagram larger than the MTU is an error, never fragmented (the MTU is checked per peer). | Any datagram from a new address creates a peer (no admission, no authentication); IPv4 only; the path MTU is read, not discovered: a path that shrinks later ends that peer's messages with an error. |
@@ -103,6 +103,7 @@ Debian's; Arch: `spdlog fmt glaze`):
 | spdlog with fmt | `libspdlog-dev` | logging; part of the public headers (`mdp::config::log`), so programs that use the library need it too |
 | Glaze | `libglaze-dev` | JSON output of the statistics; needs C++23; not in the public headers |
 | FTXUI, optional | `libftxui-dev` (Arch `ftxui`) | the screen of the chat example's client; without it that client is not built |
+| jemalloc, tcmalloc or mimalloc, optional | `libjemalloc-dev`, `libgoogle-perftools-dev`, `libmimalloc-dev` | only with `-Dallocator=`: that allocator linked in place of the C library's ([docs/options.md](docs/options.md)) |
 
 ```
 meson setup build
@@ -115,7 +116,8 @@ build/examples/echo/echo_client 127.0.0.1 9000 1       # the other examples: exa
 `meson install -C build` installs the library, the public headers (`include/mdp/`)
 and `mdp.pc`, so another project finds it with `pkg-config` or Meson's
 `dependency('mdp')`; as a Meson subproject the same call finds it. The options
-`tests` and `examples` switch those off.
+`tests` and `examples` switch those off; the ones that change how the library works are
+in [docs/options.md](docs/options.md).
 
 ## Use
 

@@ -68,6 +68,16 @@ test('timing_alloc', executable('test_timing_alloc', 'test_timing_alloc.cc',
         dependencies : external_deps + [mdp_dep]),
     timeout : 300)
 
+# With another allocator than the system's (meson option allocator): malloc of a program built against the library is that
+# allocator's.
+if allocator != 'system'
+    test('allocator', executable('test_allocator', 'test_allocator.cc',
+            include_directories : [inc, tests_inc],
+            cpp_args : werror_args + ['-DMDP_ALLOCATOR_NAME="' + allocator_names[allocator][1] + '"'],
+            dependencies : external_deps + [mdp_dep]),
+        timeout : 60)
+endif
+
 # Counters and output formats; the output files are checked by a python script
 # against the generated schema.
 stats_exe = executable('test_stats', 'test_stats.cc',
@@ -125,7 +135,7 @@ test('oracle', executable('test_oracle', 'test_oracle.cc',
 
 # The generated documentation is what its sources say, and the diagrams are rendered from their sources.
 python = find_program('python3')
-foreach g : ['gen_config_docs', 'gen_stats_schema', 'gen_diagrams']
+foreach g : ['gen_config_docs', 'gen_stats_schema', 'gen_diagrams', 'check_options_page']
     test(g, python, timeout : 300, args : [files('../tools/' + g + '.py'), '--check'])
 endforeach
 
