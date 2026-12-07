@@ -385,10 +385,14 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
     sstate.batch_tags.clear();
     sstate.released.clear();
     const size_t prepared = sstate.msg_count;
+    const bool per_peer = inst.cfg.peer_traffic_counters;
     for (size_t i = 0; i < prepared; i++) {
         // The decision to send, counted before the filter judges the datagram.
         count_decided(inst.ctrs, sstate.tags[i], wire::header_size + sstate.iovecs[i].payload_iovec.iov_len);
-        count_decided(sstate.tags[i].peer->ctrs, sstate.tags[i], wire::header_size + sstate.iovecs[i].payload_iovec.iov_len);
+        if (per_peer) {
+            count_decided(
+                sstate.tags[i].peer->ctrs, sstate.tags[i], wire::header_size + sstate.iovecs[i].payload_iovec.iov_len);
+        }
         if (inst.cfg.filter) {
             const auto datagram = slot_datagram(sstate, i, sstate.scratch.span());
             const tx_tag& tag = sstate.tags[i];
@@ -471,29 +475,34 @@ void sender_refuse_datagram(context::impl& inst, const tx_tag& tag, std::chrono:
     inst.publish_events(peer, events, now);
 }
 
+// Counts one datagram that the kernel took, in the counters of the instance or of its peer.
+void count_taken(atomic_counters& c, const tx_tag& tag, uint64_t bytes)
+{
+    count_tx(c, tag.cls, bytes);
+    if (tag.retransmission) {
+        add(c.retransmissions_data);
+    }
+    if (tag.block) {
+        add(c.blocks_sent);
+        add(c.blocks_retransmitted, tag.retransmission ? 1 : 0);
+    }
+    if (tag.retransmitted_entries != 0U) {
+        add(c.retransmissions_confirmation, tag.retransmitted_entries);
+    }
+}
+
 // Counts the datagrams `first` to `first + n` of the batch, which the kernel took: by class, for the instance and for
 // their peers.
 void count_sent(context::impl& inst, size_t first, size_t n)
 {
     sender_state& sstate = inst.sstate;
+    const bool per_peer = inst.cfg.peer_traffic_counters;
     for (size_t i = first; i < first + n; i++) {
         const struct mmsghdr* msg = &sstate.batch[i];
         const tx_tag& tag = sstate.batch_tags[i];
-        count_tx(inst.ctrs, tag.cls, msg->msg_len);
-        count_tx(tag.peer->ctrs, tag.cls, msg->msg_len);
-        if (tag.retransmission) {
-            add(inst.ctrs.retransmissions_data);
-            add(tag.peer->ctrs.retransmissions_data);
-        }
-        if (tag.block) {
-            add(inst.ctrs.blocks_sent);
-            add(inst.ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
-            add(tag.peer->ctrs.blocks_sent);
-            add(tag.peer->ctrs.blocks_retransmitted, tag.retransmission ? 1 : 0);
-        }
-        if (tag.retransmitted_entries != 0U) {
-            add(inst.ctrs.retransmissions_confirmation, tag.retransmitted_entries);
-            add(tag.peer->ctrs.retransmissions_confirmation, tag.retransmitted_entries);
+        count_taken(inst.ctrs, tag, msg->msg_len);
+        if (per_peer) {
+            count_taken(tag.peer->ctrs, tag, msg->msg_len);
         }
     }
 }

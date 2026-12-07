@@ -37,7 +37,9 @@ any thread at any time, also after `stop()`.
   is never read beyond the bytes received, never confirmed, never delivered and
   never creates a peer (see [protocol.md](protocol.md) for the rules).
 - **Per peer.** A peer's counters count the datagrams attributed to it. The sum
-  over peers can be below the instance total (see `include/mdp/stats.h`).
+  over peers can be below the instance total (see `include/mdp/stats.h`). With
+  `peer_traffic_counters=false` the datagram, byte, block and retransmission counters of the peers stay 0
+  ([options.md](options.md)).
 - **Delivery.** `messages_delivered` counts the messages `receive()` returned;
   `delivery_queue_length` is the received messages still waiting for it.
 - **Reliability.** `retransmissions_data` counts data datagrams sent again (they

@@ -226,8 +226,7 @@ struct sender_state
         datagram_slots(cfg.send_slots), messages(datagram_slots), payload_max_size(cfg.block_size),
         scratch(wire::header_size + cfg.block_size), header_store(datagram_slots * wire::header_size),
         payload_store(datagram_slots * payload_max_size), iovecs(datagram_slots),
-        pinned(cfg.send_from_payload ? datagram_slots : 0), tags(datagram_slots),
-        segmentation(cfg.send_segmentation),
+        pinned(cfg.send_from_payload ? datagram_slots : 0), tags(datagram_slots), segmentation(cfg.send_segmentation),
         msg_confirms_capacity((payload_max_size / sizeof(uint64_t)) - wire::confirmation_prefix_words)
     {
         // As large as a batch gets: no round allocates.

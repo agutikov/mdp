@@ -257,6 +257,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(send_slots, count, "1024", applied, "Datagrams the sender thread prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 1.2 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
     X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of the sender thread; 1 to 65536") \
     X(block_share_percent, count, "50", applied, "Share of a round's data datagrams for one peer that the blocks of larger messages keep while a queued message waits, in percent of max_data_datagrams_per_peer (one datagram at least): the rest of the round starts the queued messages first, so a small message is not sent after every block of a large one; 100: the blocks of the started messages go before the next queued message; 1 to 100") \
+    X(peer_traffic_counters, flag, "true", applied, "Count datagrams and bytes for each peer as well as for the instance; false: the counters of datagrams, bytes, blocks and retransmissions of a peer (statistics peers[].counters) stay 0, those of the instance and the counts of messages and their outcomes are kept as before") \
     X(send_wait, text, "gather_by_rate", applied, "How the sender thread waits after a round that found nothing: gather_by_rate pauses send_wait_pause before it waits when datagrams went faster than one per send_wait_interval since the last wait (at least send_wait_min_datagrams of them); no_gather never pauses; gather_after_short_wait pauses when the last wait ended within send_wait_interval; gather_after_round pauses when at least send_wait_min_datagrams went since the last wait; fixed_sleep sleeps send_wait_pause and takes no notification; the datagrams are the same with each") \
     X(send_wait_pause, short_duration, "200us", applied, "The pause of the gathering send_wait policies, and the sleep of fixed_sleep: work that arrives meanwhile is sent in one round; 0 to 10ms") \
     X(send_wait_interval, short_duration, "10us", applied, "gather_by_rate: the mean time per datagram below which the sender thread pauses; gather_after_short_wait: the length of a wait below which it pauses before the next one; 0 to 1s") \
@@ -327,6 +328,9 @@ struct config
     // The share of that round (percent, 1 to 100) that the blocks of larger messages keep while a queued
     // message waits; the queued messages are started with the rest.
     size_t block_share_percent = 50;
+    // Datagrams and bytes are counted per peer as well as for the instance (true), or for the instance only.
+    bool peer_traffic_counters = true;
+
     // The sender thread's wait after a round that found nothing, and its numbers: the pause (0 to 10 ms), the interval
     // (0 to 1 s) and the fewest datagrams (1 to 65536); see send_wait_policy.
     send_wait_policy send_wait = send_wait_policy::gather_by_rate;

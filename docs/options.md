@@ -7,6 +7,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 
 | Option | Kind | Default | Values |
 | --- | --- | --- | --- |
+| `peer_traffic_counters` | key | `true` | `true`, `false` |
 | `send_wait` | key | `gather_by_rate` | `gather_by_rate`, `no_gather`, `gather_after_short_wait`, `gather_after_round`, `fixed_sleep` |
 | `send_wait_pause` | key | `200us` | `0us` to `10ms` |
 | `send_wait_interval` | key | `10us` | `0us` to `1s` |
@@ -15,6 +16,14 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `send_segmentation` | key | `true` | `true`, `false` |
 | `send_segmentation_max_message` | key | `4194304` | bytes |
 | `receive_coalescing` | key | `true` | `true`, `false` |
+
+## Counters per peer (`peer_traffic_counters`)
+
+Each datagram is counted twice, for the instance and for its peer. With `peer_traffic_counters=false` it is counted for
+the instance only: the counters of datagrams and bytes by class, `messages_sent`, `messages_received`,
+`retransmissions_data`, `retransmissions_confirmation`, `blocks_sent`, `blocks_retransmitted`, `blocks_received` and the
+`tx_decided_*` of every peer stay 0. The counts of malformed datagrams, of messages delivered and of their outcomes, and
+all gauges, are kept per peer as before. This is the one option that changes what the statistics report.
 
 ## The sender thread's wait (`send_wait`)
 

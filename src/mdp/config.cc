@@ -382,6 +382,7 @@ std::span<const key_entry> keys()
         MDP_KEY(size, send_slots),
         MDP_KEY(size, max_data_datagrams_per_peer),
         MDP_KEY(size, block_share_percent),
+        MDP_KEY(flag, peer_traffic_counters),
         {
             .name = "send_wait",
             .set = [](config& c, const char* key, const std::string& v) { c.send_wait = parse_name(key, v, send_wait_names); },

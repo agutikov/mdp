@@ -72,7 +72,9 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
         inst.check_new_peer(*peer);
     }
     peer->last_rx_ns.store(to_ns(std::chrono::steady_clock::now()), std::memory_order_relaxed);
-    count_rx(peer->ctrs, p.cls, p.why, len);
+    if (inst.cfg.peer_traffic_counters) {
+        count_rx(peer->ctrs, p.cls, p.why, len);
+    }
     return peer;
 }
 
@@ -140,7 +142,9 @@ void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::chrono::s
 bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     const auto now = std::chrono::steady_clock::now();
-    add(peer->ctrs.blocks_received);
+    if (inst.cfg.peer_traffic_counters) {
+        add(peer->ctrs.blocks_received);
+    }
     add(inst.ctrs.blocks_received);
     std::optional<error> failure;
     std::unique_lock<std::mutex> lock(peer->mtx);
