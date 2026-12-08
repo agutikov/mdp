@@ -5,6 +5,7 @@
 
 #include "mdp/context.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
@@ -38,8 +39,9 @@ int main()
     a.start();
     b.start();
     const auto peer = a.connect(b.local_endpoint());
-    const std::vector<std::byte> payload(100'000, std::byte{ 7 });
-    CHECK(a.send(peer, payload).status == mdp::send_status::ok);
+    mdp::buffer payload(100'000);
+    std::ranges::fill(payload.span(), std::byte{ 7 });
+    CHECK(a.send(peer, payload.cspan()).status == mdp::send_status::ok);
     std::vector<mdp::received_message> got;
     b.receive(got, 1, 10s);
     CHECK_EQ(got.size(), 1u);

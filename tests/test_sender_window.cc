@@ -4,6 +4,7 @@
 // a clock that goes back, a record that does not join its deadline list at the end.
 
 #include "check.h"
+#include "mdp/buffer.h"
 #include "pending_store.h"
 #include "sender_window.h"
 #include "wire.h"
@@ -154,12 +155,12 @@ bool run(const scenario& sc, uint64_t seed, int calls, tally& t)
             const msg_id id = some_id();
             const uint32_t count = map.block_count(id);
             CHECK_EQ(count, ring.block_count(id));
-            std::vector<std::byte> bits(wire::window_bytes(count == 0 ? 8 : count));
-            for (std::byte& x : bits) {
+            mdp::buffer bits(wire::window_bytes(count == 0 ? 8 : count));
+            for (std::byte& x : bits.span()) {
                 x = static_cast<std::byte>(below(3) == 0 ? 0xFFU : below(256));
             }
-            a = text_of(map.on_block_entry(id, bits, now));
-            b = text_of(ring.on_block_entry(id, bits, now));
+            a = text_of(map.on_block_entry(id, bits.cspan(), now));
+            b = text_of(ring.on_block_entry(id, bits.cspan(), now));
         } else if (what < 95) {
             const std::vector<uint64_t> ids = { some_id(), some_id() };
             a = text_of(map.refuse(ids, now));

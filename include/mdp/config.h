@@ -267,7 +267,6 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of the sender thread; 1 to 65536") \
     X(block_share_percent, count, "50", applied, "Share of a round's data datagrams for one peer that the blocks of larger messages keep while a queued message waits, in percent of max_data_datagrams_per_peer (one datagram at least): the rest of the round starts the queued messages first, so a small message is not sent after every block of a large one; 100: the blocks of the started messages go before the next queued message; 1 to 100") \
     X(receive_clock, text, "datagram", applied, "When the receiver thread reads the clock for what it stamps while handling datagrams (when a peer was last heard, when a confirmation is due, progress of a reassembly, the end of a sent message): datagram reads it as each datagram is handled, call once for all datagrams one receive call returned, so those stamps are as coarse as the handling of one call") \
-    X(payload_pool_bytes, size, "0", applied, "Keep freed payload storage for reuse, in free lists of power-of-two sizes up to 1 MiB, at most this many bytes of each size: the copy send() makes and the copy of each received message of one datagram come from the lists in place of the heap; 0 uses the heap. The lists are one set for the process, bounded by the largest value a context of it was given, and what they hold is not returned") \
     X(peer_traffic_counters, flag, "true", applied, "Count datagrams and bytes for each peer as well as for the instance; false: the counters of datagrams, bytes, blocks and retransmissions of a peer (statistics peers[].counters) stay 0, those of the instance and the counts of messages and their outcomes are kept as before") \
     X(send_wait, text, "gather_by_rate", applied, "How the sender thread waits after a round that found nothing: gather_by_rate pauses send_wait_pause before it waits when datagrams went faster than one per send_wait_interval since the last wait (at least send_wait_min_datagrams of them); no_gather never pauses; gather_after_short_wait pauses when the last wait ended within send_wait_interval; gather_after_round pauses when at least send_wait_min_datagrams went since the last wait; fixed_sleep sleeps send_wait_pause and takes no notification; the datagrams are the same with each") \
     X(send_wait_pause, short_duration, "200us", applied, "The pause of the gathering send_wait policies, and the sleep of fixed_sleep: work that arrives meanwhile is sent in one round; 0 to 10ms") \
@@ -344,10 +343,6 @@ struct config
     size_t block_share_percent = 50;
     // The receiver thread's reading of the clock: per datagram, or per receive call.
     receive_clock_source receive_clock = receive_clock_source::datagram;
-
-    // The payload copies of send() and of received messages of one datagram use free lists by size that keep up to this
-    // many bytes of each size (0: the heap).
-    size_t payload_pool_bytes = 0;
 
     // Datagrams and bytes are counted per peer as well as for the instance (true), or for the instance only.
     bool peer_traffic_counters = true;

@@ -7,7 +7,6 @@
 #include "mdp/stats.h"
 #include "mtu.h"
 #include "mutation.h" // NOLINT(misc-include-cleaner): used inside #ifdef MDP_MUTATIONS
-#include "payload_pool.h"
 #include "peer.h"
 #include "receiver.h"
 #include "receiver_window.h"
@@ -237,7 +236,6 @@ context::impl::impl(config c) :
         trace = std::make_unique<trace_ring>(cfg.message_trace_capacity);
     }
     stamp_received = latency || trace;
-    pool_keep(cfg.payload_pool_bytes); // the payload free lists are one set for the process
     sock.open(cfg.listen.protocol());
     {
         // IP never fragments a datagram of ours: one above the path MTU fails with EMSGSIZE.

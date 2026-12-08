@@ -22,20 +22,18 @@ digraph locks {
 
   filter [label="loss_filter::state::direction::m   (tx and rx: one each)\lguards: random generator, script position, counters\lof that direction; held while it decides one datagram; leaf\ltaken by: mdp-send (tx), mdp-recv (rx)\l"];
 
-  pool [label="shared_list::mutex   (one per block size, one set per process; payload_pool_bytes)\lguards: that size's free blocks\lleaf: nothing is taken while it is held\ltaken by: a thread whose own list of a size is empty or full, wherever it\lmakes or lets go of a pooled buffer, under the peer lock too\l"];
-
   err [label="context::impl::error_mutex\lguards: first_error\lleaf; fail() releases it before the log line,\lrequest_stop and on_error\ltaken by: either library thread (fail), application (failed, last_error)\l"];
 
   life [label="context::impl::lifecycle_mutex\lguards: started, stopped\lheld for the whole of start() and stop() (begin_closing,\lquiescent polling, join, waiting for the application)\ltaken by: application (start, stop)\l"];
 
-  order [shape=note, fillcolor="#ffffff", label="Lock order (declared at the top of peer.h): the peer lock first,\lthen rx_mutex or the budget; never the reverse. The two red edges\lare the only places where one of these mutexes is held while another\lis taken. event_mutex, peer_mutex_, the trace and filter mutexes,\lerror_mutex, the free lists of the payload pool and the send thread's wait are leaves; lifecycle_mutex is held outside all of them.\l"];
+  order [shape=note, fillcolor="#ffffff", label="Lock order (declared at the top of peer.h): the peer lock first,\lthen rx_mutex or the budget; never the reverse. The two red edges\lare the only places where one of these mutexes is held while another\lis taken. event_mutex, peer_mutex_, the trace and filter mutexes,\lerror_mutex and the send thread's wait are leaves; lifecycle_mutex is held outside all of them.\l"];
 
   mtx -> rx_mutex [label="deliver() runs\nunder the peer lock", color="#aa0000", fontcolor="#aa0000", penwidth=2];
   mtx -> budget [label="add_block, drop, reset\nunder the peer lock", color="#aa0000", fontcolor="#aa0000", penwidth=2];
   rx_mutex -> event_mutex [style=invis]; budget -> peer_mutex_ [style=invis];
-  event_mutex -> trace [style=invis]; peer_mutex_ -> filter [style=invis]; budget -> pool [style=invis];
+  event_mutex -> trace [style=invis]; peer_mutex_ -> filter [style=invis];
   trace -> err [style=invis]; filter -> life [style=invis];
   {rank=same; event_mutex; peer_mutex_;}
-  {rank=same; trace; filter; pool;}
+  {rank=same; trace; filter;}
   {rank=same; err; life; order;}
 }
