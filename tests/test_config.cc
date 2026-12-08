@@ -218,8 +218,8 @@ struct size_key
 
 static constexpr std::array size_keys{
     size_key{ "receive_slots", "1024", 1, 65536 },
-    size_key{ "send_slots", "1024", 1, 65536 },
-    size_key{ "max_data_datagrams_per_peer", "32", 1, 65536 },
+    size_key{ "send_slots", "2048", 1, 65536 },
+    size_key{ "max_data_datagrams_per_peer", "62", 1, 65536 },
     size_key{ "block_share_percent", "50", 1, 100 },
     size_key{ "max_confirmation_datagrams_per_peer", "32", 1, 65536 },
     size_key{ "max_closing_datagrams_per_peer", "4", 1, 65536 },

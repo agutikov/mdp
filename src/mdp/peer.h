@@ -120,10 +120,10 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     spsc_queue<completion, completion_chunk> completions;
     sleepers done; // completed() with a timeout waits here
 
-    // Appends slots to `held` until it has `want` or there is no room: `max_messages` bounds the messages queued or
-    // unconfirmed and the slots held, and, apart from that, the committed messages whose end was not read and the
-    // slots held. The reason when no slot could be added.
-    send_status claim(std::vector<send_slot>& held, size_t want, size_t max_messages);
+    // Appends slots to `held` until it has `want` from `first` on, or there is no room: `max_messages` bounds the
+    // messages queued or unconfirmed and the slots held, and, apart from that, the committed messages whose end was not
+    // read and the slots held. The reason when none is held.
+    send_status claim(std::vector<send_slot>& held, size_t first, size_t want, size_t max_messages);
     // Queues the first `n` of `held` and gives them the next ids; the caller removes the `count` accepted.
     commit_result commit(std::span<const send_slot> held, size_t n, size_t capacity);
     // The sender object goes: its slots are free again.

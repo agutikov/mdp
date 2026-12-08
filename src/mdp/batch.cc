@@ -24,11 +24,24 @@
 
 namespace mdp {
 
+namespace {
+
+// The messages the objects make room for when they are opened, at most; a configured bound above it grows as used.
+constexpr size_t most_reserved = size_t{ 1 } << 20U;
+
+} // namespace
+
 struct batch_sender::state
 {
     std::shared_ptr<context::impl> inst;
     std::shared_ptr<mdp_peer> peer; // after inst: the record goes first
-    std::vector<send_slot> held;    // claimed, not committed, oldest first
+    // The slots claimed and not committed are held[first ..], oldest first. Room for twice what can be held is made when
+    // the sender is opened, so that the committed ones in front are moved out only once they are as many as those held:
+    // no call allocates here, and a commit does not move what stays held.
+    std::vector<send_slot> held;
+    size_t first = 0;
+
+    [[nodiscard]] std::span<send_slot> claimed() { return std::span(held).subspan(first); }
 
     state() = default;
     state(const state&) = delete;
@@ -38,7 +51,7 @@ struct batch_sender::state
     ~state()
     {
         if (peer) {
-            peer->close_sender(held);
+            peer->close_sender(claimed());
         }
     }
 
@@ -65,15 +78,19 @@ claim_result batch_sender::claim(size_t want)
     if (r.status != send_status::ok) {
         return r;
     }
-    if (s.held.size() < want) {
-        const send_status status = s.peer->claim(s.held, want, s.inst->cfg.max_enqueued_messages);
+    if (s.claimed().size() < want) {
+        if (s.first >= s.claimed().size()) {
+            s.held.erase(s.held.begin(), s.held.begin() + static_cast<std::ptrdiff_t>(s.first));
+            s.first = 0;
+        }
+        const send_status status = s.peer->claim(s.held, s.first, want, s.inst->cfg.max_enqueued_messages);
         if (status != send_status::ok && status != send_status::queue_full) {
             r.status = status;
             return r;
         }
         r.status = status;
     }
-    r.slots = std::span(s.held).first(std::min(want, s.held.size()));
+    r.slots = s.claimed().first(std::min(want, s.claimed().size()));
     return r;
 }
 
@@ -81,7 +98,7 @@ commit_result batch_sender::commit(size_t n)
 {
     state& s = *state_;
     commit_result r;
-    n = std::min(n, s.held.size());
+    n = std::min(n, s.claimed().size());
     if (n == 0) {
         return r;
     }
@@ -89,9 +106,9 @@ commit_result batch_sender::commit(size_t n)
     if (r.status != send_status::ok) {
         return r;
     }
-    r = s.peer->commit(s.held, n, s.inst->cfg.block_size);
+    r = s.peer->commit(s.claimed(), n, s.inst->cfg.block_size);
     if (r.count != 0) {
-        s.held.erase(s.held.begin(), s.held.begin() + static_cast<std::ptrdiff_t>(r.count));
+        s.first += r.count;
         s.inst->wake.notify();
     }
     return r;
@@ -223,6 +240,7 @@ std::optional<batch_sender> context::open_sender(peer_id peer)
     }
     auto s = std::make_unique<batch_sender::state>();
     s->inst = impl_;
+    s->held.reserve(2 * std::min(impl_->cfg.max_enqueued_messages, most_reserved));
     {
         std::scoped_lock lock(record->mtx);
         if (record->evicted || record->sender_open) {
@@ -237,6 +255,7 @@ std::optional<batch_sender> context::open_sender(peer_id peer)
 std::optional<batch_receiver> context::open_receiver()
 {
     auto s = std::make_unique<batch_receiver::state>();
+    s->views.reserve(std::min(impl_->cfg.max_rx_queue, most_reserved));
     {
         std::scoped_lock lock(impl_->rx.mutex);
         if (impl_->receiver_open) {

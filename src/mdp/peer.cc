@@ -235,7 +235,7 @@ mdp_peer::enqueue_result mdp_peer::enqueue(std::span<const std::byte> payload,
     return enqueue_result::ok;
 }
 
-send_status mdp_peer::claim(std::vector<send_slot>& held, size_t want, size_t max_messages)
+send_status mdp_peer::claim(std::vector<send_slot>& held, size_t first, size_t want, size_t max_messages)
 {
     std::scoped_lock lock(mtx);
     if (sealed) {
@@ -247,7 +247,7 @@ send_status mdp_peer::claim(std::vector<send_slot>& held, size_t want, size_t ma
     // Both counts with the slots held already.
     const uint64_t taken = claimed + std::max<uint64_t>(accepted - ended.load(std::memory_order_acquire), committed - reported);
     size_t room = taken < max_messages ? static_cast<size_t>(max_messages - taken) : 0;
-    while (held.size() < want && room > 0) {
+    while (held.size() - first < want && room > 0) {
         std::byte* const slot = slots.take();
         if (slot == nullptr) { // a round of sends holds back the slots that ended in it
             break;
@@ -256,7 +256,7 @@ send_status mdp_peer::claim(std::vector<send_slot>& held, size_t want, size_t ma
         claimed++;
         room--;
     }
-    return held.empty() ? send_status::queue_full : send_status::ok;
+    return held.size() == first ? send_status::queue_full : send_status::ok;
 }
 
 commit_result mdp_peer::commit(std::span<const send_slot> held, size_t n, size_t capacity)

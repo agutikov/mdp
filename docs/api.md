@@ -297,6 +297,10 @@ in->release(views.size());                                        // the oldest 
 
 [`examples/stream/`](../examples/stream/) is a complete pair of programs.
 
+Opening an object makes the room its bounds allow, once: a sender for the slots it may
+hold (`max_enqueued_messages`), the receiver for the views (`max_rx_queue`). The
+memory of the messages themselves is that of the instance ("Sizes and bounds").
+
 **Sending.**
 
 - `claim(want)` makes the sender hold up to `want` free slots and returns them, oldest
@@ -354,7 +358,7 @@ described together in [options.md](options.md). With $B$ = `block_size`:
   a datagram lands in it.
 - `send_slots`: the datagrams the engine prepares in one round and hands to
   `sendmmsg` (in several calls above 1024). Memory, allocated by the constructor:
-  $N_{tx} (B + 20 + 208) + B + 20$ bytes (about 1.2 MiB at the default with 1 KiB
+  $N_{tx} (B + 20 + 208) + B + 20$ bytes (about 2.4 MiB at the default with 1 KiB
   blocks, 526 MiB at 65536 slots of 8 KiB). A round serves the confirmations and
   heartbeats of every peer, then the data of every peer, in the order of the peers'
   ids, until the slots are used up: with fewer slots than the busy peers need, the

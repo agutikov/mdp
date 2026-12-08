@@ -238,6 +238,45 @@ void claims_are_kept_and_given_back()
     CHECK_EQ(p.a.send(p.to_b, small).id, mdp::msg_id{ 11 });
 }
 
+// Four times what can be held goes through a sender that holds as much as it may and commits three at a time: the slots
+// that stay held keep their place in the order, their bytes and the size written into them.
+void many_held_few_committed()
+{
+    constexpr size_t most = 16;
+    pair p("max_enqueued_messages=16");
+    auto s = p.a.open_sender(p.to_b);
+    std::vector<std::byte*> held; // as the claims showed them, oldest first
+    uint64_t committed = 0;
+    outcomes o;
+    while (committed < 4 * most) {
+        mdp::claim_result c = s->claim(most);
+        CHECK(c.slots.size() >= held.size());
+        for (size_t i = 0; i < held.size(); i++) {
+            CHECK(c.slots[i].data == held[i]);
+            CHECK_EQ(c.slots[i].size, static_cast<uint32_t>(size_of(committed + 1 + i)));
+        }
+        for (size_t i = held.size(); i < c.slots.size(); i++) {
+            fill(c.slots[i].data, committed + 1 + i);
+            c.slots[i].size = static_cast<uint32_t>(size_of(committed + 1 + i));
+            held.push_back(c.slots[i].data);
+        }
+        const mdp::commit_result r = s->commit(3);
+        CHECK_EQ(r.first, committed + 1);
+        CHECK_EQ(r.count, std::min<size_t>(3, held.size()));
+        committed += r.count;
+        held.erase(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(r.count));
+        CHECK(o.until(*s, committed));
+    }
+    CHECK(wait_for([&] { return p.b.stats_snapshot().counters.rx_data_packets >= committed; }));
+    std::vector<mdp::received_message> got;
+    while (got.size() < committed) {
+        CHECK(p.b.receive(got, committed - got.size(), std::chrono::milliseconds(2000)) != 0);
+    }
+    for (const auto& m : got) {
+        CHECK(holds(m.payload.cspan(), m.id));
+    }
+}
+
 void sizes_are_checked()
 {
     pair p;
@@ -659,6 +698,7 @@ int main()
     send_and_complete();
     room_is_bounded();
     claims_are_kept_and_given_back();
+    many_held_few_committed();
     sizes_are_checked();
     mixed_with_the_single_calls();
     views_are_released_in_order();

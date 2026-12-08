@@ -270,8 +270,8 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(message_trace_capacity, count, "0", applied, "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated") \
     X(recovery_histograms, flag, "false", applied, "Measure recovery: distributions of the time between a datagram and its retransmission, of the retransmissions per message and per block, of the recovery time of a loss event and of the reorder distance, per peer and for the instance (statistics `recovery`); about 20 KiB per peer; off: nothing is tracked or stored") \
     X(receive_slots, count, "1024", applied, "Messages one recvmmsg() call takes at most, each one datagram: a slot is block_size + 20 bytes and 96 bytes of records, allocated once with the context (about 1.1 MiB at 1K blocks); with receive_coalescing a message is up to 65535 bytes of datagrams and so is a slot, and no more than 64 are used; 1 to 65536") \
-    X(send_slots, count, "1024", applied, "Datagrams the engine prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 1.2 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
-    X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of sends; 1 to 65536") \
+    X(send_slots, count, "2048", applied, "Datagrams the engine prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 1.2 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
+    X(max_data_datagrams_per_peer, count, "62", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of sends; 1 to 65536") \
     X(block_share_percent, count, "50", applied, "Share of a round's data datagrams for one peer that the blocks of larger messages keep while a queued message waits, in percent of max_data_datagrams_per_peer (one datagram at least): the rest of the round starts the queued messages first, so a small message is not sent after every block of a large one; 100: the blocks of the started messages go before the next queued message; 1 to 100") \
     X(receive_clock, text, "call", applied, "When the engine reads the clock for what it stamps while handling datagrams (when a peer was last heard, when a confirmation is due, progress of a reassembly, the end of a sent message): datagram reads it as each datagram is handled, call once for all datagrams one receive call returned, so those stamps are as coarse as the handling of one call") \
     X(peer_traffic_counters, flag, "true", applied, "Count datagrams and bytes for each peer as well as for the instance; false: the counters of datagrams, bytes, blocks and retransmissions of a peer (statistics peers[].counters) stay 0, those of the instance and the counts of messages and their outcomes are kept as before") \
@@ -345,11 +345,11 @@ struct config
     // Messages one recvmmsg() call takes at most (1 to 65536); with receive_coalescing no more than 64.
     size_t receive_slots = 1024;
     // Datagrams the engine prepares in one round at most (1 to 65536).
-    size_t send_slots = 1024;
+    size_t send_slots = 2048;
 
     // The datagrams for one peer in one round of sends, at most (each 1 to 65536): of data, of
     // confirmation entries and of closing notices.
-    size_t max_data_datagrams_per_peer = 32;
+    size_t max_data_datagrams_per_peer = 62;
     // The share of that round (percent, 1 to 100) that the blocks of larger messages keep while a queued
     // message waits; the queued messages are started with the rest.
     size_t block_share_percent = 50;
