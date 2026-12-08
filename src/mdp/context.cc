@@ -244,7 +244,7 @@ context::impl::impl(config c) :
     cfg(validated(std::move(c))), incarnation(mint_incarnation()), sock(io),
     recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), rstate(cfg), sstate(cfg),
     budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)),
-    peers(cfg, budget, incarnation, recovery.get()), hold_above(hold_mark(cfg))
+    peers(cfg, budget, incarnation, recovery.get()), blocks_of_delivery(cfg.block_size), hold_above(hold_mark(cfg))
 {
     if (cfg.latency_histograms) {
         latency = std::make_unique<latency_set>();
@@ -358,8 +358,8 @@ void context::impl::note_peer_refused(mdp_peer& peer, size_t mtu, const char* ho
 
 void context::impl::count_peer_refused(mdp_peer& peer)
 {
-    add(peer.ctrs.peers_refused_mtu);
-    add(ctrs.peers_refused_mtu);
+    add_unlocked(peer.ctrs.peers_refused_mtu);
+    add_unlocked(ctrs.peers_refused_mtu);
 }
 
 void context::impl::log_peer_refused(const mdp_peer& peer, size_t mtu, const char* how)
@@ -403,15 +403,17 @@ void context::impl::push_event(event_type type, peer_id peer, msg_id id)
     events.push({ .type = type, .peer = peer, .id = id });
 }
 
-bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload)
+bool context::impl::delivery_has_room(size_t bytes)
 {
 #ifdef MDP_MUTATIONS
     if (mutation::active("leak_buffer")) {
-        const size_t n = std::max<size_t>(payload.size(), 4096);
+        const size_t n = std::max<size_t>(bytes, 4096);
         std::byte* leaked = new std::byte[n];
         std::memset(leaked, 0xA5, n);
         asm volatile("" : : "r"(leaked) : "memory"); // the buffer is never freed and never optimised away
     }
+#else
+    static_cast<void>(bytes);
 #endif
     if (delivery.size() >= cfg.max_rx_queue) {
         if (!rx_full_warned) {
@@ -420,13 +422,44 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
         }
         return false;
     }
-    peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
-    delivery.push({
-        .peer = peer,
-        .id = id,
-        .payload = std::move(payload),
-        .entered = stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{},
-    });
+    return true;
+}
+
+void context::impl::queue_delivery(mdp_peer& peer, rx_entry&& entry)
+{
+    peer.delivery_in.store(peer.delivery_in.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    entry.peer = &peer;
+    if (stamp_received) {
+        entry.entered = rstate.now();
+    }
+    delivery.push(std::move(entry));
+}
+
+bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, std::span<const std::byte> payload)
+{
+    if (!delivery_has_room(payload.size())) {
+        return false;
+    }
+    const delivery_blocks::block at = blocks_of_delivery.place(payload.size());
+    std::ranges::copy(payload, at.data);
+    rx_entry entry;
+    entry.id = id;
+    entry.data = at.data;
+    entry.chunk = at.chunk;
+    entry.size = static_cast<uint32_t>(payload.size());
+    queue_delivery(*peer, std::move(entry));
+    return true;
+}
+
+bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload)
+{
+    if (!delivery_has_room(payload.size())) {
+        return false;
+    }
+    rx_entry entry;
+    entry.id = id;
+    entry.whole = std::move(payload);
+    queue_delivery(*peer, std::move(entry));
     return true;
 }
 
@@ -641,10 +674,14 @@ uint64_t context::impl::drop_unread()
     {
         std::scoped_lock lock(rx.mutex);
         while (const rx_entry* e = delivery.front()) {
-            e->peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
-            add(e->peer->ctrs.messages_dropped_at_stop);
+            mdp_peer* const peer = e->peer;
+            if (e->data != nullptr) {
+                blocks_of_delivery.done(e->chunk);
+            }
+            add(peer->ctrs.messages_dropped_at_stop);
             add(ctrs.messages_dropped_at_stop);
             delivery.pop();
+            peer->delivery_out.fetch_add(1, std::memory_order_release); // the record may go from here on
             left++;
         }
     }

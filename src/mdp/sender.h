@@ -4,6 +4,7 @@
 
 #include "mdp/buffer.h"
 #include "mdp/context.h"
+#include "peer.h"
 #include "stat_counters.h"
 #include "wake.h"
 #include "wire.h"
@@ -20,8 +21,6 @@
 #include <vector>
 
 namespace mdp {
-
-struct mdp_peer;
 
 // One datagram of the sender: iovecs of the serialized header and the payload.
 struct mdp_iovecs
@@ -81,18 +80,28 @@ struct sender_state
     // Scratch space for one whole datagram (the packet filter reads datagrams).
     buffer scratch;
 
-    // Per datagram slot: its serialized header and its payload area.
+    // Per datagram slot: room for its serialized header and for its payload. A message of one datagram uses neither:
+    // its iovecs point into its message slot (payload_memory.h), where the header is written in front of the payload.
     buffer header_store;
     buffer payload_store;
     std::vector<mdp_iovecs> iovecs;
 
-    // With config::send_from_payload the payload iovec of a data datagram points into the message's buffer, and the slot
+    // With config::send_from_payload the payload iovec of a block points into the message's buffer, and the slot
     // holds that buffer until the datagrams of the round have been given to the kernel: a confirmation that arrives
     // between preparing and sending ends the message and would free it. Empty without the key.
     std::vector<std::shared_ptr<const buffer>> pinned;
 
     // What each prepared datagram is, for the counters when it is sent.
     std::vector<tx_tag> tags;
+
+    // What a round collects, peer by peer, kept for its memory.
+    std::vector<mdp_peer::tx_item> items;
+    std::vector<sender_window::event> events;
+    std::vector<receiver_window::entry_out> entries;
+    std::vector<uint64_t> words;
+    std::vector<msg_id> refused_ids;
+    // The peers whose message slots datagrams of this round may point into (message_slots::hold).
+    std::vector<mdp_peer*> holding;
 
     // The datagrams of this round that are sent (the prepared ones minus those a
     // packet filter dropped or held back, plus delayed ones that are due).

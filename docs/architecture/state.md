@@ -17,8 +17,8 @@
   argument and the result says what to send.
 - Deadlines are not timers. Each is an element of an ordered set or the front of a list; the engine reads the front of each on
   every round and acts on what is due (`poll`, `take`, `expire`, `evict_if_idle`).
-- The picture separates what the application touches (the producer lock `mtx`, the `send_queue` towards the engine, the
-  message states), what is the engine's and is read or changed by others only under the engine lock, and the atomics.
+- The picture separates what the application touches (the producer lock `mtx`, the message slots it takes, the
+  `send_queue` towards the engine, the message states), what is the engine's and is read or changed by others only under the engine lock, and the atomics.
 - `sent_states` answers `message_state()` without a lock: the last `max_tracked_messages` ids each have a word that holds
   the state and which turn of the places the id is of, so that a late change of an id whose place a newer one has taken
   does nothing.
@@ -39,7 +39,8 @@
 - `src/mdp/receiver_window.h`: `receiver_window`, `pccmid_`, `ring_`, `far_`, `due_lists_`, `refused_`, `refused_by_due_`, `rasm_`, `expiry_`, `report_due_`, `reassembly_budget`
 - `src/mdp/instance.h`: `rx_entry`, `delivery`, `events`, `impl`
 - `src/mdp/states.h`: `message_states_table`, `queued`, `change`, `range`
-- `src/mdp/queue.h`: `spsc_queue`
+- `src/mdp/queue.h`: `spsc_queue`, `ring_queue`
+- `src/mdp/payload_memory.h`: `message_slots`, `delivery_blocks`
 - `src/mdp/receiver.h`: `receiver_state`, `storage`, `held`
 - `src/mdp/sender.h`: `sender_state`, `tx_tag`, `released`, `batch`, `batch_tags`
 - `src/mdp/timing.h`: `latency_set`, `recovery_set`, `trace_ring`

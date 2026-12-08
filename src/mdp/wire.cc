@@ -195,8 +195,11 @@ constexpr zero_run zeros(uint64_t bytes)
 template<size_t Part>
 struct three_parts
 {
+    // cppcheck-suppress unusedStructMember ; read as Parts:: in update_three
     static constexpr size_t part = Part;
+    // cppcheck-suppress unusedStructMember ; read as Parts:: in update_three
     static constexpr zero_run one = zeros(Part);
+    // cppcheck-suppress unusedStructMember ; read as Parts:: in update_three
     static constexpr zero_run two = zeros(2 * Part);
 };
 

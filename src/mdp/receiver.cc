@@ -40,28 +40,27 @@ namespace {
 // A warning that repeats is logged at the 1st, 16th, 256th ... occurrence.
 constexpr uint64_t warning_repeat_factor = 16;
 
-// The record of `addr`, or null: from the one the last datagram was for while the table is the same.
-std::shared_ptr<mdp_peer> record_of(context::impl& inst, const endpoint& addr)
+// The record of `addr`, or null: from the one the last datagram was for while the table is the same. What is returned
+// refers to receiver_state::last_peer, which holds until the next lookup: no count is changed for a datagram.
+const std::shared_ptr<mdp_peer>& record_of(context::impl& inst, const endpoint& addr)
 {
     receiver_state& rstate = inst.rstate;
     const uint64_t generation = inst.peers.generation();
     if (rstate.last_peer && generation == rstate.last_generation && addr == rstate.last_address) {
         return rstate.last_peer;
     }
-    auto peer = inst.peers.get_peer_by_addr(addr);
-    rstate.last_peer = peer;
+    rstate.last_peer = inst.peers.get_peer_by_addr(addr);
     rstate.last_address = addr;
     rstate.last_generation = generation;
-    return peer;
+    return rstate.last_peer;
 }
 
 // Counts a datagram for the peer it came from, creating the peer for well-formed
 // datagrams only: a malformed datagram is attributed to a peer that exists.
-std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, const wire::parsed& p, size_t len)
+const std::shared_ptr<mdp_peer>& peer_for(context::impl& inst, const endpoint& addr, const wire::parsed& p, size_t len)
 {
-    std::shared_ptr<mdp_peer> peer;
+    const std::shared_ptr<mdp_peer>& peer = record_of(inst, addr); // null: the same reference serves to say so
     if (p.cls == wire::pkt_class::malformed) {
-        peer = record_of(inst, addr);
         if (peer) {
             count_rx(peer->ctrs, p.cls, p.why, len);
         }
@@ -69,9 +68,8 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
     }
     // A closing instance takes no new peers and has nothing to say to a stranger; a closing notice
     // from an address that is not a peer is of no use to anybody.
-    peer = record_of(inst, addr);
     if (!peer && p.cls == wire::pkt_class::closing) {
-        return nullptr;
+        return peer;
     }
     if (!peer && inst.closing.load(std::memory_order_acquire)) {
         add(inst.ctrs.peers_refused_closing);
@@ -80,7 +78,7 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
                                "[peers] closing: datagrams from {} (no peer record) are dropped, no record is made",
                                to_string(addr));
         }
-        return nullptr;
+        return peer;
     }
     // The path of a new peer is tested before send() can find the record: a message accepted for a record that is refused
     // afterwards would never be sent and never end.
@@ -88,7 +86,8 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
         std::optional<size_t> refused_mtu;
         const peer_table::lookup found =
             inst.peers.get_or_create_peer(addr, [&](mdp_peer& made) { refused_mtu = inst.check_new_peer(made); });
-        peer = found.peer;
+        inst.rstate.last_peer = found.peer;
+        inst.rstate.last_generation = inst.peers.generation();
         if (found.created) {
             SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", to_string(addr));
             if (refused_mtu) {
@@ -234,8 +233,7 @@ void handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer,
         case receiver_window::verdict::duplicate:
 #ifdef MDP_MUTATIONS
             if (mutation::active("skip_dedup")) {
-                buffer again(p.payload);
-                inst.deliver(peer, p.h.id, std::move(again));
+                inst.deliver(peer, p.h.id, p.payload);
             }
 #endif
             // The sender sent it again: our confirmation probably got lost.
@@ -250,7 +248,7 @@ void handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer,
         refuse_new(inst, *peer, p.h.id, now);
         return;
     }
-    if (buffer msg(p.payload); !inst.deliver(peer, p.h.id, std::move(msg))) {
+    if (!inst.deliver(peer, p.h.id, p.payload)) {
         // Not confirmed: the sender retransmits when there is room.
         add(peer->ctrs.rx_queue_full);
         add(inst.ctrs.rx_queue_full);
@@ -365,8 +363,10 @@ void handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
     if (!o.answered) {
         return; // the peer does not know this run of ours yet: a hello
     }
-    std::vector<uint64_t> entries;
-    std::vector<wire::entry_view> block_entries;
+    std::vector<uint64_t>& entries = inst.rstate.entries;
+    std::vector<wire::entry_view>& block_entries = inst.rstate.block_entries;
+    entries.clear();
+    block_entries.clear();
     // A blocks entry is as long as the bitmap of our message it reports on; one for a
     // message we know nothing about (settled meanwhile, never sent) cannot be sized and
     // ends the walk, the entries after it are not read (the receiver sends the one-word
@@ -387,7 +387,7 @@ void handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
     peer->rwin.on_watermark(p.watermark());
     // Producer side (we sent the data): what the peer says about our messages
     if (!entries.empty()) {
-        auto a = peer->on_entries(entries, now);
+        const sender_window::actions& a = peer->on_entries(entries, now);
         inst.publish_events(*peer, a.events, now);
         if (a.ignored_entries != 0U) {
             add(peer->ctrs.confirmations_ignored, a.ignored_entries);
@@ -396,7 +396,7 @@ void handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
         inst.note_anomalies(*peer);
     }
     for (const auto& e : block_entries) {
-        auto a = peer->on_block_entry(e, now);
+        const sender_window::actions& a = peer->on_block_entry(e, now);
         inst.publish_events(*peer, a.events, now);
         if (a.ignored_entries != 0U) {
             add(peer->ctrs.confirmations_ignored, a.ignored_entries);
@@ -445,7 +445,7 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
     if (p.cls == wire::pkt_class::other) {
         return;
     }
-    const auto peer = peer_for(inst, addr, p, datagram.size());
+    const auto& peer = peer_for(inst, addr, p, datagram.size());
     if (peer && p.cls != wire::pkt_class::malformed && !peer->blacklisted.load(std::memory_order_relaxed)) {
         handle_for_peer(inst, peer, p);
     }

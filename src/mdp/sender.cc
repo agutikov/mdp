@@ -5,6 +5,8 @@
 #include "instance.h"
 #include "mdp/config.h"
 #include "mdp/context.h"
+#include "payload_memory.h"
+#include "peer.h"
 #include "receiver_window.h"
 #include "sender_window.h"
 #include "stat_counters.h"
@@ -62,6 +64,7 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
 
     wire::encode_header(h, sstate.header_of(slot));
 
+    sstate.iovecs[slot].header_iovec.iov_base = sstate.header_of(slot).data();
     sstate.iovecs[slot].payload_iovec.iov_base = sstate.payload_area(slot).data();
     sstate.iovecs[slot].payload_iovec.iov_len = payload_len;
     sstate.tags[slot] = tag;
@@ -70,13 +73,33 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
     return sstate.payload_area(slot).data();
 }
 
-std::byte* sstate_prepare_data_msg(sender_state& sstate, mdp_peer& peer, uint32_t size, uint64_t msg_id)
+// The header of datagram `i` as it will be sent: in the datagram slot, or in front of the payload in a message slot.
+std::span<std::byte, wire::header_size> sstate_header(sender_state& sstate, size_t i)
 {
-    return sstate_prepare_msg(sstate,
-                              peer.addr,
-                              { .id = msg_id, .size = size },
-                              size,
-                              tx_tag{ .cls = wire::pkt_class::data, .peer = &peer, .retransmitted_entries = 0 });
+    return std::span<std::byte, wire::header_size>(static_cast<std::byte*>(sstate.iovecs[i].header_iovec.iov_base),
+                                                   wire::header_size);
+}
+
+// A message of one datagram, sent from its message slot: the header is written in front of the payload. False when the
+// round is full.
+bool sstate_prepare_slot_msg(sender_state& sstate, mdp_peer& peer, std::byte* payload, uint32_t size, uint64_t msg_id)
+{
+    if (sstate.msg_count >= sstate.datagram_slots) {
+        return false;
+    }
+    const size_t at = sstate.msg_count;
+    struct mmsghdr& msg = sstate.messages[at];
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): sendmmsg() takes a mutable name it only reads
+    msg.msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(peer.addr.data()));
+    msg.msg_hdr.msg_namelen = static_cast<socklen_t>(peer.addr.size());
+    static_assert(message_slots::head_room >= wire::header_size);
+    sstate.iovecs[at].header_iovec.iov_base = payload - wire::header_size;
+    sstate.iovecs[at].payload_iovec.iov_base = payload;
+    sstate.iovecs[at].payload_iovec.iov_len = size;
+    wire::encode_header({ .id = msg_id, .size = size }, sstate_header(sstate, at));
+    sstate.tags[at] = tx_tag{ .cls = wire::pkt_class::data, .peer = &peer, .retransmitted_entries = 0 };
+    sstate.msg_count++;
+    return true;
 }
 
 // One block of a message of `total` bytes; `len` is the block's payload (the block size,
@@ -121,7 +144,7 @@ void sstate_seal(context::impl& inst)
     sender_state& sstate = inst.sstate;
     const bool enabled = inst.cfg.checksum == checksum_mode::crc32c;
     for (size_t i = 0; i < sstate.msg_count; i++) {
-        wire::seal(sstate.header_of(i),
+        wire::seal(sstate_header(sstate, i),
                    std::span<const std::byte>(static_cast<const std::byte*>(sstate.iovecs[i].payload_iovec.iov_base),
                                               sstate.iovecs[i].payload_iovec.iov_len),
                    enabled);
@@ -132,15 +155,19 @@ void sstate_seal(context::impl& inst)
 // an entry is never split. The caller made sure there are enough free slots. One-word entries
 // go before blocks entries: the reader cannot size a blocks entry of a message it does not know
 // and stops there.
-void sstate_prepare_confirmations(sender_state& sstate,
-                                  mdp_peer& peer,
-                                  const confirmation_head& head,
-                                  std::vector<receiver_window::entry_out> entries)
+void sstate_prepare_confirmations(sender_state& sstate, mdp_peer& peer, const confirmation_head& head)
 {
-    std::ranges::stable_partition(entries, [](const auto& e) { return !e.bits; });
+    std::vector<receiver_window::entry_out>& entries = sstate.entries;
+    std::vector<uint64_t>& words = sstate.words;
+    // One-word entries first, in their order, then the reports. poll() gives them so; a stable partition allocates, and is
+    // not asked for what is in order.
+    const auto one_word = [](const receiver_window::entry_out& e) { return !e.bits; };
+    if (!std::ranges::is_partitioned(entries, one_word)) {
+        std::ranges::stable_partition(entries, one_word);
+    }
     size_t next = 0;
     while (next < entries.size()) {
-        std::vector<uint64_t> words;
+        words.clear();
         uint32_t repeats = 0;
         while (next < entries.size() && words.size() + entries[next].words() <= sstate.msg_confirms_capacity) {
             const auto& e = entries[next++];
@@ -192,7 +219,8 @@ void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmat
     sender_state& sstate = inst.sstate;
     const size_t capacity = (sstate.payload_max_size / sizeof(uint64_t)) - 1;
     for (size_t i = 0; i < inst.cfg.max_closing_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
-        const std::vector<uint64_t> ids = peer.rwin.poll_refused(now, capacity);
+        std::vector<uint64_t>& ids = sstate.refused_ids;
+        peer.rwin.poll_refused(now, capacity, ids);
         if (ids.empty() && (i > 0 || peer.last_notice_sent + inst.cfg.peer_heartbeat_delay > now)) {
             return;
         }
@@ -246,13 +274,12 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     // A few datagrams of entries per peer per round.
     bool any = false;
     for (size_t i = 0; i < inst.cfg.max_confirmation_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
-        std::vector<receiver_window::entry_out> entries =
-            peer.rwin.poll(now, sstate.msg_confirms_capacity, !inst.holds_confirmations());
-        if (entries.empty()) {
+        peer.rwin.poll(now, sstate.msg_confirms_capacity, !inst.holds_confirmations(), sstate.entries);
+        if (sstate.entries.empty()) {
             break;
         }
         any = true;
-        sstate_prepare_confirmations(sstate, peer, head, std::move(entries));
+        sstate_prepare_confirmations(sstate, peer, head);
     }
     if (any) {
         peer.last_heartbeat_sent = now;
@@ -313,8 +340,10 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
         return;
     }
     const size_t room = sstate.datagram_slots - sstate.msg_count;
-    std::vector<mdp_peer::tx_item> items;
-    std::vector<sender_window::event> events;
+    std::vector<mdp_peer::tx_item>& items = sstate.items;
+    std::vector<sender_window::event>& events = sstate.events;
+    items.clear();
+    events.clear();
     const size_t allowance = std::min(room, inst.cfg.max_data_datagrams_per_peer);
     if (now < sstate.data_after && !full_round_waits(inst, peer, allowance)) {
         return;
@@ -332,32 +361,49 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
                     },
                     items,
                     events);
+    // What ends from here to the sends keeps its slot, which the datagrams of the round point into: a callback may reset
+    // the peer, and the path may refuse a datagram. What ended inside collect_tx() has no datagram and its slot is free.
+    if (!items.empty()) {
+        peer.slots.hold();
+        sstate.holding.push_back(&peer);
+    }
     inst.publish_events(peer, events, now);
     inst.note_anomalies(peer);
     const uint64_t p = sstate.payload_max_size;
+    // A message of one datagram is in its slot; everything else is a block of a larger message.
     for (auto& m : items) {
-        const uint64_t n = m.payload->size();
-        const uint64_t offset = m.multipart ? blocks::block_offset(m.block, p) : 0;
-        const uint64_t len = m.multipart ? blocks::block_length(n, p, m.block) : n;
-        std::byte* data =
-            m.multipart
-                ? sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block)
-                : sstate_prepare_data_msg(sstate, peer, static_cast<uint32_t>(n), m.id);
+        const uint64_t n = m.size;
+        std::byte* data = nullptr;
+        uint64_t offset = 0;
+        uint64_t len = n;
+        if (m.slot != nullptr) {
+            if (!sstate_prepare_slot_msg(sstate, peer, m.slot, m.size, m.id)) {
+                continue;
+            }
+        } else {
+            offset = blocks::block_offset(m.block, p);
+            len = blocks::block_length(n, p, m.block);
+            data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block);
+            if (data == nullptr) {
+                continue;
+            }
+        }
+        tx_tag& tag = sstate.tags[sstate.msg_count - 1];
+        tag.retransmission = m.retransmission;
+        tag.early = m.early;
+        // The blocks of a long message are a burst that nothing bounds: they are not made cheaper to send.
+        tag.segmentable = n <= inst.cfg.send_segmentation_max_message;
         if (data != nullptr) {
-            tx_tag& tag = sstate.tags[sstate.msg_count - 1];
-            tag.retransmission = m.retransmission;
-            tag.early = m.early;
-            // The blocks of a long message are a burst that nothing bounds: they are not made cheaper to send.
-            tag.segmentable = n <= inst.cfg.send_segmentation_max_message;
-            sstate_fill_payload(sstate, data, m.payload, offset, len);
+            sstate_fill_payload(sstate, data, m.whole, offset, len);
         }
     }
+    items.clear(); // lets go of the buffers of larger messages that no datagram slot holds
 }
 
 // Copies datagram `i` of the prepared slots (header and payload) into `out`.
 std::span<const std::byte> slot_datagram(sender_state& sstate, size_t i, std::span<std::byte> out)
 {
-    const auto h = sstate.header_of(i);
+    const auto h = sstate_header(sstate, i);
     const size_t payload = sstate.iovecs[i].payload_iovec.iov_len;
     std::ranges::copy(h, out.begin());
     std::memcpy(out.data() + h.size(), sstate.iovecs[i].payload_iovec.iov_base, payload);
@@ -456,6 +502,7 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
         const size_t payload = h.datagram.size() - wire::header_size;
         std::ranges::copy(h.datagram.cspan().first(header.size()), header.begin());
         std::ranges::copy(h.datagram.cspan().subspan(header.size(), payload), sstate.payload_area(used).begin());
+        sstate.iovecs[used].header_iovec.iov_base = header.data();
         sstate.iovecs[used].payload_iovec.iov_base = sstate.payload_area(used).data();
         sstate.iovecs[used].payload_iovec.iov_len = payload;
         struct mmsghdr m = {};
@@ -725,12 +772,27 @@ bool sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
     return true;
 }
 
-// The kernel has copied what it was given: the slots let go of the messages they pointed into (config::send_from_payload).
+// The kernel has copied what it was given: the datagram slots let go of the messages they pointed into
+// (config::send_from_payload), and what ended during the round gets its message slot back.
 void sstate_unpin(sender_state& sstate)
 {
+    for (mdp_peer* const peer : sstate.holding) {
+        peer->slots.let_go();
+    }
+    sstate.holding.clear();
     const size_t prepared = std::min(sstate.msg_count, sstate.pinned.size());
     for (size_t i = 0; i < prepared; i++) {
         sstate.pinned[i].reset();
+    }
+}
+
+// The list of the records, taken again when the table has changed.
+void sstate_list_peers(context::impl& inst)
+{
+    sender_state& sstate = inst.sstate;
+    if (const uint64_t generation = inst.peers.generation(); generation != sstate.peers_generation) {
+        sstate.peers_generation = generation;
+        sstate.peers = inst.peers.get_all_peers();
     }
 }
 
@@ -743,7 +805,7 @@ void sender_evict_idle_peers(context::impl& inst, std::chrono::steady_clock::tim
         return;
     }
     sstate.next_eviction_check = now + sender_state::eviction_period;
-    for (const auto& peer : inst.peers.get_all_peers()) {
+    for (const auto& peer : sstate.peers) {
         if (!peer->evict_if_idle(now, inst.cfg.peer_heartbeat_timeout)) {
             continue;
         }
@@ -763,12 +825,9 @@ bool send_round(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     sender_state& sstate = inst.sstate;
     sstate.msg_count = 0;
+    sstate_list_peers(inst);
     sender_evict_idle_peers(inst, now);
-
-    if (const uint64_t generation = inst.peers.generation(); generation != sstate.peers_generation) {
-        sstate.peers_generation = generation;
-        sstate.peers = inst.peers.get_all_peers();
-    }
+    sstate_list_peers(inst);
     for (const auto& peer : sstate.peers) {
         // cppcheck-suppress useStlAlgorithm ; the loop reads as the check it is
         if (peer->id_exhausted.load(std::memory_order_relaxed)) {

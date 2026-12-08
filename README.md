@@ -80,8 +80,10 @@ In priority order:
 
 - There is no congestion control and no window the receiver advertises: the limit
   in flight (`max_datagrams_in_flight`) is fixed, and the sender holds every
-  queued and unconfirmed message in memory (bounded by `max_enqueued_messages`, not by
-  bytes). A few percent of blocks are sent again without loss when the
+  queued and unconfirmed message in memory (bounded by `max_enqueued_messages` per
+  peer, not by bytes: a message larger than a datagram takes its size). Nothing bounds
+  the memory of all peers together, and what the data path has taken it keeps
+  ([docs/api.md](docs/api.md), "Sending and receiving"). A few percent of blocks are sent again without loss when the
   retransmission timeout is short against the round trip.
 - An incomplete message that the receiver releases after `reassembly_timeout`
   ends as `timeout` at the sender (not delivered); the library warns at start

@@ -22,8 +22,9 @@ basic_sender_window<Store>::event basic_sender_window<Store>::ended(event_kind k
         .id = id,
         .queued_at = e.queued_at,
         .first_tx = e.first_tx,
-        .size = e.payload->size(),
+        .size = e.bytes.size(),
         .retries = e.blocks ? e.blocks->retries : e.attempts + (e.early ? 1U : 0U),
+        .lent = e.owner ? nullptr : e.bytes.data(),
     };
 }
 
@@ -69,35 +70,69 @@ void basic_sender_window<Store>::end_tracking(const entry& e, bool confirmed, ti
 }
 
 template<class Store>
-void basic_sender_window<Store>::on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at)
+bool basic_sender_window<Store>::begin(msg_id id, time_point queued_at, entry& e)
 {
     if (id <= last_sent_) {
         anomalies_++;
-        return;
+        return false;
     }
     last_sent_ = id;
-    entry e;
-    e.payload = std::move(payload);
     e.queued_at = queued_at;
-    if (is_multipart(e.payload->size())) {
-        auto b = std::make_unique<block_state>();
-        b->count = static_cast<uint32_t>(blocks::block_count(e.payload->size(), params_.block_size));
-        b->bits = buffer(wire::window_bytes(b->count));
-        std::ranges::fill(b->bits.span(), std::byte{ 0 });
-        b->attempts.assign(b->count, 0);
-        b->early.assign(b->count, false);
-        b->deadline.assign(b->count, time_point{});
-        e.blocks = std::move(b);
-        emit_queue_.push_back(id);
-        multipart_pending_++;
-        pending_.add(id, std::move(e));
-        return;
-    }
+    return true;
+}
+
+template<class Store>
+void basic_sender_window<Store>::add_single(msg_id id, entry&& e, time_point now)
+{
     // `now` is the start of the sender round; a message queued during the round has not waited for it.
-    e.first_tx = std::max(now, queued_at);
+    e.first_tx = std::max(now, e.queued_at);
     e.deadline = now + params_.retransmission_timeout;
     pending_.add(id, std::move(e));
     pending_.arm(id, *pending_.find(id));
+}
+
+template<class Store>
+void basic_sender_window<Store>::on_lent(msg_id id, std::span<const std::byte> bytes, time_point now, time_point queued_at)
+{
+    entry e;
+    if (!begin(id, queued_at, e)) {
+        return;
+    }
+    e.bytes = bytes;
+    add_single(id, std::move(e), now);
+}
+
+template<class Store>
+void basic_sender_window<Store>::on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at)
+{
+    entry e;
+    if (!begin(id, queued_at, e)) {
+        return;
+    }
+    e.bytes = payload->cspan();
+    e.owner = std::move(payload);
+    if (!is_multipart(e.bytes.size())) {
+        add_single(id, std::move(e), now);
+        return;
+    }
+    auto b = std::make_unique<block_state>();
+    b->count = static_cast<uint32_t>(blocks::block_count(e.bytes.size(), params_.block_size));
+    b->bits = buffer(wire::window_bytes(b->count));
+    std::ranges::fill(b->bits.span(), std::byte{ 0 });
+    b->attempts.assign(b->count, 0);
+    b->early.assign(b->count, false);
+    b->deadline.assign(b->count, time_point{});
+    e.blocks = std::move(b);
+    emit_queue_.push_back(id);
+    multipart_pending_++;
+    pending_.add(id, std::move(e));
+}
+
+template<class Store>
+std::span<const std::byte> basic_sender_window<Store>::lent(msg_id id) const
+{
+    const entry* const e = pending_.find(id);
+    return e == nullptr || e->owner ? std::span<const std::byte>{} : e->bytes;
 }
 
 template<class Store>
@@ -129,9 +164,8 @@ void basic_sender_window<Store>::abandon(msg_id id, time_point now, actions& a)
 }
 
 template<class Store>
-basic_sender_window<Store>::actions basic_sender_window<Store>::abandon_all(time_point now, event_kind pending_kind)
+void basic_sender_window<Store>::abandon_all(time_point now, event_kind pending_kind, actions& a)
 {
-    actions a;
     pending_.for_each([&](msg_id id, const entry& e) {
         a.events.push_back(ended(pending_kind, id, e));
         if (obs_ != nullptr) {
@@ -142,7 +176,6 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::abandon_all(time
     block_deadlines_.clear();
     emit_queue_.clear();
     multipart_pending_ = 0;
-    return a;
 }
 
 template<class Store>
@@ -198,20 +231,17 @@ uint32_t basic_sender_window<Store>::block_count(msg_id id) const
 }
 
 template<class Store>
-basic_sender_window<Store>::actions basic_sender_window<Store>::on_block_entry(msg_id id,
-                                                                               std::span<const std::byte> bits,
-                                                                               time_point now)
+void basic_sender_window<Store>::on_block_entry(msg_id id, std::span<const std::byte> bits, time_point now, actions& a)
 {
-    actions a;
     entry* e = pending_.find(id);
     if (e == nullptr || !e->blocks) {
         a.ignored_entries++;
-        return a;
+        return;
     }
     block_state& m = *e->blocks;
     if (bits.size() != wire::window_bytes(m.count)) {
         a.ignored_entries++;
-        return a;
+        return;
     }
     for (uint32_t b = 0; b < m.count; b++) {
         // A report repeats everything the peer has: a byte of it with nothing new is passed at once.
@@ -237,7 +267,6 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::on_block_entry(m
     } else {
         send_blocks_early(id, *e, a);
     }
-    return a;
 }
 
 template<class Store>
@@ -255,7 +284,7 @@ void basic_sender_window<Store>::send_blocks_early(msg_id id, entry& e, actions&
         }
         a.retransmit.push_back({
             .id = id,
-            .payload = e.payload,
+            .payload = e.owner,
             .attempt = 0,
             .block = b,
             .multipart = true,
@@ -278,7 +307,7 @@ void basic_sender_window<Store>::send_singles_early(actions& a)
         if (e == nullptr || e->blocks || e->attempts != 0) {
             continue;
         }
-        a.retransmit.push_back({ .id = early_next_, .payload = e->payload, .early = true, .previous = e->first_tx });
+        a.retransmit.push_back({ .id = early_next_, .payload = e->owner, .early = true, .previous = e->first_tx });
     }
 }
 
@@ -296,9 +325,8 @@ bool basic_sender_window<Store>::blocks_waiting()
 }
 
 template<class Store>
-basic_sender_window<Store>::actions basic_sender_window<Store>::take(time_point now, size_t max, size_t max_new)
+void basic_sender_window<Store>::take(time_point now, size_t max, size_t max_new, actions& a)
 {
-    actions a;
     size_t budget = max;
     while (!block_deadlines_.empty() && std::get<0>(*block_deadlines_.begin()) <= now) {
         auto [dl, id, b] = *block_deadlines_.begin();
@@ -320,7 +348,7 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::take(time_point 
         }
         m.deadline[b] = now + backoff(params_.retransmission_timeout, m.attempts[b], params_.max_backoff_doublings);
         block_deadlines_.insert({ m.deadline[b], id, b });
-        a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = m.attempts[b], .block = b, .multipart = true });
+        a.retransmit.push_back({ .id = id, .payload = e.owner, .attempt = m.attempts[b], .block = b, .multipart = true });
         budget--;
     }
     budget = std::min(budget, max_new);
@@ -334,10 +362,9 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::take(time_point 
         const uint32_t b = m.next_new++;
         m.deadline[b] = now + params_.retransmission_timeout;
         block_deadlines_.insert({ m.deadline[b], id, b });
-        a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = 0, .block = b, .multipart = true });
+        a.retransmit.push_back({ .id = id, .payload = e.owner, .attempt = 0, .block = b, .multipart = true });
         budget--;
     }
-    return a;
 }
 
 template<class Store>
@@ -354,9 +381,8 @@ void basic_sender_window<Store>::settle(msg_id id, time_point now, actions& a)
 }
 
 template<class Store>
-basic_sender_window<Store>::actions basic_sender_window<Store>::on_entries(std::span<const uint64_t> entries, time_point now)
+void basic_sender_window<Store>::on_entries(std::span<const uint64_t> entries, time_point now, actions& a)
 {
-    actions a;
     for (const uint64_t word : entries) {
         const msg_id id = wire::entry_id(word);
         if (wire::entry_type(word) == wire::entry_received && pending_.find(id) != nullptr) {
@@ -368,13 +394,11 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::on_entries(std::
     }
     // Once the whole datagram is taken: what it confirms is not missing.
     send_singles_early(a);
-    return a;
 }
 
 template<class Store>
-basic_sender_window<Store>::actions basic_sender_window<Store>::refuse(std::span<const uint64_t> ids, time_point now)
+void basic_sender_window<Store>::refuse(std::span<const uint64_t> ids, time_point now, actions& a)
 {
-    actions a;
     for (const uint64_t id : ids) {
         const entry* e = pending_.find(id);
         if (e == nullptr) {
@@ -389,13 +413,11 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::refuse(std::span
         multipart_pending_ -= e->blocks ? 1U : 0U;
         pending_.erase(id);
     }
-    return a;
 }
 
 template<class Store>
-basic_sender_window<Store>::actions basic_sender_window<Store>::poll(time_point now)
+void basic_sender_window<Store>::poll(time_point now, actions& a)
 {
-    actions a;
     for (sender_due due = pending_.earliest(); due && due->first <= now; due = pending_.earliest()) {
         const msg_id id = due->second;
         entry& e = *pending_.find(id);
@@ -412,9 +434,8 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::poll(time_point 
         }
         e.deadline = now + backoff(params_.retransmission_timeout, e.attempts, params_.max_backoff_doublings);
         pending_.arm(id, e);
-        a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = e.attempts });
+        a.retransmit.push_back({ .id = id, .payload = e.owner, .attempt = e.attempts });
     }
-    return a;
 }
 
 template<class Store>

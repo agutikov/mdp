@@ -217,12 +217,15 @@ recognised until the old state is evicted (warned, `stale_incarnation`).
 `send(peer, payload)` takes `std::span<const std::byte>` and copies the payload and returns `{peer, id, status}`; the
 engine transmits it later. Ids to one peer are 1, 2, 3, ... in the order
 of the calls (calls from several threads are serialised per peer). A message to
-several peers (`send(span<peer_id>, payload)`, `send_batch`) is copied once and
-gets an independent id and independent events per peer. `status` is `queue_full`
-when the peer's limits are reached: try again later.
+several peers (`send(span<peer_id>, payload)`, `send_batch`) gets an independent id
+and independent events per peer; one that fits a datagram is copied once for each of
+them, a larger one once for all. `status` is `queue_full` when the peer's limits are
+reached: try again later.
 
 A received message's `payload` is an `mdp::buffer` (`include/mdp/buffer.h`): owning, move-only,
-`size()`, `data()`, `cspan()`/`span()` views; raw bytes are never `std::vector`.
+`size()`, `data()`, `cspan()`/`span()` views; raw bytes are never `std::vector`. It is the
+application's to keep: it holds no memory of the context. For a message of one datagram `receive()`
+makes it, on the caller's thread; a larger one is the buffer it was reassembled in.
 
 `receive(out, max, timeout)` and `poll_events(out, max, timeout)` append to a
 vector; with timeout 0 they only look, otherwise they wait for the first item.
@@ -231,6 +234,19 @@ a full delivery queue makes the library drop data packets unconfirmed (the sende
 retransmits; confirmations are held back long before, `confirmation_hold_percent`), a full
 event queue discards the oldest events, each with one warning
 in the log. Nothing is delivered by callback.
+
+Memory for messages of one datagram is taken as the traffic first needs it and kept until the
+context (or, for what is sent to a peer, the peer's record) is gone, so the data path allocates
+nothing once it has seen its busiest moment:
+
+- Sending: a slot of `block_size` + 64 bytes for every message to a peer that is queued or
+  unconfirmed, at most `max_enqueued_messages` of them. At the defaults 8192 slots, 8.5 MiB, for a
+  peer that ever had that many outstanding; a peer that was sent a few messages has 16 slots or so.
+- Receiving: the messages waiting for `receive()`, packed one behind the other, each from a
+  boundary of 64 bytes. At the defaults 16384 of them fit 16.8 MiB when all are full blocks.
+
+What the application holds (its own payloads, received buffers) is not part of either. Messages
+larger than a datagram are allocated one by one, as large as they are.
 
 `message_trace(out)` appends the records of the message trace (`message_trace_capacity` records of the
 last messages with their `steady_clock` stamps, oldest first; nothing when it is off), and `stats_snapshot()`

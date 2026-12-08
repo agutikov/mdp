@@ -4,8 +4,10 @@
 // lock of that side among themselves and the other side takes none.
 //
 // The items are kept in chunks. A chunk is allocated when the producer needs one and has none to use again, and the
-// consumer hands the chunk it has emptied back, so that the memory follows what is in the queue and a queue that stays
-// short allocates nothing more. The queue itself has no bound: the producer asks size().
+// consumer hands every chunk it has emptied back: a queue allocates only while it is longer than it has ever been, and
+// its memory stays at that length until it goes. The queue itself has no bound: the producer asks size().
+//
+// ring_queue is the same of one thread: a first in, first out store that keeps its size.
 
 #include <array>
 #include <atomic>
@@ -13,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace mdp {
 
@@ -32,21 +35,24 @@ public:
 
     ~spsc_queue()
     {
-        chunk* c = head_ != nullptr ? head_ : first_.load(std::memory_order_acquire);
-        while (c != nullptr) {
-            const std::unique_ptr<chunk> owned(c);
-            c = owned->next.load(std::memory_order_acquire);
-        }
-        const std::unique_ptr<chunk> unused(spare_.load(std::memory_order_acquire));
+        drop(head_ != nullptr ? head_ : first_.load(std::memory_order_acquire));
+        drop(spare_.load(std::memory_order_acquire));
+        drop(reuse_);
     }
 
     // The producer.
     void push(T item)
     {
         if (tail_ == nullptr || tail_pos_ == Items) {
-            chunk* c = spare_.exchange(nullptr, std::memory_order_acq_rel);
+            if (reuse_ == nullptr) {
+                reuse_ = spare_.exchange(nullptr, std::memory_order_acquire);
+            }
+            chunk* c = reuse_;
             if (c == nullptr) {
                 c = std::make_unique<chunk>().release();
+            } else {
+                reuse_ = c->next.load(std::memory_order_relaxed);
+                c->next.store(nullptr, std::memory_order_relaxed);
             }
             if (tail_ == nullptr) {
                 first_.store(c, std::memory_order_release);
@@ -82,8 +88,12 @@ public:
             chunk* emptied = head_;
             head_ = emptied->next.load(std::memory_order_acquire);
             head_pos_ = 0;
-            emptied->next.store(nullptr, std::memory_order_relaxed);
-            const std::unique_ptr<chunk> unused(spare_.exchange(emptied, std::memory_order_acq_rel));
+            // Only the producer takes from the list, and it takes all of it: the push needs no more than this.
+            chunk* top = spare_.load(std::memory_order_relaxed);
+            emptied->next.store(top, std::memory_order_relaxed);
+            while (!spare_.compare_exchange_weak(top, emptied, std::memory_order_release, std::memory_order_relaxed)) {
+                emptied->next.store(top, std::memory_order_relaxed);
+            }
         }
         return &head_->items[head_pos_];
     }
@@ -102,8 +112,18 @@ private:
         std::atomic<chunk*> next{ nullptr };
     };
 
+    // A chunk and those linked after it.
+    static void drop(chunk* c)
+    {
+        while (c != nullptr) {
+            const std::unique_ptr<chunk> owned(c);
+            c = owned->next.load(std::memory_order_acquire);
+        }
+    }
+
     // The producer's.
     alignas(cache_line) chunk* tail_ = nullptr;
+    chunk* reuse_ = nullptr; // emptied chunks taken back
     size_t tail_pos_ = 0;
     uint64_t pushed_local_ = 0;
     std::atomic<uint64_t> pushed_{ 0 };
@@ -113,8 +133,61 @@ private:
     size_t head_pos_ = 0;
     uint64_t popped_local_ = 0;
     std::atomic<uint64_t> popped_{ 0 };
-    // An emptied chunk on its way back to the producer.
+    // The emptied chunks on their way back to the producer, linked by `next`.
     std::atomic<chunk*> spare_{ nullptr };
+};
+
+// First in, first out, of one thread: a ring that doubles when it is full and does not shrink, so that it allocates
+// only while it holds more than it ever has. T is default constructible and movable; a popped place is emptied.
+template<class T>
+class ring_queue
+{
+public:
+    using value_type = T; // unused-symbol-ok: std::back_inserter reads it
+
+    [[nodiscard]] size_t size() const { return size_; }
+    [[nodiscard]] bool empty() const { return size_ == 0; }
+    [[nodiscard]] T& front() { return items_[head_]; }
+
+    void push_back(T item)
+    {
+        if (size_ == items_.size()) {
+            grow();
+        }
+        items_[(head_ + size_) & (items_.size() - 1)] = std::move(item);
+        size_++;
+    }
+
+    void pop_front()
+    {
+        items_[head_] = T{};
+        head_ = (head_ + 1) & (items_.size() - 1);
+        size_--;
+    }
+
+    void clear()
+    {
+        while (size_ != 0) {
+            pop_front();
+        }
+    }
+
+private:
+    static constexpr size_t first_size = 16;
+
+    void grow()
+    {
+        std::vector<T> bigger(items_.empty() ? first_size : 2 * items_.size());
+        for (size_t i = 0; i < size_; i++) {
+            bigger[i] = std::move(items_[(head_ + i) & (items_.size() - 1)]);
+        }
+        items_ = std::move(bigger);
+        head_ = 0;
+    }
+
+    std::vector<T> items_; // a power of two of them, or none
+    size_t head_ = 0;
+    size_t size_ = 0;
 };
 
 } // namespace mdp

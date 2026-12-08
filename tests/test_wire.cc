@@ -6,9 +6,9 @@
 #include "wire.h"
 
 #include <array>
-#include <vector>
 #include <cstring>
 #include <string>
+#include <vector>
 
 using namespace mdp::wire;
 

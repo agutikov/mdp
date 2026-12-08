@@ -23,12 +23,14 @@ digraph state {
       <TR><TD ALIGN="LEFT"><B>mdp_peer</B>   one per remote endpoint, shared_ptr</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>the application's side</B></TD></TR>
       <TR><TD ALIGN="LEFT">under mtx, the producer lock: last_id, accepted, evicted, sealed</TD></TR>
-      <TR><TD ALIGN="LEFT">send_queue: spsc_queue of queued_message (id, payload, queued_at)</TD></TR>
+      <TR><TD ALIGN="LEFT">send_queue: spsc_queue of queued_message (id, slot or buffer, queued_at)</TD></TR>
+      <TR><TD ALIGN="LEFT">slots: message_slots, a slot per message of one datagram not yet ended:</TD></TR>
+      <TR><TD ALIGN="LEFT">  taken by send() under mtx, given back by the engine into free_</TD></TR>
       <TR><TD ALIGN="LEFT">sent_states: message_states_table, a word per tracked id, no lock</TD></TR>
       <TR><TD ALIGN="LEFT">ended: messages that reached an outcome (atomic)</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>the engine's (the engine lock)</B></TD></TR>
-      <TR><TD ALIGN="LEFT">out_queue: deque of queued_message, taken from send_queue</TD></TR>
-      <TR><TD ALIGN="LEFT">backlog: deque of retransmissions waiting for a slot (due, or early)</TD></TR>
+      <TR><TD ALIGN="LEFT">out_queue: ring_queue of queued_message, taken from send_queue</TD></TR>
+      <TR><TD ALIGN="LEFT">backlog: ring_queue of retransmissions that wait for a datagram (due, or early)</TD></TR>
       <TR><TD ALIGN="LEFT">confirmed_at, block_share_carry (the limit in flight)</TD></TR>
       <TR><TD ALIGN="LEFT">swin: sender_window (what we sent to the peer)</TD></TR>
       <TR><TD ALIGN="LEFT">rwin: receiver_window (what the peer sent to us)</TD></TR>
@@ -39,14 +41,14 @@ digraph state {
       <TR><TD ALIGN="LEFT">pinned, blacklisted, mtu_refused, path_mtu, id_exhausted</TD></TR>
       <TR><TD ALIGN="LEFT">last_rx_ns (the receive step writes, eviction reads)</TD></TR>
       <TR><TD ALIGN="LEFT">hello_due (the receive step and stop set, a round clears)</TD></TR>
-      <TR><TD ALIGN="LEFT">delivery_queue_length (messages of this peer in delivery)</TD></TR>
+      <TR><TD ALIGN="LEFT">delivery_in, delivery_out: their difference is this peer's messages in delivery</TD></TR>
       <TR><TD ALIGN="LEFT">ctrs (atomic_counters), latency, recovery histograms</TD></TR>
     </TABLE>>];
 
   swin [label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
       <TR><TD ALIGN="LEFT"><B>sender_window</B>   swin: pure state machine, time is an argument</TD></TR>
-      <TR><TD ALIGN="LEFT">pending_: the entries by id (payload, attempts, deadline, queued_at, first_tx, blocks) and the</TD></TR>
+      <TR><TD ALIGN="LEFT">pending_: the entries by id (bytes, their owner, attempts, deadline, queued_at, first_tx, blocks) and the</TD></TR>
       <TR><TD ALIGN="LEFT">order of the deadlines of single-datagram messages, in one of two forms (build option sender_window):</TD></TR>
       <TR><TD ALIGN="LEFT">pending_ring (default): ring_ a record per id, slot id mod size; far_ map beyond its span; lists by attempts</TD></TR>
       <TR><TD ALIGN="LEFT">pending_map: pending_ map id to entry, by_deadline_ set (deadline, id)</TD></TR>
@@ -54,7 +56,7 @@ digraph state {
       <TR><TD ALIGN="LEFT">emit_queue_: deque of ids with blocks never sent, in order</TD></TR>
       <TR><TD ALIGN="LEFT">last_sent_, watermark_ (never decreases), anomalies_</TD></TR>
       <TR><TD ALIGN="LEFT">max_confirmed_, early_next_: early retransmission</TD></TR>
-      <TR><TD ALIGN="LEFT">moved by: on_sent, take, poll (a round, collect_tx);</TD></TR>
+      <TR><TD ALIGN="LEFT">moved by: on_sent, on_lent, take, poll (a round, collect_tx);</TD></TR>
       <TR><TD ALIGN="LEFT">on_entries, on_block_entry, refuse (the receive step)</TD></TR>
     </TABLE>>];
 
