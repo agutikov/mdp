@@ -1,20 +1,22 @@
 #pragma once
 
-// The state of one instance: everything the receiver and sender threads touch.
+// The state of one instance: what its engine thread and the calls of the application touch.
 
 #include "mdp/context.h"
 
+#include "engine.h"
 #include "peer.h"
+#include "queue.h"
 #include "receiver.h"
 #include "sender.h"
 #include "stat_counters.h"
 #include "timing.h"
+#include "wake.h"
 
 #include <spdlog/spdlog.h>
 
 #include <atomic>
 #include <condition_variable>
-#include <deque>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -67,24 +69,26 @@ struct context::impl
     // evicted or not. Declared before the peers, which report to it.
     std::unique_ptr<recovery_set> recovery;
 
+    // The engine's: the lock of its state, how it sleeps, and what it receives into and sends from.
+    engine_lock engine;
+    engine_wake wake;
     receiver_state rstate;
     sender_state sstate;
     std::shared_ptr<reassembly_budget> budget; // memory of the messages being reassembled, all peers
     peer_table peers;
 
-    // Messages waiting for receive(), and events waiting for poll_events().
-    std::mutex rx_mutex;
-    std::condition_variable rx_cv;
+    // Messages waiting for receive(), and events waiting for poll_events(). The producer of each is whoever holds the
+    // engine lock; the consumers hold the mutex of `rx` or `ev`.
+    static constexpr size_t queue_chunk = 256;
+    spsc_queue<rx_entry, queue_chunk> delivery;
+    sleepers rx;
     std::condition_variable rx_drained_cv; // the delivery queue became empty (stop waits for the application)
-    std::deque<rx_entry> rx_queue;
-    // The length of rx_queue, for the send thread to read without rx_mutex, and the length above which the confirmations
-    // of received messages are held back (config::confirmation_hold_percent).
-    std::atomic<size_t> rx_waiting{ 0 };
+    // The length of the delivery queue above which the confirmations of received messages are held back
+    // (config::confirmation_hold_percent).
     const size_t hold_above;
-    bool rx_full_warned = false; // under rx_mutex
-    std::mutex event_mutex;
-    std::condition_variable event_cv;
-    std::deque<event> events;
+    bool rx_full_warned = false;
+    spsc_queue<event, queue_chunk> events;
+    sleepers ev;
     bool events_overflow_warned = false;
 
     std::atomic<bool> stop_flag{ false };
@@ -96,8 +100,7 @@ struct context::impl
     std::mutex lifecycle_mutex; // start()/stop()
     bool started = false;
     bool stopped = false;
-    std::thread receiver_thread;
-    std::thread sender_thread;
+    std::thread engine_thread;
 
     mutable std::mutex error_mutex;
     std::optional<error> first_error;
@@ -109,16 +112,24 @@ struct context::impl
     // Appends to the events queue (dropping the oldest beyond the limit).
     void push_event(event_type type, peer_id peer, msg_id id);
 
+    // Wakes the application threads that sleep in receive() or poll_events() and have something to take.
+    void wake_consumers()
+    {
+        if (!delivery.empty()) {
+            rx.notify();
+        }
+        if (!events.empty()) {
+            ev.notify();
+        }
+    }
+
     // Queues a received message for receive(). False (and `payload` is not
     // moved from) when the delivery queue is full.
     bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload);
 
     // True while the application is so far behind that no received message is confirmed. A closing instance confirms
     // what it has accepted.
-    bool holds_confirmations() const
-    {
-        return rx_waiting.load(std::memory_order_relaxed) > hold_above && !closing.load(std::memory_order_acquire);
-    }
+    bool holds_confirmations() const { return delivery.size() > hold_above && !closing.load(std::memory_order_acquire); }
 
     // Counts and publishes what the sender window reported for `peer`; `now` is the time the events
     // were handled (the stamp of the confirmation).
@@ -147,7 +158,7 @@ struct context::impl
 
     // True when nothing is waiting to be sent or confirmed (see "Stopping" in context.h). With `closing` the
     // peers' watermarks must also have passed everything confirmed or refused to them.
-    bool quiescent() const;
+    bool quiescent();
 
     // Starts closing: new peers and new ids are refused, every peer is told.
     void begin_closing();
@@ -155,10 +166,10 @@ struct context::impl
     // Drops what is left in the delivery queue; returns how many messages.
     uint64_t drop_unread();
 
-    // Unblocks the receiver thread and makes both loops exit.
+    // Seals the send queues, wakes whoever sleeps and makes the engine's loop exit.
     void request_stop();
 
-    // Records the first error, stops both threads, calls config::on_error.
+    // Records the first error, stops the engine, calls config::on_error.
     void fail(error e);
 };
 

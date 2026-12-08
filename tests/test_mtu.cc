@@ -465,7 +465,7 @@ static void connect_refusal_ends_queued()
     CHECK_EQ(a.stats_snapshot().counters.messages_datagram_exceeds_mtu, uint64_t{ 1 });
 }
 
-// A new peer whose path is too small is never seen as one that takes messages: the line the receiver thread logs when it
+// A new peer whose path is too small is never seen as one that takes messages: the line the engine logs when it
 // has put the record into the table is held, and the application looks and sends meanwhile.
 static void new_peer_is_tested_before_it_is_seen()
 {
@@ -531,7 +531,7 @@ static void emsgsize_is_a_peer_error()
     emsgsize_limit = 1500 - 28;
     emsgsize_port = narrow.local_endpoint().port();
 
-    // The sender thread may refuse the peer while these are still being queued (it does not wait for the application): a send
+    // The engine may refuse the peer while these are still being queued (it does not wait for the application): a send
     // after that is refused at send(), with no event, and only what was queued has an outcome.
     const auto queue_to_narrow = [&](const mdp::buffer& m, bool first_of_all) {
         const auto r = a.send(pn, m.cspan());

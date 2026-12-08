@@ -6,34 +6,35 @@ digraph locks {
   node [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#fff4d6"];
   edge [fontname="Helvetica", fontsize=9];
 
-  mtx [label="mdp_peer::mtx   (one per peer)\lguards: out_queue, tracked, tracked_base, last_id, swin, backlog,\lrwin, max_id_seen, stale counters, my_inc, peer_inc, established,\lclosing, evicted, confirmed_at, block_share_carry\lnot under it (atomics): pinned, blacklisted, last_rx_ns, hello_due,\lpath_mtu, mtu_refused, delivery_queue_length, counters\lnot under it (mdp-send only): last_heartbeat_sent,\lannounced_watermark, last_notice_sent\ltaken by: application (enqueue, state_of, stats_snapshot),\lmdp-recv (handle_*, observe), mdp-send (rwin.poll, expire, collect_tx,\levict_if_idle), stop (quiescent)\l"];
+  engine [label="engine_lock::mutex_   (context::impl::engine)\lguards: the protocol state: windows, queues and run state of every peer,\lthe datagram slots, and being the producer of delivery and events\ltaken by: mdp-engine while it works (not while it receives or waits);\lfor the time of one call: stats_snapshot, reset_peer, a refusal by\lconnect, stop (quiescent). Those who wait go first.\l"];
 
-  rx_mutex [label="context::impl::rx_mutex\lguards: rx_queue, rx_full_warned (rx_waiting, its length, is an atomic\lthat mdp-send reads under a peer lock to hold confirmations)\lcondition variables: rx_cv (receive waits; deliver notify_one;\lrequest_stop notify_all), rx_drained_cv (stop waits; receive\lnotifies when the queue became empty)\ltaken by: mdp-recv (deliver, under the peer lock), application\l(receive: no peer lock), stop\l"];
+  mtx [label="mdp_peer::mtx   (one per peer: the producer lock)\lguards: last_id, accepted, evicted, sealed, pinned and blacklisted\las seen by eviction, and being the producer of send_queue\ltaken by: application (send: enqueue; connect, blacklist),\lmdp-engine (eviction, a refused path), stop (seal)\l"];
 
-  wake [label="sender_wake::mutex_ and cv_   (sstate.wake)\lguards: nothing the library reads; it orders a notification after\lthe test of the wait: the send thread tests the flag pending_ under it,\la notifier takes and releases it between its store and notify_one\lcondition variable: cv_ (mdp-send waits at most 1 ms; send(), mdp-recv,\lconnect, reset_peer, begin_closing, request_stop and receive notify)\lleaf: taken only by a notifier that finds mdp-send asleep (asleep_), no\lother mutex held except that send() and mdp-recv call it after their locks\ltaken by: mdp-send (wait), any thread that publishes work for it\l"];
+  rx [label="sleepers::mutex of context::impl::rx\lguards: being the consumer of delivery\lcondition variables: sleepers::cv_ (receive sleeps; the engine notifies\lwhen a thread sleeps; request_stop), rx_drained_cv (stop waits;\lreceive notifies when the queue became empty)\ltaken by: application (receive), stop; mdp-engine only to wake a sleeper\l"];
 
-  budget [label="reassembly_budget::m_\lguards: bytes_, messages_\lshared by the windows of all peers (reserve, release)\ltaken by: whoever holds a peer lock and adds a block,\ldrops or resets a reassembly; stats readers\l"];
+  ev [label="sleepers::mutex of context::impl::ev\lguards: being the consumer of events\lcondition variable: sleepers::cv_ (poll_events sleeps)\ltaken by: application (poll_events); mdp-engine to wake a sleeper,\land to drop the oldest event when the queue is at its bound\l"];
 
-  event_mutex [label="context::impl::event_mutex\lguards: events, events_overflow_warned\lcondition variable: event_cv (poll_events waits;\lpush_event and request_stop notify_all)\ltaken by: any thread that publishes an event, no peer\llock held; application (poll_events)\l"];
+  budget [label="reassembly_budget::m_\lguards: bytes_, messages_\lshared by the windows of all peers (reserve, release)\ltaken by: whoever adds a block, drops or resets a reassembly\l(engine lock held); stats readers\l"];
 
-  peer_mutex_ [label="peer_table::peer_mutex_\lguards: peer_by_addr_, peer_by_id_, last_peer_id_\lone lookup, insert or erase; get_all_peers copies\lthe shared_ptrs out and releases it\ltaken by: every thread\l"];
+  peer_mutex_ [label="peer_table::peer_mutex_\lguards: peer_by_addr_, peer_by_id_, last_peer_id_, sealed_\lone lookup, insert or erase; get_all_peers copies\lthe shared_ptrs out and releases it\ltaken by: every thread\l"];
 
   trace [label="trace_ring::mutex_\lguards: ring_, records_\lleaf: nothing is taken while it is held\ltaken by: every thread that records a message\l"];
 
-  filter [label="loss_filter::state::direction::m   (tx and rx: one each)\lguards: random generator, script position, counters\lof that direction; held while it decides one datagram; leaf\ltaken by: mdp-send (tx), mdp-recv (rx)\l"];
+  filter [label="loss_filter::state::direction::m   (tx and rx: one each)\lguards: random generator, script position, counters\lof that direction; held while it decides one datagram; leaf\ltaken by: mdp-engine\l"];
 
-  err [label="context::impl::error_mutex\lguards: first_error\lleaf; fail() releases it before the log line,\lrequest_stop and on_error\ltaken by: either library thread (fail), application (failed, last_error)\l"];
+  err [label="context::impl::error_mutex\lguards: first_error\lleaf; fail() releases it before the log line,\lrequest_stop and on_error\ltaken by: mdp-engine (fail), application (failed, last_error)\l"];
 
   life [label="context::impl::lifecycle_mutex\lguards: started, stopped\lheld for the whole of start() and stop() (begin_closing,\lquiescent polling, join, waiting for the application)\ltaken by: application (start, stop)\l"];
 
-  order [shape=note, fillcolor="#ffffff", label="Lock order (declared at the top of peer.h): the peer lock first,\lthen rx_mutex or the budget; never the reverse. The two red edges\lare the only places where one of these mutexes is held while another\lis taken. event_mutex, peer_mutex_, the trace and filter mutexes,\lerror_mutex and the send thread's wait are leaves; lifecycle_mutex is held outside all of them.\l"];
+  order [shape=note, fillcolor="#ffffff", label="Lock order: the engine lock first, then any of the others it is connected to;\lnever the reverse. send(), receive(), poll_events() and message_state()\ltake no engine lock. lifecycle_mutex is held outside all of them;\lthe others are leaves.\l"];
 
-  mtx -> rx_mutex [label="deliver() runs\nunder the peer lock", color="#aa0000", fontcolor="#aa0000", penwidth=2];
-  mtx -> budget [label="add_block, drop, reset\nunder the peer lock", color="#aa0000", fontcolor="#aa0000", penwidth=2];
-  rx_mutex -> event_mutex [style=invis]; budget -> peer_mutex_ [style=invis];
-  event_mutex -> trace [style=invis]; peer_mutex_ -> filter [style=invis];
-  trace -> err [style=invis]; filter -> life [style=invis];
-  {rank=same; event_mutex; peer_mutex_;}
+  engine -> mtx [label="eviction,\nrefused path", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+  engine -> budget [label="add_block, drop,\nreset", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+  engine -> peer_mutex_ [label="lookup, create,\nerase", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+  engine -> ev [label="the oldest event\ndropped; wake", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+  rx -> trace [style=invis]; ev -> filter [style=invis]; budget -> err [style=invis];
+  trace -> life [style=invis];
+  {rank=same; mtx; budget; peer_mutex_; ev; rx;}
   {rank=same; trace; filter;}
   {rank=same; err; life; order;}
 }

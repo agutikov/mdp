@@ -1,6 +1,6 @@
 #pragma once
 
-// Receiver: packet reception and dispatch.
+// The engine's receiving: the receive call, and dispatch of the datagrams.
 
 #include "mdp/buffer.h"
 #include "mdp/context.h"
@@ -11,12 +11,16 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <map>
+#include <memory>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <vector>
 
 namespace mdp {
+
+struct mdp_peer;
 
 struct receiver_state
 {
@@ -47,11 +51,21 @@ struct receiver_state
         return clock_per_call ? call_time : std::chrono::steady_clock::now();
     }
 
-    // config::receive_gather_pause: the datagrams since the thread last looked, and when that was. With the key at 0 they
-    // are not kept.
+    // A receive call may bring thousands of datagrams: a round of sends runs after this many of them, so that
+    // confirmations and data leave while the rest is handled.
+    static constexpr size_t datagrams_between_sends = 1024;
+
+    // The record the last datagram was for, valid while the peer table has not changed.
+    endpoint last_address;
+    std::shared_ptr<mdp_peer> last_peer;
+    uint64_t last_generation = 0;
+
+    // config::receive_gather_pause: when the engine last looked, and the time before which it makes no further receive
+    // call. With the key at 0 they are not kept.
     static constexpr std::chrono::microseconds gather_interval{ 10 }; // faster than one datagram per this: pause
     static constexpr size_t gather_min_datagrams = 2;                 // fewer are no load to gather
     std::chrono::steady_clock::time_point gathered_at;
+    std::chrono::steady_clock::time_point receive_after;
 
     const bool coalescing;
     const size_t datagram_size; // header + block_size: the same for data and confirmations; a longer datagram is cut to it
@@ -98,6 +112,8 @@ struct receiver_state
 // Validates, counts and dispatches one received datagram.
 void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const std::byte> datagram, bool truncated);
 
-void receiver_thread_loop(context::impl& inst);
+// One receive call that does not wait, and what its datagrams do (with the engine lock held for that), and the
+// datagrams a packet filter held back that are due. Returns how many datagrams were handled.
+size_t receive_step(context::impl& inst);
 
 } // namespace mdp

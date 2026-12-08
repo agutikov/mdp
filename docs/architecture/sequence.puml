@@ -6,40 +6,36 @@ skinparam sequenceMessageAlign left
 skinparam maxMessageSize 260
 
 participant "application A" as AA
-participant "A: peer.mtx\nwindows" as AW
-participant "A: mdp-send" as AS
-participant "A: mdp-recv" as AR
+participant "A: send_queue,\nevents" as AQ
+participant "A: mdp-engine\nwindows" as AE
 participant "UDP" as NET
-participant "B: mdp-recv" as BR
-participant "B: peer.mtx\nwindows, rx_queue" as BW
-participant "B: mdp-send" as BS
+participant "B: mdp-engine\nwindows" as BE
+participant "B: delivery" as BQ
 participant "application B" as BA
 
 == data ==
-AA -> AW : send(peer, payload): queue_one copies the payload, enqueue\nid = ++last_id into out_queue, state queued
-AS -> AW : collect_tx: established, id leaves out_queue,\nswin.on_sent (pending_, deadline now + retransmission timeout), state sent
-AS -> NET : sstate_prepare_data_msg copies into a slot, sstate_seal, sendmmsg\ndata(id, size, payload)
-NET -> BR : recvmmsg into a slot, handle_datagram: parse, peer_for
-BR -> BW : handle_data_msg: classify(id) = fresh; deliver pushes the payload\ninto rx_queue (notify rx_cv); rwin.accept(id): a record in ring_[id], on the list of the entries due now
+AA -> AQ : send(peer, payload): queue_one copies the payload, enqueue\nid = ++last_id into send_queue, state queued; wake the engine
+AQ -> AE : a round, collect_tx: take_send_queue into out_queue; established,\nswin.on_sent (pending_, deadline now + retransmission timeout), state sent
+AE -> NET : sstate_prepare_data_msg copies into a slot, sstate_seal, sendmmsg\ndata(id, size, payload)
+NET -> BE : recvmmsg into a slot, handle_datagram: parse, peer_for
+BE -> BQ : handle_data_msg: classify(id) = fresh; deliver pushes the payload\ninto delivery; rwin.accept(id): a record in ring_[id], on the list of the entries due now
 
 == the confirmation ==
-BS -> BW : sender_prepare_service_messages: rwin.poll returns the entry received(id)\nand reschedules it with back-off (peer_heartbeat_delay)
-BS -> NET : sstate_prepare_confirmations: watermark, incarnation, entries; sendmmsg\nconfirmation(watermark, [received id])
-NET -> AR : recvmmsg, handle_confirm_msg: observe incarnation, answers our run
-AR -> AW : peer.on_entries: swin.settle(id): out of pending_, nothing kept;\nstate delivered
-AR -> AA : publish_events: push_event(delivered, peer, id), notify event_cv\npoll_events returns it
+BE -> NET : the next round: rwin.poll returns the entry received(id) and\nreschedules it with back-off (peer_heartbeat_delay);\nconfirmation(watermark, [received id]), sendmmsg
+NET -> AE : recvmmsg, handle_confirm_msg: observe incarnation, answers our run;\npeer.on_entries: swin.settle(id): out of pending_, state delivered
+AE -> AQ : publish_events: push_event(delivered, peer, id)
+AQ -> AA : poll_events returns it
 
 == the application takes the message ==
-BA -> BW : receive(): rx_queue pop_front (a move); it releases confirmations\nthat were held back because the queue was long, and tells A nothing else
+BQ -> BA : receive(): delivery front and pop (a move); it releases confirmations\nthat were held back because the queue was long, and tells A nothing else
 AA -> AA : A's application may release the buffer at the event delivered
 
 == settling ==
-AS -> NET : the next confirmation or heartbeat of A to B carries A's watermark:\nsmallest pending id - 1 (or the last id sent when nothing is pending)
-NET -> BR : handle_confirm_msg: rwin.on_watermark(w)
-BR -> BW : ids up to w leave ring_ (their entries are no longer repeated)
+AE -> NET : the next confirmation or heartbeat of A to B carries A's watermark:\nsmallest pending id - 1 (or the last id sent when nothing is pending)
+NET -> BE : handle_confirm_msg: rwin.on_watermark(w): ids up to w leave ring_\n(their entries are no longer repeated)
 
 == a lost confirmation ==
-note over AS, BW
+note over AE, BE
 The entry is lost: id stays in pending_ (a confirmation of an id early_retransmission_distance later
 sends it again at once; failing that) its deadline passes, swin.poll returns it (attempt 1),
 collect_tx puts it in backlog and then a slot; sendmmsg sends the data again (after packet_retransmission_timeout,

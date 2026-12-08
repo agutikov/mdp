@@ -171,6 +171,12 @@ constexpr std::array receive_clock_names{
     named{ .value = receive_clock_source::call, .name = "call" },
 };
 
+constexpr std::array engine_idle_names{
+    named{ .value = engine_idle_policy::spin_then_sleep, .name = "spin_then_sleep" },
+    named{ .value = engine_idle_policy::sleep, .name = "sleep" },
+    named{ .value = engine_idle_policy::spin, .name = "spin" },
+};
+
 constexpr std::array send_wait_names{
     named{ .value = send_wait_policy::gather_by_rate, .name = "gather_by_rate" },
     named{ .value = send_wait_policy::no_gather, .name = "no_gather" },
@@ -377,8 +383,14 @@ std::span<const key_entry> keys()
         MDP_KEY(size, max_pending_events),
         MDP_KEY(size, socket_receive_buffer),
         MDP_KEY(size, socket_send_buffer),
-        MDP_KEY(cpu, receiver_cpu),
-        MDP_KEY(cpu, sender_cpu),
+        MDP_KEY(cpu, engine_cpu),
+        {
+            .name = "engine_idle",
+            .set =
+                [](config& c, const char* key, const std::string& v) { c.engine_idle = parse_name(key, v, engine_idle_names); },
+            .get = [](const config& c) { return name_of(c.engine_idle, engine_idle_names); },
+        },
+        MDP_KEY(short_duration, engine_spin),
         MDP_KEY(flag, latency_histograms),
         MDP_KEY(size, message_trace_capacity),
         MDP_KEY(flag, recovery_histograms),

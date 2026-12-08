@@ -9,8 +9,9 @@
 //      per round), never wrong.
 //
 // sendmmsg() and recvmmsg() are defined in this executable, which takes precedence over libc's for the library as
-// well: they see what each call is given, and can hold the sender thread inside a call, so that what a test queues
-// meanwhile is all there at its next round.
+// well: they see what each call is given, can hold the engine inside a send call, so that what a test queues
+// meanwhile is all there at its next round, and can keep the receive call from taking anything, so that what a test
+// sends meanwhile is all taken by one call.
 #include "lossy_harness.h"
 
 #include "mdp/context.h"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -58,6 +60,7 @@ struct socket_calls
     bool holding = false; // a call is waiting
     bool recording = false;
     std::vector<std::vector<outgoing>> rounds; // the datagrams of each recorded call
+    std::atomic<bool> deaf{ false };           // recvmmsg() takes nothing
 
     std::atomic<unsigned> least_recv_slots{ ~0U }, most_recv_slots{ 0 }, most_send_batch{ 0 };
 
@@ -137,6 +140,10 @@ extern "C" int recvmmsg(int fd, struct mmsghdr* msgs, unsigned vlen, int flags, 
         reinterpret_cast<int (*)(int, struct mmsghdr*, unsigned, int, struct timespec*)>(dlsym(RTLD_NEXT, "recvmmsg"));
     lower_to(calls.least_recv_slots, vlen);
     raise_to(calls.most_recv_slots, vlen);
+    if (calls.deaf) {
+        errno = EAGAIN;
+        return -1;
+    }
     return real(fd, msgs, vlen, flags, to);
 }
 
@@ -169,7 +176,7 @@ mdp::endpoint endpoint_of(const raw::socket_to& s)
     return mdp::resolve("127.0.0.1", std::to_string(s.port));
 }
 
-// Holds the sender thread of a context in its next sendmmsg() call, which the heartbeat that answers `from` causes.
+// Holds the engine of a context in its next sendmmsg() call, which the heartbeat that answers `from` causes.
 void hold_sender(raw::socket_to& from)
 {
     std::this_thread::sleep_for(100ms); // what was due has gone out
@@ -212,7 +219,7 @@ unsigned receive_vlen(size_t slots, bool coalescing)
     return static_cast<unsigned>(coalescing ? std::min<size_t>(slots, 64) : slots);
 }
 
-// 100 datagrams wait in the socket when the receiver thread starts: it takes them in calls of receive_vlen(), so in
+// 100 datagrams wait in the socket when the engine starts: it takes them in calls of receive_vlen(), so in
 // ceil(100 / receive_vlen()) calls.
 void receive_calls(size_t slots, bool coalescing)
 {
@@ -285,17 +292,25 @@ void rounds_of_the_sender()
     a.stop();
 }
 
-// Sends the data messages `first` to `last` of the raw peer, a few at a time, and waits until `counted` has seen them.
-template<class F>
-void send_data(raw::socket_to& r, uint64_t first, uint64_t last, F counted)
+// Sends the data messages `first` to `last` of the raw peer. The socket of the context holds them while it takes
+// nothing (calls.deaf).
+void send_data(raw::socket_to& r, uint64_t first, uint64_t last)
 {
     const auto payload = raw::filled(8, 3);
     for (uint64_t id = first; id <= last; id++) {
         r.send(raw::datagram(0, id, payload.cspan()).cspan());
-        if (id % 50 == 0 || id == last) {
-            CHECK(wait_for([&] { return counted() >= id - first + 1; }));
-        }
     }
+}
+
+// Lets the receive call take what waits, and records the send calls that follow.
+void hear_and_record()
+{
+    {
+        std::scoped_lock lock(calls.m);
+        calls.rounds.clear();
+        calls.recording = true;
+    }
+    calls.deaf = false;
 }
 
 // How many datagrams `is` accepts each recorded call carried, for the calls that carried any.
@@ -316,14 +331,17 @@ std::vector<size_t> per_round(F is)
 // max_confirmation_datagrams_per_peer of them a round.
 void confirmations_of_a_round(size_t limit, const std::vector<size_t>& want)
 {
-    mdp::context a(quiet_config("max_confirmation_datagrams_per_peer=" + std::to_string(limit)));
+    // Without coalescing one receive call takes all 1000, which the engine handles before it sends.
+    mdp::context a(quiet_config("receive_coalescing=false;max_confirmation_datagrams_per_peer=" + std::to_string(limit)));
     raw::socket_to r(a.local_endpoint());
     a.start();
     r.send(raw::confirmation(0, {}, a.incarnation()).cspan());
     CHECK(wait_for([&] { return a.peer_count() == 1; }));
-    hold_sender(r);
-    send_data(r, 1, 1000, [&] { return a.stats_snapshot().counters.messages_received; });
-    release_sender();
+    std::this_thread::sleep_for(100ms); // what was due has gone out
+    calls.deaf = true;
+    std::this_thread::sleep_for(10ms); // a receive call that was under way has returned
+    send_data(r, 1, 1000);
+    hear_and_record();
     const auto entries = [] {
         std::set<uint64_t> ids;
         for (const auto& round : recorded()) {
@@ -347,7 +365,7 @@ void confirmations_of_a_round(size_t limit, const std::vector<size_t>& want)
 // every refused id is named, and the stop ends once the peer's watermark has passed them.
 void notices_of_a_round(size_t limit, const std::vector<size_t>& want)
 {
-    mdp::context a(quiet_config("max_closing_datagrams_per_peer=" + std::to_string(limit)));
+    mdp::context a(quiet_config("receive_coalescing=false;max_closing_datagrams_per_peer=" + std::to_string(limit)));
     raw::socket_to r(a.local_endpoint());
     a.start();
     r.send(raw::confirmation(0, {}, a.incarnation()).cspan());
@@ -355,18 +373,12 @@ void notices_of_a_round(size_t limit, const std::vector<size_t>& want)
     r.send(raw::datagram(0, 1, raw::filled(8, 1).cspan()).cspan());
     CHECK(wait_for([&] { return a.stats_snapshot().counters.messages_received == 1; }));
     std::this_thread::sleep_for(100ms);
-    {
-        std::scoped_lock lock(calls.m);
-        calls.closed = true;
-    }
+    calls.deaf = true;
     bool stopped = false;
     std::thread stopper([&] { stopped = a.stop(60s, 60s); });
-    {
-        std::unique_lock lock(calls.m);
-        CHECK(calls.cv.wait_for(lock, 30s, [] { return calls.holding; })); // in the first notice, which names nothing
-    }
-    send_data(r, 2, 1001, [&] { return a.stats_snapshot().counters.messages_refused_closing; });
-    release_sender();
+    std::this_thread::sleep_for(100ms); // closing has begun and the first notice, which names nothing, has gone
+    send_data(r, 2, 1001);
+    hear_and_record();
     const auto refused = [] {
         std::set<uint64_t> ids;
         for (const auto& round : recorded()) {

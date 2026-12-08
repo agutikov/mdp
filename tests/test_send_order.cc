@@ -60,7 +60,7 @@ struct fixture
     mdp::msg_id queue(size_t blocks)
     {
         mdp::msg_id id = 0;
-        CHECK(peer->enqueue(std::make_shared<const mdp::buffer>(blocks * block), 1000, 1000, id) ==
+        CHECK(peer->enqueue(std::make_shared<const mdp::buffer>(blocks * block), 1000, id) ==
               mdp::mdp_peer::enqueue_result::ok);
         return id;
     }

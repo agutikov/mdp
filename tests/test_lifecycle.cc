@@ -49,10 +49,10 @@ int main()
         CHECK(!c.failed());
     }
 
-    // A start() that failed after a thread was running leaves a stopped context: the next start() says so.
-    for (int mdp::config::* cpu : { &mdp::config::receiver_cpu, &mdp::config::sender_cpu }) {
+    // A start() that failed after the thread was running leaves a stopped context: the next start() says so.
+    {
         mdp::config cfg = loopback_config();
-        cfg.*cpu = 1 << 20; // no such CPU: pinning the thread fails
+        cfg.engine_cpu = 1 << 20; // no such CPU: pinning the thread fails
         mdp::context c(cfg);
         bool system = false;
         try {

@@ -88,7 +88,7 @@ Limits: message ids to one peer run to 2^53; beyond that `send()` returns
 
 ## Stopping
 
-`stop()` ends the two threads at once: messages not yet confirmed stay unconfirmed
+`stop()` ends the engine at once: messages not yet confirmed stay unconfirmed
 and what is in the delivery queue stays there. `stop(timeout)` runs a sequence that
 keeps the promise of a confirmation: a message the library confirmed is in the
 application's hands, so it reaches `receive()` unless the application does not take
@@ -110,7 +110,7 @@ The call blocks, so `receive()` has to be called from another thread meanwhile.
 2. **Network closed.** When nothing seen is incomplete, nothing owed is pending and
    every peer's watermark has passed every id this context confirmed or refused to
    it (so the peer has the confirmations), or when the network budget has passed,
-   both threads stop and the socket is closed: the kernel drops what arrives later.
+   the engine stops and the socket is closed: the kernel drops what arrives later.
    A confirmation lost on the way is thus sent again before the socket closes.
 3. **The application takes what is queued.** The call waits until `receive()` has
    taken every queued message, up to the application budget; the rest is dropped,
@@ -215,7 +215,7 @@ recognised until the old state is evicted (warned, `stale_incarnation`).
 ## Sending and receiving
 
 `send(peer, payload)` takes `std::span<const std::byte>` and copies the payload and returns `{peer, id, status}`; the
-sender thread transmits it later. Ids to one peer are 1, 2, 3, ... in the order
+engine transmits it later. Ids to one peer are 1, 2, 3, ... in the order
 of the calls (calls from several threads are serialised per peer). A message to
 several peers (`send(span<peer_id>, payload)`, `send_batch`) is copied once and
 gets an independent id and independent events per peer. `status` is `queue_full`
@@ -253,7 +253,7 @@ described together in [options.md](options.md). With $B$ = `block_size`:
   constructor: $N_{rx} (B + 20 + 96)$ bytes on x86-64 (about 1.1 MiB at the default
   with 1 KiB blocks, 519 MiB at 65536 slots of 8 KiB); a slot is not written before
   a datagram lands in it.
-- `send_slots`: the datagrams the sender thread prepares in one round and hands to
+- `send_slots`: the datagrams the engine prepares in one round and hands to
   `sendmmsg` (in several calls above 1024). Memory, allocated by the constructor:
   $N_{tx} (B + 20 + 208) + B + 20$ bytes (about 1.2 MiB at the default with 1 KiB
   blocks, 526 MiB at 65536 slots of 8 KiB). A round serves the confirmations and
@@ -297,18 +297,36 @@ described together in [options.md](options.md). With $B$ = `block_size`:
 
 ## Threads
 
-Every member function of `context` can be called from any thread. Calls on the
-same peer or queue are serialised by mutexes; statistics are read without
-stopping the library threads.
+A context runs one thread of its own, the engine, named `mdp-engine`: it receives,
+runs the protocol and sends. `engine_cpu` (see config-keys.md) pins it to one CPU;
+`start()` throws `std::system_error` if the CPU does not exist or is not allowed,
+and the context is then stopped: another `start()` throws `std::logic_error`.
+Without the key the thread runs wherever the system puts it.
 
-The two library threads are named `mdp-recv` and `mdp-send`. `receiver_cpu` and
-`sender_cpu` (see config-keys.md) pin them to one CPU each; `start()` throws
-`std::system_error` if the CPU does not exist or is not allowed, and the context
-is then stopped: another `start()` throws `std::logic_error`. Without them
-the threads run wherever the system puts them. `mdp-send` waits only when a round
-had nothing to send, and `send()` and the receive thread end the wait at once; what
-falls due by the clock (a retransmission, a heartbeat) is found at the latest one
-millisecond later, and a context without traffic wakes `mdp-send` once a millisecond.
+Every member function of `context` can be called from any thread.
+
+- `send()`, `receive()`, `poll_events()`, `message_state()` and `message_states()` do
+  not wait for the engine: messages, events and states cross by queues and atomics.
+  Sends to one peer are serialised among themselves, and so are the callers of
+  `receive()`, and of `poll_events()`.
+- `stats_snapshot()`, `reset_peer()` and the checks of `stop()` run while the engine
+  is between two pieces of work (it holds its lock while it handles what one receive
+  call brought or while it prepares and sends one round, and lets a waiting call in
+  next).
+- Callbacks run on the engine thread (`on_peer_restarted` also on the thread in
+  `reset_peer()`) with no lock held, and may call into the context, except for
+  `stop()` and the destructor. The packet filter and `mtu_source` must not.
+- While a callback, a log sink or the packet filter runs on the engine thread, the
+  context receives and sends nothing: keep them short.
+
+With nothing to do the engine, and a thread waiting in `receive()` or
+`poll_events()` with a timeout, first go on looking for `engine_spin` (50 us) and
+then sleep: the engine until a datagram arrives or work is queued for it, and one
+millisecond at most, so what falls due by the clock (a retransmission, a heartbeat)
+is found at the latest that much later and a context without traffic wakes once a
+millisecond. `engine_idle=sleep` sleeps at once and saves the processor time of the
+spin at the price of a wake-up; `engine_idle=spin` never sleeps, and the engine
+takes a whole processor with or without traffic.
 
 ## Packet filter corruption
 

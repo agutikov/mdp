@@ -62,7 +62,7 @@ static delta inject(mdp::context& c, raw_socket& r, raw::bytes p)
     d.before = c.stats_snapshot().counters;
     r.send(p);
     CHECK(wait_for([&] { return c.stats_snapshot().counters.rx_packets > d.before.rx_packets; }, 10s));
-    std::this_thread::sleep_for(60ms); // the receiver thread finishes the datagram
+    std::this_thread::sleep_for(60ms); // the engine finishes the datagram
     d.after = c.stats_snapshot().counters;
     return d;
 }

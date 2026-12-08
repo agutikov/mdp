@@ -237,7 +237,7 @@ struct record
     {
         for (size_t i = 0; i < n; i++) {
             mdp::msg_id id = 0;
-            CHECK(peer->enqueue(std::make_shared<const mdp::buffer>(blocks * 1024), 1000, 1000, id) ==
+            CHECK(peer->enqueue(std::make_shared<const mdp::buffer>(blocks * 1024), 1000, id) ==
                   mdp::mdp_peer::enqueue_result::ok);
         }
     }

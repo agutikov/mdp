@@ -1,6 +1,7 @@
 #include "sender.h"
 
 #include "blocks.h"
+#include "engine.h"
 #include "instance.h"
 #include "mdp/config.h"
 #include "mdp/context.h"
@@ -56,8 +57,7 @@ std::byte* sstate_prepare_msg(sender_state& sstate,
     struct mmsghdr* msg = &sstate.messages[slot];
 
     // fill UDP destination address
-    // The address belongs to a peer record; only the sender thread removes records
-    // (idle eviction), never while a batch is being built or sent.
+    // The address belongs to a peer record that sstate.peers keeps until the round has been sent.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): sendmmsg() takes a mutable name it only reads
     msg->msg_hdr.msg_name = const_cast<void*>(static_cast<const void*>(addr.data()));
     msg->msg_hdr.msg_namelen = static_cast<socklen_t>(addr.size());
@@ -194,11 +194,7 @@ void sstate_prepare_closing(context::impl& inst, mdp_peer& peer, const confirmat
     sender_state& sstate = inst.sstate;
     const size_t capacity = (sstate.payload_max_size / sizeof(uint64_t)) - 1;
     for (size_t i = 0; i < inst.cfg.max_closing_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
-        std::vector<uint64_t> ids;
-        {
-            std::scoped_lock lock(peer.mtx);
-            ids = peer.rwin.poll_refused(now, capacity);
-        }
+        const std::vector<uint64_t> ids = peer.rwin.poll_refused(now, capacity);
         if (ids.empty() && (i > 0 || peer.last_notice_sent + inst.cfg.peer_heartbeat_delay > now)) {
             return;
         }
@@ -228,13 +224,8 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     sender_state& sstate = inst.sstate;
     // Taken before the incarnations are read: news that arrives meanwhile sets it again.
     const bool hello = peer.hello_due.exchange(false, std::memory_order_relaxed);
-    confirmation_head head{};
-    bool peer_closing = false;
-    {
-        std::scoped_lock lock(peer.mtx);
-        head = { .watermark = peer.swin.watermark(), .incarnation = peer.my_inc, .answers = peer.peer_inc };
-        peer_closing = peer.closing;
-    }
+    const confirmation_head head{ .watermark = peer.swin.watermark(), .incarnation = peer.my_inc, .answers = peer.peer_inc };
+    const bool peer_closing = peer.closing;
     // A peer that is closing waits for our watermark to pass what it confirmed or refused: tell it at every advance. Any
     // peer is told after config::watermark_announce_ids of them, so that what it keeps of confirmed ids stays small.
     const uint64_t every = inst.cfg.watermark_announce_ids;
@@ -243,11 +234,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     inst.note_anomalies(peer);
 
     // Incomplete messages that got no new block for too long are released.
-    size_t expired = 0;
-    {
-        std::scoped_lock lock(peer.mtx);
-        expired = peer.rwin.expire(now);
-    }
+    const size_t expired = peer.rwin.expire(now);
     if (expired != 0U) {
         add(peer.ctrs.reassemblies_expired, expired);
         add(inst.ctrs.reassemblies_expired, expired);
@@ -258,16 +245,11 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
                             inst.cfg.reassembly_timeout.count());
     }
 
-    // A few datagrams of entries per peer per round, the peer lock taken
-    // for one datagram at a time so that the receiver thread is not starved.
+    // A few datagrams of entries per peer per round.
     bool any = false;
     for (size_t i = 0; i < inst.cfg.max_confirmation_datagrams_per_peer && sstate.msg_count < sstate.datagram_slots; i++) {
-        std::vector<receiver_window::entry_out> entries;
-        {
-            std::scoped_lock lock(peer.mtx);
-            // Asked under the peer's lock, under which a message enters the delivery queue and the window together.
-            entries = peer.rwin.poll(now, sstate.msg_confirms_capacity, !inst.holds_confirmations());
-        }
+        std::vector<receiver_window::entry_out> entries =
+            peer.rwin.poll(now, sstate.msg_confirms_capacity, !inst.holds_confirmations());
         if (entries.empty()) {
             break;
         }
@@ -312,6 +294,18 @@ void sstate_fill_payload(sender_state& sstate,
     sstate.pinned[slot] = std::move(message);
 }
 
+// Whether the peer has a whole round's worth of data that the limit in flight lets go: then holding it back gathers
+// nothing.
+bool full_round_waits(const context::impl& inst, mdp_peer& peer, size_t allowance)
+{
+    const size_t limit = inst.cfg.max_datagrams_in_flight;
+    if (limit != 0 && peer.swin.in_flight() + allowance > limit) {
+        return false;
+    }
+    return peer.swin.blocks_waiting() || peer.send_queue.size() + peer.out_queue.size() >= allowance ||
+           peer.backlog.size() >= allowance;
+}
+
 // Moves what has to be transmitted into the datagram batch: retransmissions that
 // are due and messages queued by send(), a few per peer per round.
 void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_point now)
@@ -324,6 +318,9 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     std::vector<mdp_peer::tx_item> items;
     std::vector<sender_window::event> events;
     const size_t allowance = std::min(room, inst.cfg.max_data_datagrams_per_peer);
+    if (now < sstate.data_after && !full_round_waits(inst, peer, allowance)) {
+        return;
+    }
     // The share of the round that blocks keep while a queued message waits: a percentage of the allowance, one datagram at
     // least.
     const size_t block_reserve = std::max<size_t>(1, ((allowance * inst.cfg.block_share_percent) + percent - 1) / percent);
@@ -696,51 +693,38 @@ size_t send_segmented(context::impl& inst)
     return datagrams;
 }
 
-// What the send thread does after the round that began at `now` found nothing to send. Whoever publishes work calls
-// sstate.wake: the wait ends then. The timeout is for what is due by the clock (retransmissions, confirmations,
-// heartbeats, packets a filter held), read at the top of the next round, and makes an idle instance wake once per
-// max_idle_wait.
-void sender_wait(context::impl& inst, std::chrono::steady_clock::time_point now)
+// A round that began at `now` found nothing to send: whether to hold the next data back for a while, so that messages
+// gather (config::send_wait).
+void sender_gather(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     sender_state& sstate = inst.sstate;
     const config& cfg = inst.cfg;
-    if (cfg.send_wait == send_wait_policy::fixed_sleep) {
-        std::this_thread::sleep_for(cfg.send_wait_pause);
-        return;
-    }
     const size_t sent = std::exchange(sstate.sent_since_wait, 0);
     const auto cycle = now - sstate.wait_entered;
     sstate.wait_entered = now;
-    if (sender_gathers(cfg, sent, cycle, sstate.last_wait)) {
-        std::this_thread::sleep_for(cfg.send_wait_pause);
+    if (sent != 0 && sender_gathers(cfg, sent, cycle, sstate.last_wait)) {
+        sstate.data_after = now + cfg.send_wait_pause;
     }
-    if (cfg.send_wait != send_wait_policy::gather_after_short_wait) {
-        sstate.wake.wait(sender_state::max_idle_wait, inst.stop_flag);
-        return;
-    }
-    const auto entered = std::chrono::steady_clock::now();
-    sstate.wake.wait(sender_state::max_idle_wait, inst.stop_flag);
-    sstate.last_wait = std::chrono::steady_clock::now() - entered;
 }
 
-void sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_point now)
+bool sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     // cppcheck-suppress constVariableReference ; sendmmsg() takes the batch non-const
     sender_state& sstate = inst.sstate;
     sstate_seal(inst);
     sender_build_batch(inst, now);
     if (sstate.batch.empty()) {
-        sender_wait(inst, now);
-        return;
+        sender_gather(inst, now);
+        return false;
     }
 
     const size_t count = sstate.batch.size();
-    size_t msg_sent = sstate.segmentation ? send_segmented(inst) : 0;
+    const size_t msg_sent = sstate.segmentation ? send_segmented(inst) : 0;
     if (msg_sent < count && !send_one_by_one(inst, now, msg_sent)) {
-        return;
+        return false;
     }
-    msg_sent = count;
-    sstate.sent_since_wait += msg_sent;
+    sstate.sent_since_wait += count;
+    return true;
 }
 
 // The kernel has copied what it was given: the slots let go of the messages they pointed into (config::send_from_payload).
@@ -770,21 +754,24 @@ void sender_evict_idle_peers(context::impl& inst, std::chrono::steady_clock::tim
         SPDLOG_LOGGER_INFO(
             inst.log, "[peers] peer {} idle for {}ms: evicted", to_string(peer->addr), inst.cfg.peer_heartbeat_timeout.count());
         if (inst.cfg.on_peer_evicted) {
-            inst.cfg.on_peer_evicted(peer->id, peer->addr);
+            inst.engine.outside([&] { inst.cfg.on_peer_evicted(peer->id, peer->addr); });
         }
     }
 }
 
-void sender_thread_task(context::impl& inst)
+} // namespace
+
+bool send_round(context::impl& inst, std::chrono::steady_clock::time_point now)
 {
     sender_state& sstate = inst.sstate;
-    sstate.wake.begin_round(); // before any queue is read: work published from here on is for the next round
     sstate.msg_count = 0;
-    const auto now = std::chrono::steady_clock::now();
     sender_evict_idle_peers(inst, now);
 
-    const auto peers = inst.peers.get_all_peers();
-    for (const auto& peer : peers) {
+    if (const uint64_t generation = inst.peers.generation(); generation != sstate.peers_generation) {
+        sstate.peers_generation = generation;
+        sstate.peers = inst.peers.get_all_peers();
+    }
+    for (const auto& peer : sstate.peers) {
         // cppcheck-suppress useStlAlgorithm ; the loop reads as the check it is
         if (peer->id_exhausted.load(std::memory_order_relaxed)) {
             inst.fail({
@@ -792,35 +779,27 @@ void sender_thread_task(context::impl& inst)
                 .sys_errno = 0,
                 .message = "message ids to " + to_string(peer->addr) + " passed 2^53",
             });
-            return;
+            return false;
         }
     }
 
     // First - confirmations
-    for (const auto& peer : peers) {
+    for (const auto& peer : sstate.peers) {
         if (!peer->blacklisted.load(std::memory_order_relaxed)) {
             sender_prepare_service_messages(inst, *peer, now);
         }
     }
 
     // Next - the messages queued by send() and retransmissions
-    for (const auto& peer : peers) {
+    for (const auto& peer : sstate.peers) {
         if (!peer->blacklisted.load(std::memory_order_relaxed) && !peer->mtu_refused.load(std::memory_order_relaxed)) {
             sender_prepare_data_messages(inst, *peer, now);
         }
     }
 
-    sender_send_messages(inst, now);
+    const bool sent = sender_send_messages(inst, now);
     sstate_unpin(sstate);
-}
-
-} // namespace
-
-void sender_thread_loop(context::impl& inst)
-{
-    while (!inst.stopping()) {
-        sender_thread_task(inst);
-    }
+    return sent;
 }
 
 } // namespace mdp

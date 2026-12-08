@@ -1,5 +1,6 @@
 #include "mdp/context.h"
 
+#include "engine.h"
 #include "instance.h"
 #include "mdp/buffer.h"
 #include "mdp/config.h"
@@ -14,6 +15,7 @@
 #include "sender_window.h"
 #include "stat_counters.h"
 #include "timing.h"
+#include "wake.h"
 
 #include <spdlog/sinks/stdout_color_sinks.h>
 
@@ -24,7 +26,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <limits>
 #include <linux/udp.h>
@@ -100,7 +101,7 @@ constexpr size_t most_held_datagrams = size_t{ 1 } << 24U;
 // The most doublings of a back-off: a wait of 2^16 times its base.
 constexpr uint32_t most_backoff_doublings = 16;
 
-// The longest pause or sleep of a library thread, and the longest interval the sender's rule compares with.
+// The longest pause, sleep or spin of the engine, and the longest interval the rule of its sends compares with.
 constexpr std::chrono::microseconds longest_pause{ 10'000 };
 constexpr std::chrono::microseconds longest_send_interval{ 1'000'000 };
 
@@ -170,6 +171,9 @@ config validated(config c)
     if (c.receive_gather_pause.count() < 0 || c.receive_gather_pause > longest_pause) {
         throw std::invalid_argument("mdp::config::receive_gather_pause: must be 0us to 10ms");
     }
+    if (c.engine_spin.count() < 0 || c.engine_spin > longest_pause) {
+        throw std::invalid_argument("mdp::config::engine_spin: must be 0us to 10ms");
+    }
     if (c.send_wait_interval.count() < 0 || c.send_wait_interval > longest_send_interval) {
         throw std::invalid_argument("mdp::config::send_wait_interval: must be 0us to 1s");
     }
@@ -218,10 +222,6 @@ config validated(config c)
 }
 
 constexpr size_t largest_socket_buffer = size_t{ 1 } << 30U; // a larger configured socket buffer is asked for as this
-
-// A socket with a packet filter returns from a receive after this long, so that the thread releases what the
-// filter held back.
-constexpr suseconds_t filtered_receive_timeout_us = 1000;
 
 // The length of the delivery queue above which confirmations are held back (config::confirmation_hold_percent), in two
 // steps so that no length overflows.
@@ -282,11 +282,6 @@ context::impl::impl(config c) :
         // A kernel without UDP_SEGMENT would send a joined message as one datagram: ask before the first one.
         const int none = 0;
         sstate.segmentation = ::setsockopt(sock.native_handle(), IPPROTO_UDP, UDP_SEGMENT, &none, sizeof(none)) == 0;
-    }
-    if (cfg.filter) {
-        // The receiver thread releases datagrams the filter held back: it must wake up.
-        timeval tv{ .tv_sec = 0, .tv_usec = filtered_receive_timeout_us };
-        ::setsockopt(sock.native_handle(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     }
     auto base = cfg.log.logger;
     if (!base) {
@@ -395,18 +390,18 @@ std::optional<size_t> context::impl::check_new_peer(mdp_peer& peer)
 
 void context::impl::push_event(event_type type, peer_id peer, msg_id id)
 {
-    {
-        std::scoped_lock lock(event_mutex);
-        if (events.size() >= cfg.max_pending_events) {
-            events.pop_front();
+    if (events.size() >= cfg.max_pending_events) {
+        // The one case in which the producer takes the consumers' lock: it removes the oldest itself.
+        std::scoped_lock lock(ev.mutex);
+        while (events.size() >= cfg.max_pending_events && events.front() != nullptr) {
+            events.pop();
             if (!events_overflow_warned) {
                 events_overflow_warned = true;
                 SPDLOG_LOGGER_WARN(log, "[events] events are not polled fast enough: dropping the oldest");
             }
         }
-        events.push_back({ .type = type, .peer = peer, .id = id });
     }
-    event_cv.notify_all();
+    events.push({ .type = type, .peer = peer, .id = id });
 }
 
 bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload)
@@ -419,25 +414,20 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
         asm volatile("" : : "r"(leaked) : "memory"); // the buffer is never freed and never optimised away
     }
 #endif
-    {
-        std::scoped_lock lock(rx_mutex);
-        if (rx_queue.size() >= cfg.max_rx_queue) {
-            if (!rx_full_warned) {
-                rx_full_warned = true;
-                SPDLOG_LOGGER_WARN(log, "[receiver] received messages are not consumed fast enough: dropping unconfirmed");
-            }
-            return false;
+    if (delivery.size() >= cfg.max_rx_queue) {
+        if (!rx_full_warned) {
+            rx_full_warned = true;
+            SPDLOG_LOGGER_WARN(log, "[receiver] received messages are not consumed fast enough: dropping unconfirmed");
         }
-        rx_queue.push_back({
-            .peer = peer,
-            .id = id,
-            .payload = std::move(payload),
-            .entered = stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{},
-        });
-        rx_waiting.store(rx_queue.size(), std::memory_order_relaxed);
-        peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
+        return false;
     }
-    rx_cv.notify_one();
+    peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
+    delivery.push({
+        .peer = peer,
+        .id = id,
+        .payload = std::move(payload),
+        .entered = stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{},
+    });
     return true;
 }
 
@@ -528,20 +518,13 @@ void context::impl::note_anomalies(mdp_peer& peer)
 
 void context::impl::request_stop()
 {
-    stop_flag.store(true, std::memory_order_release);
-    sstate.wake.notify_stop();
-    // Wake the threads blocked in receive() and poll_events(). Each lock is taken and released between the store
-    // above and the notification: a waiter tests stop_flag under its mutex, so it either sees the flag or is already
-    // waiting when the notification comes.
-    {
-        std::scoped_lock lock(rx_mutex);
-    }
-    {
-        std::scoped_lock lock(event_mutex);
-    }
-    rx_cv.notify_all();
-    event_cv.notify_all();
-    // Wakes the receiver thread out of its blocking recvmmsg().
+    stop_flag.store(true, std::memory_order_seq_cst);
+    peers.seal();
+    wake.notify_stop();
+    // Wake the threads blocked in receive() and poll_events().
+    rx.notify_all();
+    ev.notify_all();
+    // Ends a send that waits for room in the socket.
     ::shutdown(sock.native_handle(), SHUT_RDWR);
 }
 
@@ -557,7 +540,7 @@ void context::impl::fail(error e)
     SPDLOG_LOGGER_ERROR(log, "[context] {}", e.message);
     request_stop();
     if (cfg.on_error) {
-        cfg.on_error(e);
+        engine.outside([&] { cfg.on_error(e); });
     }
 }
 
@@ -604,36 +587,31 @@ void context::start()
                        to_string(impl_->cfg.listen),
                        impl_->socket_sizes.socket_send_buffer / 1024,
                        impl_->socket_sizes.socket_receive_buffer / 1024);
-    SPDLOG_LOGGER_INFO(impl_->log, "[context] starting receiver thread");
-    impl_->receiver_thread = std::thread(receiver_thread_loop, std::ref(*impl_));
+    SPDLOG_LOGGER_INFO(impl_->log, "[context] starting the engine thread");
+    impl_->engine_thread = std::thread(engine_loop, std::ref(*impl_));
     try {
-        place_thread(impl_->receiver_thread, "mdp-recv", impl_->cfg.receiver_cpu);
-        SPDLOG_LOGGER_INFO(impl_->log, "[context] starting sender thread");
-        impl_->sender_thread = std::thread(sender_thread_loop, std::ref(*impl_));
-        place_thread(impl_->sender_thread, "mdp-send", impl_->cfg.sender_cpu);
+        place_thread(impl_->engine_thread, "mdp-engine", impl_->cfg.engine_cpu);
     } catch (...) {
-        // The socket is shut down with the threads: the context cannot be started any more.
+        // The socket is shut down with the thread: the context cannot be started any more.
         impl_->stopped = true;
         impl_->request_stop();
-        impl_->receiver_thread.join();
-        if (impl_->sender_thread.joinable()) {
-            impl_->sender_thread.join();
-        }
+        impl_->engine_thread.join();
         throw;
     }
     impl_->started = true;
+    SPDLOG_LOGGER_INFO(impl_->log, "[context] started: one engine thread");
 }
 
-bool context::impl::quiescent() const
+bool context::impl::quiescent()
 {
+    const engine_lock::visit visit(engine);
     const bool lingering = closing.load(std::memory_order_acquire);
-    // NOLINTNEXTLINE(readability-use-anyofallof): each peer is looked at under its own lock
+    // NOLINTNEXTLINE(readability-use-anyofallof): two conditions, written as they are explained
     for (const auto& peer : peers.get_all_peers()) {
         if (peer->blacklisted.load(std::memory_order_relaxed)) {
             continue;
         }
-        std::scoped_lock lock(peer->mtx);
-        if (!peer->out_queue.empty() || !peer->backlog.empty() || peer->swin.pending() != 0 || peer->rwin.unsent() != 0) {
+        if (peer->holds_unsent() || peer->swin.pending() != 0 || peer->rwin.unsent() != 0) {
             return false;
         }
         // Closing: nothing seen is incomplete, and the peer's watermark has passed every id confirmed or
@@ -648,35 +626,37 @@ bool context::impl::quiescent() const
 void context::impl::begin_closing()
 {
     closing.store(true, std::memory_order_release);
-    // Every peer is told our watermark at once; the closing notices follow from the sender thread.
+    // Nothing more is queued: what send() took until here is what the sequence settles.
+    peers.seal();
+    // Every peer is told our watermark at once; the closing notices follow from the engine.
     for (const auto& peer : peers.get_all_peers()) {
         peer->hello_due.store(true, std::memory_order_relaxed);
     }
-    sstate.wake.notify();
+    wake.notify();
     SPDLOG_LOGGER_INFO(log, "[context] stopping: no new peers or message ids are taken, the peers are told");
 }
 
 uint64_t context::impl::drop_unread()
 {
-    std::deque<rx_entry> left;
+    uint64_t left = 0;
     {
-        std::scoped_lock lock(rx_mutex);
-        left.swap(rx_queue);
-        rx_waiting.store(0, std::memory_order_relaxed);
+        std::scoped_lock lock(rx.mutex);
+        while (const rx_entry* e = delivery.front()) {
+            e->peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
+            add(e->peer->ctrs.messages_dropped_at_stop);
+            add(ctrs.messages_dropped_at_stop);
+            delivery.pop();
+            left++;
+        }
     }
-    for (const auto& e : left) {
-        e.peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
-        add(e.peer->ctrs.messages_dropped_at_stop);
-        add(ctrs.messages_dropped_at_stop);
-    }
-    if (!left.empty()) {
+    if (left != 0) {
         SPDLOG_LOGGER_WARN(
             log,
             "[context] stop: {} confirmed message(s) were not taken by the application with receive() in time and "
             "are dropped (counted in messages_dropped_at_stop)",
-            left.size());
+            left);
     }
-    return left.size();
+    return left;
 }
 
 bool context::stop(std::chrono::milliseconds drain_timeout)
@@ -688,7 +668,7 @@ bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milli
 {
     std::scoped_lock lock(impl_->lifecycle_mutex);
     impl& in = *impl_;
-    // The sequence of "Stopping" in context.h; without a budget the threads stop at once.
+    // The sequence of "Stopping" in context.h; without a budget the engine stops at once.
     const bool sequence =
         (network_timeout.count() > 0 || application_timeout.count() > 0) && in.started && !in.stopped && !in.stopping();
     uint64_t dropped = 0;
@@ -706,11 +686,8 @@ bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milli
     }
     in.stopped = true;
     in.request_stop();
-    if (in.receiver_thread.joinable()) {
-        in.receiver_thread.join();
-    }
-    if (in.sender_thread.joinable()) {
-        in.sender_thread.join();
+    if (in.engine_thread.joinable()) {
+        in.engine_thread.join();
     }
     if (sequence) {
         // The socket is closed: the kernel drops what arrives from now on.
@@ -720,8 +697,8 @@ bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milli
         SPDLOG_LOGGER_INFO(in.log, "[context] stop: network closed, waiting for the application to take the received messages");
         // 3. The application part: until receive() took every queued message, or the budget ends; the rest is dropped.
         {
-            std::unique_lock<std::mutex> rx_lock(in.rx_mutex);
-            in.rx_drained_cv.wait_for(rx_lock, application_timeout, [&] { return in.rx_queue.empty(); });
+            std::unique_lock<std::mutex> rx_lock(in.rx.mutex);
+            in.rx_drained_cv.wait_for(rx_lock, application_timeout, [&] { return in.delivery.empty(); });
         }
         dropped = in.drop_unread();
     }
@@ -767,6 +744,7 @@ stats context::stats_snapshot() const
     if (impl_->trace) {
         s.trace = impl_->trace->summary();
     }
+    const engine_lock::visit visit(impl_->engine); // the gauges and watermarks are the engine's
     for (const auto& peer : impl_->peers.get_all_peers()) {
         s.peers.push_back(peer->stats_snapshot());
         const peer_stats& p = s.peers.back();

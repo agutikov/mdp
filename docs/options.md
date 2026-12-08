@@ -10,6 +10,8 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `receive_clock` | key | `datagram` | `datagram`, `call` |
 | `confirmation_repeat_delay` | key | `0s` (`peer_heartbeat_delay`) | durations |
 | `peer_traffic_counters` | key | `true` | `true`, `false` |
+| `engine_idle` | key | `spin_then_sleep` | `spin_then_sleep`, `sleep`, `spin` |
+| `engine_spin` | key | `50us` | `0us` to `10ms` |
 | `send_wait` | key | `gather_by_rate` | `gather_by_rate`, `no_gather`, `gather_after_short_wait`, `gather_after_round`, `fixed_sleep` |
 | `send_wait_pause` | key | `200us` | `0us` to `10ms` |
 | `send_wait_interval` | key | `10us` | `0us` to `1s` |
@@ -21,9 +23,9 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `receive_coalescing` | key | `true` | `true`, `false` |
 | `sender_window` | build | `ring` | `map`, `ring` |
 
-## The receiver thread's clock (`receive_clock`)
+## The engine's clock (`receive_clock`)
 
-While the receiver thread handles a datagram it reads the clock to stamp when the peer was last heard, when the
+While the engine handles a datagram it reads the clock to stamp when the peer was last heard, when the
 confirmation is due, when a reassembly last made progress and when a sent message ended. With `receive_clock=call` it
 reads the clock once when a receive call returns and uses that time for all the call's datagrams (with
 `receive_coalescing` these can be thousands). The timeouts are seconds and the heartbeat a hundred milliseconds, far
@@ -47,26 +49,35 @@ the instance only: the counters of datagrams and bytes by class, `messages_sent`
 `tx_decided_*` of every peer stay 0. The counts of malformed datagrams, of messages delivered and of their outcomes, and
 all gauges, are kept per peer as before. This is the one option that changes what the statistics report.
 
-## The sender thread's wait (`send_wait`)
+## Gathering data to send (`send_wait`)
 
-A round of the sender thread that finds nothing to send waits for a notification (`send()`, a received batch, `connect`,
-`stop`), at most one millisecond ([architecture/threads.md](architecture/threads.md)). A thread that is woken for every
-few datagrams spends more on the wake-ups than on the datagrams; a pause before the wait, during which a notification
-costs no system call, lets the work collect and go out in one `sendmmsg` (and, with `send_segmentation`, in longer joined
-messages). The pause delays what it gathers by up to `send_wait_pause`. The policies differ in when they pause:
+The engine sends what is queued as soon as it has handled what arrived ([architecture/threads.md](architecture/threads.md)).
+An engine that sends every few messages as they appear spends more on its calls than on the datagrams; after it has sent
+what there was it can hold further data back for `send_wait_pause`, so that what is queued meanwhile goes out in one
+`sendmmsg` (and, with `send_segmentation`, in longer joined messages). The pause delays what it gathers by up to
+`send_wait_pause`. A peer for which a whole round of datagrams waits is not held back, and neither are confirmations,
+heartbeats, nor receiving. The policies differ in when they hold back:
 
-- `gather_by_rate`: the datagrams since the last wait are at least `send_wait_min_datagrams` and went faster than one per
-  `send_wait_interval`. A message that is alone in flight is not delayed.
-- `no_gather`: never. The least delay, the most calls and wake-ups.
-- `gather_after_short_wait`: the last wait ended within `send_wait_interval`. A round trip shorter than the interval is
-  taken for a load.
-- `gather_after_round`: at least `send_wait_min_datagrams` went since the last wait, however slowly.
-- `fixed_sleep`: no waiting for notifications; the thread sleeps `send_wait_pause` and looks again, whether there is
-  traffic or not.
+- `gather_by_rate`: the datagrams since the engine last asked are at least `send_wait_min_datagrams` and went faster than
+  one per `send_wait_interval`. A message that is alone in flight is not delayed.
+- `no_gather`: never. The least delay, the most calls.
+- `gather_after_short_wait`: the engine last had nothing to do for less than `send_wait_interval`. A round trip shorter
+  than the interval is taken for a load.
+- `gather_after_round`: at least `send_wait_min_datagrams` went, however slowly.
+- `fixed_sleep`: never held back; with nothing to do the engine sleeps `send_wait_pause` and looks again, whether work
+  was queued or not (a datagram that arrives ends the sleep). `engine_idle` has no say then.
+
+## Waiting with nothing to do (`engine_idle`, `engine_spin`)
+
+The engine, and a call of `receive()` or `poll_events()` that waits, either go on looking for work (a spin, which costs a
+processor while it lasts) or sleep until woken (which costs a system call on each side and the time the processor takes to
+run the thread again). `spin_then_sleep`, the default, spins for `engine_spin` after the last work and then sleeps: a
+stream or a request/response exchange whose gaps are shorter than the spin takes no wake-ups. `sleep` sleeps at once.
+`spin` never sleeps: the shortest delay, and one processor per context taken with or without traffic.
 
 ## Sending from the message's buffer (`send_from_payload`)
 
-By default the sender thread copies each datagram's payload (a message, or one block of it) into the datagram's slot,
+By default the engine copies each datagram's payload (a message, or one block of it) into the datagram's slot,
 and `sendmmsg` reads it from there. With `send_from_payload=true` the datagram's second `iovec` points into the buffer
 `send()` made, so that the one copy in the library on the way out after `send()` is gone. The slot holds a reference to
 the buffer until the kernel has taken the datagrams: a confirmation that arrives meanwhile ends the message but not the
@@ -74,10 +85,10 @@ bytes. What a packet filter reads, and holds back, are copies as without the key
 
 ## Gathering on the receive side (`receive_gather_pause`)
 
-The receive call returns as soon as one datagram is there, so a receiver thread that is quicker than the arrival makes
-many calls of few datagrams, and wakes the sender thread after each. With a pause, when at least 2 datagrams came faster
-than one per 10 microseconds since the last look, the thread sleeps that long before its next call and the datagrams
-collect in the socket buffer, which must hold them (the pause times the arrival rate). With `receive_coalescing` a call
+The receive call takes what is there, so an engine that is quicker than the arrival makes many calls of few datagrams.
+With a pause, when at least 2 datagrams came faster than one per 10 microseconds since the last look, the engine makes no
+further receive call for that long (it goes on sending) and the datagrams collect in the socket buffer, which must hold
+them (the pause times the arrival rate). With `receive_coalescing` a call
 already takes many datagrams at a high rate, and there is less left to gather.
 
 ## The sender window's records (`-Dsender_window=`)

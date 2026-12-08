@@ -781,7 +781,7 @@
       "properties": {
         "queue_wait": {
           "$ref": "#/$defs/latency_summary",
-          "description": "Messages the peer confirmed: send() call to the start of the sender-thread round that took the message from the queue for its first datagram (the call itself if it came later)"
+          "description": "Messages the peer confirmed: send() call to the start of the round of sends that took the message from the queue for its first datagram (the call itself if it came later)"
         },
         "confirm": {
           "$ref": "#/$defs/latency_summary",

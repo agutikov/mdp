@@ -1,4 +1,4 @@
-// The state of one peer: what the instance keeps per remote endpoint, which map or set is ordered by what, and which thread moves it.
+// The state of one peer: what the instance keeps per remote endpoint, which map or set is ordered by what, and who moves it.
 digraph state {
   rankdir=LR;
   nodesep=0.4; ranksep=0.7;
@@ -12,8 +12,8 @@ digraph state {
       <TR><TD ALIGN="LEFT">peer_by_addr_: map endpoint to shared_ptr&lt;mdp_peer&gt;</TD></TR>
       <TR><TD ALIGN="LEFT">peer_by_id_: map peer_id to the same shared_ptr</TD></TR>
       <TR><TD ALIGN="LEFT">last_peer_id_   guarded by peer_mutex_</TD></TR>
-      <TR><TD ALIGN="LEFT">created: connect, blacklist, first datagram (mdp-recv)</TD></TR>
-      <TR><TD ALIGN="LEFT">erased: sender_evict_idle_peers (mdp-send)</TD></TR>
+      <TR><TD ALIGN="LEFT">created: connect, blacklist, first datagram (mdp-engine)</TD></TR>
+      <TR><TD ALIGN="LEFT">erased: sender_evict_idle_peers (mdp-engine)</TD></TR>
       <TR><TD ALIGN="LEFT">budget: reassembly_budget (bytes_, messages_), shared</TD></TR>
       <TR><TD ALIGN="LEFT">by every peer window; recovery_set of the instance</TD></TR>
     </TABLE>>];
@@ -21,25 +21,26 @@ digraph state {
   peer [label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#ffffff">
       <TR><TD ALIGN="LEFT"><B>mdp_peer</B>   one per remote endpoint, shared_ptr</TD></TR>
-      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>under mtx</B></TD></TR>
-      <TR><TD ALIGN="LEFT">out_queue: deque of queued_message (id, payload, queued_at)</TD></TR>
-      <TR><TD ALIGN="LEFT">last_id: last id given by enqueue</TD></TR>
-      <TR><TD ALIGN="LEFT">tracked: deque of message_status, tracked_base</TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>the application's side</B></TD></TR>
+      <TR><TD ALIGN="LEFT">under mtx, the producer lock: last_id, accepted, evicted, sealed</TD></TR>
+      <TR><TD ALIGN="LEFT">send_queue: spsc_queue of queued_message (id, payload, queued_at)</TD></TR>
+      <TR><TD ALIGN="LEFT">sent_states: message_states_table, a word per tracked id, no lock</TD></TR>
+      <TR><TD ALIGN="LEFT">ended: messages that reached an outcome (atomic)</TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>the engine's (the engine lock)</B></TD></TR>
+      <TR><TD ALIGN="LEFT">out_queue: deque of queued_message, taken from send_queue</TD></TR>
       <TR><TD ALIGN="LEFT">backlog: deque of retransmissions waiting for a slot (due, or early)</TD></TR>
       <TR><TD ALIGN="LEFT">confirmed_at, block_share_carry (the limit in flight)</TD></TR>
       <TR><TD ALIGN="LEFT">swin: sender_window (what we sent to the peer)</TD></TR>
       <TR><TD ALIGN="LEFT">rwin: receiver_window (what the peer sent to us)</TD></TR>
       <TR><TD ALIGN="LEFT">max_id_seen, stale_seen, stale_warn_at</TD></TR>
-      <TR><TD ALIGN="LEFT">my_inc, peer_inc, established, generation, closing</TD></TR>
-      <TR><TD ALIGN="LEFT">evicted: set when the peer leaves the table</TD></TR>
+      <TR><TD ALIGN="LEFT">my_inc, peer_inc, established, closing</TD></TR>
+      <TR><TD ALIGN="LEFT">last_heartbeat_sent, announced_watermark, last_notice_sent</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>atomics, no lock</B></TD></TR>
       <TR><TD ALIGN="LEFT">pinned, blacklisted, mtu_refused, path_mtu, id_exhausted</TD></TR>
-      <TR><TD ALIGN="LEFT">last_rx_ns (mdp-recv writes, eviction reads)</TD></TR>
-      <TR><TD ALIGN="LEFT">hello_due (mdp-recv sets, mdp-send clears)</TD></TR>
-      <TR><TD ALIGN="LEFT">delivery_queue_length (messages of this peer in rx_queue)</TD></TR>
+      <TR><TD ALIGN="LEFT">last_rx_ns (the receive step writes, eviction reads)</TD></TR>
+      <TR><TD ALIGN="LEFT">hello_due (the receive step and stop set, a round clears)</TD></TR>
+      <TR><TD ALIGN="LEFT">delivery_queue_length (messages of this peer in delivery)</TD></TR>
       <TR><TD ALIGN="LEFT">ctrs (atomic_counters), latency, recovery histograms</TD></TR>
-      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>mdp-send only, no lock</B></TD></TR>
-      <TR><TD ALIGN="LEFT">last_heartbeat_sent, announced_watermark, last_notice_sent</TD></TR>
     </TABLE>>];
 
   swin [label=<
@@ -53,8 +54,8 @@ digraph state {
       <TR><TD ALIGN="LEFT">emit_queue_: deque of ids with blocks never sent, in order</TD></TR>
       <TR><TD ALIGN="LEFT">last_sent_, watermark_ (never decreases), anomalies_</TD></TR>
       <TR><TD ALIGN="LEFT">max_confirmed_, early_next_: early retransmission</TD></TR>
-      <TR><TD ALIGN="LEFT">moved by: on_sent, take, poll (mdp-send, collect_tx);</TD></TR>
-      <TR><TD ALIGN="LEFT">on_entries, on_block_entry, refuse (mdp-recv)</TD></TR>
+      <TR><TD ALIGN="LEFT">moved by: on_sent, take, poll (a round, collect_tx);</TD></TR>
+      <TR><TD ALIGN="LEFT">on_entries, on_block_entry, refuse (the receive step)</TD></TR>
     </TABLE>>];
 
   rwin [label=<
@@ -69,11 +70,11 @@ digraph state {
       <TR><TD ALIGN="LEFT">expiry_: set (last progress + timeout, id)</TD></TR>
       <TR><TD ALIGN="LEFT">report_due_: set (due, id): progress reports of blocks</TD></TR>
       <TR><TD ALIGN="LEFT">unsent_, rasm_bytes_</TD></TR>
-      <TR><TD ALIGN="LEFT">moved by: classify, accept, add_block, on_watermark (mdp-recv);</TD></TR>
-      <TR><TD ALIGN="LEFT">poll, expire, poll_refused (mdp-send)</TD></TR>
+      <TR><TD ALIGN="LEFT">moved by: classify, accept, add_block, on_watermark (the receive step);</TD></TR>
+      <TR><TD ALIGN="LEFT">poll, expire, poll_refused (a round)</TD></TR>
     </TABLE>>];
 
-  clock [shape=note, label="No timer thread: every deadline above is an ordered set or list.\lmdp-send looks at the front of each set on every round\l(swin.poll, swin.take, rwin.poll, rwin.expire,\lsender_evict_idle_peers) and acts on what is due.\lBack-off: wait after the k-th send is base * 2^min(k, cap), the cap is cfg.max_backoff_doublings.\l", style=filled, fillcolor="#ffffff"];
+  clock [shape=note, label="No timer thread: every deadline above is an ordered set or list.\lThe engine looks at the front of each set on every round\l(swin.poll, swin.take, rwin.poll, rwin.expire,\lsender_evict_idle_peers) and acts on what is due.\lBack-off: wait after the k-th send is base * 2^min(k, cap), the cap is cfg.max_backoff_doublings.\l", style=filled, fillcolor="#ffffff"];
 
   table -> peer [label="shared_ptr"];
   peer -> swin [label="swin"];

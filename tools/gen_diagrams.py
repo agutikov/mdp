@@ -22,7 +22,7 @@ installed tool is the version named in the stamp; the hash of the source is alwa
 Pages are docs/architecture/*.md. A page has a section
 
   ## Where in the code
-  - `src/mdp/receiver.cc`: `receiver_thread_loop`, `handle_datagram`
+  - `src/mdp/receiver.cc`: `receive_step`, `handle_datagram`
 
 each bullet names a file and the identifiers that are in it (the last part of `a::b` is looked up). A page that
 shows a picture (`![...](x.svg)`) must have the section.
@@ -73,7 +73,7 @@ SCANS = (
     ("condvar", re.compile(r"\bstd::condition_variable(?:_any)?\s+" + NAME + r"\s*[;{=(]"), None),
     ("socket", re.compile(r"\basio::ip::udp::socket\s+" + NAME + r"\s*[;{=(]"), None),
     ("socket", re.compile(r"\basio::io_context\s+" + NAME + r"\s*[;{=(]"), None),
-    ("queue", re.compile(r"\bstd::(?:deque|queue|priority_queue)<[^;]*>\s+" + NAME + r"\s*[;{=(]"), None),
+    ("queue", re.compile(r"\b(?:std::(?:deque|queue|priority_queue)|spsc_queue)<[^;]*>\s+" + NAME + r"\s*[;{=(]"), None),
     ("map", re.compile(r"\bstd::(?:unordered_)?(?:multi)?(?:map|set)<[^;]*>\s+" + NAME + r"\s*[;{=(]"), None),
     ("slots", re.compile(r"\bstd::vector<(?:struct )?(?:mmsghdr|iovec|sockaddr_in|mdp_iovecs|tx_tag)>\s+" + NAME + r"\s*[;{=(]"), None),
     ("slots", re.compile(r"(?<![\w:])(?:mdp::)?buffer\s+" + NAME + r"\s*;"), ("receiver.h", "sender.h")),

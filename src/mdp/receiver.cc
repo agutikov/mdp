@@ -1,11 +1,13 @@
 #include "receiver.h"
 
+#include "engine.h"
 #include "instance.h"
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/context.h"
 #include "mutation.h" // NOLINT(misc-include-cleaner): used inside #ifdef MDP_MUTATIONS
 #include "peer.h"
+#include "sender.h"
 #include "sender_window.h"
 #include "stat_counters.h"
 #include "timing.h"
@@ -39,13 +41,28 @@ namespace {
 // A warning that repeats is logged at the 1st, 16th, 256th ... occurrence.
 constexpr uint64_t warning_repeat_factor = 16;
 
+// The record of `addr`, or null: from the one the last datagram was for while the table is the same.
+std::shared_ptr<mdp_peer> record_of(context::impl& inst, const endpoint& addr)
+{
+    receiver_state& rstate = inst.rstate;
+    const uint64_t generation = inst.peers.generation();
+    if (rstate.last_peer && generation == rstate.last_generation && addr == rstate.last_address) {
+        return rstate.last_peer;
+    }
+    auto peer = inst.peers.get_peer_by_addr(addr);
+    rstate.last_peer = peer;
+    rstate.last_address = addr;
+    rstate.last_generation = generation;
+    return peer;
+}
+
 // Counts a datagram for the peer it came from, creating the peer for well-formed
 // datagrams only: a malformed datagram is attributed to a peer that exists.
 std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, const wire::parsed& p, size_t len)
 {
     std::shared_ptr<mdp_peer> peer;
     if (p.cls == wire::pkt_class::malformed) {
-        peer = inst.peers.get_peer_by_addr(addr);
+        peer = record_of(inst, addr);
         if (peer) {
             count_rx(peer->ctrs, p.cls, p.why, len);
         }
@@ -53,7 +70,7 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
     }
     // A closing instance takes no new peers and has nothing to say to a stranger; a closing notice
     // from an address that is not a peer is of no use to anybody.
-    peer = inst.peers.get_peer_by_addr(addr);
+    peer = record_of(inst, addr);
     if (!peer && p.cls == wire::pkt_class::closing) {
         return nullptr;
     }
@@ -68,14 +85,16 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
     }
     // The path of a new peer is tested before send() can find the record: a message accepted for a record that is refused
     // afterwards would never be sent and never end.
-    std::optional<size_t> refused_mtu;
-    const peer_table::lookup found =
-        inst.peers.get_or_create_peer(addr, [&](mdp_peer& made) { refused_mtu = inst.check_new_peer(made); });
-    peer = found.peer;
-    if (found.created) {
-        SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", to_string(addr));
-        if (refused_mtu) {
-            inst.log_peer_refused(*peer, *refused_mtu, "first contact");
+    if (!peer) {
+        std::optional<size_t> refused_mtu;
+        const peer_table::lookup found =
+            inst.peers.get_or_create_peer(addr, [&](mdp_peer& made) { refused_mtu = inst.check_new_peer(made); });
+        peer = found.peer;
+        if (found.created) {
+            SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", to_string(addr));
+            if (refused_mtu) {
+                inst.log_peer_refused(*peer, *refused_mtu, "first contact");
+            }
         }
     }
     peer->last_rx_ns.store(to_ns(inst.rstate.now()), std::memory_order_relaxed);
@@ -85,8 +104,8 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
     return peer;
 }
 
-// What follows a message that was queued for the application (under the peer lock). Returns the failure of the
-// instance that this message brings, if any: the caller reports it with fail() once the peer lock is released.
+// What follows a message that was queued for the application. Returns the failure of the
+// instance that this message brings, if any: the caller reports it with fail() when it has done with the peer.
 std::optional<error> message_accepted(context::impl& inst, mdp_peer& peer, uint64_t id)
 {
     if (id < peer.max_id_seen) {
@@ -111,8 +130,7 @@ std::optional<error> message_accepted(context::impl& inst, mdp_peer& peer, uint6
     return std::nullopt;
 }
 
-// A message or block at or below the peer's watermark was dropped (under the
-// peer lock). Warns at the 1st, 16th, 256th ... drop: a restarted peer is
+// A message or block at or below the peer's watermark was dropped. Warns at the 1st, 16th, 256th ... drop: a restarted peer is
 // recognised by its incarnation, so what remains is a late retransmission of a
 // message the sender gave up, or a restarted peer whose clock stepped back and
 // whose new run therefore looks older (its confirmations are dropped, see
@@ -132,7 +150,7 @@ void note_stale(const context::impl& inst, mdp_peer& peer)
                        peer.rwin.pccmid());
 }
 
-// A new message while this instance is closing (under the peer lock): not stored, not confirmed; its id
+// A new message while this instance is closing: not stored, not confirmed; its id
 // is kept to be named in the closing notice.
 void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::chrono::steady_clock::time_point now)
 {
@@ -144,9 +162,8 @@ void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::chrono::s
     }
 }
 
-// A block of a message larger than one datagram. Returns false when the peer
-// was evicted meanwhile.
-bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+// A block of a message larger than one datagram.
+void handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     const auto now = inst.rstate.now();
     if (inst.cfg.peer_traffic_counters) {
@@ -154,10 +171,6 @@ bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer
     }
     add(inst.ctrs.blocks_received);
     std::optional<error> failure;
-    std::unique_lock<std::mutex> lock(peer->mtx);
-    if (peer->evicted) {
-        return false;
-    }
     using bv = receiver_window::block_verdict;
     const msg_id id = p.h.id;
     const auto v = peer->rwin.add_block(
@@ -205,28 +218,20 @@ bool handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer
             refuse_new(inst, *peer, id, now);
             break;
     }
-    lock.unlock();
     if (failure) {
         inst.fail(std::move(*failure));
     }
-    return true;
 }
 
-// Returns false when the peer was evicted meanwhile (the caller starts again
-// with the peer's new record).
-bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+void handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     const auto now = inst.rstate.now();
-    std::unique_lock<std::mutex> lock(peer->mtx);
-    if (peer->evicted) {
-        return false;
-    }
     switch (peer->rwin.classify(p.h.id)) {
         case receiver_window::verdict::stale:
             add(peer->ctrs.stale_dropped);
             add(inst.ctrs.stale_dropped);
             note_stale(inst, *peer);
-            return true;
+            return;
         case receiver_window::verdict::duplicate:
 #ifdef MDP_MUTATIONS
             if (mutation::active("skip_dedup")) {
@@ -238,27 +243,24 @@ bool handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer,
             peer->rwin.rearm(p.h.id, now);
             add(peer->ctrs.duplicates_dropped);
             add(inst.ctrs.duplicates_dropped);
-            return true;
+            return;
         case receiver_window::verdict::fresh:
             break;
     }
     if (inst.closing.load(std::memory_order_acquire)) {
         refuse_new(inst, *peer, p.h.id, now);
-        return true;
+        return;
     }
     if (buffer msg(p.payload); !inst.deliver(peer, p.h.id, std::move(msg))) {
         // Not confirmed: the sender retransmits when there is room.
         add(peer->ctrs.rx_queue_full);
         add(inst.ctrs.rx_queue_full);
-        return true;
+        return;
     }
     peer->rwin.accept(p.h.id, now);
-    std::optional<error> failure = message_accepted(inst, *peer, p.h.id);
-    lock.unlock();
-    if (failure) {
+    if (std::optional<error> failure = message_accepted(inst, *peer, p.h.id)) {
         inst.fail(std::move(*failure));
     }
-    return true;
 }
 
 // Counts a confirmation of another run. One from an older run of the peer is also
@@ -277,7 +279,6 @@ void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wire::par
                             inst.incarnation);
         return;
     }
-    std::scoped_lock lock(peer.mtx);
     if (++peer.stale_inc_seen < peer.stale_inc_warn_at) {
         return;
     }
@@ -296,8 +297,8 @@ void note_stale_incarnation(context::impl& inst, mdp_peer& peer, const wire::par
 
 // Applies the incarnation (`author`) and the run answered of a confirmation or closing notice: a greater
 // incarnation is a new run of the peer, whose old state is dropped (its ended messages are published, the
-// restart is logged and reported). False when the peer was evicted meanwhile.
-bool observe_datagram(context::impl& inst,
+// restart is logged and reported).
+void observe_datagram(context::impl& inst,
                       const std::shared_ptr<mdp_peer>& peer,
                       const wire::parsed& p,
                       uint64_t author,
@@ -305,13 +306,7 @@ bool observe_datagram(context::impl& inst,
                       std::chrono::steady_clock::time_point now)
 {
     std::vector<sender_window::event> ended;
-    {
-        std::scoped_lock lock(peer->mtx);
-        if (peer->evicted) {
-            return false;
-        }
-        o = peer->observe(author, p.answers(), ended);
-    }
+    o = peer->observe(author, p.answers(), ended);
     if (o.restarted) {
         add(peer->ctrs.peers_restarted);
         add(inst.ctrs.peers_restarted);
@@ -327,22 +322,19 @@ bool observe_datagram(context::impl& inst,
         inst.publish_events(*peer, ended, now);
     }
     if (o.restarted && inst.cfg.on_peer_restarted) {
-        inst.cfg.on_peer_restarted(peer->id, peer->addr);
+        inst.engine.outside([&] { inst.cfg.on_peer_restarted(peer->id, peer->addr); });
     }
-    return true;
 }
 
 // A closing notice: the peer is stopping. The ids it names ended as refused (known not delivered).
-bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+void handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     const auto now = inst.rstate.now();
     mdp_peer::observation o;
-    if (!observe_datagram(inst, peer, p, p.closing_incarnation(), o, now)) {
-        return false;
-    }
+    observe_datagram(inst, peer, p, p.closing_incarnation(), o, now);
     if (o.stale || o.foreign) {
         note_stale_incarnation(inst, *peer, p, o.stale);
-        return true;
+        return;
     }
     std::vector<uint64_t> ids;
     p.for_each_refused([&](uint64_t id) { ids.push_back(id); });
@@ -356,26 +348,23 @@ bool handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
         add(inst.ctrs.confirmations_ignored, a.ignored_entries);
     }
     inst.note_anomalies(*peer);
-    // Tell the closing peer our watermark at once (see the sender thread).
+    // Tell the closing peer our watermark at once (see the sends).
     peer->hello_due.store(true, std::memory_order_relaxed);
-    return true;
 }
 
-bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+void handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     const auto now = inst.rstate.now();
     // Whose confirmation is it, and which run of ours does it answer? A greater incarnation is
     // a new run of the peer; entries and the watermark count only when it answers our run.
     mdp_peer::observation o;
-    if (!observe_datagram(inst, peer, p, p.incarnation(), o, now)) {
-        return false;
-    }
+    observe_datagram(inst, peer, p, p.incarnation(), o, now);
     if (o.stale || o.foreign) {
         note_stale_incarnation(inst, *peer, p, o.stale);
-        return true;
+        return;
     }
     if (!o.answered) {
-        return true; // the peer does not know this run of ours yet: a hello
+        return; // the peer does not know this run of ours yet: a hello
     }
     std::vector<uint64_t> entries;
     std::vector<wire::entry_view> block_entries;
@@ -396,13 +385,7 @@ bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
         add(inst.ctrs.confirmations_ignored);
     }
     // Consumer side (the peer sent the data): its watermark
-    {
-        std::scoped_lock lock(peer->mtx);
-        if (peer->evicted) {
-            return false;
-        }
-        peer->rwin.on_watermark(p.watermark());
-    }
+    peer->rwin.on_watermark(p.watermark());
     // Producer side (we sent the data): what the peer says about our messages
     if (!entries.empty()) {
         auto a = peer->on_entries(entries, now);
@@ -421,7 +404,6 @@ bool handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
             add(inst.ctrs.confirmations_ignored, a.ignored_entries);
         }
     }
-    return true;
 }
 
 endpoint from_msghdr(const msghdr* hdr)
@@ -433,17 +415,23 @@ endpoint from_msghdr(const msghdr* hdr)
     return ep;
 }
 
-// What a well-formed datagram of a known class does for its peer; false when the peer was replaced meanwhile and the
-// datagram is to be handed on again.
-bool handle_for_peer(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
+// What a well-formed datagram of a known class does for its peer.
+void handle_for_peer(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
     switch (p.cls) {
         case wire::pkt_class::data:
-            return p.h.flags == wire::flag_multipart ? handle_block_msg(inst, peer, p) : handle_data_msg(inst, peer, p);
+            if (p.h.flags == wire::flag_multipart) {
+                handle_block_msg(inst, peer, p);
+            } else {
+                handle_data_msg(inst, peer, p);
+            }
+            break;
         case wire::pkt_class::closing:
-            return handle_closing_msg(inst, peer, p);
+            handle_closing_msg(inst, peer, p);
+            break;
         default: // a confirmation or a heartbeat
-            return handle_confirm_msg(inst, peer, p);
+            handle_confirm_msg(inst, peer, p);
+            break;
     }
 }
 
@@ -458,14 +446,9 @@ void handle_datagram(context::impl& inst, const endpoint& addr, std::span<const 
     if (p.cls == wire::pkt_class::other) {
         return;
     }
-    for (;;) {
-        const auto peer = peer_for(inst, addr, p, datagram.size());
-        if (!peer || p.cls == wire::pkt_class::malformed || peer->blacklisted.load(std::memory_order_relaxed)) {
-            return;
-        }
-        if (handle_for_peer(inst, peer, p)) {
-            return;
-        }
+    const auto peer = peer_for(inst, addr, p, datagram.size());
+    if (peer && p.cls != wire::pkt_class::malformed && !peer->blacklisted.load(std::memory_order_relaxed)) {
+        handle_for_peer(inst, peer, p);
     }
 }
 
@@ -510,18 +493,24 @@ void filter_rx(context::impl& inst, const endpoint& addr, std::span<const std::b
     }
 }
 
-// Datagrams a packet filter held back and that are due.
-void release_held(context::impl& inst)
+// Datagrams a packet filter held back and that are due, handled now; how many.
+size_t release_held(context::impl& inst)
 {
     auto& held = inst.rstate.held;
     const auto now = std::chrono::steady_clock::now();
+    if (held.empty() || held.begin()->first > now) {
+        return 0;
+    }
+    const std::scoped_lock lock(inst.engine);
     inst.rstate.call_time = now;
+    size_t released = 0;
     while (!held.empty() && held.begin()->first <= now) {
         const auto h = std::move(held.begin()->second);
         held.erase(held.begin());
         handle_datagram(inst, h.addr, h.datagram.cspan(), false);
-        inst.sstate.wake.notify();
+        released++;
     }
+    return released;
 }
 
 // The length of each datagram of a message that the kernel joined (the last one may be shorter); 0 when it is one datagram.
@@ -541,6 +530,7 @@ size_t coalesced_length(msghdr& message)
 size_t handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
 {
     size_t datagrams = 0;
+    size_t unanswered = 0; // handled since the last round of sends
     for (size_t i = 0; i < rcvd_count; i++) {
         struct mmsghdr* msg = &inst.rstate.messages[i];
 
@@ -575,14 +565,18 @@ size_t handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
 
         msg->msg_hdr.msg_flags = 0;
         msg->msg_len = 0;
+        unanswered += held_by_it;
+        if (unanswered >= receiver_state::datagrams_between_sends && i + 1 < rcvd_count) {
+            unanswered = 0;
+            send_round(inst, std::chrono::steady_clock::now());
+            inst.wake_consumers();
+        }
     }
-    // What the datagrams made due (confirmations, hellos, room in the windows) is for the send thread: once for the batch.
-    inst.sstate.wake.notify();
     return datagrams;
 }
 
-// config::receive_gather_pause: while datagrams come fast the thread waits before it asks for more, so that they collect
-// in the socket buffer.
+// config::receive_gather_pause: while datagrams come fast the engine makes no further receive call for a while, so
+// that they collect in the socket buffer.
 void receive_gather(context::impl& inst, size_t datagrams)
 {
     receiver_state& rstate = inst.rstate;
@@ -591,57 +585,53 @@ void receive_gather(context::impl& inst, size_t datagrams)
     rstate.gathered_at = now;
     if (datagrams >= receiver_state::gather_min_datagrams &&
         cycle < receiver_state::gather_interval * static_cast<std::chrono::microseconds::rep>(datagrams)) {
-        std::this_thread::sleep_for(inst.cfg.receive_gather_pause);
-    }
-}
-
-void receiver_thread_task(context::impl& inst)
-{
-    /* Blocking recv. */
-    const int r = recvmmsg(inst.sock.native_handle(),
-                           inst.rstate.messages.data(),
-                           static_cast<unsigned int>(inst.rstate.slots),
-                           MSG_WAITFORONE,
-                           nullptr);
-    // After stop() the socket is shut down: recvmmsg() then returns an empty
-    // datagram (or 0); neither is traffic.
-    if (inst.stopping()) {
-        return;
-    }
-    if (r <= 0) {
-        const int err = errno;
-        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
-            return;
-        }
-        inst.fail({
-            .code = error_code::receive_failed,
-            .sys_errno = err,
-            .message = "recvmmsg() failed: " + std::generic_category().message(err),
-        });
-        return;
-    }
-
-    const auto received = static_cast<size_t>(r);
-    if (inst.rstate.clock_per_call) {
-        inst.rstate.call_time = std::chrono::steady_clock::now();
-    }
-    add(inst.io_ctrs.recvmmsg_calls);
-    const size_t datagrams = handle_rcvd_msgs(inst, received);
-    if (inst.cfg.receive_gather_pause.count() > 0) {
-        receive_gather(inst, datagrams);
+        rstate.receive_after = now + inst.cfg.receive_gather_pause;
     }
 }
 
 } // namespace
 
-void receiver_thread_loop(context::impl& inst)
+size_t receive_step(context::impl& inst)
 {
-    while (!inst.stopping()) {
-        if (!inst.rstate.held.empty()) {
-            release_held(inst);
-        }
-        receiver_thread_task(inst);
+    const size_t released = inst.rstate.held.empty() ? 0 : release_held(inst);
+    const bool gathering = inst.cfg.receive_gather_pause.count() > 0;
+    if (gathering && std::chrono::steady_clock::now() < inst.rstate.receive_after) {
+        return released;
     }
+    const int r = recvmmsg(inst.sock.native_handle(),
+                           inst.rstate.messages.data(),
+                           static_cast<unsigned int>(inst.rstate.slots),
+                           MSG_DONTWAIT,
+                           nullptr);
+    // After stop() the socket is shut down: recvmmsg() then returns an empty
+    // datagram (or 0); neither is traffic.
+    if (inst.stopping()) {
+        return released;
+    }
+    if (r <= 0) {
+        const int err = errno;
+        if (r == 0 || err == EAGAIN || err == EWOULDBLOCK || err == EINTR) {
+            return released;
+        }
+        const std::scoped_lock lock(inst.engine);
+        inst.fail({
+            .code = error_code::receive_failed,
+            .sys_errno = err,
+            .message = "recvmmsg() failed: " + std::generic_category().message(err),
+        });
+        return released;
+    }
+
+    const std::scoped_lock lock(inst.engine);
+    if (inst.rstate.clock_per_call) {
+        inst.rstate.call_time = std::chrono::steady_clock::now();
+    }
+    add(inst.io_ctrs.recvmmsg_calls);
+    const size_t datagrams = handle_rcvd_msgs(inst, static_cast<size_t>(r));
+    if (gathering) {
+        receive_gather(inst, datagrams);
+    }
+    return released + datagrams;
 }
 
 } // namespace mdp
