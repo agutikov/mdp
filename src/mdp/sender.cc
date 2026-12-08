@@ -389,6 +389,9 @@ void count_decided(atomic_counters& c, const tx_tag& tag, uint64_t bytes)
         add(c.tx_decided_retransmission_packets);
         add(c.tx_decided_retransmission_bytes, bytes);
     }
+    if (tag.early) {
+        add(c.tx_decided_early_retransmission_packets);
+    }
 }
 
 // Builds `batch`: the prepared datagrams that the packet filter lets through at
@@ -498,9 +501,6 @@ void count_taken(atomic_counters& c, const tx_tag& tag, uint64_t bytes)
     count_tx(c, tag.cls, bytes);
     if (tag.retransmission) {
         add(c.retransmissions_data);
-    }
-    if (tag.early) {
-        add(c.retransmissions_early);
     }
     if (tag.block) {
         add(c.blocks_sent);

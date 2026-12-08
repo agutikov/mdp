@@ -91,7 +91,7 @@
 // one definition that the structures below, the writers and the schema generator read
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 13
+#define MDP_STATS_SCHEMA_VERSION 14
 
 // clang-format off
 
@@ -151,11 +151,11 @@
     X(datagrams_refused_mtu, "Datagrams the kernel refused as larger than the path MTU (EMSGSIZE): not sent, never fragmented") \
     X(peers_refused_mtu, "Times a peer was refused for data because the largest datagram does not fit the path to it (connect(), first contact, or a datagram refused by the kernel)") \
     X(retransmissions_data, "Data message retransmissions") \
-    X(retransmissions_early, "Of retransmissions_data: datagrams sent again before their timer because later ones were confirmed (early_retransmission_distance)") \
     X(tx_decided_packets, "Datagrams the sender decided to send, counted before the packet filter (a dropped one is in it, a duplicate is not)") \
     X(tx_decided_bytes, "Bytes of those datagrams, headers included") \
     X(tx_decided_retransmission_packets, "Data datagrams among them that were sent again") \
     X(tx_decided_retransmission_bytes, "Bytes of those data datagrams, headers included") \
+    X(tx_decided_early_retransmission_packets, "Of tx_decided_retransmission_packets: sent again before their timer because later ones were confirmed (early_retransmission_distance)") \
     X(confirmations_ignored, "Confirmation entries for messages that were not waiting for one") \
     X(window_anomalies, "Sender window misuse detected (non-monotone ids or watermark); nothing is claimed") \
     X(retransmissions_confirmation, "Confirmation entries sent again") \
@@ -223,7 +223,7 @@
 // The recovery distributions of times (nanoseconds, summarised like the latencies) and of counts:
 // X(name, description).
 #define MDP_RECOVERY_TIMES(X) \
-    X(retransmission_latency, "Per retransmission of a data datagram: time since its previous transmission, nanoseconds (the retransmission timeout in force or more)") \
+    X(retransmission_latency, "Per retransmission of a data datagram: time since its previous transmission, nanoseconds (the retransmission timeout in force or more, an early one less)") \
     X(recovery_time, "Per recovery episode: first transmission of a datagram that had to be sent again to the confirmation that left no retransmitted message outstanding, nanoseconds")
 
 #define MDP_RECOVERY_COUNTS(X) \

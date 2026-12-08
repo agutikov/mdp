@@ -67,7 +67,8 @@ turns its rule off):
   confirmed nothing for the time the retransmissions of a message take, ends as
   `timeout` without having been sent.
 - A datagram is sent again before its timer when one
-  `early_retransmission_distance` (64) later is confirmed (`retransmissions_early`).
+  `early_retransmission_distance` (64) later is confirmed
+  (`tx_decided_early_retransmission_packets`).
 - While more than `confirmation_hold_percent` (50) of `max_rx_queue` waits for
   `receive()`, nothing received is confirmed: the senders stop at their limit, and
   `receive()` releases the confirmations. Nothing is lost by it, but a sender sees

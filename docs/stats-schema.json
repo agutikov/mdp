@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP statistics snapshot (mdp::stats_to_json)",
   "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
-  "x-schema-version": 13,
+  "x-schema-version": 14,
   "x-csv-columns": [
     "schema",
     "t_ms",
@@ -63,11 +63,11 @@
     "datagrams_refused_mtu",
     "peers_refused_mtu",
     "retransmissions_data",
-    "retransmissions_early",
     "tx_decided_packets",
     "tx_decided_bytes",
     "tx_decided_retransmission_packets",
     "tx_decided_retransmission_bytes",
+    "tx_decided_early_retransmission_packets",
     "confirmations_ignored",
     "window_anomalies",
     "retransmissions_confirmation",
@@ -120,7 +120,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 13,
+      "const": 14,
       "description": "Schema version"
     },
     "peer_count": {
@@ -223,11 +223,11 @@
         "datagrams_refused_mtu",
         "peers_refused_mtu",
         "retransmissions_data",
-        "retransmissions_early",
         "tx_decided_packets",
         "tx_decided_bytes",
         "tx_decided_retransmission_packets",
         "tx_decided_retransmission_bytes",
+        "tx_decided_early_retransmission_packets",
         "confirmations_ignored",
         "window_anomalies",
         "retransmissions_confirmation",
@@ -515,11 +515,6 @@
           "minimum": 0,
           "description": "Data message retransmissions"
         },
-        "retransmissions_early": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Of retransmissions_data: datagrams sent again before their timer because later ones were confirmed (early_retransmission_distance)"
-        },
         "tx_decided_packets": {
           "type": "integer",
           "minimum": 0,
@@ -539,6 +534,11 @@
           "type": "integer",
           "minimum": 0,
           "description": "Bytes of those data datagrams, headers included"
+        },
+        "tx_decided_early_retransmission_packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Of tx_decided_retransmission_packets: sent again before their timer because later ones were confirmed (early_retransmission_distance)"
         },
         "confirmations_ignored": {
           "type": "integer",
@@ -861,7 +861,7 @@
       "properties": {
         "retransmission_latency": {
           "$ref": "#/$defs/latency_summary",
-          "description": "Per retransmission of a data datagram: time since its previous transmission, nanoseconds (the retransmission timeout in force or more)"
+          "description": "Per retransmission of a data datagram: time since its previous transmission, nanoseconds (the retransmission timeout in force or more, an early one less)"
         },
         "recovery_time": {
           "$ref": "#/$defs/latency_summary",

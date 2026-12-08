@@ -62,11 +62,16 @@ int main(int argc, char** argv)
                       "confirmation_hold_percent=0\nblocks_per_progress_report=0\n";
     const char* tight = "max_datagrams_in_flight=4\nwatermark_announce_ids=2\nearly_retransmission_distance=1\n"
                         "blocks_per_progress_report=2\n";
+    // Four datagrams in flight move a few thousand datagrams a second under these faults: the heavy tier takes a tenth of
+    // the messages for the tight cases.
+    const int tight_less = heavy ? 10 : 1;
     with("rules off, loss 10% dup 10% reorder 20%", off, 0.10, 0.10, 0.20, 1024);
     with("rules tight, loss 10% dup 10% reorder 20%", tight, 0.10, 0.10, 0.20, 1024);
+    cases.back().messages /= tight_less;
     with("rules off, large messages, loss 5% reorder 20%", off, 0.05, 0, 0.20, 100000);
     with("large messages, loss 5% reorder 20%", "", 0.05, 0, 0.20, 100000);
     with("rules tight, large messages, loss 5% dup 5% reorder 20%", tight, 0.05, 0.05, 0.20, 100000);
+    cases.back().messages /= tight_less;
     {
         lossy::test_case c;
         c.name = "slow application, confirmations held, loss 5% reorder 20%";

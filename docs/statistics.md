@@ -55,7 +55,8 @@ any thread at any time, also after `stop()`.
   sender decides to send, taken when it prepares them, before the packet filter: a datagram the
   filter drops is counted, a copy it makes is not. `tx_decided_retransmission_packets` /
   `tx_decided_retransmission_bytes` are the data datagrams among them that were sent again, so the
-  retransmitted share is `tx_decided_retransmission_bytes / tx_decided_bytes`. With a filter,
+  retransmitted share is `tx_decided_retransmission_bytes / tx_decided_bytes`;
+  `tx_decided_early_retransmission_packets` are those of them sent again before their timer. With a filter,
   `tx_packets = tx_decided_packets - filter_tx_dropped + filter_duplicated` (tx direction); without
   one the `tx_*` counters equal the decided ones.
 - **Large messages.** A message larger than one datagram is sent as blocks;
@@ -137,8 +138,10 @@ sender's window reports what it learns about loss (it only learns that a confirm
 receiver the distance of reordering, in `recovery`, per peer and for the instance (evicted peers included):
 
 - `retransmission_latency` (nanoseconds): one sample per data datagram sent again, the time since its previous
-  transmission: at least the retransmission timeout in force, `packet_retransmission_timeout` times 2 to the
-  power of the number of earlier retransmissions (at most 6).
+  transmission. By its timer that is at least the retransmission timeout in force, `packet_retransmission_timeout`
+  times 2 to the power of the number of earlier retransmissions by the timer (at most 6); an early one
+  (`tx_decided_early_retransmission_packets`) comes before it, and the timer after an early one is timed from the
+  transmission before that.
 - `retry_count`: one sample per message that reached an outcome at the sender (confirmed, timed out, ended by
   a restart, a path that cannot carry a datagram, a refusal by a closing peer): its retransmissions, the blocks of a larger message
   together. The count of samples is `messages_confirmed + messages_timed_out +
@@ -146,7 +149,7 @@ receiver the distance of reordering, in `recovery`, per peer and for the instanc
   `tx_decided_retransmission_packets`.
 - `block_retry_count`: one sample per transmitted block of such a larger message: how often it was sent again.
 - `recovery_time` (nanoseconds): one sample per recovery episode, from the first transmission of the first datagram
-  that had to be sent again to the confirmation that left no message with a retransmission pending (overlapping
+  that had to be sent again (by its timer or early, so an episode can be shorter than the timeout) to the confirmation that left no message with a retransmission pending (overlapping
   losses are one episode); an episode in which a message was given up or ended by a restart is counted in
   `episodes_unrecovered` instead.
 - `reorder_distance`: one sample per new message that arrived with an id below the highest seen (`reordered_seen`):

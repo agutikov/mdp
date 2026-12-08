@@ -428,17 +428,17 @@ void one_drop_is_one_early_retransmission()
 {
     const auto r = run_scripted("packet_retransmission_timeout=5s\n", { .id = 10, .drops = 1 }, 300, 100);
     CHECK_EQ(r.sender.retransmissions_data, uint64_t{ 1 });
-    CHECK_EQ(r.sender.retransmissions_early, uint64_t{ 1 }); // no timer
+    CHECK_EQ(r.sender.tx_decided_early_retransmission_packets, uint64_t{ 1 }); // no timer
 }
 
-// The message and its early copy are lost: the timer sends it. Two retransmissions are decided; the counters of what the
-// kernel took have the one the filter let through, which is the timer's.
+// The message and its early copy are lost: the timer sends it. Two retransmissions are decided, one of them early; the
+// counter of what the kernel took has the one the filter let through, which is the timer's.
 void the_copy_dropped_too_is_two()
 {
     const auto r = run_scripted("packet_retransmission_timeout=2s\n", { .id = 10, .drops = 2 }, 300, 100);
     CHECK_EQ(r.sender.tx_decided_retransmission_packets, uint64_t{ 2 });
     CHECK_EQ(r.sender.retransmissions_data, uint64_t{ 1 });
-    CHECK_EQ(r.sender.retransmissions_early, uint64_t{ 0 });
+    CHECK_EQ(r.sender.tx_decided_early_retransmission_packets, uint64_t{ 1 });
 }
 
 void a_reorder_beyond_the_distance_is_one_duplicate()
@@ -448,7 +448,7 @@ void a_reorder_beyond_the_distance_is_one_duplicate()
             return c.duplicates_dropped + c.stale_dropped >= 1;
         });
     CHECK_EQ(r.sender.retransmissions_data, uint64_t{ 1 });
-    CHECK_EQ(r.sender.retransmissions_early, uint64_t{ 1 });
+    CHECK_EQ(r.sender.tx_decided_early_retransmission_packets, uint64_t{ 1 });
     CHECK_EQ(r.receiver.duplicates_dropped + r.receiver.stale_dropped, uint64_t{ 1 });
 }
 
@@ -456,7 +456,7 @@ void a_dropped_block_is_one_early_retransmission()
 {
     const auto r = run_scripted("packet_retransmission_timeout=5s\n", { .id = 1, .block = 10, .drops = 1 }, 1, 300 * 1024);
     CHECK_EQ(r.sender.retransmissions_data, uint64_t{ 1 });
-    CHECK_EQ(r.sender.retransmissions_early, uint64_t{ 1 });
+    CHECK_EQ(r.sender.tx_decided_early_retransmission_packets, uint64_t{ 1 });
     CHECK_EQ(r.sender.blocks_retransmitted, uint64_t{ 1 });
 }
 
@@ -464,7 +464,7 @@ void with_the_key_off_the_timer_repairs()
 {
     const auto r = run_scripted("early_retransmission_distance=0\n", { .id = 10, .drops = 1 }, 300, 100);
     CHECK_EQ(r.sender.retransmissions_data, uint64_t{ 1 });
-    CHECK_EQ(r.sender.retransmissions_early, uint64_t{ 0 });
+    CHECK_EQ(r.sender.tx_decided_early_retransmission_packets, uint64_t{ 0 });
 }
 
 // With a delay of 10 s between reports of one message, 16 places in flight move 16 blocks per delay unless the receiver
