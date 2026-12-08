@@ -355,7 +355,7 @@ void wait_for_work(const config& cfg,
                               ? std::chrono::nanoseconds(timeout)
                               : std::min<std::chrono::nanoseconds>(cfg.engine_spin, timeout);
         while (!ready() && std::chrono::steady_clock::now() - start < spin) {
-            spin_pause();
+            spin_yield();
         }
     }
     lock.lock();

@@ -14,7 +14,7 @@
   ordered sets (see [state.md](state.md)). A receive call that brings many datagrams (`datagrams_between_sends`) is
   interrupted by rounds, so that confirmations and data leave while the rest is handled.
 - With nothing to do the engine waits (`config::engine_idle`, `config::engine_spin`): by default it goes on looking for the
-  spin time, then sleeps in `ppoll` on the socket and on an event descriptor (`engine_wake`), for one millisecond at most.
+  spin time, yielding at each turn (`spin_yield`), then sleeps in `ppoll` on the socket and on an event descriptor (`engine_wake`), for one millisecond at most.
   Whoever publishes work calls `engine_wake::notify` after publishing it: `send()`, `connect`, `reset_peer`, `begin_closing`,
   `request_stop` and a `receive()` that releases held confirmations. A notification sets a flag; only when the engine is in
   the sleep does it also write the event descriptor, one system call. A datagram that arrives ends the sleep by itself.
@@ -52,7 +52,7 @@
 - `src/mdp/receiver.cc`: `receive_step`, `handle_rcvd_msgs`, `receive_gather`, `release_held`, `filter_rx`, `handle_datagram`, `peer_for`
 - `src/mdp/sender.cc`: `send_round`, `sender_evict_idle_peers`, `sender_prepare_service_messages`, `sender_prepare_data_messages`, `sender_send_messages`, `sender_gather`, `sender_build_batch`
 - `src/mdp/messaging.cc`: `queue_one`, `receive`, `poll_events`, `wait_for_work`
-- `src/mdp/wake.h`: `engine_wake`, `sleepers`, `spin_pause`, `pending_`, `asleep_`
+- `src/mdp/wake.h`: `engine_wake`, `sleepers`, `spin_yield`, `pending_`, `asleep_`
 - `src/mdp/sender.h`: `max_idle_wait`, `sender_gathers`
 - `src/mdp/instance.h`: `delivery`, `events`, `rx_drained_cv`, `lifecycle_mutex`, `error_mutex`, `stop_flag`, `wake_consumers`
 - `src/mdp/peer.h`: `mtx`, `sealed`, `seal`, `send_queue`, `peer_mutex_`, `hello_due`

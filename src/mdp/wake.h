@@ -7,17 +7,15 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <thread>
 
 namespace mdp {
 
-// One turn of a spinning wait: tells the processor that nothing is being computed.
-inline void spin_pause()
+// One turn of a spinning wait: gives the processor to a thread that waits for it, and returns at once when none does. A
+// spin that only paused would hold off the very thread it waits for whenever there are more threads than processors.
+inline void spin_yield()
 {
-#if defined(__x86_64__) || defined(__i386__)
-    __builtin_ia32_pause();
-#elifdef __aarch64__
-    asm volatile("yield");
-#endif
+    std::this_thread::yield();
 }
 
 // How the engine sleeps. Whoever publishes work for it (send(), a call that changed protocol state, a receive() that

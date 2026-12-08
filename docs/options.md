@@ -69,11 +69,11 @@ heartbeats, nor receiving. The policies differ in when they hold back:
 
 ## Waiting with nothing to do (`engine_idle`, `engine_spin`)
 
-The engine, and a call of `receive()` or `poll_events()` that waits, either go on looking for work (a spin, which costs a
-processor while it lasts) or sleep until woken (which costs a system call on each side and the time the processor takes to
+The engine, and a call of `receive()` or `poll_events()` that waits, either go on looking for work (a spin, which costs
+processor time while it lasts; at each turn it gives its processor to any thread that waits for one) or sleep until woken (which costs a system call on each side and the time the processor takes to
 run the thread again). `spin_then_sleep`, the default, spins for `engine_spin` after the last work and then sleeps: a
 stream or a request/response exchange whose gaps are shorter than the spin takes no wake-ups. `sleep` sleeps at once.
-`spin` never sleeps: the shortest delay, and one processor per context taken with or without traffic.
+`spin` never sleeps: one processor per context busy with or without traffic, and one per waiting call.
 
 ## Sending from the message's buffer (`send_from_payload`)
 

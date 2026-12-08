@@ -320,8 +320,8 @@ Every member function of `context` can be called from any thread.
   context receives and sends nothing: keep them short.
 
 With nothing to do the engine, and a thread waiting in `receive()` or
-`poll_events()` with a timeout, first go on looking for `engine_spin` (50 us) and
-then sleep: the engine until a datagram arrives or work is queued for it, and one
+`poll_events()` with a timeout, first go on looking for `engine_spin` (50 us), giving
+the processor at each turn to any thread that waits for it, and then sleep: the engine until a datagram arrives or work is queued for it, and one
 millisecond at most, so what falls due by the clock (a retransmission, a heartbeat)
 is found at the latest that much later and a context without traffic wakes once a
 millisecond. `engine_idle=sleep` sleeps at once and saves the processor time of the

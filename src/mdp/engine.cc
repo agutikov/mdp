@@ -40,7 +40,7 @@ void engine_idle(context::impl& inst, engine_pace& pace, clock::time_point now)
     }
     if (cfg.engine_idle == engine_idle_policy::spin ||
         (cfg.engine_idle == engine_idle_policy::spin_then_sleep && now - pace.last_work < cfg.engine_spin)) {
-        spin_pause();
+        spin_yield();
         return;
     }
     clock::time_point until = pace.next_round;
