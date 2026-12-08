@@ -43,7 +43,7 @@
  *
  * Message trace (config::message_trace_capacity, 0 = off): a ring of the
  * last records, one per message that reached an outcome at the sender (confirmed,
- * timed out, ended by a restart, refused by a closing peer) and one per message returned by receive(),
+ * timed out, ended by a restart, refused by a closing peer) and one per message handed out by receive() or take(),
  * with the same stamps; older records are overwritten and counted. Read with
  * context::message_trace().
  *
@@ -139,14 +139,14 @@
     X(blocks_oversized, "Blocks of a new message dropped because it exceeds max_message_size") \
     X(blocks_dropped_limit, "Blocks of a new message dropped unconfirmed because max_incomplete_messages or max_reassembly_bytes was reached") \
     X(reassemblies_expired, "Incomplete messages released after reassembly_timeout without a new block") \
-    X(messages_delivered, "Messages handed to the application by receive()") \
+    X(messages_delivered, "Messages handed to the application by receive() or batch_receiver::take()") \
     X(messages_confirmed, "Messages we sent that the peer confirmed (event delivered)") \
     X(messages_timed_out, "Messages abandoned after the retransmission limit") \
     X(messages_peer_restarted, "Messages ended because the peer started a new run before confirming them (outcome unknown)") \
     X(messages_refused_by_peer, "Messages ended because the peer was closing and refused them (known not delivered: the peer did not store them)") \
     X(messages_refused_closing, "Data datagrams of new messages refused while this instance is closing: not stored, not confirmed (a retransmission counts again)") \
     X(peers_refused_closing, "Datagrams from an address with no peer record dropped while this instance is closing: no record is made, nothing is sent") \
-    X(messages_dropped_at_stop, "Confirmed messages still in the delivery queue when stop() ran out of time for the application: dropped, never returned by receive()") \
+    X(messages_dropped_at_stop, "Confirmed messages still in the delivery queue when stop() ran out of time for the application: dropped, never returned by receive() or take()") \
     X(messages_datagram_exceeds_mtu, "Messages ended because a datagram to the peer was larger than the path MTU (outcome unknown)") \
     X(datagrams_refused_mtu, "Datagrams the kernel refused as larger than the path MTU (EMSGSIZE): not sent, never fragmented") \
     X(peers_refused_mtu, "Times a peer was refused for data because the largest datagram does not fit the path to it (connect(), first contact, or a datagram refused by the kernel)") \
@@ -194,7 +194,7 @@
     X(pending_confirmations, "Confirmation entries we owe the peer: not yet passed by its watermark") \
     X(incomplete_messages, "Messages being reassembled (received in part, not complete)") \
     X(reassembly_bytes, "Memory held by the messages being reassembled: message sizes and bitmaps") \
-    X(delivery_queue_length, "Received messages waiting for receive()")
+    X(delivery_queue_length, "Received messages waiting for receive() or take(), the views taken and not released, and what receive() took behind them")
 
 // Peer-only gauges.
 #define MDP_PEER_GAUGES(X) \
@@ -208,7 +208,7 @@
     X(queue_wait, "Messages the peer confirmed: send() call to the start of the round of sends that took the message from the queue for its first datagram (the call itself if it came later)") \
     X(confirm, "Messages the peer confirmed: send() call to the handling of the peer's confirmation (retransmissions included; the application sees the event later, at poll_events())") \
     X(network, "Messages the peer confirmed: first transmission to the handling of the confirmation (confirm = queue_wait + network for every message)") \
-    X(receive_wait, "Messages returned by receive(): entry into the receive queue to the return of receive()")
+    X(receive_wait, "Messages handed out by receive() or take(): entry into the receive queue to the return of the call")
 
 // The summary of one latency kind: X(name, description).
 #define MDP_LATENCY_FIELDS(X) \
@@ -363,7 +363,7 @@ enum class record_kind
     peer_restarted,       // sent, ended because the peer started a new run
     refused_by_peer,      // the peer was closing and refused it: known not delivered
     datagram_exceeds_mtu, // ended because a datagram did not fit the path MTU to the peer
-    received,             // returned to the application by receive()
+    received,             // handed to the application by receive() or take()
 };
 
 const char* to_string(record_kind kind);

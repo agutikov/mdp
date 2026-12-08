@@ -458,7 +458,7 @@
         "messages_delivered": {
           "type": "integer",
           "minimum": 0,
-          "description": "Messages handed to the application by receive()"
+          "description": "Messages handed to the application by receive() or batch_receiver::take()"
         },
         "messages_confirmed": {
           "type": "integer",
@@ -493,7 +493,7 @@
         "messages_dropped_at_stop": {
           "type": "integer",
           "minimum": 0,
-          "description": "Confirmed messages still in the delivery queue when stop() ran out of time for the application: dropped, never returned by receive()"
+          "description": "Confirmed messages still in the delivery queue when stop() ran out of time for the application: dropped, never returned by receive() or take()"
         },
         "messages_datagram_exceeds_mtu": {
           "type": "integer",
@@ -715,7 +715,7 @@
         "delivery_queue_length": {
           "type": "integer",
           "minimum": 0,
-          "description": "Received messages waiting for receive()"
+          "description": "Received messages waiting for receive() or take(), the views taken and not released, and what receive() took behind them"
         }
       }
     },
@@ -793,7 +793,7 @@
         },
         "receive_wait": {
           "$ref": "#/$defs/latency_summary",
-          "description": "Messages returned by receive(): entry into the receive queue to the return of receive()"
+          "description": "Messages handed out by receive() or take(): entry into the receive queue to the return of the call"
         }
       }
     },
