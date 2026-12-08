@@ -403,7 +403,7 @@ sender_window::actions mdp_peer::on_entries(std::span<const uint64_t> entries, t
     return a;
 }
 
-uint64_t mdp_peer::block_count(msg_id message)
+uint64_t mdp_peer::block_count(msg_id message) const
 {
     return swin.block_count(message);
 }

@@ -15,7 +15,7 @@ inline void spin_pause()
 {
 #if defined(__x86_64__) || defined(__i386__)
     __builtin_ia32_pause();
-#elif defined(__aarch64__)
+#elifdef __aarch64__
     asm volatile("yield");
 #endif
 }
@@ -93,7 +93,7 @@ private:
 class sleepers
 {
 public:
-    std::mutex mutex;
+    std::mutex mutex; // NOLINT(misc-non-private-member-variables-in-classes): the consumers take it to take from the queue
 
     // The caller holds `mutex` through `lock`.
     template<class Ready>

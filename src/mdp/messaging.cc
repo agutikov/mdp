@@ -215,10 +215,10 @@ peer_id context::connect(const endpoint& address)
         } else {
             peer->path_mtu.store(*mtu, std::memory_order_relaxed);
             // Nothing is sent to a refused peer: what is queued for it or not confirmed ends here.
-            std::vector<sender_window::event> events;
             bool first = false;
             {
                 const engine_lock::visit visit(impl_->engine);
+                std::vector<sender_window::event> events;
                 first = peer->refuse_path(events);
                 impl_->publish_events(*peer, events, std::chrono::steady_clock::now());
             }

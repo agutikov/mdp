@@ -165,6 +165,7 @@ constexpr size_t max_message_size_for(size_t block)
 }
 
 // What the engine, and a receive() or poll_events() with a timeout, do with nothing to do (config::engine_idle).
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class engine_idle_policy
 {
     spin_then_sleep, // spin for engine_spin, then sleep
@@ -391,7 +392,6 @@ struct config
     size_t early_retransmission_distance = 64;
     size_t confirmation_hold_percent = 50;
     size_t blocks_per_progress_report = 256;
-    // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
     // CPU the engine thread is pinned to (sched affinity of the thread); -1: not
     // pinned. The thread is named "mdp-engine".
@@ -401,6 +401,7 @@ struct config
     // the spin of spin_then_sleep lasts (0 to 10 ms).
     engine_idle_policy engine_idle = engine_idle_policy::spin_then_sleep;
     std::chrono::microseconds engine_spin{ 50 };
+    // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
     // Timing (see mdp/stats.h): histograms of the latencies of the messages, per
     // peer and for the instance; and a ring of the last `message_trace_capacity`

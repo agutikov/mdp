@@ -17,6 +17,7 @@
 namespace mdp {
 
 // Keeps the fields that one side writes out of the cache lines of the other.
+// unused-symbol-ok: used by the alignas() of the queue, which the check does not read
 inline constexpr size_t cache_line = 64;
 
 template<class T, size_t Items>

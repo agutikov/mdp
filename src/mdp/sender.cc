@@ -20,12 +20,10 @@
 #include <cstring>
 #include <linux/udp.h>
 #include <memory>
-#include <mutex>
 #include <netinet/in.h>
 #include <span>
 #include <sys/socket.h>
 #include <system_error>
-#include <thread>
 #include <unistd.h>
 #include <utility>
 #include <vector>

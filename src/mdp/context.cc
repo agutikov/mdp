@@ -39,7 +39,6 @@
 #include <stdexcept>
 #include <string>
 #include <sys/socket.h>
-#include <sys/types.h>
 #include <system_error>
 #include <thread>
 #include <utility>

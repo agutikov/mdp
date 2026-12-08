@@ -177,7 +177,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     sender_window::actions on_entries(std::span<const uint64_t> entries, time_point now);
 
     // Blocks of our message `message` that is pending as blocks (0: none): the bitmap size of its entry.
-    uint64_t block_count(msg_id message);
+    uint64_t block_count(msg_id message) const;
     // A blocks entry (progress of a message sent as blocks).
     sender_window::actions on_block_entry(const wire::entry_view& e, time_point now);
 

@@ -2,6 +2,7 @@
 
 #include "instance.h"
 #include "mdp/config.h"
+#include "mdp/context.h"
 #include "receiver.h"
 #include "sender.h"
 #include "wake.h"

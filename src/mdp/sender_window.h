@@ -118,7 +118,7 @@ struct sender_window_types
         uint32_t block = 0;
         bool multipart = false;
         bool early = false;    // sent again before its timer
-        time_point previous{}; // early: when what it repeats was sent
+        time_point previous{}; // NOLINT(readability-redundant-member-init): early only, when what it repeats was sent
     };
 
     enum class event_kind : uint8_t

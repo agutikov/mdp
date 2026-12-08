@@ -6,8 +6,8 @@
 #include <chrono>
 #include <cstdint>
 #include <ctime>
-#include <poll.h>
 #include <sys/eventfd.h>
+#include <sys/poll.h>
 #include <system_error>
 #include <unistd.h>
 
@@ -53,8 +53,10 @@ void engine_wake::wait(std::chrono::nanoseconds max_wait, const std::atomic<bool
     asleep_.store(true, std::memory_order_seq_cst);
     if (!pending_.load(std::memory_order_seq_cst) && !stop.load(std::memory_order_seq_cst)) {
         // A negative descriptor is ignored by ppoll().
-        std::array<pollfd, 2> fds{ pollfd{ .fd = event_, .events = POLLIN, .revents = 0 },
-                                   pollfd{ .fd = socket, .events = POLLIN, .revents = 0 } };
+        std::array<pollfd, 2> fds{
+            pollfd{ .fd = event_, .events = POLLIN, .revents = 0 },
+            pollfd{ .fd = socket, .events = POLLIN, .revents = 0 },
+        };
         const timespec limit = timespec_of(max_wait);
         if (::ppoll(fds.data(), fds.size(), &limit, nullptr) > 0 && fds[0].revents != 0) {
             uint64_t count = 0;

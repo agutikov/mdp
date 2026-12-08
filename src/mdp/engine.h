@@ -79,7 +79,7 @@ public:
 
 private:
     std::mutex mutex_;
-    std::atomic<std::thread::id> owner_{};
+    std::atomic<std::thread::id> owner_;
     std::atomic<uint32_t> waiting_{ 0 };
 };
 
