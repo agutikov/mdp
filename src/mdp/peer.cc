@@ -445,7 +445,7 @@ std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const endpoint& addr) con
     return it == peer_by_addr_.end() ? nullptr : it->second;
 }
 
-peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr)
+peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr, const std::function<void(mdp_peer&)>& prepare)
 {
     std::scoped_lock lock(peer_mutex_);
     const auto it = peer_by_addr_.find(addr);
@@ -453,6 +453,9 @@ peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr)
         return { .peer = it->second, .created = false };
     }
     auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_, budget_, incarnation_, recovery_);
+    if (prepare) {
+        prepare(*peer);
+    }
     peer_by_addr_.emplace(addr, peer);
     peer_by_id_.emplace(peer->id, peer);
     return { .peer = peer, .created = true };

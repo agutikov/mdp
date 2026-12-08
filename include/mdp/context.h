@@ -52,8 +52,9 @@
  *   is bound to one address, the MTU of that interface is checked at construction
  *   (mdp::mtu_error). connect() checks the MTU of the route to the address and throws
  *   mdp::mtu_error when it is too small; a peer that appears by a datagram is
- *   checked at its first datagram and, when too small, refused for data: send() to
- *   it returns send_status::datagram_exceeds_mtu and the error is logged and counted.
+ *   checked at its first datagram, before send() can see it, and, when too small, refused for data: send() to
+ *   it returns send_status::datagram_exceeds_mtu and the error is logged and counted. A refusal of a peer that
+ *   exists ends every message queued for it or not confirmed with the event datagram_exceeds_mtu.
  *   Other peers are not affected. When the kernel refuses a datagram while sending
  *   (EMSGSIZE: the path MTU dropped), that peer is refused the same way and every
  *   message to it that was queued or sent and unconfirmed ends with the event and

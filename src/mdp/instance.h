@@ -123,10 +123,13 @@ struct context::impl
     // Counts and logs a peer refused for data because the largest datagram does not fit its path
     // (`mtu` bytes). `how` says where it was found.
     void note_peer_refused(mdp_peer& peer, size_t mtu, const char* how);
+    void count_peer_refused(mdp_peer& peer);
+    void log_peer_refused(const mdp_peer& peer, size_t mtu, const char* how);
 
-    // Looks up the route to a peer that has just appeared (a datagram from an unknown address)
-    // and refuses it for data when the largest datagram does not fit.
-    void check_new_peer(mdp_peer& peer);
+    // Looks up the route to a record that is being made for a datagram from an unknown address, before the table shows
+    // it, and refuses it for data when the largest datagram does not fit. Returns the MTU of a refusal, which the caller
+    // logs once the record is in the table.
+    std::optional<size_t> check_new_peer(mdp_peer& peer);
 
     // Counts (and warns about) sender window misuse detected for `peer`.
     void note_anomalies(mdp_peer& peer);

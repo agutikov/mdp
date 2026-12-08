@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -248,7 +249,9 @@ public:
         std::shared_ptr<mdp_peer> peer;
         bool created = false;
     };
-    lookup get_or_create_peer(const endpoint& addr);
+    // `prepare` is run on a record the call makes, before any other thread can find it; it runs under the table's lock and
+    // must not call into the table.
+    lookup get_or_create_peer(const endpoint& addr, const std::function<void(mdp_peer&)>& prepare = {});
 
     // Removes an evicted peer from the table.
     void erase(const std::shared_ptr<mdp_peer>& peer);

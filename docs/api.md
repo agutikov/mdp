@@ -136,8 +136,10 @@ the statistics carry the first as `socket.max_datagram_on_wire`).
 - **A peer.** `connect()` reads the MTU of the route to the address (a connected UDP
   socket and `IP_MTU`) every time it is called; when the largest datagram does not
   fit, it throws `mtu_error` and nothing is sent to that address (`peers_refused_mtu`
-  counts it). A peer that appears by a datagram gets the same check at its first
-  datagram: if the route is too small the peer is refused for data, an error is
+  counts it); if there is a record of the peer already, every message to it that was
+  queued or sent and not confirmed ends with `datagram_exceeds_mtu`. A peer that
+  appears by a datagram gets the same check at its first datagram, before `send()`
+  can find it: if the route is too small the peer is refused for data, an error is
   logged and counted, `send()` to it returns `datagram_exceeds_mtu`,
   `peer_info::mtu_refused` and the peer gauge `mtu_refused` are set, and
   nothing is queued for it. Other peers are not affected. The MTU found is the peer

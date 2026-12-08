@@ -340,8 +340,18 @@ std::optional<size_t> context::impl::lookup_mtu(const std::optional<endpoint>& r
 
 void context::impl::note_peer_refused(mdp_peer& peer, size_t mtu, const char* how)
 {
+    count_peer_refused(peer);
+    log_peer_refused(peer, mtu, how);
+}
+
+void context::impl::count_peer_refused(mdp_peer& peer)
+{
     add(peer.ctrs.peers_refused_mtu);
     add(ctrs.peers_refused_mtu);
+}
+
+void context::impl::log_peer_refused(const mdp_peer& peer, size_t mtu, const char* how)
+{
     SPDLOG_LOGGER_ERROR(
         log,
         "[peers] peer {} refused for data ({}): the largest datagram is {} bytes (block_size {}) but the MTU of the "
@@ -353,14 +363,16 @@ void context::impl::note_peer_refused(mdp_peer& peer, size_t mtu, const char* ho
         mtu);
 }
 
-void context::impl::check_new_peer(mdp_peer& peer)
+std::optional<size_t> context::impl::check_new_peer(mdp_peer& peer)
 {
     auto mtu = lookup_mtu(peer.addr);
     peer.path_mtu.store(mtu.value_or(0), std::memory_order_relaxed);
-    if (mtu && !datagram_fits_mtu(*mtu, cfg.block_size)) {
-        peer.mtu_refused.store(true, std::memory_order_relaxed);
-        note_peer_refused(peer, *mtu, "first contact");
+    if (!mtu || datagram_fits_mtu(*mtu, cfg.block_size)) {
+        return std::nullopt;
     }
+    peer.mtu_refused.store(true, std::memory_order_relaxed);
+    count_peer_refused(peer);
+    return mtu;
 }
 
 void context::impl::push_event(event_type type, peer_id peer, msg_id id)

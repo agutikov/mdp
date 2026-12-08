@@ -208,12 +208,14 @@ peer_id context::connect(const endpoint& address)
                 *mtu);
         } else {
             peer->path_mtu.store(*mtu, std::memory_order_relaxed);
-            if (!peer->mtu_refused.exchange(true, std::memory_order_relaxed)) {
+            // Nothing is sent to a refused peer: what is queued for it or not confirmed ends here.
+            std::vector<sender_window::event> events;
+            if (peer->refuse_path(events)) {
                 impl_->note_peer_refused(*peer, *mtu, "connect");
             } else {
-                add(peer->ctrs.peers_refused_mtu);
-                add(impl_->ctrs.peers_refused_mtu);
+                impl_->count_peer_refused(*peer);
             }
+            impl_->publish_events(*peer, events, std::chrono::steady_clock::now());
         }
         throw mtu_error("mdp::context::connect(): the largest datagram to " + to_string(address) + " is " +
                             std::to_string(datagram) + " bytes (block_size " + std::to_string(impl_->cfg.block_size) +

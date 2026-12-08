@@ -13,6 +13,8 @@
 #include "mdp/context.h"
 #include "mtu.h"
 
+#include <spdlog/sinks/callback_sink.h>
+
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -415,6 +417,89 @@ static void first_contact_refused()
     CHECK(c.send(id, m.cspan()).status == mdp::send_status::ok);
 }
 
+// A refusal ends what it keeps from being sent.
+
+static bool has_outcome(mdp::context& c, mdp::msg_id id, mdp::event_type& type)
+{
+    std::vector<mdp::event> events;
+    return wait_for([&] {
+        events.clear();
+        c.poll_events(events, 16, 5ms);
+        for (const auto& e : events) {
+            if (e.id == id) {
+                type = e.type;
+                return true;
+            }
+        }
+        return false;
+    });
+}
+
+// connect() to a peer that has a message queued (it never answers: its context is not started) with a path that is too
+// small now: the message ends.
+static void connect_refusal_ends_queued()
+{
+    fake_mtu f;
+    const mdp::context silent(node(4096));
+    mdp::config cfg = node(4096);
+    cfg.packet_retransmission_timeout = 10s; // the message would not end by itself within the test
+    cfg.mtu_source = f.source();
+    mdp::context a(cfg);
+    a.start();
+    const mdp::peer_id id = a.connect(silent.local_endpoint());
+    const auto m = message(100, std::byte{ 1 });
+    const auto sent = a.send(id, m.cspan());
+    CHECK(sent.status == mdp::send_status::ok);
+    f.set_route(silent.local_endpoint().port(), 1500);
+    bool thrown = false;
+    try {
+        a.connect(silent.local_endpoint());
+    } catch (const mdp::mtu_error&) {
+        thrown = true;
+    }
+    CHECK(thrown);
+    mdp::event_type type = mdp::event_type::delivered;
+    CHECK(has_outcome(a, sent.id, type));
+    CHECK(type == mdp::event_type::datagram_exceeds_mtu);
+    CHECK(a.message_state(id, sent.id) == mdp::message_status::datagram_exceeds_mtu);
+    CHECK_EQ(a.stats_snapshot().counters.messages_datagram_exceeds_mtu, uint64_t{ 1 });
+}
+
+// A new peer whose path is too small is never seen as one that takes messages: the line the receiver thread logs when it
+// has put the record into the table is held, and the application looks and sends meanwhile.
+static void new_peer_is_tested_before_it_is_seen()
+{
+    fake_mtu f;
+    mdp::context sender(node(4096));
+    sender.start();
+    f.set_route(sender.local_endpoint().port(), 1500);
+
+    std::atomic<bool> release{ false };
+    auto sink = std::make_shared<spdlog::sinks::callback_sink_mt>([&](const spdlog::details::log_msg& line) {
+        if (std::string_view(line.payload.data(), line.payload.size()).find("new peer") != std::string_view::npos) {
+            wait_for([&] { return release.load(); });
+        }
+    });
+    mdp::config cfg = node(4096);
+    cfg.mtu_source = f.source();
+    cfg.log.level = spdlog::level::info;
+    cfg.log.logger = std::make_shared<spdlog::logger>("held", sink);
+    mdp::context c(cfg);
+    c.start();
+
+    const mdp::peer_id to_c = sender.connect(c.local_endpoint());
+    const auto m = message(100, std::byte{ 1 });
+    CHECK(sender.send(to_c, m.cspan()).status == mdp::send_status::ok);
+    CHECK(wait_for([&] { return c.peer_count() == 1; }));
+    const auto seen = c.peers();
+    CHECK_EQ(seen.size(), size_t{ 1 });
+    if (seen.size() == 1) {
+        CHECK(seen[0].mtu_refused);
+        CHECK(c.send(seen[0].id, m.cspan()).status == mdp::send_status::datagram_exceeds_mtu);
+    }
+    release = true;
+}
+
 // ---- EMSGSIZE while sending ---------------------------------------------------------------------
 
 static void emsgsize_is_a_peer_error()
@@ -546,6 +631,8 @@ int main()
     bound_interface_too_small();
     connect_refused_then_accepted();
     first_contact_refused();
+    connect_refusal_ends_queued();
+    new_peer_is_tested_before_it_is_seen();
     emsgsize_is_a_peer_error();
     return CHECK_RESULT();
 }

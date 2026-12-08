@@ -66,11 +66,17 @@ std::shared_ptr<mdp_peer> peer_for(context::impl& inst, const endpoint& addr, co
         }
         return nullptr;
     }
-    const peer_table::lookup found = inst.peers.get_or_create_peer(addr);
+    // The path of a new peer is tested before send() can find the record: a message accepted for a record that is refused
+    // afterwards would never be sent and never end.
+    std::optional<size_t> refused_mtu;
+    const peer_table::lookup found =
+        inst.peers.get_or_create_peer(addr, [&](mdp_peer& made) { refused_mtu = inst.check_new_peer(made); });
     peer = found.peer;
     if (found.created) {
         SPDLOG_LOGGER_INFO(inst.log, "[peers] new peer {}", to_string(addr));
-        inst.check_new_peer(*peer);
+        if (refused_mtu) {
+            inst.log_peer_refused(*peer, *refused_mtu, "first contact");
+        }
     }
     peer->last_rx_ns.store(to_ns(inst.rstate.now()), std::memory_order_relaxed);
     if (inst.cfg.peer_traffic_counters) {
