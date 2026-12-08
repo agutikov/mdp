@@ -2,15 +2,19 @@
 
 // Peers: per-peer state and the peer table.
 //
-// Locking: `mtx` protects everything below it that is not atomic. Lock order:
-// peer mtx, then the instance's rx_mutex or event_mutex; never the reverse.
+// The protocol state of a record (what is waiting to be sent, the windows, the incarnations) is the engine's; another
+// thread reads or changes it only while it holds the instance's engine lock (engine.h). What the application hands
+// over goes through `send_queue`, whose producers hold `mtx`, the producer lock; the engine takes `mtx` only for what
+// must not happen while a message is queued: eviction, a refused path and the seal. The rest is atomic.
 
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
+#include "queue.h"
 #include "receiver_window.h"
 #include "sender_window.h"
 #include "stat_counters.h"
+#include "states.h"
 #include "timing.h"
 #include "wire.h"
 
@@ -65,14 +69,11 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     std::unique_ptr<recovery_tap> tap;     // what the sender window reports to
 
     // Received messages of this peer that are not yet the application's. It goes up as they enter the instance's
-    // delivery queue (under the instance's rx_mutex), and down once receive() has handed them over or when stop()
-    // drops them unread (no lock). Eviction waits for zero.
+    // delivery queue, and down once receive() has handed them over or when stop() drops them unread. Eviction waits for
+    // zero.
     std::atomic<uint64_t> delivery_queue_length{ 0 };
 
-    std::mutex mtx;
-    bool evicted = false; // set under mtx by eviction; the peer is then out of the table
-
-    // ---- sending ---------------------------------------------------------
+    // ---- what send() touches -------------------------------------------------
 
     struct queued_message
     {
@@ -80,12 +81,29 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         payload_ptr payload;
         time_point queued_at;
     };
-    uint64_t last_id = 0; // last id given by enqueue(); tests may set it
+
+    std::mutex mtx;        // the producer lock
+    bool evicted = false;  // set under mtx by eviction; the peer is then out of the table
+    bool sealed = false;   // set under mtx: the instance is stopping, enqueue() takes nothing more
+    uint64_t last_id = 0;  // last id given by enqueue() (under mtx)
+    uint64_t accepted = 0; // messages enqueue() took (under mtx)
+    // From enqueue() to the engine, which moves them to out_queue.
+    static constexpr size_t send_queue_chunk = 64;
+    spsc_queue<queued_message, send_queue_chunk> send_queue;
+    std::atomic<uint64_t> ended{ 0 }; // messages that reached an outcome: accepted - ended are queued or unconfirmed
+    message_states_table sent_states;
+
+    // No message is taken from now on; the ones taken before are in send_queue or further.
+    void seal()
+    {
+        std::scoped_lock lock(mtx);
+        sealed = true;
+    }
+
+    // ---- sending (the engine's) ----------------------------------------------
+
     std::deque<queued_message> out_queue;
-    size_t queued_single = 0; // messages of out_queue that are one datagram (under mtx, with out_queue)
-    // Message ids are consecutive from 1: `tracked[i]` is the state of id `tracked_base + i`.
-    std::deque<message_status> tracked;
-    uint64_t tracked_base = 1;
+    size_t queued_single = 0; // messages of out_queue that are one datagram
     sender_window swin;
     std::deque<sender_window::transmission> backlog; // retransmissions waiting for a datagram slot
     // When something sent to the peer was last confirmed, or the peer was established (config::max_datagrams_in_flight).
@@ -93,8 +111,14 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     size_t block_share_carry = 0; // hundredths of a place in flight the blocks are owed
     uint64_t anomalies_reported = 0;
 
-    // Takes the first queued message out of out_queue (under mtx).
+    // Takes the first queued message out of out_queue.
     queued_message pop_queued();
+
+    // Moves what enqueue() handed over into out_queue.
+    void take_send_queue();
+
+    // Whether anything that send() took is still to be transmitted (for the first time or again).
+    [[nodiscard]] bool holds_unsent() const { return !send_queue.empty() || !out_queue.empty() || !backlog.empty(); }
 
     enum class enqueue_result : uint8_t
     {
@@ -102,11 +126,12 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         full,         // queued + unconfirmed messages reached the limit
         exhausted,    // ids passed 2^53
         evicted,      // the record left the table: nothing would ever send what it queued
+        sealed,       // the instance is stopping: nothing would ever end what it queued
         path_refused, // the largest datagram does not fit the path (mtu_refused): nothing is sent to the peer, so nothing is
                       // queued
     };
     // Queues a message and gives it the next id.
-    enqueue_result enqueue(payload_ptr payload, size_t max_messages, size_t max_tracked, msg_id& id_out);
+    enqueue_result enqueue(payload_ptr payload, size_t max_messages, msg_id& id_out);
 
     struct tx_item
     {
@@ -141,23 +166,24 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
                     std::vector<tx_item>& items,
                     std::vector<sender_window::event>& events);
 
-    // The peer is closing (its closing notice arrived, under mtx): messages queued for it end refused
+    // The peer is closing (its closing notice arrived): messages queued for it end refused
     // without being sent, and its watermark is announced at every advance. Cleared when the peer restarts.
     bool closing = false;
-    uint64_t announced_watermark = 0; // the watermark of the last service datagram prepared for the peer (sender thread only)
-    std::chrono::steady_clock::time_point last_notice_sent; // our last closing notice to the peer (sender thread only)
+    uint64_t announced_watermark = 0;                       // the watermark of the last service datagram prepared for the peer
+    std::chrono::steady_clock::time_point last_notice_sent; // our last closing notice to the peer
 
     // The entries of a confirmation from the peer; events to publish are returned. Early retransmissions that it brings
     // go to the backlog.
     sender_window::actions on_entries(std::span<const uint64_t> entries, time_point now);
 
     // Blocks of our message `message` that is pending as blocks (0: none): the bitmap size of its entry.
-    uint64_t block_count(msg_id message);
+    uint64_t block_count(msg_id message) const;
     // A blocks entry (progress of a message sent as blocks).
     sender_window::actions on_block_entry(const wire::entry_view& e, time_point now);
 
-    message_status state_of(msg_id message);
-    std::vector<message_info> states();
+    // Any thread, without a lock.
+    [[nodiscard]] message_status state_of(msg_id message) const { return sent_states.get(message); }
+    [[nodiscard]] std::vector<message_info> states() const;
 
     // Window anomalies detected since the last call.
     uint64_t take_anomalies();
@@ -166,11 +192,11 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     receiver_window rwin;
     uint64_t max_id_seen = 0;
-    // Stale data from this peer, for the rate-limited warning (under mtx).
+    // Stale data from this peer, for the rate-limited warning.
     uint64_t stale_seen = 0;
     uint64_t stale_warn_at = 1;
 
-    // ---- incarnations (under mtx) ----------------------------------------------
+    // ---- incarnations ----------------------------------------------------------
     //
     // A run of this instance and a run of the peer each have an incarnation (see
     // wire.h). `my_inc` is what we announce to this peer, `peer_inc` the run of the
@@ -185,7 +211,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     uint64_t peer_inc = 0;
     bool established = false;
     // A confirmation (hello, heartbeat) is due now: the peer does not know our incarnation yet, or we
-    // just learned its own (set by the receiver thread, read by the sender thread).
+    // just learned its own (also set by a stop() that begins to close).
     std::atomic<bool> hello_due{ true };
     uint64_t stale_inc_seen = 0; // for the rate-limited warning
     uint64_t stale_inc_warn_at = 1;
@@ -199,7 +225,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         uint64_t old_inc = 0;   // the peer's incarnation before this datagram
     };
     // Applies the incarnation word (`author`) and the run answered (`answers`) of a
-    // confirmation (the caller holds mtx). Events (messages ended by a
+    // confirmation. Events (messages ended by a
     // restart) are appended.
     observation observe(uint64_t author, uint64_t answers, std::vector<sender_window::event>& events);
 
@@ -222,7 +248,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     // ---- service -------------------------------------------------------------
 
-    std::chrono::steady_clock::time_point last_heartbeat_sent = std::chrono::steady_clock::now(); // sender thread only
+    std::chrono::steady_clock::time_point last_heartbeat_sent = std::chrono::steady_clock::now();
 
     // True (and the peer is marked evicted) when it is unpinned, not blacklisted,
     // silent for `silence` and holds no state at all. Who gives a record work, pins
@@ -233,18 +259,17 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
 private:
     void apply(const std::vector<sender_window::event>& events);
-    // The parts of collect_tx(), under mtx. The first ends the queued messages that will not be sent and says whether
+    // The parts of collect_tx(). The first ends the queued messages that will not be sent and says whether
     // anything is to be sent; the second takes the retransmissions that wait for a datagram and returns the room left;
     // the third bounds the first transmissions of the round by the places free in flight.
     bool end_unsendable(time_point now, size_t max_in_flight, std::vector<sender_window::event>& events);
-    size_t send_backlog(size_t room, std::vector<tx_item>& items);
+    size_t send_backlog(time_point now, size_t room, std::vector<tx_item>& items);
     void keep_within_flight(const round_limits& limits, size_t& room, size_t& block_reserve);
-    // Under mtx. Ends the messages at the head of the queue for which `due` holds, none of them ever sent: each
+    // Ends the messages at the head of the queue for which `due` holds, none of them ever sent: each
     // becomes `status` and is reported by an event of `kind`.
     template<class Due>
     void end_queued(message_status status, sender_window::event_kind kind, std::vector<sender_window::event>& events, Due due);
     void drop_run_state(std::vector<sender_window::event>& events);
-    void set_state(msg_id message, message_status from, message_status to);
 };
 
 // The peers of one instance, keyed by remote endpoint.
@@ -276,7 +301,13 @@ public:
     // Removes an evicted peer from the table.
     void erase(const std::shared_ptr<mdp_peer>& peer);
 
+    // Seals every record (mdp_peer::seal), and every record made from now on.
+    void seal();
+
     size_t size() const;
+
+    // Changes whenever a record is added or removed: whoever keeps records looks again then.
+    uint64_t generation() const { return generation_.load(std::memory_order_acquire); }
 
 private:
     const config& cfg_;
@@ -287,6 +318,8 @@ private:
     std::map<endpoint, std::shared_ptr<mdp_peer>> peer_by_addr_;
     std::map<peer_id, std::shared_ptr<mdp_peer>> peer_by_id_;
     mutable std::mutex peer_mutex_;
+    std::atomic<uint64_t> generation_{ 1 };
+    bool sealed_ = false; // under peer_mutex_
 };
 
 } // namespace mdp

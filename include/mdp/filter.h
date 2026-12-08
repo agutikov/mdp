@@ -8,7 +8,7 @@
  * Every datagram, in each direction, is judged in turn with its own random
  * stream (seed and direction), so that the sequence of verdicts of a direction
  * depends on the seed and on the number of datagrams that direction has seen,
- * not on how the two library threads interleave.
+ * not on how the datagrams of the two directions interleave.
  */
 
 #include "mdp/config.h"

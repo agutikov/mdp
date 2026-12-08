@@ -75,7 +75,7 @@ static void expect_failure(std::atomic<bool>& flag, mdp::error_code code, bool w
         generate_load(c, c.connect(idle_target.local_endpoint()), 100, 1024, never);
     }
     if (!with_load) {
-        // The receiver thread is blocked inside the real recvmmsg(); a datagram
+        // The engine looks at the socket again and again; a datagram
         // brings it back to the next (failing) call.
         int fd = socket(AF_INET, SOCK_DGRAM, 0);
         auto dst = c.local_endpoint();
@@ -101,7 +101,7 @@ static void expect_failure(std::atomic<bool>& flag, mdp::error_code code, bool w
 int main()
 {
     expect_failure(fail_recv, mdp::error_code::receive_failed, false);
-    // The sender thread has no packets to send until it has load.
+    // The engine has no packets to send until it has load.
     expect_failure(fail_send, mdp::error_code::send_failed, true);
     // The process is alive and a new instance works after both failures.
     {

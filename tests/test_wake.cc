@@ -1,4 +1,4 @@
-// The send thread's wait (sender_wake): a notification ends the wait, whenever it comes relative to it, and a notifier
+// The engine's sleep (engine_wake): a notification ends the wait, whenever it comes relative to it, and a notifier
 // that finds work already announced does nothing more. The waits here are an hour long, so a notification that is lost
 // makes the test hang to its timeout: no verdict reads a clock.
 #include "check.h"
@@ -22,11 +22,11 @@ constexpr std::chrono::hours forever{ 1 };
 // A notification published before the wait: the wait returns at once (the round that found nothing was not told).
 void notified_before_the_wait()
 {
-    sender_wake wake;
+    engine_wake wake;
     const std::atomic<bool> stop{ false };
     wake.notify();
     wake.wait(forever, stop);
-    // The send thread clears the announcement at the top of its round: the next wait is a real one again.
+    // The engine clears the announcement at the top of its round: the next wait is a real one again.
     wake.begin_round();
     wake.notify();
     wake.wait(forever, stop);
@@ -35,7 +35,7 @@ void notified_before_the_wait()
 // A notification during the wait ends it.
 void notified_during_the_wait()
 {
-    sender_wake wake;
+    engine_wake wake;
     const std::atomic<bool> stop{ false };
     std::atomic<bool> waiting{ false };
     std::thread notifier([&] {
@@ -53,7 +53,7 @@ void notified_during_the_wait()
 // notify() alone would not wake).
 void stopped()
 {
-    sender_wake wake;
+    engine_wake wake;
     std::atomic<bool> stop{ false };
     wake.notify();
     wake.begin_round();
@@ -69,12 +69,12 @@ void stopped()
 }
 
 // Two threads wake each other 200 000 times each, through two waits of an hour. Each round of the "send" side clears the
-// announcement first, as the send thread does, and the "work" is a counter that the notifier publishes before it calls.
+// announcement first, as the engine does, and the "work" is a counter that the notifier publishes before it calls.
 void ping_pong()
 {
     constexpr uint64_t rounds = 200'000;
-    sender_wake to_a;
-    sender_wake to_b;
+    engine_wake to_a;
+    engine_wake to_b;
     const std::atomic<bool> stop{ false };
     std::atomic<uint64_t> a_work{ 0 };
     std::atomic<uint64_t> b_work{ 0 };
@@ -118,7 +118,7 @@ void many_notifiers()
 {
     constexpr uint64_t per_thread = 50'000;
     constexpr int threads = 4;
-    sender_wake wake;
+    engine_wake wake;
     const std::atomic<bool> stop{ false };
     std::atomic<uint64_t> published{ 0 };
     uint64_t taken = 0;
@@ -146,7 +146,7 @@ void many_notifiers()
     CHECK_EQ(taken, per_thread * threads);
 }
 
-// When the send thread pauses before a wait, per policy (config::send_wait), as computed examples: a load (24 datagrams
+// When the engine holds its data back, per policy (config::send_wait), as computed examples: a load (24 datagrams
 // in the 150 us since the last wait, which lasted 8 us), one request open (2 in 35 us, a wait of 30 us) and an idle
 // instance (nothing in a millisecond, a wait of a millisecond).
 void pauses_by_policy()

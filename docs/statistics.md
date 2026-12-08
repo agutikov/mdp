@@ -15,8 +15,8 @@ any thread at any time, also after `stop()`.
 - **Gauges** are the amount of state that exists now: pending transmissions,
   pending confirmations, incomplete messages, delivery queue length, and per
   peer `ccmid` / `pccmid` (the watermarks), `path_mtu` and `mtu_refused`. The instance gauges
-  are the sums over the peers (not the peer-only ones). Gauges that sit behind a lock are read under it; the others
-  are mirrored by the thread that changes them.
+  are the sums over the peers (not the peer-only ones). Gauges of the protocol state are read between two pieces of the
+  engine's work; the others are mirrored by the thread that changes them.
 - **Packet classes.** A sent datagram is `data`, `confirmation` (service packet
   with confirmation entries), `heartbeat` (service packet with only the
   watermark) or `closing` (the notice of an instance that is stopping). A received datagram is one of those, `other` (service packet of an
@@ -102,8 +102,8 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
 `stats.latency_histograms` is false, which is how a zero in `latency` reads: not measured.
 
 - **Stamps.** All are `steady_clock` readings the library takes anyway: the `send()` call,
-  the start of the sender-thread round that takes the message from its queue for its first
-  datagram (the call itself if it came later), the moment the receiver thread handles the peer's
+  the start of the round of sends that takes the message from its queue for its first
+  datagram (the call itself if it came later), the moment the engine handles the peer's
   confirmation (the event `delivered`; the application sees the event at
   `poll_events()`, later), the moment a received message enters the receive queue, and the return
   of `receive()`.

@@ -2,6 +2,7 @@
 
 #include "mdp/context.h"
 
+#include "engine.h"
 #include "instance.h"
 #include "mdp/buffer.h"
 #include "mdp/config.h"
@@ -11,6 +12,7 @@
 #include "sender_window.h"
 #include "stat_counters.h"
 #include "timing.h"
+#include "wake.h"
 
 #include <algorithm>
 #include <atomic>
@@ -125,9 +127,9 @@ sent_message queue_one(const context::impl& in, peer_id id, std::span<const std:
     if (!copy) {
         copy = std::make_shared<const buffer>(payload);
     }
-    switch (peer->enqueue(copy, in.cfg.max_enqueued_messages, in.cfg.max_tracked_messages, r.id)) {
+    switch (peer->enqueue(copy, in.cfg.max_enqueued_messages, r.id)) {
         case mdp_peer::enqueue_result::ok:
-            in.sstate.wake.notify();
+            in.wake.notify();
             break;
         case mdp_peer::enqueue_result::full:
             r.status = send_status::queue_full;
@@ -141,6 +143,10 @@ sent_message queue_one(const context::impl& in, peer_id id, std::span<const std:
             r.status = send_status::unknown_peer;
             r.id = 0;
             break;
+        case mdp_peer::enqueue_result::sealed: // the instance began to stop since the check above
+            r.status = send_status::stopped;
+            r.id = 0;
+            break;
         case mdp_peer::enqueue_result::path_refused: // since the check above
             r.status = send_status::datagram_exceeds_mtu;
             r.id = 0;
@@ -149,8 +155,8 @@ sent_message queue_one(const context::impl& in, peer_id id, std::span<const std:
     return r;
 }
 
-// The record of `address`, made if there is none, with `change` applied to it under its mutex. A record that
-// is being evicted is not changed: the sender thread removes it from the table right after marking it, and the
+// The record of `address`, made if there is none, with `change` applied to it under its producer lock. A record that
+// is being evicted is not changed: the engine removes it from the table right after marking it, and the
 // new record is taken then.
 template<class F>
 peer_table::lookup change_peer(context::impl& in, const endpoint& address, F change)
@@ -209,13 +215,20 @@ peer_id context::connect(const endpoint& address)
         } else {
             peer->path_mtu.store(*mtu, std::memory_order_relaxed);
             // Nothing is sent to a refused peer: what is queued for it or not confirmed ends here.
-            std::vector<sender_window::event> events;
-            if (peer->refuse_path(events)) {
+            bool first = false;
+            {
+                const engine_lock::visit visit(impl_->engine);
+                std::vector<sender_window::event> events;
+                first = peer->refuse_path(events);
+                impl_->publish_events(*peer, events, std::chrono::steady_clock::now());
+            }
+            if (first) {
                 impl_->note_peer_refused(*peer, *mtu, "connect");
             } else {
                 impl_->count_peer_refused(*peer);
             }
-            impl_->publish_events(*peer, events, std::chrono::steady_clock::now());
+            impl_->wake_consumers();
+            impl_->wake.notify();
         }
         throw mtu_error("mdp::context::connect(): the largest datagram to " + to_string(address) + " is " +
                             std::to_string(datagram) + " bytes (block_size " + std::to_string(impl_->cfg.block_size) +
@@ -231,7 +244,7 @@ peer_id context::connect(const endpoint& address)
     if (created) {
         SPDLOG_LOGGER_INFO(impl_->log, "[peers] new peer {}", to_string(address));
     }
-    impl_->sstate.wake.notify(); // the hello to the peer
+    impl_->wake.notify(); // the hello to the peer
     return peer->id;
 }
 
@@ -258,12 +271,16 @@ bool context::reset_peer(const endpoint& address)
         return false;
     }
     std::vector<sender_window::event> events;
-    peer->reset_run(mint_incarnation(), events);
-    impl_->publish_events(*peer, events, std::chrono::steady_clock::now());
+    {
+        const engine_lock::visit visit(impl_->engine);
+        peer->reset_run(mint_incarnation(), events);
+        impl_->publish_events(*peer, events, std::chrono::steady_clock::now());
+    }
+    impl_->wake_consumers();
     if (impl_->cfg.on_peer_restarted) {
         impl_->cfg.on_peer_restarted(peer->id, peer->addr);
     }
-    impl_->sstate.wake.notify(); // the hello of the new incarnation
+    impl_->wake.notify(); // the hello of the new incarnation
     SPDLOG_LOGGER_INFO(
         impl_->log, "[peers] reset toward {}: new incarnation, {} message(s) ended", to_string(address), events.size());
     return true;
@@ -317,6 +334,39 @@ std::vector<sent_message> context::send_batch(std::span<const outgoing_message> 
     return r;
 }
 
+namespace {
+
+// Waits for `ready` the way config::engine_idle says: spinning for config::engine_spin (or all of `timeout`, or not at
+// all), then asleep. `lock` holds the consumers' mutex of `gate` afterwards.
+template<class Ready>
+void wait_for_work(const config& cfg,
+                   sleepers& gate,
+                   std::unique_lock<std::mutex>& lock,
+                   std::chrono::milliseconds timeout,
+                   Ready ready)
+{
+    if (timeout.count() <= 0) {
+        lock.lock();
+        return;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    if (cfg.engine_idle != engine_idle_policy::sleep) {
+        const auto spin = cfg.engine_idle == engine_idle_policy::spin
+                              ? std::chrono::nanoseconds(timeout)
+                              : std::min<std::chrono::nanoseconds>(cfg.engine_spin, timeout);
+        while (!ready() && std::chrono::steady_clock::now() - start < spin) {
+            spin_yield();
+        }
+    }
+    lock.lock();
+    const std::chrono::nanoseconds left = std::chrono::nanoseconds(timeout) - (std::chrono::steady_clock::now() - start);
+    if (!ready() && left.count() > 0) {
+        gate.wait_for(lock, left, ready);
+    }
+}
+
+} // namespace
+
 size_t context::receive(std::vector<received_message>& out, size_t max, std::chrono::milliseconds timeout)
 {
     struct taken_message
@@ -329,32 +379,32 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
     std::vector<taken_message> taken;
     bool released = false; // the queue is short enough again for the confirmations held back
     {
-        std::unique_lock<std::mutex> lock(impl_->rx_mutex);
-        if (impl_->rx_queue.empty() && timeout.count() > 0) {
-            impl_->rx_cv.wait_for(lock, timeout, [&] { return !impl_->rx_queue.empty() || impl_->stopping(); });
-        }
-        while (taken.size() < max && !impl_->rx_queue.empty()) {
-            rx_entry& e = impl_->rx_queue.front();
-            const uint64_t size = e.payload.size();
+        std::unique_lock<std::mutex> lock(impl_->rx.mutex, std::defer_lock);
+        wait_for_work(impl_->cfg, impl_->rx, lock, timeout, [&] { return !impl_->delivery.empty() || impl_->stopping(); });
+        while (taken.size() < max) {
+            rx_entry* e = impl_->delivery.front();
+            if (e == nullptr) {
+                break;
+            }
+            const uint64_t size = e->payload.size();
             out.push_back({
-                .peer = e.peer->id,
-                .id = e.id,
-                .payload = std::move(e.payload),
+                .peer = e->peer->id,
+                .id = e->id,
+                .payload = std::move(e->payload),
             }); // the queue entry owns it: handed over, not copied
-            add(e.peer->ctrs.messages_delivered);
+            add(e->peer->ctrs.messages_delivered);
             add(impl_->ctrs.messages_delivered);
-            taken.push_back({ .peer = std::move(e.peer), .id = e.id, .entered = e.entered, .size = size });
-            impl_->rx_queue.pop_front();
+            taken.push_back({ .peer = std::move(e->peer), .id = e->id, .entered = e->entered, .size = size });
+            impl_->delivery.pop();
         }
-        if (impl_->rx_queue.empty() && !taken.empty()) {
+        const size_t waiting = impl_->delivery.size();
+        if (waiting == 0 && !taken.empty()) {
             impl_->rx_drained_cv.notify_all();
         }
-        released = impl_->rx_waiting.load(std::memory_order_relaxed) > impl_->hold_above &&
-                   impl_->rx_queue.size() <= impl_->hold_above;
-        impl_->rx_waiting.store(impl_->rx_queue.size(), std::memory_order_relaxed);
+        released = waiting <= impl_->hold_above && waiting + taken.size() > impl_->hold_above;
     }
     if (released) {
-        impl_->sstate.wake.notify();
+        impl_->wake.notify();
     }
     // The application has the messages; taking them tells the senders nothing more than that held confirmations may go.
     const auto now = std::chrono::steady_clock::now();
@@ -383,14 +433,16 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
 
 size_t context::poll_events(std::vector<event>& out, size_t max, std::chrono::milliseconds timeout)
 {
-    std::unique_lock<std::mutex> lock(impl_->event_mutex);
-    if (impl_->events.empty() && timeout.count() > 0) {
-        impl_->event_cv.wait_for(lock, timeout, [&] { return !impl_->events.empty() || impl_->stopping(); });
-    }
+    std::unique_lock<std::mutex> lock(impl_->ev.mutex, std::defer_lock);
+    wait_for_work(impl_->cfg, impl_->ev, lock, timeout, [&] { return !impl_->events.empty() || impl_->stopping(); });
     size_t n = 0;
-    while (n < max && !impl_->events.empty()) {
-        out.push_back(impl_->events.front());
-        impl_->events.pop_front();
+    while (n < max) {
+        const event* e = impl_->events.front();
+        if (e == nullptr) {
+            break;
+        }
+        out.push_back(*e);
+        impl_->events.pop();
         n++;
     }
     return n;

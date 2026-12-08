@@ -75,7 +75,7 @@ spdlog::level::level_enum parse_log_level(const std::string& name);
 // name and the level below. When `logger` is null the sink is a colored stderr
 // sink. Sinks are shared between instances freely; spdlog's multi-threaded
 // sinks serialize the calls. Every message starts with its component in
-// brackets, e.g. "[context] starting receiver thread".
+// brackets, e.g. "[context] starting the engine thread".
 struct log_config
 {
     spdlog::level::level_enum level = spdlog::level::info;
@@ -88,9 +88,8 @@ struct log_config
 // and the kernel, which never fragments, refuses one that does not fit). The default (an empty
 // config::mtu_source) asks the system: the interface by its address, the route through a
 // connected UDP socket. A replacement is for tests and simulations; it is called from the
-// constructor of the context, from connect(), from the receiver thread (the first datagram
-// of an unknown peer) and from the sender thread (a datagram the kernel refused), and must not
-// call into the context.
+// constructor of the context, from connect() and from the engine thread (the first datagram
+// of an unknown peer, a datagram the kernel refused), and must not call into the context.
 using mtu_lookup = std::function<std::optional<size_t>(const endpoint& local, const std::optional<endpoint>& remote)>;
 
 // Whether datagrams carry a checksum: `crc32c` computes a CRC-32C of the header
@@ -165,21 +164,29 @@ constexpr size_t max_message_size_for(size_t block)
     return max_blocks_for(block) * block;
 }
 
-// What the sender thread does after a round that found nothing to send (config::send_wait). All but fixed_sleep wait for
-// the notification that work is there (send(), a received datagram, stop), at most a millisecond, and differ in when they
-// pause before that wait: during a pause a notification costs no system call, so the work of the whole pause goes out in
-// one round. The datagrams are the same with each.
+// What the engine, and a receive() or poll_events() with a timeout, do with nothing to do (config::engine_idle).
+// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
+enum class engine_idle_policy
+{
+    spin_then_sleep, // spin for engine_spin, then sleep
+    sleep,           // sleep at once
+    spin,            // never sleep
+};
+
+// Whether the engine holds data back after it has sent what there was (config::send_wait). While it holds back, for
+// send_wait_pause, the messages queued meanwhile collect and then go out in one call; a peer with a whole round of
+// datagrams waiting is not held back, and nothing else is delayed. The datagrams are the same with each.
 // NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class send_wait_policy
 {
-    gather_by_rate,          // pause when datagrams went faster than one per send_wait_interval
-    no_gather,               // never pause
-    gather_after_short_wait, // pause when the last wait ended within send_wait_interval
-    gather_after_round,      // pause when any send_wait_min_datagrams went since the last wait
-    fixed_sleep,             // no wait for a notification: sleep send_wait_pause
+    gather_by_rate,          // hold back when datagrams went faster than one per send_wait_interval
+    no_gather,               // never hold back
+    gather_after_short_wait, // hold back when the engine last had nothing to do for less than send_wait_interval
+    gather_after_round,      // hold back when any send_wait_min_datagrams went
+    fixed_sleep,             // never hold back; with nothing to do sleep send_wait_pause and take no notification
 };
 
-// When the receiver thread reads the clock for the datagrams it handles (config::receive_clock).
+// When the engine reads the clock for the datagrams it handles (config::receive_clock).
 // NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class receive_clock_source
 {
@@ -214,10 +221,9 @@ enum class filter_direction
 // out (`tx`: after the library prepared the datagram, before the kernel gets it)
 // and in (`rx`: after the kernel returned it, before the library looks at it),
 // for loss tests without privileges. `datagram` is the whole datagram, header
-// included. The hook is called from the sender thread (tx) and the receiver
-// thread (rx), possibly at the same time, and must not call into the context.
-// A delayed datagram is released by the same thread that held it, at the first
-// loop round after its time (the resolution is about a millisecond). mdp/filter.h
+// included. The hook is called from the engine thread, for both directions, and
+// must not call into the context. A delayed datagram is released at the first
+// turn of the engine after its time (the resolution is about a millisecond). mdp/filter.h
 // has a seeded implementation.
 using packet_filter = std::function<filter_verdict(filter_direction, const endpoint&, std::span<const std::byte> datagram)>;
 
@@ -257,28 +263,29 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(max_pending_events, count, "100000", applied, "Events waiting for poll_events(); beyond it the oldest are dropped") \
     X(socket_receive_buffer, size, "16777216", applied, "Kernel receive buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.rmem_max), which is warned at start and shown in the statistics (socket_receive_buffer)") \
     X(socket_send_buffer, size, "16777216", applied, "Kernel send buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.wmem_max), which is warned at start and shown in the statistics (socket_send_buffer)") \
-    X(receiver_cpu, cpu, "any", applied, "CPU the receiver thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
-    X(sender_cpu, cpu, "any", applied, "CPU the sender thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
+    X(engine_cpu, cpu, "any", applied, "CPU the engine thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
+    X(engine_idle, text, "spin_then_sleep", applied, "What the engine does with nothing to do: spin_then_sleep spins for engine_spin after the last datagram or published work, then sleeps until a datagram, a wake-up or the next timer (at most 1 ms); sleep sleeps at once; spin never sleeps and holds a CPU. receive() and poll_events() called with a timeout wait the same way") \
+    X(engine_spin, short_duration, "50us", applied, "How long engine_idle=spin_then_sleep spins before it sleeps, in the engine and in a waiting receive() or poll_events(); 0 to 10ms") \
     X(latency_histograms, flag, "false", applied, "Time the messages: histograms of the time from send() to the first datagram and to the peer's confirmation, and from a message entering the receive queue to receive(), per peer and for the instance (statistics `latency`); about 16 KiB per peer; off: nothing is stamped or stored") \
     X(message_trace_capacity, count, "0", applied, "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated") \
     X(recovery_histograms, flag, "false", applied, "Measure recovery: distributions of the time between a datagram and its retransmission, of the retransmissions per message and per block, of the recovery time of a loss event and of the reorder distance, per peer and for the instance (statistics `recovery`); about 20 KiB per peer; off: nothing is tracked or stored") \
     X(receive_slots, count, "1024", applied, "Messages one recvmmsg() call takes at most, each one datagram: a slot is block_size + 20 bytes and 96 bytes of records, allocated once with the context (about 1.1 MiB at 1K blocks); with receive_coalescing a message is up to 65535 bytes of datagrams and so is a slot, and no more than 64 are used; 1 to 65536") \
-    X(send_slots, count, "1024", applied, "Datagrams the sender thread prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 1.2 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
-    X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of the sender thread; 1 to 65536") \
+    X(send_slots, count, "1024", applied, "Datagrams the engine prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 1.2 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
+    X(max_data_datagrams_per_peer, count, "32", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of sends; 1 to 65536") \
     X(block_share_percent, count, "50", applied, "Share of a round's data datagrams for one peer that the blocks of larger messages keep while a queued message waits, in percent of max_data_datagrams_per_peer (one datagram at least): the rest of the round starts the queued messages first, so a small message is not sent after every block of a large one; 100: the blocks of the started messages go before the next queued message; 1 to 100") \
-    X(receive_clock, text, "datagram", applied, "When the receiver thread reads the clock for what it stamps while handling datagrams (when a peer was last heard, when a confirmation is due, progress of a reassembly, the end of a sent message): datagram reads it as each datagram is handled, call once for all datagrams one receive call returned, so those stamps are as coarse as the handling of one call") \
+    X(receive_clock, text, "datagram", applied, "When the engine reads the clock for what it stamps while handling datagrams (when a peer was last heard, when a confirmation is due, progress of a reassembly, the end of a sent message): datagram reads it as each datagram is handled, call once for all datagrams one receive call returned, so those stamps are as coarse as the handling of one call") \
     X(peer_traffic_counters, flag, "true", applied, "Count datagrams and bytes for each peer as well as for the instance; false: the counters of datagrams, bytes, blocks and retransmissions of a peer (statistics peers[].counters) stay 0, those of the instance and the counts of messages and their outcomes are kept as before") \
-    X(send_wait, text, "gather_by_rate", applied, "How the sender thread waits after a round that found nothing: gather_by_rate pauses send_wait_pause before it waits when datagrams went faster than one per send_wait_interval since the last wait (at least send_wait_min_datagrams of them); no_gather never pauses; gather_after_short_wait pauses when the last wait ended within send_wait_interval; gather_after_round pauses when at least send_wait_min_datagrams went since the last wait; fixed_sleep sleeps send_wait_pause and takes no notification; the datagrams are the same with each") \
+    X(send_wait, text, "gather_by_rate", applied, "When the engine holds data back after it has sent what there was, so that messages queued meanwhile go out in one call: gather_by_rate holds back for send_wait_pause when datagrams went faster than one per send_wait_interval since it last asked (at least send_wait_min_datagrams of them); no_gather never; gather_after_short_wait when the engine last had nothing to do for less than send_wait_interval; gather_after_round when at least send_wait_min_datagrams went; fixed_sleep never holds back, and with nothing to do sleeps send_wait_pause and takes no notification. A peer with a whole round of datagrams waiting is not held back; the datagrams are the same with each") \
     X(send_wait_pause, short_duration, "200us", applied, "The pause of the gathering send_wait policies, and the sleep of fixed_sleep: work that arrives meanwhile is sent in one round; 0 to 10ms") \
-    X(send_wait_interval, short_duration, "10us", applied, "gather_by_rate: the mean time per datagram below which the sender thread pauses; gather_after_short_wait: the length of a wait below which it pauses before the next one; 0 to 1s") \
+    X(send_wait_interval, short_duration, "10us", applied, "gather_by_rate: the mean time per datagram below which the engine holds data back; gather_after_short_wait: the length of an idle time below which it does; 0 to 1s") \
     X(send_wait_min_datagrams, count, "2", applied, "Datagrams since the last wait below which gather_by_rate and gather_after_round do not pause; 1 to 65536") \
     X(send_from_payload, flag, "false", applied, "Hand the kernel a datagram's payload from the message's own buffer instead of a copy in the datagram slot: one copy less per datagram sent; the message's buffer is kept until the datagrams that point into it have been given to the kernel; the datagrams are the same") \
     X(send_segmentation, flag, "true", applied, "Send equal datagrams to one peer as one message with UDP_SEGMENT (Linux), which the kernel cuts into the same datagrams again: fewer calls into the kernel per datagram, the same datagrams on the wire; true is used where the kernel takes it and is turned off for the instance at the first refusal; false sends one datagram per message") \
     X(send_segmentation_max_message, size, "4194304", applied, "Longest message whose datagrams send_segmentation joins: the blocks of a longer message are sent one by one, because nothing but the sender's speed paces so long a burst and a receiver that falls behind loses what its socket buffer cannot hold; 0 joins service datagrams only") \
-    X(receive_gather_pause, short_duration, "0s", applied, "Pause of the receiver thread before its next receive call when datagrams came faster than one per 10us since the last look (at least 2 of them), so that more collect in the socket buffer and one call takes them: fewer calls and fewer wake-ups of the sender thread, at a delay of up to the pause; at a lower rate no call is delayed; 0 (no pause) to 10ms") \
-    X(receive_coalescing, flag, "true", applied, "Ask the kernel to hand several datagrams of one sender over as one message (UDP_GRO), which the receiver thread cuts into the same datagrams again: fewer trips through the socket per datagram, the same datagrams handled; the receive slots are then at most 64 of 65535 bytes each (receive_slots can lower their number) in place of receive_slots of block_size + 20 bytes") \
-    X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of the sender thread; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
-    X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
+    X(receive_gather_pause, short_duration, "0s", applied, "Time for which the engine makes no further receive call when datagrams came faster than one per 10us since the last look (at least 2 of them), so that more collect in the socket buffer and one call takes them: fewer calls, at a delay of up to the pause; at a lower rate no call is delayed; 0 (no pause) to 10ms") \
+    X(receive_coalescing, flag, "true", applied, "Ask the kernel to hand several datagrams of one sender over as one message (UDP_GRO), which the engine cuts into the same datagrams again: fewer trips through the socket per datagram, the same datagrams handled; the receive slots are then at most 64 of 65535 bytes each (receive_slots can lower their number) in place of receive_slots of block_size + 20 bytes") \
+    X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of sends; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
+    X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of sends; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
     X(max_rx_held_datagrams, count, "100000", applied, "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216") \
     X(max_backoff_doublings, count, "6", applied, "Times a wait doubles at most: the k-th wait after a send of a data datagram (base packet_retransmission_timeout), of a confirmation or of a refused id (base peer_heartbeat_delay) is the base times 2^min(k, this); 0: every wait is the base; 0 to 16") \
     X(max_datagrams_in_flight, count, "2048", applied, "Datagrams to one peer sent and not yet confirmed: messages of one datagram and blocks of larger ones. A first transmission waits for a free place, its message staying queued; a retransmission is of a datagram already counted. Peers do not share places. When nothing of the peer was confirmed for the time the retransmissions of a message take, a queued message that has waited as long ends as timed out, never sent. 0: no limit") \
@@ -337,23 +344,23 @@ struct config
     // Datagram slots: allocated once with the context, never resized.
     // Messages one recvmmsg() call takes at most (1 to 65536); with receive_coalescing no more than 64.
     size_t receive_slots = 1024;
-    // Datagrams the sender thread prepares in one round at most (1 to 65536).
+    // Datagrams the engine prepares in one round at most (1 to 65536).
     size_t send_slots = 1024;
 
-    // The datagrams for one peer in one round of the sender thread, at most (each 1 to 65536): of data, of
+    // The datagrams for one peer in one round of sends, at most (each 1 to 65536): of data, of
     // confirmation entries and of closing notices.
     size_t max_data_datagrams_per_peer = 32;
     // The share of that round (percent, 1 to 100) that the blocks of larger messages keep while a queued
     // message waits; the queued messages are started with the rest.
     size_t block_share_percent = 50;
-    // The receiver thread's reading of the clock: per datagram, or per receive call.
+    // The engine's reading of the clock for what it receives: per datagram, or per receive call.
     receive_clock_source receive_clock = receive_clock_source::datagram;
 
     // Datagrams and bytes are counted per peer as well as for the instance (true), or for the instance only.
     bool peer_traffic_counters = true;
 
-    // The sender thread's wait after a round that found nothing, and its numbers: the pause (0 to 10 ms), the interval
-    // (0 to 1 s) and the fewest datagrams (1 to 65536); see send_wait_policy.
+    // When the engine holds data back to gather it, and its numbers: the pause (0 to 10 ms), the interval (0 to 1 s)
+    // and the fewest datagrams (1 to 65536); see send_wait_policy.
     send_wait_policy send_wait = send_wait_policy::gather_by_rate;
     std::chrono::microseconds send_wait_pause{ 200 };
     std::chrono::microseconds send_wait_interval{ 10 };
@@ -364,7 +371,7 @@ struct config
     bool send_segmentation = true;
     // The longest message whose datagrams are joined that way; the blocks of a longer one are sent one by one.
     size_t send_segmentation_max_message = size_t{ 4 } << 20U;
-    // The receiver thread's pause before its next call while datagrams come fast (0: none; at most 10 ms).
+    // The time the engine makes no further receive call while datagrams come fast (0: none; at most 10 ms).
     std::chrono::microseconds receive_gather_pause{ 0 };
     // The kernel may hand several datagrams of one sender over as one message (UDP_GRO) when true.
     bool receive_coalescing = true;
@@ -385,13 +392,16 @@ struct config
     size_t early_retransmission_distance = 64;
     size_t confirmation_hold_percent = 50;
     size_t blocks_per_progress_report = 256;
-    // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
-    // CPU the receiver and the sender thread are pinned to (sched affinity of
-    // the thread); -1: not pinned. The threads are named "mdp-recv" and
-    // "mdp-send".
-    int receiver_cpu = -1;
-    int sender_cpu = -1;
+    // CPU the engine thread is pinned to (sched affinity of the thread); -1: not
+    // pinned. The thread is named "mdp-engine".
+    int engine_cpu = -1;
+
+    // How the engine, and a call that waits, spend the time with nothing to do (see engine_idle_policy), and how long
+    // the spin of spin_then_sleep lasts (0 to 10 ms).
+    engine_idle_policy engine_idle = engine_idle_policy::spin_then_sleep;
+    std::chrono::microseconds engine_spin{ 50 };
+    // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
     // Timing (see mdp/stats.h): histograms of the latencies of the messages, per
     // peer and for the instance; and a ring of the last `message_trace_capacity`
@@ -405,7 +415,7 @@ struct config
     // instance. Off by default: nothing is tracked, stored or allocated for them.
     bool recovery_histograms = false;
 
-    // Called at most once, from a library thread, when the instance fails by
+    // Called at most once, from the engine thread, when the instance fails by
     // itself (see context.h, "Errors"). Must not call stop() or destroy the
     // context. May be empty: the error is then only available through
     // context::last_error().
@@ -413,12 +423,12 @@ struct config
 
     log_config log;
 
-    // Called from a library thread, without library locks held, when an
+    // Called from the engine thread, without library locks held, when an
     // unpinned, idle peer is evicted from the peer table (see context.h, "Peers").
     std::function<void(peer_id, const endpoint&)> on_peer_evicted;
 
-    // Called without library locks held when a peer started a new run: from a
-    // library thread when it announced a greater incarnation (see context.h,
+    // Called without library locks held when a peer started a new run: from
+    // the engine thread when it announced a greater incarnation (see context.h,
     // "Peers"), and on the caller's thread from inside context::reset_peer().
     // The peer keeps its id; what the application kept per peer (expected
     // sequence numbers, say) is stale.

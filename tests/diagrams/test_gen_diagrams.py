@@ -188,6 +188,7 @@ class Inventory(Tree):
             ("std::condition_variable cv;", "condvar"),
             ("asio::ip::udp::socket sock;", "socket"),
             ("std::deque<int> backlog;", "queue"),
+            ("spsc_queue<int, 8> handed_over;", "queue"),
             ("std::map<int, int> index;", "map"),
             ("std::multimap<int, int> held;", "map"),
             ("std::set<int> due;", "map"),

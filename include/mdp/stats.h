@@ -4,8 +4,8 @@
  * MDP statistics: counters and gauges of one instance and of each of its
  * peers, and their machine-readable forms.
  *
- * context::stats_snapshot() returns a copy taken without stopping the
- * threads. Counters only grow; each is a relaxed atomic updated by the thread
+ * context::stats_snapshot() returns a copy taken between two pieces of the
+ * engine's work. Counters only grow; each is a relaxed atomic updated by the thread
  * that owns the event, so the fields of one snapshot are not taken at the same
  * instant (a snapshot of a running instance may show a packet in `tx_packets`
  * before it shows it in its class). Gauges say how much state exists now.
@@ -31,8 +31,8 @@
  *
  * Latency histograms (config::latency_histograms, off by default). The library
  * stamps `steady_clock` readings it already takes: the send() call, the moment
- * the sender thread takes a message from its queue for the first datagram, the
- * moment the receiver thread handles the peer's confirmation (event
+ * the engine takes a message from its queue for the first datagram, the
+ * moment the engine handles the peer's confirmation (event
  * delivered), the moment a received message enters the receive queue and
  * the moment receive() returns it. The differences are kept in fixed-memory
  * log-linear histograms (mdp/histogram.h, each percentile within 12.5 % above the
@@ -205,7 +205,7 @@
 
 // The latency kinds: X(name, description). Times are differences of steady_clock readings.
 #define MDP_LATENCY_KINDS(X) \
-    X(queue_wait, "Messages the peer confirmed: send() call to the start of the sender-thread round that took the message from the queue for its first datagram (the call itself if it came later)") \
+    X(queue_wait, "Messages the peer confirmed: send() call to the start of the round of sends that took the message from the queue for its first datagram (the call itself if it came later)") \
     X(confirm, "Messages the peer confirmed: send() call to the handling of the peer's confirmation (retransmissions included; the application sees the event later, at poll_events())") \
     X(network, "Messages the peer confirmed: first transmission to the handling of the confirmation (confirm = queue_wait + network for every message)") \
     X(receive_wait, "Messages returned by receive(): entry into the receive queue to the return of receive()")
@@ -378,7 +378,7 @@ struct message_record
     uint64_t id = 0;         // the id the sender gave the message
     uint64_t size = 0;       // payload bytes
     int64_t sent_ns = 0;     // sent: the send() call; received: the entry into the receive queue
-    int64_t first_tx_ns = 0; // sent: the sender thread took it from the queue (0: it never did); received: 0
+    int64_t first_tx_ns = 0; // sent: the engine took it from the queue (0: it never did); received: 0
     int64_t end_ns = 0;      // sent: the outcome was handled; received: receive() returned it
 };
 

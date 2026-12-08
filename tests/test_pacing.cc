@@ -93,8 +93,9 @@ void one_lost_message_is_sent_again_early_and_once()
     const auto early = confirm(s, { 4 }, 2ms);
     CHECK(ids_of(early.retransmit) == std::vector<mdp::msg_id>{ 2 });
     CHECK(early.retransmit.size() == 1 && early.retransmit[0].early);
-    CHECK(confirm(s, { 5, 6 }, 3ms).retransmit.empty()); // 2 was looked at: not again
-    CHECK(s.next_deadline() == at(200ms));               // the timer is where it was
+    CHECK(s.take_early(early.retransmit.front(), at(2ms))); // sent
+    CHECK(confirm(s, { 5, 6 }, 3ms).retransmit.empty());    // 2 was looked at: not again
+    CHECK(s.next_deadline() == at(200ms));                  // the timer is where it was
     const auto timer = s.poll(at(200ms));
     CHECK(ids_of(timer.retransmit) == std::vector<mdp::msg_id>{ 2 });
     CHECK(timer.retransmit.size() == 1 && timer.retransmit[0].attempt == 1 && !timer.retransmit[0].early);
@@ -146,12 +147,30 @@ void a_lost_block_is_sent_again_early()
     const auto a = report({ 0, 1, 3, 4, 5, 6 }, 1ms);
     CHECK(a.retransmit.size() == 1 && a.retransmit[0].block == 2 && a.retransmit[0].early && a.retransmit[0].multipart);
     CHECK_EQ(s.in_flight(), 4u);
+    CHECK(s.take_early(a.retransmit.front(), at(1ms))); // sent
     CHECK(report({ 0, 1, 3, 4, 5, 6 }, 2ms).retransmit.empty());
     CHECK(report({ 0, 1, 3, 4, 5, 6, 7, 8, 9 }, 3ms).retransmit.empty());
     CHECK_EQ(s.in_flight(), 1u);
     const auto done = report({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, 4ms);
     CHECK(done.events.size() == 1 && done.events[0].retries == 1);
     CHECK_EQ(s.in_flight(), 0u);
+}
+
+// A datagram that is confirmed before the round of sends that would repeat it is not sent, and is not counted as sent.
+void a_late_datagram_is_not_counted_as_sent_again()
+{
+    mdp::sender_window s(window_params(2));
+    for (mdp::msg_id id = 1; id <= 4; id++) {
+        s.on_sent(id, std::make_shared<const mdp::buffer>(100), at(0ms));
+    }
+    const auto early = confirm(s, { 3, 4 }, 1ms);
+    CHECK(ids_of(early.retransmit) == (std::vector<mdp::msg_id>{ 1, 2 }));
+    const auto late = confirm(s, { 1 }, 1ms);
+    CHECK(late.events.size() == 1 && late.events[0].retries == 0);
+    CHECK(!s.take_early(early.retransmit[0], at(2ms)));
+    CHECK(s.take_early(early.retransmit[1], at(2ms)));
+    const auto done = confirm(s, { 2 }, 3ms);
+    CHECK(done.events.size() == 1 && done.events[0].retries == 1);
 }
 
 // ---- the receiver window ----------------------------------------------------------------------------
@@ -218,7 +237,7 @@ struct record
     {
         for (size_t i = 0; i < n; i++) {
             mdp::msg_id id = 0;
-            CHECK(peer->enqueue(std::make_shared<const mdp::buffer>(blocks * 1024), 1000, 1000, id) ==
+            CHECK(peer->enqueue(std::make_shared<const mdp::buffer>(blocks * 1024), 1000, id) ==
                   mdp::mdp_peer::enqueue_result::ok);
         }
     }
@@ -639,6 +658,7 @@ int main()
     early_retransmission_can_be_turned_off();
     the_timeout_does_not_come_sooner();
     a_lost_block_is_sent_again_early();
+    a_late_datagram_is_not_counted_as_sent_again();
     reports_by_count_and_entries_held();
     a_message_waits_for_a_place_in_flight();
     the_blocks_keep_their_share_of_the_places();

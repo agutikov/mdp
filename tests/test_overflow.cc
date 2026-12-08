@@ -26,7 +26,7 @@
 using namespace std::chrono_literals;
 
 // config::on_error asks its own context for the statistics, which locks every peer: the library holds none of those
-// locks while it calls. The failure is raised by the receiver thread for the confirmations of one peer.
+// locks while it calls. The failure is raised by the engine for the confirmations of one peer.
 static void callback_may_ask_the_context()
 {
     std::atomic<bool> returned{ false };
@@ -57,7 +57,7 @@ static void callback_may_ask_the_context()
     }
     if (!returned) {
         std::fprintf(stderr, "on_error did not return from a call into its context\n");
-        std::_Exit(EXIT_FAILURE); // a receiver thread that locked itself out cannot be joined
+        std::_Exit(EXIT_FAILURE); // an engine that locked itself out cannot be joined
     }
 }
 

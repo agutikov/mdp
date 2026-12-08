@@ -27,7 +27,7 @@ In priority order:
 
 | Goal | Met today | Not yet |
 | --- | --- | --- |
-| 1 | Messages are independent: none waits for another, each is confirmed and retransmitted on its own; datagrams go in batches (`sendmmsg`/`recvmmsg`). A 4 KiB message is one datagram with 4 KiB blocks (MTU 9000), four with 1 KiB blocks (MTU 1500). | The cost per message limits the rate: each message is tracked in node-based maps under one lock per peer. One context has one sender and one receiver thread. A 4 KiB block plus an application header no longer fits one datagram. |
+| 1 | Messages are independent: none waits for another, each is confirmed and retransmitted on its own; datagrams go in batches (`sendmmsg`/`recvmmsg`). A 4 KiB message is one datagram with 4 KiB blocks (MTU 9000), four with 1 KiB blocks (MTU 1500). | The cost per message limits the rate: each message is its own buffer and is handled alone from `send()` to its outcome. One context runs its protocol on one thread. A 4 KiB block plus an application header no longer fits one datagram. |
 | 2 | Only missing messages and blocks are sent again; a complete message is delivered at once, whatever is still missing elsewhere. A lost datagram is sent again as soon as later ones are confirmed; a receiver whose application is behind holds its confirmations, which stops its senders instead of dropping. | The retransmission timeout is fixed (`packet_retransmission_timeout`, doubling up to `max_backoff_doublings` = 6 times, so 64 times as long), not derived from the round trip. A datagram with nothing after it, and one lost twice, wait for that timer. New messages wait while the ids from the oldest unconfirmed message to the last one sent span `max_enqueued_packets`. No congestion control: the limit in flight is a fixed number per peer, which a slow link or many senders to one socket can still exceed. |
 | 3 | Blocks of 1, 4 and 8 KiB; selective retransmission of blocks. Equal datagrams to one peer go to the kernel as one message that it cuts again (`UDP_SEGMENT`, `send_segmentation`, for messages up to `send_segmentation_max_message`), and joined datagrams can be taken as one message (`UDP_GRO`, `receive_coalescing`). | By default every transmission copies its block into the datagram (`send_from_payload` hands the kernel the message's own bytes). |
 | 4 | Largest message 7.8 MiB with 1 KiB blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB: 4 MiB fits at MTU 1500, 256 MiB needs 8 KiB blocks. | Reassembly memory is bounded for all peers together (`max_reassembly_bytes`, by default four times the largest message), not per peer; the sender's memory is bounded in messages, not bytes. |
@@ -38,10 +38,10 @@ In priority order:
 
 - A C++23 library (`src/mdp/`, public headers in `include/mdp/`, described in
   [docs/api.md](docs/api.md); IPv4 only). One `mdp::context` is one instance: it owns a UDP
-  socket, one receiver thread (`recvmmsg`), one sender thread (`sendmmsg`), the
+  socket, one thread (the engine: `recvmmsg`, the protocol, `sendmmsg`), the
   peer table and the counters. A process can hold several contexts on
   different ports; the library has no mutable global state. Failures in the
-  library threads are reported to the owner of the context (`config::on_error`,
+  engine thread are reported to the owner of the context (`config::on_error`,
   `context::last_error()`), never by ending the process.
 - Messaging API on the context: `connect`/`disconnect`/`blacklist`/`peers`,
   `send`/`send_batch` (one message to one or many peers, an id per peer),
@@ -128,7 +128,7 @@ in [docs/options.md](docs/options.md).
 mdp::config cfg;         // or mdp::config::from_string("listen=127.0.0.1:9000")
 cfg.listen = mdp::resolve("127.0.0.1", "9000");
 mdp::context ctx(cfg);   // binds; throws std::system_error on failure
-ctx.start();             // two threads
+ctx.start();             // one thread, the engine
 mdp::peer_id peer = ctx.connect(mdp::resolve("127.0.0.1", "9001"));
 mdp::buffer payload(100);               // raw bytes: mdp::buffer or a span
 auto sent = ctx.send(peer, payload.cspan());// sent.id, sent.status

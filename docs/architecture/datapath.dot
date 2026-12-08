@@ -9,14 +9,14 @@ digraph datapath {
   subgraph cluster_in {
     label="receive path"; style="rounded"; color="#3366aa"; fontsize=12;
     in_k  [label="kernel receive buffer of sock", shape=cylinder, fillcolor="#e8e8e8"];
-    in_slots [label="rstate.storage: rstate.slots slots of (header + block_size) bytes\lrstate.messages, rstate.iovecs, rstate.addrs: one entry per slot\lowner: mdp-recv; reused by every recvmmsg call\l", fillcolor="#fff4d6"];
+    in_slots [label="rstate.storage: rstate.slots slots of (header + block_size) bytes\lrstate.messages, rstate.iovecs, rstate.addrs: one entry per slot\lthe engine's; reused by every recvmmsg call\l", fillcolor="#fff4d6"];
     in_filter [label="filter_rx (only with a packet filter)\ldrop, corrupt one bit, duplicate, delay\lrstate.held: multimap by release time\l(a delayed datagram is copied into a buffer)\l", fillcolor="#f6f6f6"];
     in_parse [label="handle_datagram\lwire::parse: a view of the slot, nothing copied;\lchecksum checked when config::checksum is crc32c;\lcount_rx; class: data, confirmation, closing, malformed, other\l"];
-    in_peer [label="peer_for: peer_table lookup by address\lcreates the peer on a well-formed datagram\l(refused while closing); mtx taken by the handlers\l"];
+    in_peer [label="peer_for: peer_table lookup by address\lcreates the peer on a well-formed datagram\l(refused while closing); the engine lock is held\l"];
     in_data [label="handle_data_msg (one datagram)\lrwin.classify: stale / duplicate / fresh\l"];
     in_block [label="handle_block_msg (a block of a larger message)\lrwin.add_block into the reassembly buffer\l(rasm_ entry: data + bitmap; budget reserved first)\l"];
     in_conf [label="handle_confirm_msg / handle_closing_msg\lobserve incarnation; entries into swin\l(on_entries, on_block_entry, on_closing_notice)\l"];
-    in_rxq [label="rx_queue (rx_entry: peer, id, payload buffer, generation)\lunder rx_mutex; bound config::max_rx_queue; full: dropped\lunconfirmed, the sender retransmits; above the hold mark\lnothing is confirmed\l", fillcolor="#fff4d6"];
+    in_rxq [label="delivery (spsc_queue of rx_entry: peer, id, payload buffer)\lbound config::max_rx_queue; full: dropped\lunconfirmed, the sender retransmits; above the hold mark\lnothing is confirmed\l", fillcolor="#fff4d6"];
     in_ev [label="events: publish_events -> push_event\l(delivered, timeout, ...)\l", fillcolor="#fff4d6"];
     in_app [label="receive() hands the payload buffer over: a move, no copy\lpoll_events() returns the events", fillcolor="#f2f2f2"];
     in_k -> in_slots [label="recvmmsg: COPY 1 (kernel to slot)", color="#aa0000", fontcolor="#aa0000", penwidth=2];
@@ -34,11 +34,11 @@ digraph datapath {
   subgraph cluster_out {
     label="send path"; style="rounded"; color="#3366aa"; fontsize=12;
     o_app [label="send(peer, payload)", fillcolor="#f2f2f2"];
-    o_q [label="mdp_peer::out_queue (queued_message: id, payload, queued_at)\lunder mtx; payload is a shared_ptr<const buffer>:\lone buffer for all peers of one call\l", fillcolor="#fff4d6"];
+    o_q [label="mdp_peer::send_queue, then out_queue (queued_message: id, payload, queued_at)\lpayload is a shared_ptr<const buffer>:\lone buffer for all peers of one call\l", fillcolor="#fff4d6"];
     o_win [label="sender_window pending_ (kept until the received entry arrives)\ldeadlines: lists by attempts, block_deadlines_; the same shared_ptr\l(a retransmission copies from it again)\l", fillcolor="#fff4d6"];
-    o_collect [label="collect_tx (mdp-send, per peer, under mtx)\lbacklog (retransmissions due or early), swin.take, swin.poll\lresult: tx_item list (shared_ptr, no copy)\l"];
+    o_collect [label="collect_tx (the engine, per peer)\ltake_send_queue; backlog (retransmissions due or early), swin.take, swin.poll\lresult: tx_item list (shared_ptr, no copy)\l"];
     o_conf [label="rwin.poll: entries due (received, blocks)\lsstate_prepare_confirmations / heartbeat / closing\l"];
-    o_slots [label="sstate.payload_store + header_store: datagram_slots slots\lsstate.messages, iovecs (header + payload), tags (class, peer)\lowner: mdp-send; reused every round\l", fillcolor="#fff4d6"];
+    o_slots [label="sstate.payload_store + header_store: datagram_slots slots\lsstate.messages, iovecs (header + payload), tags (class, peer)\lthe engine's; reused every round\l", fillcolor="#fff4d6"];
     o_seal [label="sstate_seal: checksum into the header (crc32c)\l"];
     o_batch [label="sender_build_batch: counts decided datagrams;\lwith a filter: slot_datagram copies into sstate.scratch,\lheld: multimap by release time (buffer copy), released\lbatch / batch_tags: the mmsghdr list handed to sendmmsg\l", fillcolor="#f6f6f6"];
     o_k [label="kernel send buffer of sock", shape=cylinder, fillcolor="#e8e8e8"];

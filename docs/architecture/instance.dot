@@ -1,4 +1,4 @@
-// What one context keeps besides the peers: the delivery and event queues, the datagram slots of the two threads, the filter holds, the timing storage.
+// What one context keeps besides the peers: the delivery and event queues, the datagram slots of the engine, the filter holds, the timing storage.
 digraph instance {
   rankdir=LR;
   nodesep=0.4; ranksep=0.7;
@@ -9,18 +9,18 @@ digraph instance {
   impl [label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#ffffff">
       <TR><TD ALIGN="LEFT"><B>context::impl</B>   one per context</TD></TR>
-      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>sockets and threads</B></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>socket and engine</B></TD></TR>
       <TR><TD ALIGN="LEFT">sock: asio::ip::udp::socket, io: io_context (handle only)</TD></TR>
-      <TR><TD ALIGN="LEFT">receiver_thread (mdp-recv), sender_thread (mdp-send)</TD></TR>
+      <TR><TD ALIGN="LEFT">engine_thread (mdp-engine), engine: engine_lock, wake: engine_wake</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>to the application</B></TD></TR>
-      <TR><TD ALIGN="LEFT">rx_queue: deque of rx_entry   under rx_mutex, rx_cv, rx_drained_cv</TD></TR>
-      <TR><TD ALIGN="LEFT">  push: mdp-recv (deliver)   pop: receive(), drop_unread()</TD></TR>
-      <TR><TD ALIGN="LEFT">events: deque of event   under event_mutex, event_cv</TD></TR>
-      <TR><TD ALIGN="LEFT">  push: any thread (push_event; oldest dropped at the bound)</TD></TR>
+      <TR><TD ALIGN="LEFT">delivery: spsc_queue of rx_entry   rx: sleepers, rx_drained_cv</TD></TR>
+      <TR><TD ALIGN="LEFT">  push: the engine (deliver)   pop: receive(), drop_unread()</TD></TR>
+      <TR><TD ALIGN="LEFT">events: spsc_queue of event   ev: sleepers</TD></TR>
+      <TR><TD ALIGN="LEFT">  push: whoever holds the engine lock (push_event; oldest dropped at the bound)</TD></TR>
       <TR><TD ALIGN="LEFT">  pop: poll_events()</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>lifecycle</B></TD></TR>
       <TR><TD ALIGN="LEFT">lifecycle_mutex (started, stopped), error_mutex (first_error)</TD></TR>
-      <TR><TD ALIGN="LEFT">stop_flag, closing: atomics read by both loops</TD></TR>
+      <TR><TD ALIGN="LEFT">stop_flag, closing: atomics read by the engine and the application</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>timing, only when configured</B></TD></TR>
       <TR><TD ALIGN="LEFT">latency: latency_set, recovery: recovery_set</TD></TR>
       <TR><TD ALIGN="LEFT">  h_: concurrent_histogram, relaxed atomics, no lock</TD></TR>
@@ -30,7 +30,7 @@ digraph instance {
 
   rstate [label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
-      <TR><TD ALIGN="LEFT"><B>receiver_state</B> rstate   owner: mdp-recv only, no lock</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>receiver_state</B> rstate   the engine's</TD></TR>
       <TR><TD ALIGN="LEFT">rstate.storage: one buffer, rstate.slots slots of header + block_size</TD></TR>
       <TR><TD ALIGN="LEFT">rstate.messages: vector of mmsghdr, one per slot (recvmmsg argument)</TD></TR>
       <TR><TD ALIGN="LEFT">rstate.iovecs: vector of iovec, one per slot</TD></TR>
@@ -41,7 +41,7 @@ digraph instance {
 
   sstate [label=<
     <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fff4d6">
-      <TR><TD ALIGN="LEFT"><B>sender_state</B> sstate   owner: mdp-send only, no lock</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>sender_state</B> sstate   the engine's</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.header_store, sstate.payload_store: datagram_slots slots</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.messages: vector of mmsghdr; sstate.iovecs: header + payload</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.tags: vector of tx_tag (class, peer, retransmission) per slot</TD></TR>
@@ -51,6 +51,7 @@ digraph instance {
       <TR><TD ALIGN="LEFT">sstate.held: multimap (release time, held_datagram: peer, tag, buffer)</TD></TR>
       <TR><TD ALIGN="LEFT">sstate.released: deque of held_datagram due this round</TD></TR>
       <TR><TD ALIGN="LEFT">next_eviction_check: time of the next idle-peer scan</TD></TR>
+      <TR><TD ALIGN="LEFT">peers: the records of the table, kept until it changes</TD></TR>
     </TABLE>>];
 
   flt [label=<

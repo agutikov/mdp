@@ -45,6 +45,23 @@ test('segmentation', executable('test_segmentation', 'test_segmentation.cc',
         export_dynamic : true),
     timeout : 180)
 
+# send() held between its test of "stopping" and the queueing while the context stops (this executable replaces
+# operator new[], so it exports its symbols).
+test('send_seal', executable('test_send_seal', 'test_send_seal.cc',
+        include_directories : [inc, tests_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep],
+        export_dynamic : true),
+    timeout : 120)
+
+# Many application threads on two instances at once, with a stop at a random time (also under the thread sanitizer).
+stress_exe = executable('test_stress', 'test_stress.cc',
+    include_directories : [inc, tests_inc],
+    cpp_args : werror_args,
+    dependencies : external_deps + [mdp_dep])
+test('stress', stress_exe, timeout : 600)
+test('stress_heavy', stress_exe, args : ['400'], suite : 'heavy', timeout : 3600)
+
 # The stop sequence: closing, the closing notice, the linger, the application's drain, invariance under faults.
 test('stop_sequence', executable('test_stop', 'test_stop.cc',
         include_directories : [inc, tests_inc, internal_inc],

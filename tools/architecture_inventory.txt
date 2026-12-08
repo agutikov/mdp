@@ -6,38 +6,37 @@
 # kind | file | name | picture | token (blank: the name) | role
 
 # ---- threads, loops, sockets
-thread | src/mdp/instance.h | receiver_thread | docs/architecture/threads.dot | | mdp-recv: blocks in recvmmsg, handles each datagram; started and joined by start() and stop()
-thread | src/mdp/instance.h | sender_thread | docs/architecture/threads.dot | | mdp-send: rounds of prepare and sendmmsg; started and joined by start() and stop()
-loop | src/mdp/receiver.cc | receiver_thread_loop | docs/architecture/threads.dot | | mdp-recv: release held datagrams, then receiver_thread_task, until stop
-loop | src/mdp/receiver.cc | receiver_thread_task | docs/architecture/threads.dot | | one blocking recvmmsg and the handling of what it returned
-loop | src/mdp/receiver.cc | handle_rcvd_msgs | docs/architecture/threads.dot | | per datagram of a recvmmsg result: filter, handle_datagram
+thread | src/mdp/instance.h | engine_thread | docs/architecture/threads.dot | | mdp-engine: receives, handles, sends, and waits; started and joined by start() and stop()
+loop | src/mdp/engine.cc | engine_loop | docs/architecture/threads.dot | | engine_turn until stop
+loop | src/mdp/engine.cc | engine_idle | docs/architecture/threads.dot | | nothing arrived and nothing was sent: spin, or sleep until something does (config::engine_idle)
+loop | src/mdp/receiver.cc | receive_step | docs/architecture/threads.dot | | release held datagrams, one recvmmsg that does not wait, and the handling of what it returned
+loop | src/mdp/receiver.cc | handle_rcvd_msgs | docs/architecture/threads.dot | | per datagram of a recvmmsg result: filter, handle_datagram; rounds of sends between, in a long result
 loop | src/mdp/receiver.cc | release_held | docs/architecture/threads.dot | | releases the datagrams a packet filter delayed and that are due
-loop | src/mdp/sender.cc | sender_thread_loop | docs/architecture/threads.dot | | mdp-send: sender_thread_task until stop; waits only when a round sent nothing (sender_wake::wait: a notification or 1 ms)
-loop | src/mdp/sender.cc | sender_thread_task | docs/architecture/threads.dot | | one round: evict, service messages, data messages, send
+loop | src/mdp/sender.cc | send_round | docs/architecture/threads.dot | | one round: evict, service messages, data messages, send
 loop | src/mdp/sender.cc | sender_evict_idle_peers | docs/architecture/threads.dot | | scans the peers for idle ones at most every next_eviction_check
 loop | src/mdp/sender.cc | sender_prepare_service_messages | docs/architecture/threads.dot | | per peer: expiry, confirmations, heartbeat, closing notice
 loop | src/mdp/sender.cc | sender_prepare_data_messages | docs/architecture/threads.dot | | per peer: retransmissions due and queued messages
 loop | src/mdp/sender.cc | sender_send_messages | docs/architecture/threads.dot | | seal, build the batch, sendmmsg until every datagram of the batch is sent
-socket | src/mdp/instance.h | sock | docs/architecture/threads.dot | | the UDP socket of the context, bound to config::listen; recvmmsg on mdp-recv, sendmmsg on mdp-send
+socket | src/mdp/instance.h | sock | docs/architecture/threads.dot | | the UDP socket of the context, bound to config::listen; the engine's
 socket | src/mdp/instance.h | io | docs/architecture/instance.dot | io: io_context | asio io_context that only holds the socket handle; nothing runs it
 
 # ---- queues and rings
-queue | src/mdp/instance.h | rx_queue | docs/architecture/instance.dot | | messages waiting for receive(); pushed by mdp-recv under rx_mutex, popped by receive() and drop_unread()
-queue | src/mdp/instance.h | events | docs/architecture/instance.dot | | events waiting for poll_events(); pushed by any thread under event_mutex, popped by poll_events()
-queue | src/mdp/peer.h | out_queue | docs/architecture/state.dot | | messages queued by send() for one peer; pushed by the application, popped by mdp-send (collect_tx); under the peer lock
-queue | src/mdp/peer.h | tracked | docs/architecture/state.dot | | status of the latest messages of one peer, by id; under the peer lock
-queue | src/mdp/peer.h | backlog | docs/architecture/state.dot | | retransmissions that wait for a datagram slot: due ones from mdp-send, early ones from mdp-recv; under the peer lock
-queue | src/mdp/sender_window.h | emit_queue_ | docs/architecture/state.dot | | ids of messages with blocks never sent, in order; under the peer lock
-queue | src/mdp/sender.h | released | docs/architecture/instance.dot | sstate.released | held datagrams released this round; mdp-send only
+queue | src/mdp/instance.h | delivery | docs/architecture/instance.dot | | messages waiting for receive(); pushed by the engine, popped by receive() and drop_unread() under rx.mutex
+queue | src/mdp/instance.h | events | docs/architecture/instance.dot | | events waiting for poll_events(); pushed by whoever holds the engine lock, popped by poll_events() under ev.mutex
+queue | src/mdp/peer.h | send_queue | docs/architecture/state.dot | | messages from send() to the engine for one peer; pushed under the producer lock, popped by the engine
+queue | src/mdp/peer.h | out_queue | docs/architecture/state.dot | | messages queued for one peer and not yet transmitted; the engine's
+queue | src/mdp/peer.h | backlog | docs/architecture/state.dot | | retransmissions that wait for a datagram slot, due ones and early ones; the engine's
+queue | src/mdp/sender_window.h | emit_queue_ | docs/architecture/state.dot | | ids of messages with blocks never sent, in order; the engine's
+queue | src/mdp/sender.h | released | docs/architecture/instance.dot | sstate.released | held datagrams released this round; the engine's
 ring | src/mdp/timing.h | ring_ | docs/architecture/instance.dot | | the message trace: fixed-size ring of message records, any thread, under trace_ring::mutex_
 
 # ---- datagram slots
-slots | src/mdp/receiver.h | storage | docs/architecture/instance.dot | rstate.storage | receive slots: one buffer of rstate.slots slots; mdp-recv only
+slots | src/mdp/receiver.h | storage | docs/architecture/instance.dot | rstate.storage | receive slots: one buffer of rstate.slots slots; the engine's
 slots | src/mdp/receiver.h | messages | docs/architecture/instance.dot | rstate.messages | mmsghdr per receive slot, the recvmmsg argument
 slots | src/mdp/receiver.h | iovecs | docs/architecture/instance.dot | rstate.iovecs | iovec per receive slot
 slots | src/mdp/receiver.h | addrs | docs/architecture/instance.dot | rstate.addrs | source address per receive slot
-slots | src/mdp/sender.h | header_store | docs/architecture/instance.dot | sstate.header_store | serialized header of each send slot; mdp-send only
-slots | src/mdp/sender.h | payload_store | docs/architecture/instance.dot | sstate.payload_store | payload area of each send slot; mdp-send only
+slots | src/mdp/sender.h | header_store | docs/architecture/instance.dot | sstate.header_store | serialized header of each send slot; the engine's
+slots | src/mdp/sender.h | payload_store | docs/architecture/instance.dot | sstate.payload_store | payload area of each send slot; the engine's
 slots | src/mdp/sender.h | messages | docs/architecture/instance.dot | sstate.messages | mmsghdr per send slot
 slots | src/mdp/sender.h | iovecs | docs/architecture/instance.dot | sstate.iovecs | header and payload iovec per send slot
 slots | src/mdp/sender.h | tags | docs/architecture/instance.dot | sstate.tags | class and peer of each prepared datagram, for the counters
@@ -50,14 +49,14 @@ slots | src/mdp/sender.h | gso_iovecs | docs/architecture/instance.dot | sstate.
 # ---- maps and sets
 map | src/mdp/peer.h | peer_by_addr_ | docs/architecture/state.dot | | peers by remote endpoint; under peer_mutex_
 map | src/mdp/peer.h | peer_by_id_ | docs/architecture/state.dot | | peers by id; under peer_mutex_
-map | src/mdp/receiver.h | held | docs/architecture/instance.dot | rstate.held | received datagrams a packet filter delayed, by release time; mdp-recv only
-map | src/mdp/sender.h | held | docs/architecture/instance.dot | sstate.held | datagrams to send that a packet filter delayed, by release time; mdp-send only
-map | src/mdp/pending_store.h | pending_ | docs/architecture/state.dot | | messages sent and not yet confirmed (sender window, map form); under the peer lock
+map | src/mdp/receiver.h | held | docs/architecture/instance.dot | rstate.held | received datagrams a packet filter delayed, by release time; the engine's
+map | src/mdp/sender.h | held | docs/architecture/instance.dot | sstate.held | datagrams to send that a packet filter delayed, by release time; the engine's
+map | src/mdp/pending_store.h | pending_ | docs/architecture/state.dot | | messages sent and not yet confirmed (sender window, map form); the engine's
 map | src/mdp/pending_store.h | by_deadline_ | docs/architecture/state.dot | | retransmission deadlines of single-datagram messages (map form)
-ring | src/mdp/pending_store.h | ring_ | docs/architecture/state.dot | | messages sent and not yet confirmed (ring form), a slot per id, grown to max_enqueued_packets; under the peer lock
+ring | src/mdp/pending_store.h | ring_ | docs/architecture/state.dot | | messages sent and not yet confirmed (ring form), a slot per id, grown to max_enqueued_packets; the engine's
 map | src/mdp/pending_store.h | far_ | docs/architecture/state.dot | | records of the messages beyond the span of that ring
 map | src/mdp/sender_window.h | block_deadlines_ | docs/architecture/state.dot | | retransmission deadlines of blocks
-ring | src/mdp/receiver_window.h | ring_ | docs/architecture/state.dot | | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, grown to max_enqueued_packets; under the peer lock
+ring | src/mdp/receiver_window.h | ring_ | docs/architecture/state.dot | | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, grown to max_enqueued_packets; the engine's
 map | src/mdp/receiver_window.h | far_ | docs/architecture/state.dot | | records of the confirmed ids beyond the span of the ring
 map | src/mdp/receiver_window.h | refused_ | docs/architecture/state.dot | | ids refused while closing, named in the closing notice
 map | src/mdp/receiver_window.h | refused_by_due_ | docs/architecture/state.dot | | next naming of refused_
@@ -66,20 +65,17 @@ map | src/mdp/receiver_window.h | expiry_ | docs/architecture/state.dot | | when
 map | src/mdp/receiver_window.h | report_due_ | docs/architecture/state.dot | | when the next progress report of an incomplete message is due
 
 # ---- locks
-mutex | src/mdp/peer.h | mtx | docs/architecture/locks.dot | mdp_peer::mtx | per peer: its windows, queues and run state
+mutex | src/mdp/engine.h | mutex_ | docs/architecture/locks.dot | engine_lock::mutex_ | the protocol state of the instance
+mutex | src/mdp/peer.h | mtx | docs/architecture/locks.dot | mdp_peer::mtx | per peer: the producer side of its send queue, and the seal
 mutex | src/mdp/peer.h | peer_mutex_ | docs/architecture/locks.dot | peer_table::peer_mutex_ | the two peer maps
-mutex | src/mdp/instance.h | rx_mutex | docs/architecture/locks.dot | context::impl::rx_mutex | rx_queue
-mutex | src/mdp/instance.h | event_mutex | docs/architecture/locks.dot | context::impl::event_mutex | events
+mutex | src/mdp/wake.h | mutex | docs/architecture/locks.dot | sleepers::mutex | the consumers' side of delivery (rx) and of events (ev)
 mutex | src/mdp/instance.h | lifecycle_mutex | docs/architecture/locks.dot | context::impl::lifecycle_mutex | start() and stop()
 mutex | src/mdp/instance.h | error_mutex | docs/architecture/locks.dot | context::impl::error_mutex | the first error
 mutex | src/mdp/receiver_window.h | m_ | docs/architecture/locks.dot | reassembly_budget::m_ | the reassembly budget shared by all peers
-mutex | src/mdp/sender.h | mutex_ | docs/architecture/locks.dot | sender_wake::mutex_ | the send thread's wait: held only to test the flags and to order a notification after it
 mutex | src/mdp/timing.h | mutex_ | docs/architecture/locks.dot | trace_ring::mutex_ | the message trace ring
 mutex | src/mdp/filter.cc | m | docs/architecture/locks.dot | loss_filter::state::direction::m | the random generator and script of one direction of the loss filter
-condvar | src/mdp/instance.h | rx_cv | docs/architecture/locks.dot | | receive() waits for a message; with rx_mutex
-condvar | src/mdp/instance.h | rx_drained_cv | docs/architecture/locks.dot | | stop() waits for the application to empty rx_queue; with rx_mutex
-condvar | src/mdp/sender.h | cv_ | docs/architecture/locks.dot | | the send thread waits for work; notified by send(), mdp-recv, stop; with sender_wake::mutex_
-condvar | src/mdp/instance.h | event_cv | docs/architecture/locks.dot | | poll_events() waits for an event; with event_mutex
+condvar | src/mdp/wake.h | cv_ | docs/architecture/locks.dot | sleepers::cv_ | receive() and poll_events() sleep; with sleepers::mutex
+condvar | src/mdp/instance.h | rx_drained_cv | docs/architecture/locks.dot | | stop() waits for the application to empty delivery; with rx.mutex
 
 # ---- storage of the timing statistics
 histogram | src/mdp/timing.h | h_ | docs/architecture/instance.dot | | latency and recovery histograms: relaxed atomics, no lock
@@ -90,7 +86,6 @@ ignore | src/mdp/sender.h | datagram | the buffer of one held datagram, part of 
 ignore | src/mdp/config.cc | known | local of the configuration parser
 ignore | src/mdp/config.cc | dict | local of the configuration parser
 ignore | src/mdp/config.cc | d | local of the configuration printer
-ignore | src/mdp/context.cc | left | local of drop_unread
 ignore | src/mdp/context.cc | io | local io_context of resolve(), address resolution only
 ignore | src/mdp/receiver_window.cc | bigger | the new ring while ring_ grows (a local variable)
 ignore | src/mdp/pending_store.h | old | the earlier ring while pending_ring::ring_ grows (a local variable)

@@ -13,6 +13,8 @@
 #include "wire.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <map>
@@ -803,6 +805,70 @@ void pattern_blocks()
 
 } // namespace
 
+// An episode begins with a retransmission after a whole timeout, so none is recorded as shorter than one, however the
+// confirmation that ends it and the round that sends the message again fall. One message at a time with a timeout near the
+// round trip (the other side holds what it sends for 1 to 3 ms) while another thread keeps reading the sender's state.
+void an_episode_is_never_shorter_than_the_timeout()
+{
+    config c = config::from_string("listen=127.0.0.1:0\npacket_retransmission_timeout=3ms\nrecovery_histograms=true");
+    c.log.level = spdlog::level::off;
+    config rc = c;
+    std::atomic<uint64_t> n{ 0 };
+    rc.filter = [&n](filter_direction d, const endpoint&, std::span<const std::byte>) {
+        filter_verdict v;
+        if (d == filter_direction::tx) {
+            v.delay = std::chrono::microseconds(1000 + (n++ * 397) % 2000);
+        }
+        return v;
+    };
+    context a(c);
+    context b(rc);
+    a.start();
+    b.start();
+    const auto peer = a.connect(b.local_endpoint());
+    std::atomic<bool> done{ false };
+    std::thread asker([&] {
+        while (!done) {
+            (void)a.stats_snapshot();
+            std::this_thread::sleep_for(100us);
+        }
+    });
+    const std::vector<std::byte> payload(100);
+    constexpr uint64_t timeout_ns = 3'000'000;
+    uint64_t count = 0;
+    uint64_t sum = 0;
+    uint64_t episodes = 0;
+    uint64_t short_ones = 0;
+    const auto end = std::chrono::steady_clock::now() + 1500ms;
+    std::vector<received_message> in;
+    while (std::chrono::steady_clock::now() < end) {
+        const auto sent = a.send(peer, std::span(payload));
+        CHECK(sent.status == send_status::ok);
+        const std::array<msg_id, 1> ids{ sent.id };
+        const auto give_up = std::chrono::steady_clock::now() + 5s;
+        while (std::chrono::steady_clock::now() < give_up) {
+            in.clear();
+            b.receive(in, 16, 0ms);
+            const auto s = a.message_states(peer, ids);
+            if (s[0] != message_status::queued && s[0] != message_status::sent) {
+                break;
+            }
+            std::this_thread::sleep_for(50us);
+        }
+        const auto taken = a.stats_snapshot().recovery.recovery_time;
+        if (taken.count == count + 1) {
+            episodes++;
+            short_ones += taken.sum_ns - sum < timeout_ns ? 1 : 0;
+        }
+        count = taken.count;
+        sum = taken.sum_ns;
+    }
+    done = true;
+    asker.join();
+    CHECK(episodes > 0);
+    CHECK_EQ(short_ones, uint64_t{ 0 });
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1) { // one pattern by name, for debugging
@@ -844,5 +910,6 @@ int main(int argc, char** argv)
     pattern_reorder_window();
     pattern_spurious();
     pattern_blocks();
+    an_episode_is_never_shorter_than_the_timeout();
     return CHECK_RESULT();
 }

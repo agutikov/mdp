@@ -3,9 +3,9 @@
 /*
  * MDP - Message Delivery Protocol.
  *
- * A context is one instance of the protocol: it owns the UDP socket, the
- * receiver thread (recvmmsg), the sender thread (sendmmsg), the peer table,
- * the counters and the configuration. A process may hold any number of
+ * A context is one instance of the protocol: it owns the UDP socket, one thread
+ * (the engine: recvmmsg, the protocol, sendmmsg), the peer table, the counters
+ * and the configuration. A process may hold any number of
  * contexts; each needs its own local port. No state is shared between
  * contexts and the library has no mutable global state.
  *
@@ -13,12 +13,12 @@
  *   context c(cfg);   binds the socket; throws std::system_error on failure, and
  *                     mdp::mtu_error when the interface it is bound to cannot
  *                     carry the largest datagram (see "Datagram size and the MTU")
- *   c.start();        starts the two threads; throws std::logic_error if
- *                     already started or stopped, std::system_error if a
+ *   c.start();        starts the engine thread; throws std::logic_error if
+ *                     already started or stopped, std::system_error if the
  *                     thread cannot be created or pinned. A start() that fails
- *                     after a thread was running leaves the context stopped.
- *   c.stop();         stops both threads and joins them; idempotent; returns
- *                     after the threads have exited. A stopped context
+ *                     after the thread was running leaves the context stopped.
+ *   c.stop();         stops the engine and joins it; idempotent; returns after
+ *                     the thread has exited. A stopped context
  *                     cannot be started again. stop(timeout) first runs the
  *                     stop sequence: see "Stopping".
  *   ~context()        calls stop()
@@ -26,10 +26,10 @@
  * Errors
  *   Setup errors (bind, resolve, thread creation) are thrown as exceptions
  *   from the constructor, start() and resolve(). Errors that happen later in
- *   the library threads (an unrecoverable recvmmsg()/sendmmsg() errno, or more
+ *   the engine thread (an unrecoverable recvmmsg()/sendmmsg() errno, or more
  *   than config::max_pending_confirmations unacknowledged confirmations for one peer) never end the
- *   process: the instance records the first such error, stops both of its
- *   threads, calls config::on_error (if set) from the failing thread, and
+ *   process: the instance records the first such error, stops its engine,
+ *   calls config::on_error (if set) from the engine thread, and
  *   reports it through failed() / last_error(). stop() and the destructor
  *   still work (and join) after a failure.
  *
@@ -84,7 +84,7 @@
  *
  * Sending and receiving
  *   send() / send_batch() copy the payload once into storage owned by the
- *   library and return at once; the sender thread transmits it. A message sent
+ *   library and return at once; the engine transmits it. A message sent
  *   to several peers gets an independent id and independent events per peer.
  *   Ids to one peer are 1, 2, 3, ... in the order of the calls. receive()
  *   returns the messages that arrived (from all peers, in arrival order);
@@ -116,7 +116,7 @@
  *   timeouts for messages it will still get.
  *
  * Stopping
- *   stop() ends the threads at once: messages not yet confirmed stay
+ *   stop() ends the engine at once: messages not yet confirmed stay
  *   unconfirmed, what is in the delivery queue stays there. stop(timeout) (or
  *   stop(network_timeout, application_timeout), one budget for each of the
  *   parts 2 and 3) runs a sequence so that what was confirmed is not lost:
@@ -131,7 +131,7 @@
  *   2. Network closed. When nothing seen is incomplete, nothing owed is pending
  *      and every peer's watermark has passed every id confirmed or refused to it
  *      (the peer has seen the confirmations), or the network budget has passed,
- *      both threads stop and the socket is closed: the kernel drops what arrives
+ *      the engine stops and the socket is closed: the kernel drops what arrives
  *      later (a peer that still sends gets timeouts, outcome unknown).
  *   3. The application takes what is queued. receive() keeps working during
  *      the whole sequence, from another thread than the one in stop(). stop()
@@ -145,11 +145,13 @@
  *   stats_snapshot() work after stop(); local_endpoint() keeps its value.
  *
  * Threads
- *   Every member function may be called from any thread at any time. Calls
- *   that touch the same peer or queue are serialised by simple mutexes. The
- *   library never calls back into the application from a thread that holds one
- *   of these mutexes; config callbacks run on library threads (see their
- *   documentation).
+ *   Every member function may be called from any thread at any time. Sends to
+ *   one peer, and calls that take from one queue, are serialised among
+ *   themselves; send(), receive(), poll_events() and message_state() do not
+ *   wait for the engine, stats_snapshot() and reset_peer() wait until it is
+ *   between two pieces of work. The library never calls back into the
+ *   application while it holds a lock of its own; config callbacks run on the
+ *   engine thread (see their documentation).
  *
  * Logging and statistics
  *   config::log selects the level and, optionally, the spdlog logger whose sinks the
@@ -184,7 +186,7 @@ public:
 
     void start();
 
-    /// Stops the threads, with the stop sequence when `drain_timeout` is positive (see "Stopping"; the same budget
+    /// Stops the engine, with the stop sequence when `drain_timeout` is positive (see "Stopping"; the same budget
     /// for the network part and for the application part); true when nothing was left.
     bool stop(std::chrono::milliseconds drain_timeout = std::chrono::milliseconds(0));
 

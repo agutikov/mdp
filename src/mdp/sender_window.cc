@@ -157,6 +157,28 @@ bool basic_sender_window<Store>::block_wanted(msg_id id, uint32_t block) const
 }
 
 template<class Store>
+bool basic_sender_window<Store>::take_early(const transmission& t, time_point now)
+{
+    entry* const e = pending_.find(t.id);
+    if (t.multipart) {
+        if (!block_wanted(t.id, t.block)) {
+            return false;
+        }
+        e->blocks->early[t.block] = true;
+        e->blocks->retries++;
+    } else {
+        if (e == nullptr || e->blocks) {
+            return false;
+        }
+        e->early = true;
+    }
+    if (obs_ != nullptr) {
+        note_retransmission(*e, t.previous, true, now);
+    }
+    return true;
+}
+
+template<class Store>
 size_t basic_sender_window<Store>::blocks_unsent() const
 {
     size_t n = 0;
@@ -213,13 +235,13 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::on_block_entry(m
     if (m.confirmed == m.count) {
         settle(id, now, a);
     } else {
-        send_blocks_early(id, *e, now, a);
+        send_blocks_early(id, *e, a);
     }
     return a;
 }
 
 template<class Store>
-void basic_sender_window<Store>::send_blocks_early(msg_id id, entry& e, time_point now, actions& a)
+void basic_sender_window<Store>::send_blocks_early(msg_id id, entry& e, actions& a)
 {
     block_state& m = *e.blocks;
     if (params_.early_distance == 0 || m.highest < params_.early_distance) {
@@ -231,33 +253,32 @@ void basic_sender_window<Store>::send_blocks_early(msg_id id, entry& e, time_poi
         if (blocks::bit_get(m.bits.cspan(), b) || m.attempts[b] != 0) {
             continue;
         }
-        m.early[b] = true;
-        m.retries++;
-        if (obs_ != nullptr) {
-            note_retransmission(e, m.deadline[b] - params_.retransmission_timeout, true, now);
-        }
-        a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = 0, .block = b, .multipart = true, .early = true });
+        a.retransmit.push_back({
+            .id = id,
+            .payload = e.payload,
+            .attempt = 0,
+            .block = b,
+            .multipart = true,
+            .early = true,
+            .previous = m.deadline[b] - params_.retransmission_timeout,
+        });
     }
 }
 
 template<class Store>
-void basic_sender_window<Store>::send_singles_early(time_point now, actions& a)
+void basic_sender_window<Store>::send_singles_early(actions& a)
 {
     if (params_.early_distance == 0 || max_confirmed_ < params_.early_distance || pending_.size() == 0) {
         return;
     }
     const msg_id last = max_confirmed_ - params_.early_distance; // ids up to it are far enough below
     for (early_next_ = std::max(early_next_, pending_.oldest()); early_next_ <= last; early_next_++) {
-        entry* e = pending_.find(early_next_);
+        const entry* e = pending_.find(early_next_);
         // A message of many blocks is repaired by its own reports; one the timer sent again has had its copy.
         if (e == nullptr || e->blocks || e->attempts != 0) {
             continue;
         }
-        e->early = true;
-        if (obs_ != nullptr) {
-            note_retransmission(*e, e->first_tx, true, now);
-        }
-        a.retransmit.push_back({ .id = early_next_, .payload = e->payload, .early = true });
+        a.retransmit.push_back({ .id = early_next_, .payload = e->payload, .early = true, .previous = e->first_tx });
     }
 }
 
@@ -346,7 +367,7 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::on_entries(std::
         }
     }
     // Once the whole datagram is taken: what it confirms is not missing.
-    send_singles_early(now, a);
+    send_singles_early(a);
     return a;
 }
 

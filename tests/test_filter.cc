@@ -62,14 +62,14 @@ static void corruption()
 
 static void placement()
 {
-    auto cfg = mdp::config::from_string("receiver_cpu=3;sender_cpu=any");
-    CHECK_EQ(cfg.receiver_cpu, 3);
-    CHECK_EQ(cfg.sender_cpu, -1);
-    CHECK(cfg.to_string().find("receiver_cpu=3\n") != std::string::npos);
-    CHECK(cfg.to_string().find("sender_cpu=any\n") != std::string::npos);
+    auto cfg = mdp::config::from_string("engine_cpu=3");
+    CHECK_EQ(cfg.engine_cpu, 3);
+    CHECK(cfg.to_string().find("engine_cpu=3\n") != std::string::npos);
+    CHECK_EQ(mdp::config::from_string("engine_cpu=any").engine_cpu, -1);
+    CHECK(mdp::config().to_string().find("engine_cpu=any\n") != std::string::npos);
     bool threw = false;
     try {
-        mdp::config::from_string("sender_cpu=first");
+        mdp::config::from_string("engine_cpu=first");
     } catch (const std::invalid_argument&) {
         threw = true;
     }
@@ -79,7 +79,7 @@ static void placement()
     CHECK(cpu >= 0);
     mdp::config ok = mdp::config::from_string("log_level=off");
     ok.listen = mdp::resolve("127.0.0.1", "0");
-    ok.receiver_cpu = ok.sender_cpu = cpu;
+    ok.engine_cpu = cpu;
     {
         mdp::context c(ok);
         c.start();
@@ -87,7 +87,7 @@ static void placement()
     }
     mdp::config bad = mdp::config::from_string("log_level=off");
     bad.listen = mdp::resolve("127.0.0.1", "0");
-    bad.sender_cpu = 60000; // no such CPU
+    bad.engine_cpu = 60000; // no such CPU
     threw = false;
     try {
         mdp::context c(bad);

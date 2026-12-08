@@ -1,7 +1,7 @@
 // The record of one peer, driven directly.
 //
-// Idle eviction against work that arrives while it happens (the interleaving of the two threads laid out by hand):
-// a record that is evicted accepts no message, and one that was pinned or blacklisted before the sender thread
+// Idle eviction against work that arrives while it happens (the interleaving of the engine and a call laid out by hand):
+// a record that is evicted accepts no message, and one that was pinned or blacklisted before the engine
 // could mark it is not evicted. How long a message waits for a peer that never answered: the sum of the waits of
 // the retransmissions, for any retry limit.
 #include "check.h"
@@ -38,9 +38,9 @@ static void evicted_record_takes_no_message()
     const auto payload = std::make_shared<const mdp::buffer>(100);
     CHECK(p->evict_if_idle(std::chrono::steady_clock::now() + 1h, 1s));
     mdp::msg_id id = 0;
-    CHECK(p->enqueue(payload, 10, 10, id) == mdp::mdp_peer::enqueue_result::evicted);
+    CHECK(p->enqueue(payload, 10, id) == mdp::mdp_peer::enqueue_result::evicted);
     CHECK_EQ(id, mdp::msg_id{ 0 });
-    CHECK(p->out_queue.empty());
+    CHECK(!p->holds_unsent());
 }
 
 // The path was refused between the check in send() and the enqueue: the message is refused, not queued behind a queue that
@@ -52,9 +52,26 @@ static void no_message_is_queued_after_the_path_was_refused()
     std::vector<mdp::sender_window::event> events;
     CHECK(p->refuse_path(events));
     mdp::msg_id id = 0;
-    CHECK(p->enqueue(std::make_shared<const mdp::buffer>(100), 10, 10, id) == mdp::mdp_peer::enqueue_result::path_refused);
+    CHECK(p->enqueue(std::make_shared<const mdp::buffer>(100), 10, id) == mdp::mdp_peer::enqueue_result::path_refused);
     CHECK_EQ(id, mdp::msg_id{ 0 });
-    CHECK(p->out_queue.empty());
+    CHECK(!p->holds_unsent());
+}
+
+// The instance sealed its records between the check in send() and the enqueue: the message is refused, not queued behind
+// the last look of a stop.
+static void no_message_is_queued_after_the_seal()
+{
+    const mdp::config cfg;
+    auto p = idle_record(cfg);
+    mdp::msg_id id = 0;
+    CHECK(p->enqueue(std::make_shared<const mdp::buffer>(100), 10, id) == mdp::mdp_peer::enqueue_result::ok);
+    p->seal();
+    mdp::msg_id late = 0;
+    CHECK(p->enqueue(std::make_shared<const mdp::buffer>(100), 10, late) == mdp::mdp_peer::enqueue_result::sealed);
+    CHECK_EQ(late, mdp::msg_id{ 0 });
+    CHECK(p->holds_unsent()); // the one taken before the seal
+    CHECK(p->state_of(id) == mdp::message_status::queued);
+    CHECK(p->state_of(id + 1) == mdp::message_status::unknown);
 }
 
 static void queued_message_keeps_the_record()
@@ -62,7 +79,7 @@ static void queued_message_keeps_the_record()
     const mdp::config cfg;
     auto p = idle_record(cfg);
     mdp::msg_id id = 0;
-    CHECK(p->enqueue(std::make_shared<const mdp::buffer>(100), 10, 10, id) == mdp::mdp_peer::enqueue_result::ok);
+    CHECK(p->enqueue(std::make_shared<const mdp::buffer>(100), 10, id) == mdp::mdp_peer::enqueue_result::ok);
     CHECK(!p->evict_if_idle(std::chrono::steady_clock::now() + 1h, 1s));
 }
 
@@ -128,6 +145,7 @@ int main()
     evicted_record_takes_no_message();
     queued_message_keeps_the_record();
     no_message_is_queued_after_the_path_was_refused();
+    no_message_is_queued_after_the_seal();
     marked_while_the_check_waits([](mdp::mdp_peer& p) { p.pinned = true; });
     marked_while_the_check_waits([](mdp::mdp_peer& p) { p.blacklisted = true; });
     return CHECK_RESULT();
