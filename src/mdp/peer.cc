@@ -261,12 +261,12 @@ bool mdp_peer::end_unsendable(time_point now, size_t max_in_flight, std::vector<
     return established;
 }
 
-size_t mdp_peer::send_backlog(size_t room, std::vector<tx_item>& items)
+size_t mdp_peer::send_backlog(time_point now, size_t room, std::vector<tx_item>& items)
 {
     while (room > 0 && !backlog.empty()) {
         auto& t = backlog.front();
         // An early retransmission was put here by the receiver thread: it may have been confirmed since.
-        if (!t.early || (t.multipart ? swin.block_wanted(t.id, t.block) : swin.single_wanted(t.id))) {
+        if (!t.early || swin.take_early(t, now)) {
             items.push_back({
                 .id = t.id,
                 .payload = std::move(t.payload),
@@ -317,7 +317,7 @@ void mdp_peer::collect_tx(time_point now,
     apply(a.events);
     events.insert(events.end(), a.events.begin(), a.events.end());
 
-    size_t room = send_backlog(limits.room, items);
+    size_t room = send_backlog(now, limits.room, items);
     size_t block_reserve = limits.block_reserve;
     const auto add_blocks = [&](sender_window::actions& t) {
         apply(t.events);

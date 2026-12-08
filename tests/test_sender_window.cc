@@ -172,6 +172,15 @@ bool run(const scenario& sc, uint64_t seed, int calls, tally& t)
         const msg_id id = some_id();
         const auto block = static_cast<uint32_t>(below(12));
         CHECK_EQ(map.block_wanted(id, block), ring.block_wanted(id, block));
+        if (below(4) == 0) { // the datagram of an early retransmission is sent, or found confirmed meanwhile
+            const sender_window_types::transmission early{ .id = id,
+                                                           .payload = nullptr,
+                                                           .block = block,
+                                                           .multipart = below(2) == 0,
+                                                           .early = true,
+                                                           .previous = at_ms(clock - 1) };
+            CHECK_EQ(map.take_early(early, now), ring.take_early(early, now));
+        }
         CHECK_EQ(a, b);
         CHECK_EQ(map_log.text, ring_log.text);
         CHECK_EQ(map.watermark(), ring.watermark());

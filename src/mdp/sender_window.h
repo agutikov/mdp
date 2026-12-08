@@ -117,7 +117,8 @@ struct sender_window_types
         uint32_t attempt = 0; // poll(): 1 is the first retransmission; take(): 0 is a first transmission
         uint32_t block = 0;
         bool multipart = false;
-        bool early = false; // sent again before its timer
+        bool early = false;    // sent again before its timer
+        time_point previous{}; // early: when what it repeats was sent
     };
 
     enum class event_kind : uint8_t
@@ -216,6 +217,10 @@ public:
     // True while `block` of message `id` is waiting for a confirmation.
     [[nodiscard]] bool block_wanted(msg_id id, uint32_t block) const;
 
+    // A datagram to be sent again early (on_entries(), on_blocks()) is being sent: counts it. False, and nothing is
+    // counted, when what it would repeat has been confirmed or has ended since: then it is not to be sent.
+    [[nodiscard]] bool take_early(const transmission& t, time_point now);
+
     // The watermark to announce. Non-decreasing: when the computed value would
     // decrease (which means the window was misused) the earlier value is kept
     // and the anomaly counted.
@@ -224,12 +229,6 @@ public:
     [[nodiscard]] size_t pending() const { return pending_.size(); }
     // Datagrams sent and not confirmed: pending messages of one datagram, and blocks sent and not reported.
     [[nodiscard]] size_t in_flight() const { return pending_.size() - multipart_pending_ + block_deadlines_.size(); }
-    // True while a message of one datagram is waiting for its confirmation.
-    [[nodiscard]] bool single_wanted(msg_id id) const
-    {
-        const entry* e = pending_.find(id);
-        return e != nullptr && !e->blocks;
-    }
     [[nodiscard]] bool empty() const { return pending_.size() == 0; }
     [[nodiscard]] uint64_t last_sent() const { return last_sent_; }
     [[nodiscard]] uint64_t anomalies() const { return anomalies_; }
@@ -255,8 +254,8 @@ private:
     msg_id max_confirmed_ = 0;     // the highest id an entry confirmed
     msg_id early_next_ = 1;        // ids below it were looked at for an early retransmission
 
-    void send_singles_early(time_point now, actions& a);
-    void send_blocks_early(msg_id id, entry& e, time_point now, actions& a);
+    void send_singles_early(actions& a);
+    void send_blocks_early(msg_id id, entry& e, actions& a);
 
     // Recovery tracking (only with an observer). An episode is open while a message with a
     // retransmission is pending; it starts at the first transmission of the first datagram that

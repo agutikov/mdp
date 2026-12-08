@@ -237,7 +237,7 @@ private:
     // anything is to be sent; the second takes the retransmissions that wait for a datagram and returns the room left;
     // the third bounds the first transmissions of the round by the places free in flight.
     bool end_unsendable(time_point now, size_t max_in_flight, std::vector<sender_window::event>& events);
-    size_t send_backlog(size_t room, std::vector<tx_item>& items);
+    size_t send_backlog(time_point now, size_t room, std::vector<tx_item>& items);
     void keep_within_flight(const round_limits& limits, size_t& room, size_t& block_reserve);
     // Under mtx. Ends the messages at the head of the queue for which `due` holds, none of them ever sent: each
     // becomes `status` and is reported by an event of `kind`.
