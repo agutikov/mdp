@@ -77,6 +77,10 @@ namespace {
 // un-inverted between calls: start 0xFFFFFFFF, the result is complemented.
 constexpr uint32_t crc32c_poly = 0x82F63B78U;
 constexpr uint32_t crc32c_start = 0xFFFFFFFFU;
+// The parts of three_parts, in bytes (multiples of 8): three long ones are all but 16 bytes of a 4 KiB block, three short
+// ones all but 16 of a 1 KiB one.
+constexpr size_t crc_part_long = 1360;
+constexpr size_t crc_part_short = 336;
 
 using crc_tables = std::array<std::array<uint32_t, 256>, 8>;
 
@@ -126,12 +130,110 @@ uint32_t update_software(uint32_t crc, std::span<const std::byte> data)
     return crc;
 }
 
+// The effect on the register of a run of zero bytes. It is linear over the bits of the register: `of(c)` is the xor of
+// what it makes of each of the four bytes of `c`.
+struct zero_run
+{
+    std::array<std::array<uint32_t, 256>, 4> part{};
+
+    [[nodiscard]] constexpr uint32_t of(uint32_t c) const
+    {
+        return part[0][c & 0xFFU] ^ part[1][(c >> 8U) & 0xFFU] ^ part[2][(c >> 16U) & 0xFFU] ^ part[3][c >> 24U];
+    }
+};
+
+// A linear map of the register: the images of its 32 bits.
+using register_map = std::array<uint32_t, 32>;
+
+constexpr uint32_t apply(const register_map& m, uint32_t v)
+{
+    uint32_t r = 0;
+    for (size_t i = 0; v != 0; i++, v >>= 1U) {
+        if ((v & 1U) != 0) {
+            r ^= m[i];
+        }
+    }
+    return r;
+}
+
+// The map of `bytes` zero bytes, by squaring that of one zero bit.
+constexpr zero_run zeros(uint64_t bytes)
+{
+    register_map step{}; // one zero bit
+    step[0] = crc32c_poly;
+    for (size_t i = 1; i < 32; i++) {
+        step[i] = 1U << (i - 1);
+    }
+    register_map all{};
+    for (size_t i = 0; i < 32; i++) {
+        all[i] = 1U << i;
+    }
+    for (uint64_t bits = bytes * 8; bits != 0; bits >>= 1U) {
+        register_map next{};
+        if ((bits & 1U) != 0) {
+            for (size_t i = 0; i < 32; i++) {
+                next[i] = apply(step, all[i]);
+            }
+            all = next;
+        }
+        for (size_t i = 0; i < 32; i++) {
+            next[i] = apply(step, step[i]);
+        }
+        step = next;
+    }
+    zero_run z;
+    for (size_t k = 0; k < 4; k++) {
+        for (uint32_t b = 0; b < 256; b++) {
+            z.part[k][b] = apply(all, b << (8 * k));
+        }
+    }
+    return z;
+}
+
+// Three parts of `Part` bytes side by side: the instruction takes a new operand every cycle and answers after three, so
+// one stream leaves two thirds of the unit idle. The parts are joined by what the bytes after each would have done to it.
+template<size_t Part>
+struct three_parts
+{
+    static constexpr size_t part = Part;
+    static constexpr zero_run one = zeros(Part);
+    static constexpr zero_run two = zeros(2 * Part);
+};
+
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
 #define MDP_CRC32C_X86 1 // NOLINT(cppcoreguidelines-macro-usage): selects the compiled implementation
+// As many triples of `Parts` as the data hold, from `p` on; returns the register after them.
+template<class Parts>
+__attribute__((target("sse4.2"))) uint32_t update_three(uint32_t crc, const std::byte*& p, size_t& n)
+{
+    while (n >= 3 * Parts::part) {
+        uint64_t a = crc;
+        uint64_t b = 0;
+        uint64_t c = 0;
+        for (size_t i = 0; i < Parts::part; i += 8) {
+            uint64_t u = 0;
+            uint64_t v = 0;
+            uint64_t w = 0;
+            std::memcpy(&u, p + i, 8);
+            std::memcpy(&v, p + Parts::part + i, 8);
+            std::memcpy(&w, p + (2 * Parts::part) + i, 8);
+            a = _mm_crc32_u64(a, u);
+            b = _mm_crc32_u64(b, v);
+            c = _mm_crc32_u64(c, w);
+        }
+        crc = Parts::two.of(static_cast<uint32_t>(a)) ^ Parts::one.of(static_cast<uint32_t>(b)) ^ static_cast<uint32_t>(c);
+        p += 3 * Parts::part;
+        n -= 3 * Parts::part;
+    }
+    return crc;
+}
+
 __attribute__((target("sse4.2"))) uint32_t update_x86(uint32_t crc, std::span<const std::byte> data)
 {
     const std::byte* p = data.data();
     size_t n = data.size();
+    crc = update_three<three_parts<crc_part_long>>(crc, p, n);
+    crc = update_three<three_parts<crc_part_short>>(crc, p, n);
     uint64_t c = crc;
     while (n >= 8) {
         uint64_t v = 0;
