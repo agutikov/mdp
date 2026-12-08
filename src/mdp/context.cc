@@ -729,6 +729,9 @@ std::optional<error> context::last_error() const
 stats context::stats_snapshot() const
 {
     stats s;
+    // The engine is held over the whole snapshot: its gauges and watermarks are read between two pieces of its work, and so
+    // is what it counts, so that the totals and the figures of the peers are of one moment.
+    const engine_lock::visit visit(impl_->engine);
     s.counters = impl_->ctrs.load();
     s.io = impl_->io_ctrs.load();
     s.socket = impl_->socket_sizes;
@@ -743,7 +746,6 @@ stats context::stats_snapshot() const
     if (impl_->trace) {
         s.trace = impl_->trace->summary();
     }
-    const engine_lock::visit visit(impl_->engine); // the gauges and watermarks are the engine's
     for (const auto& peer : impl_->peers.get_all_peers()) {
         s.peers.push_back(peer->stats_snapshot());
         const peer_stats& p = s.peers.back();

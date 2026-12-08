@@ -7,6 +7,7 @@
 #include "mdp/histogram.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -358,6 +359,55 @@ static void polled_under_load()
     CHECK(polls > 10);
 }
 
+// What the engine counts is of one moment in the totals and in the figures of a peer. The sender's filter holds its engine
+// at a confirmation, the snapshot is asked for while it is held, and the engine goes on: totals read before the engine is
+// waited for would not have that confirmation, which the peer's figures have.
+static void totals_and_peers_of_one_moment()
+{
+    std::atomic<bool> armed{ false };
+    std::atomic<bool> held{ false };
+    std::atomic<bool> release{ false };
+    mdp::config cfg = base_config(true, 0);
+    cfg.filter = [&](mdp::filter_direction d, const mdp::endpoint&, std::span<const std::byte>) {
+        if (d == mdp::filter_direction::rx && armed && !release) {
+            held = true;
+            while (!release) {
+                std::this_thread::sleep_for(1ms);
+            }
+        }
+        return mdp::filter_verdict{};
+    };
+    mdp::context b(base_config(true, 0));
+    mdp::context a(cfg);
+    b.start();
+    a.start();
+    const mdp::peer_id to_b = a.connect(b.local_endpoint());
+    const std::array<std::byte, 100> payload{};
+    CHECK(a.send(to_b, payload).status == mdp::send_status::ok);
+    std::this_thread::sleep_for(100ms); // the two have met
+    armed = true;
+    for (int i = 0; i < 100; i++) {
+        CHECK(a.send(to_b, payload).status == mdp::send_status::ok);
+    }
+    const auto give_up = std::chrono::steady_clock::now() + 10s;
+    while (!held && std::chrono::steady_clock::now() < give_up) {
+        std::this_thread::sleep_for(1ms);
+    }
+    CHECK(held.load());
+    std::this_thread::sleep_for(50ms); // the confirmations wait in the sender's socket
+    mdp::stats s;
+    std::thread asker([&] { s = a.stats_snapshot(); });
+    std::this_thread::sleep_for(50ms);
+    release = true;
+    asker.join();
+    CHECK_EQ(s.peers.size(), size_t{ 1 });
+    if (s.peers.size() == 1) {
+        CHECK_EQ(s.peers[0].latency.confirm.count, s.latency.confirm.count);
+    }
+    a.stop(0ms);
+    b.stop(0ms);
+}
+
 int main()
 {
     identities();
@@ -365,5 +415,6 @@ int main()
     timed_out();
     concurrent_histogram_exact();
     polled_under_load();
+    totals_and_peers_of_one_moment();
     return CHECK_RESULT();
 }

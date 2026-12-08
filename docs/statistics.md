@@ -10,8 +10,9 @@ any thread at any time, also after `stop()`.
 
 - **Counters** only grow. Each is a relaxed atomic added to by the thread that
   sees the event, so one snapshot of a running instance is not one instant: a
-  datagram can show in `tx_packets` after it shows in its class. After `stop()`
-  the identities below are exact.
+  datagram can show in `tx_packets` after it shows in its class. What the engine
+  counts, in the totals and per peer, is read between two pieces of its work, so
+  the two are of one moment. After `stop()` the identities below are exact.
 - **Gauges** are the amount of state that exists now: pending transmissions,
   pending confirmations, incomplete messages, delivery queue length, and per
   peer `ccmid` / `pccmid` (the watermarks), `path_mtu` and `mtu_refused`. The instance gauges
