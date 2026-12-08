@@ -261,7 +261,8 @@ static void idle_peers_are_evicted()
         a.stop();
     }
     CHECK_EQ(b.peer_count(), 1u);
-    CHECK(wait_for([&] { return b.peer_count() == 0; }));
+    // the peer leaves the table before the callback is called
+    CHECK(wait_for([&] { return b.peer_count() == 0 && evicted.load() > 0; }));
     CHECK_EQ(evicted.load(), 1);
     CHECK_EQ(b.stats_snapshot().counters.peers_evicted, 1u);
 
