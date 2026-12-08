@@ -176,8 +176,9 @@ public:
     // `max_refused` ids are kept already (the id is not recorded).
     bool refuse(msg_id id, time_point now, size_t max_refused);
 
-    // Refused ids that are due, at most `max_ids`; schedules their next naming.
-    std::vector<msg_id> poll_refused(time_point now, size_t max_ids);
+    // Refused ids that are due, at most `max_ids`; schedules their next naming. They are put into `out`, in place of what
+    // it holds: a caller that keeps it allocates nothing once it has grown.
+    void poll_refused(time_point now, size_t max_ids, std::vector<msg_id>& out);
 
     // The peer announced a watermark; older announcements (reordering) are
     // ignored. Incomplete messages up to it are released (the sender gave up).
@@ -196,8 +197,15 @@ public:
     // word, a blocks entry 1 + the bitmap words; an entry is never split, so a
     // blocks entry that does not fit waits for the next call), each returned
     // once per call; schedules their next send. With `words` false the one-word entries (messages received) stay where
-    // they are, due as before, and only the progress reports are returned (config::confirmation_hold_percent).
-    std::vector<entry_out> poll(time_point now, size_t max_words, bool words = true);
+    // they are, due as before, and only the progress reports are returned (config::confirmation_hold_percent). The first
+    // form puts them into `out` as poll_refused() does, the second returns them.
+    void poll(time_point now, size_t max_words, bool words, std::vector<entry_out>& out);
+    std::vector<entry_out> poll(time_point now, size_t max_words, bool words = true)
+    {
+        std::vector<entry_out> out;
+        poll(now, max_words, words, out);
+        return out;
+    }
 
     [[nodiscard]] uint64_t pccmid() const { return pccmid_; }
     [[nodiscard]] size_t confirmed() const { return confirmed_count_; }

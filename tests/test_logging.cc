@@ -71,8 +71,9 @@ static uint64_t sysctl_value(const char* path)
     return v;
 }
 
-// Runs an instance that is started, receives one datagram from a new peer and
-// is stopped.
+// Runs an instance that is started, receives a datagram from a new peer and
+// is stopped. The port of the instance is anybody's to send to, and a datagram of the protocol from elsewhere makes a
+// peer too (here from a second socket): what is expected is the peer of this socket, not a number of peers.
 static void run_instance(mdp::log_config log, mdp::endpoint* ep = nullptr)
 {
     mdp::config cfg;
@@ -85,18 +86,23 @@ static void run_instance(mdp::log_config log, mdp::endpoint* ep = nullptr)
     }
     c.start();
 
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    sockaddr_in a{};
-    a.sin_family = AF_INET;
-    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    a.sin_port = htons(c.local_endpoint().port());
-    mdp::buffer pkt = raw::datagram(0, 1, raw::filled(1, 0).cspan()); // a data message with a 1-byte payload
-    for (int i = 0; i < 100 && c.peer_count() == 0; i++) {
-        sendto(fd, pkt.data(), pkt.size(), 0, reinterpret_cast<sockaddr*>(&a), sizeof(a));
+    const mdp::buffer pkt = raw::datagram(0, 1, raw::filled(1, 0).cspan()); // a data message with a 1-byte payload
+    raw::socket_to other(c.local_endpoint());
+    raw::socket_to own(c.local_endpoint());
+    const auto has_own_peer = [&] {
+        for (const mdp::peer_info& p : c.peers()) {
+            if (p.address.port() == own.port) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (int i = 0; i < 100 && !has_own_peer(); i++) {
+        other.send(pkt.cspan());
+        own.send(pkt.cspan());
         std::this_thread::sleep_for(50ms);
     }
-    close(fd);
-    CHECK(c.peer_count() == 1);
+    CHECK(has_own_peer());
     c.stop();
 }
 

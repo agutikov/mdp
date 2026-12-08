@@ -45,6 +45,15 @@ int main()
     mdp::context tx(cfg);
     rx.start();
     tx.start();
+    // The application takes what arrives: with a queue that stays long the confirmations would be held back.
+    std::atomic<bool> taken_enough{ false };
+    std::thread consumer([&] {
+        std::vector<mdp::received_message> in;
+        while (!taken_enough) {
+            rx.receive(in, 256, 1ms);
+            in.clear();
+        }
+    });
     std::atomic<bool> never{ false };
     CHECK_EQ(generate_load(tx, tx.connect(rx.local_endpoint()), N, 1024, never), N);
 
@@ -70,6 +79,8 @@ int main()
     for (auto& t : pollers) {
         t.join();
     }
+    taken_enough = true;
+    consumer.join();
     tx.stop();
     rx.stop();
 

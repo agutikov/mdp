@@ -21,7 +21,7 @@
 - `src/mdp/messaging.cc`: `queue_one`, `receive`, `poll_events`
 - `src/mdp/peer.cc`: `enqueue`, `collect_tx`, `on_entries`
 - `src/mdp/sender_window.cc`: `on_sent`, `settle`, `on_entries`, `poll`, `watermark`
-- `src/mdp/sender.cc`: `sstate_prepare_data_msg`, `sstate_prepare_confirmations`, `sender_prepare_service_messages`
+- `src/mdp/sender.cc`: `sstate_prepare_slot_msg`, `sstate_prepare_confirmations`, `sender_prepare_service_messages`
 - `src/mdp/receiver.cc`: `handle_data_msg`, `handle_confirm_msg`
 - `src/mdp/receiver_window.cc`: `classify`, `accept`, `rearm`, `poll`, `on_watermark`
 - `src/mdp/context.cc`: `deliver`, `publish_events`, `push_event`

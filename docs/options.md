@@ -7,7 +7,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 
 | Option | Kind | Default | Values |
 | --- | --- | --- | --- |
-| `receive_clock` | key | `datagram` | `datagram`, `call` |
+| `receive_clock` | key | `call` | `datagram`, `call` |
 | `confirmation_repeat_delay` | key | `0s` (`peer_heartbeat_delay`) | durations |
 | `peer_traffic_counters` | key | `true` | `true`, `false` |
 | `engine_idle` | key | `spin_then_sleep` | `spin_then_sleep`, `sleep`, `spin` |
@@ -26,10 +26,11 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 ## The engine's clock (`receive_clock`)
 
 While the engine handles a datagram it reads the clock to stamp when the peer was last heard, when the
-confirmation is due, when a reassembly last made progress and when a sent message ended. With `receive_clock=call` it
-reads the clock once when a receive call returns and uses that time for all the call's datagrams (with
-`receive_coalescing` these can be thousands). The timeouts are seconds and the heartbeat a hundred milliseconds, far
-above the handling of one call; the latency statistics of a confirmation (`latency_histograms`) get that coarse.
+confirmation is due, when a reassembly last made progress, when a sent message ended and when a received one entered the
+delivery queue. With `receive_clock=call`, the default, it reads the clock once when a receive call returns and uses that
+time for all the call's datagrams (with `receive_coalescing` these can be thousands); with `datagram` it reads it as each
+one is handled. The timeouts are seconds and the heartbeat a hundred milliseconds, far above the handling of one call;
+the latency statistics (`latency_histograms`) and the message trace get as coarse as that.
 
 ## Repeats of confirmations (`confirmation_repeat_delay`)
 
@@ -77,11 +78,12 @@ stream or a request/response exchange whose gaps are shorter than the spin takes
 
 ## Sending from the message's buffer (`send_from_payload`)
 
-By default the engine copies each datagram's payload (a message, or one block of it) into the datagram's slot,
-and `sendmmsg` reads it from there. With `send_from_payload=true` the datagram's second `iovec` points into the buffer
-`send()` made, so that the one copy in the library on the way out after `send()` is gone. The slot holds a reference to
-the buffer until the kernel has taken the datagrams: a confirmation that arrives meanwhile ends the message but not the
-bytes. What a packet filter reads, and holds back, are copies as without the key.
+A message of one datagram is sent from the slot `send()` copied it into, whatever this key says. For the blocks of a
+larger message the engine by default copies each block into the datagram's slot, and `sendmmsg` reads it from there.
+With `send_from_payload=true` the datagram's second `iovec` points into the buffer `send()` made, so that the one copy in
+the library on the way out after `send()` is gone. The datagram slot holds a reference to the buffer until the kernel has
+taken the datagrams: a confirmation that arrives meanwhile ends the message but not the bytes. What a packet filter
+reads, and holds back, are copies as without the key.
 
 ## Gathering on the receive side (`receive_gather_pause`)
 

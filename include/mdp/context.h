@@ -83,7 +83,7 @@
  *   until the old state is evicted.
  *
  * Sending and receiving
- *   send() / send_batch() copy the payload once into storage owned by the
+ *   send() / send_batch() copy the payload into storage owned by the
  *   library and return at once; the engine transmits it. A message sent
  *   to several peers gets an independent id and independent events per peer.
  *   Ids to one peer are 1, 2, 3, ... in the order of the calls. receive()
@@ -92,7 +92,7 @@
  *   Both have a polling form (timeout 0) and a blocking form that waits up to
  *   a timeout. Events and received messages are handed over only by these
  *   calls, never by a callback; the queues are bounded (config.h:
- *   max_enqueued_messages, max_pending_events).
+ *   max_enqueued_messages, max_rx_queue, max_pending_events).
  *   Delivery is reliable up to a limit: a message is kept and sent again until
  *   the peer confirms it (config::packet_retransmission_timeout, with growing
  *   waits, at most config::retransmission_retry_limit times), then reported

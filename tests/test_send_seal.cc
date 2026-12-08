@@ -1,7 +1,7 @@
 // send() against a stop: a send() that has passed its test of "stopping" and is held before it queues its message (in
-// the allocation of the copy of the payload, which this executable's operator new[] holds) while the context runs its
-// whole stop sequence, or stops at once, is refused. Were the message queued then, it would be accepted, never sent and
-// without an outcome after stop() had returned.
+// the allocation of the copy that a message larger than a datagram gets, which this executable's operator new[] holds)
+// while the context runs its whole stop sequence, or stops at once, is refused. Were the message queued then, it would be
+// accepted, never sent and without an outcome after stop() had returned.
 #include "check.h"
 
 #include "mdp/context.h"
@@ -19,7 +19,7 @@ using namespace std::chrono_literals;
 
 namespace {
 
-constexpr size_t marked = 777; // the size of the payload whose copy is held
+constexpr size_t marked = 1777; // the size of the payload whose copy is held: more than a block, so it is allocated
 thread_local bool hold_this_thread = false;
 std::atomic<bool> held{ false };
 std::atomic<bool> release{ false };

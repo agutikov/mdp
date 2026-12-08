@@ -1,11 +1,11 @@
 #pragma once
 
-// The states of the messages sent to one peer, for message_state(): one word for each of the last
+// The states of the messages sent to one peer, for message_state(): a place for each of the last
 // config::max_tracked_messages ids, read and changed without a lock.
 //
-// An id has its place by its remainder; the word holds the state and which turn of the places the id is of, so that a
-// change meant for an id whose place has since been given to a newer one does nothing. Places are allocated in pages
-// as the ids reach them.
+// An id has its place by its remainder; what is kept there names which turn of the places an id is of, so that a change
+// meant for an id whose place has since been given to a newer one says nothing about the newer one. Places are
+// allocated in pages as the ids reach them.
 
 #include "mdp/messages.h"
 
@@ -40,30 +40,39 @@ public:
             p = pages_.back().get();
             (*dir)[index].store(p, std::memory_order_release);
         }
-        (*p)[place % page_places].store(word_of(id, message_status::queued), std::memory_order_relaxed);
+        p->given[place % page_places].store(turn_of(id), std::memory_order_relaxed);
         last_.store(id, std::memory_order_release);
     }
 
-    // Changes the state of `id` from `from` to `to`; nothing when it is in another state or no longer tracked.
+    // Changes the state of `id` from `from` to `to`; nothing when it is in another state or no longer tracked. The
+    // callers take turns (the instance's engine lock).
     void change(msg_id id, message_status from, message_status to)
     {
-        if (std::atomic<uint32_t>* word = find(id)) {
-            uint32_t expected = word_of(id, from);
-            word->compare_exchange_strong(expected, word_of(id, to), std::memory_order_release, std::memory_order_relaxed);
+        page* const p = find(id);
+        if (p == nullptr) {
+            return;
+        }
+        const size_t at = place_of(id) % page_places;
+        if (p->given[at].load(std::memory_order_acquire) != turn_of(id)) {
+            return; // the place was given to a newer id
+        }
+        // A newer id may take the place from here on: what is stored then names the older turn, and so says nothing of it.
+        if (status_in(p->reached[at].load(std::memory_order_relaxed), id) == from) {
+            p->reached[at].store(word_of(id, to), std::memory_order_release);
         }
     }
 
     [[nodiscard]] message_status get(msg_id id) const
     {
-        const std::atomic<uint32_t>* word = find(id);
-        if (word == nullptr) {
+        const page* const p = find(id);
+        if (p == nullptr) {
             return message_status::unknown;
         }
-        const uint32_t value = word->load(std::memory_order_acquire);
-        if (value >> status_bits != turn_of(id)) {
+        const size_t at = place_of(id) % page_places;
+        if (p->given[at].load(std::memory_order_acquire) != turn_of(id)) {
             return message_status::unknown; // the place was given to a newer id meanwhile
         }
-        return static_cast<message_status>(value & status_mask);
+        return status_in(p->reached[at].load(std::memory_order_acquire), id);
     }
 
     // The tracked ids: first to last, none when the first is above the last.
@@ -78,7 +87,14 @@ private:
     static constexpr uint32_t status_bits = 8;
     static constexpr uint32_t status_mask = (1U << status_bits) - 1;
     static constexpr uint32_t turns = (1U << (32 - status_bits)) - 1; // never 0: an empty word is of no turn
-    using page = std::array<std::atomic<uint32_t>, page_places>;
+    // Two words a place, each with one writer, so that neither needs a read-modify-write: which round of the ids the
+    // place was last given to (written by the thread that gives them), and the state an id reached after `queued`, with
+    // its round (written under the engine lock).
+    struct page
+    {
+        std::array<std::atomic<uint32_t>, page_places> given{};
+        std::array<std::atomic<uint32_t>, page_places> reached{};
+    };
     using directory = std::vector<std::atomic<page*>>;
 
     [[nodiscard]] size_t place_of(msg_id id) const { return static_cast<size_t>((id - 1) % tracked_); }
@@ -87,21 +103,25 @@ private:
     {
         return (turn_of(id) << status_bits) | static_cast<uint32_t>(s);
     }
+    // What the second word says of `id`: queued when it is of another round.
+    [[nodiscard]] message_status status_in(uint32_t word, msg_id id) const
+    {
+        return word >> status_bits == turn_of(id) ? static_cast<message_status>(word & status_mask) : message_status::queued;
+    }
 
-    [[nodiscard]] std::atomic<uint32_t>* find(msg_id id) const
+    // The page of a tracked id, or null.
+    [[nodiscard]] page* find(msg_id id) const
     {
         const auto [first, last] = range();
         if (id < first || id > last) {
             return nullptr;
         }
-        const size_t place = place_of(id);
+        const size_t index = place_of(id) / page_places;
         const directory* dir = directory_.load(std::memory_order_acquire);
-        const size_t index = place / page_places;
         if (dir == nullptr || index >= dir->size()) {
             return nullptr;
         }
-        page* p = (*dir)[index].load(std::memory_order_acquire);
-        return p == nullptr ? nullptr : &(*p)[place % page_places];
+        return (*dir)[index].load(std::memory_order_acquire);
     }
 
     // A directory twice as long; the old one stays, for a reader that has it.

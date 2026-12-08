@@ -238,9 +238,9 @@ bool receiver_window::refuse(msg_id id, time_point now, size_t max_refused)
     return true;
 }
 
-std::vector<msg_id> receiver_window::poll_refused(time_point now, size_t max_ids)
+void receiver_window::poll_refused(time_point now, size_t max_ids, std::vector<msg_id>& out)
 {
-    std::vector<msg_id> out;
+    out.clear();
     while (!refused_by_due_.empty() && refused_by_due_.begin()->first <= now && out.size() < max_ids) {
         const msg_id id = refused_by_due_.begin()->second;
         refused_by_due_.erase(refused_by_due_.begin());
@@ -250,7 +250,6 @@ std::vector<msg_id> receiver_window::poll_refused(time_point now, size_t max_ids
         refused_by_due_.insert({ r.due, id });
         out.push_back(id);
     }
-    return out;
 }
 
 receiver_window::block_verdict receiver_window::add_block(const block_in& b,
@@ -387,9 +386,9 @@ void receiver_window::on_watermark(uint64_t w)
     }
 }
 
-std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, size_t max_words, bool words)
+void receiver_window::poll(time_point now, size_t max_words, bool words, std::vector<entry_out>& out)
 {
-    std::vector<entry_out> out;
+    out.clear();
     // Collect first: sending reschedules the entries. The next entry due is the earliest of the fronts of the lists.
     while (words && out.size() < max_words && nonempty_ != 0) {
         const record* best = nullptr;
@@ -433,7 +432,6 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
         r.next_report = now + params_.delay;
         r.unreported = 0;
     }
-    return out;
 }
 
 } // namespace mdp

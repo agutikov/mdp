@@ -41,7 +41,8 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `events` | `src/mdp/instance.h` | events waiting for poll_events(); pushed by whoever holds the engine lock, popped by poll_events() under ev.mutex | [instance.dot](instance.svg) |
 | `send_queue` | `src/mdp/peer.h` | messages from send() to the engine for one peer; pushed under the producer lock, popped by the engine | [state.dot](state.svg) |
 | `out_queue` | `src/mdp/peer.h` | messages queued for one peer and not yet transmitted; the engine's | [state.dot](state.svg) |
-| `backlog` | `src/mdp/peer.h` | retransmissions that wait for a datagram slot, due ones and early ones; the engine's | [state.dot](state.svg) |
+| `free_` | `src/mdp/payload_memory.h` | message slots of one peer that are free; pushed by the engine, popped by send() under the producer lock | [state.dot](state.svg) |
+| `backlog` | `src/mdp/peer.h` | retransmissions that wait for a datagram of a round, due ones and early ones; the engine's | [state.dot](state.svg) |
 | `emit_queue_` | `src/mdp/sender_window.h` | ids of messages with blocks never sent, in order; the engine's | [state.dot](state.svg) |
 | `released` | `src/mdp/sender.h` | held datagrams released this round; the engine's | [instance.dot](instance.svg) |
 

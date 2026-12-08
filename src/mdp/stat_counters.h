@@ -1,6 +1,6 @@
 #pragma once
 
-// Live counters: relaxed atomics updated by the library threads, copied into
+// Live counters: relaxed atomics, each written by one thread at a time (see add()), copied into
 // the public structs (mdp/stats.h) by snapshot().
 
 #include "mdp/stats.h"
@@ -45,7 +45,15 @@ struct atomic_io_counters
     }
 };
 
+// A counter whose writers take turns: all of them hold the instance's engine lock, or, for what receive() and the end
+// of a stop count, the consumers' lock of the delivery queue. A load and a store, no read-modify-write.
 inline void add(std::atomic<uint64_t>& counter, uint64_t n = 1)
+{
+    counter.store(counter.load(std::memory_order_relaxed) + n, std::memory_order_relaxed);
+}
+
+// A counter that threads write without a lock between them (peers_refused_mtu: connect() and the engine).
+inline void add_unlocked(std::atomic<uint64_t>& counter, uint64_t n = 1)
 {
     counter.fetch_add(n, std::memory_order_relaxed);
 }

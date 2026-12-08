@@ -55,6 +55,10 @@ struct receiver_state
     // confirmations and data leave while the rest is handled.
     static constexpr size_t datagrams_between_sends = 1024;
 
+    // The entries of the confirmation being handled, kept for their memory.
+    std::vector<uint64_t> entries;
+    std::vector<wire::entry_view> block_entries;
+
     // The record the last datagram was for, valid while the peer table has not changed.
     endpoint last_address;
     std::shared_ptr<mdp_peer> last_peer;

@@ -124,10 +124,11 @@ sent_message queue_one(const context::impl& in, peer_id id, std::span<const std:
         r.status = send_status::datagram_exceeds_mtu;
         return r;
     }
-    if (!copy) {
+    // A message of one datagram is copied into a slot of each peer; a larger one is copied once and shared.
+    if (!copy && payload.size() > in.cfg.block_size) {
         copy = std::make_shared<const buffer>(payload);
     }
-    switch (peer->enqueue(copy, in.cfg.max_enqueued_messages, r.id)) {
+    switch (peer->enqueue(payload, copy, in.cfg.max_enqueued_messages, r.id)) {
         case mdp_peer::enqueue_result::ok:
             in.wake.notify();
             break;
@@ -203,7 +204,7 @@ peer_id context::connect(const endpoint& address)
         const auto peer = impl_->peers.get_peer_by_addr(address);
         if (!peer) {
             // Refused before a record exists: counted for the instance only.
-            add(impl_->ctrs.peers_refused_mtu);
+            add_unlocked(impl_->ctrs.peers_refused_mtu);
             SPDLOG_LOGGER_ERROR(
                 impl_->log,
                 "[peers] peer {} refused (connect): the largest datagram is {} bytes (block_size {}) but the MTU of "
@@ -371,7 +372,7 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
 {
     struct taken_message
     {
-        std::shared_ptr<mdp_peer> peer;
+        mdp_peer* peer = nullptr; // stays until its entry is counted out below
         msg_id id = 0;
         std::chrono::steady_clock::time_point entered;
         uint64_t size = 0;
@@ -386,15 +387,17 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
             if (e == nullptr) {
                 break;
             }
-            const uint64_t size = e->payload.size();
-            out.push_back({
-                .peer = e->peer->id,
-                .id = e->id,
-                .payload = std::move(e->payload),
-            }); // the queue entry owns it: handed over, not copied
+            // A message of one datagram is copied out of its delivery block, which is free from then on; the buffer of
+            // a reassembled one is handed over.
+            buffer payload = e->data != nullptr ? buffer(std::span<const std::byte>(e->data, e->size)) : std::move(e->whole);
+            const uint64_t size = payload.size();
+            out.push_back({ .peer = e->peer->id, .id = e->id, .payload = std::move(payload) });
+            if (e->data != nullptr) {
+                impl_->blocks_of_delivery.done(e->chunk);
+            }
             add(e->peer->ctrs.messages_delivered);
             add(impl_->ctrs.messages_delivered);
-            taken.push_back({ .peer = std::move(e->peer), .id = e->id, .entered = e->entered, .size = size });
+            taken.push_back({ .peer = e->peer, .id = e->id, .entered = e->entered, .size = size });
             impl_->delivery.pop();
         }
         const size_t waiting = impl_->delivery.size();
@@ -408,7 +411,9 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
     }
     // The application has the messages; taking them tells the senders nothing more than that held confirmations may go.
     const auto now = std::chrono::steady_clock::now();
-    for (auto& [peer, id, entered, size] : taken) {
+    size_t run = 0; // taken messages of one peer in a row, not yet counted out
+    for (size_t i = 0; i < taken.size(); i++) {
+        const auto& [peer, id, entered, size] = taken[i];
         if (impl_->latency) {
             const auto wait = now - entered;
             impl_->latency->record(latency_kind::receive_wait, wait);
@@ -425,8 +430,12 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
                 .end_ns = to_ns(now),
             });
         }
-        // Only now is the message out of the delivery queue for eviction.
-        peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);
+        // Only now are the messages out of the delivery queue for eviction: the record may go once they are counted.
+        run++;
+        if (i + 1 == taken.size() || taken[i + 1].peer != peer) {
+            peer->delivery_out.fetch_add(run, std::memory_order_release);
+            run = 0;
+        }
     }
     return taken.size();
 }

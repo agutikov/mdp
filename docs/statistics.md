@@ -107,7 +107,9 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
   datagram (the call itself if it came later), the moment the engine handles the peer's
   confirmation (the event `delivered`; the application sees the event at
   `poll_events()`, later), the moment a received message enters the receive queue, and the return
-  of `receive()`.
+  of `receive()`. The two stamps taken while datagrams are handled (confirmation, queue entry) are
+  by default the time of the receive call that brought them, as coarse as the handling of one call
+  (`receive_clock`, [options.md](options.md)).
 - **Histograms** (`latency_histograms=true`): per peer and for the instance (evicted peers
   included), four kinds in `latency`: `queue_wait` (call to first datagram), `confirm` (call to
   confirmation), `network` (first datagram to confirmation) of the messages the peer confirmed, so

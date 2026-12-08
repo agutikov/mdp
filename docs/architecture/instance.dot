@@ -15,6 +15,8 @@ digraph instance {
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>to the application</B></TD></TR>
       <TR><TD ALIGN="LEFT">delivery: spsc_queue of rx_entry   rx: sleepers, rx_drained_cv</TD></TR>
       <TR><TD ALIGN="LEFT">  push: the engine (deliver)   pop: receive(), drop_unread()</TD></TR>
+      <TR><TD ALIGN="LEFT">blocks_of_delivery: delivery_blocks, the payloads of the entries that are one</TD></TR>
+      <TR><TD ALIGN="LEFT">  datagram, packed into chunks; filled by the engine, given back in order</TD></TR>
       <TR><TD ALIGN="LEFT">events: spsc_queue of event   ev: sleepers</TD></TR>
       <TR><TD ALIGN="LEFT">  push: whoever holds the engine lock (push_event; oldest dropped at the bound)</TD></TR>
       <TR><TD ALIGN="LEFT">  pop: poll_events()</TD></TR>

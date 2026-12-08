@@ -85,6 +85,14 @@ test('timing_alloc', executable('test_timing_alloc', 'test_timing_alloc.cc',
         dependencies : external_deps + [mdp_dep]),
     timeout : 300)
 
+# The message slots and delivery blocks: no allocation in the engines once warm, slots given back by every end of a
+# message and not written while a round points into them (this executable replaces operator new with a counting one).
+test('data_path', executable('test_data_path', 'test_data_path.cc',
+        include_directories : [inc, tests_inc, internal_inc],
+        cpp_args : werror_args,
+        dependencies : external_deps + [mdp_dep]),
+    timeout : 300)
+
 # Counters and output formats; the output files are checked by a python script
 # against the generated schema.
 stats_exe = executable('test_stats', 'test_stats.cc',

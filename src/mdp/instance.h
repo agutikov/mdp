@@ -5,6 +5,7 @@
 #include "mdp/context.h"
 
 #include "engine.h"
+#include "payload_memory.h"
 #include "peer.h"
 #include "queue.h"
 #include "receiver.h"
@@ -34,9 +35,13 @@ inline uint64_t mint_incarnation()
 // A message waiting for receive().
 struct rx_entry
 {
-    std::shared_ptr<mdp_peer> peer;
+    // The record stays in the table while an entry of it is in the queue (mdp_peer::delivery_queue_length).
+    mdp_peer* peer = nullptr;
     msg_id id = 0;
-    mdp::buffer payload;
+    std::byte* data = nullptr;                     // a message of one datagram, in its delivery block (payload_memory.h)
+    std::byte* chunk = nullptr;                    // of that block
+    uint32_t size = 0;                             // payload bytes of such a message
+    mdp::buffer whole;                             // a reassembled message
     std::chrono::steady_clock::time_point entered; // when it entered the queue; set only when the timing is on
 };
 
@@ -81,6 +86,7 @@ struct context::impl
     // engine lock; the consumers hold the mutex of `rx` or `ev`.
     static constexpr size_t queue_chunk = 256;
     spsc_queue<rx_entry, queue_chunk> delivery;
+    delivery_blocks blocks_of_delivery; // where the messages of one datagram in the queue are
     sleepers rx;
     std::condition_variable rx_drained_cv; // the delivery queue became empty (stop waits for the application)
     // The length of the delivery queue above which the confirmations of received messages are held back
@@ -123,10 +129,17 @@ struct context::impl
         }
     }
 
-    // Queues a received message for receive(). False (and `payload` is not
-    // moved from) when the delivery queue is full.
+    // Queues a received message for receive(): one of one datagram, which is copied into a delivery block, or a
+    // reassembled one, whose buffer is taken. False (and the buffer is not moved from) when the delivery queue is full.
+    bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, std::span<const std::byte> payload);
     bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload);
 
+private:
+    // Whether the delivery queue takes one more message of `bytes`; the first refusal is logged.
+    bool delivery_has_room(size_t bytes);
+    void queue_delivery(mdp_peer& peer, rx_entry&& entry);
+
+public:
     // True while the application is so far behind that no received message is confirmed. A closing instance confirms
     // what it has accepted.
     bool holds_confirmations() const { return delivery.size() > hold_above && !closing.load(std::memory_order_acquire); }

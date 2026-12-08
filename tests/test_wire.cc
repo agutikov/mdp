@@ -8,6 +8,7 @@
 #include <array>
 #include <cstring>
 #include <string>
+#include <vector>
 
 using namespace mdp::wire;
 
@@ -79,6 +80,26 @@ static void crc_and_integers()
             size_t cut = n / 3;
             CHECK_EQ(crc32c(s.first(cut), s.subspan(cut)), crc32c_software(s));
         }
+    }
+    // longer inputs are computed in three parts side by side: every length from below one triple to past the longest, the
+    // block sizes with a header in front, and several triples
+    mdp::buffer longer(20000);
+    for (size_t i = 0; i < longer.size(); i++) {
+        x = x * 1664525u + 1013904223u;
+        longer.data()[i] = static_cast<std::byte>(x >> 24);
+    }
+    std::vector<size_t> lengths;
+    for (size_t n = 280; n <= 4400; n++) {
+        lengths.push_back(n);
+    }
+    for (const size_t n : { 8160u, 8192u, 8208u, 12247u, 16384u, 19990u }) {
+        lengths.push_back(n);
+    }
+    for (const size_t n : lengths) {
+        const auto s = longer.cspan().subspan(n % 8, n);
+        const uint32_t expected = crc32c_software(s);
+        CHECK_EQ(crc32c(s), expected);
+        CHECK_EQ(crc32c(s.first(16), s.subspan(16)), expected);
     }
 
     std::array<std::byte, 8> w{};

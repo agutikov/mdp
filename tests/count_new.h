@@ -58,7 +58,8 @@ void* operator new[](std::size_t n, const std::nothrow_t&) noexcept
     return operator new(n, std::nothrow);
 }
 
-inline void count_delete(void* p) noexcept
+// Not inlined: a compiler that sees free() in the caller of a replaced operator new takes the pair for mismatched.
+[[gnu::noinline]] static void count_delete(void* p) noexcept
 {
     g_deallocations.fetch_add(1, std::memory_order_relaxed);
     std::free(p);

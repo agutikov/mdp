@@ -14,11 +14,11 @@ participant "B: delivery" as BQ
 participant "application B" as BA
 
 == data ==
-AA -> AQ : send(peer, payload): queue_one copies the payload, enqueue\nid = ++last_id into send_queue, state queued; wake the engine
-AQ -> AE : a round, collect_tx: take_send_queue into out_queue; established,\nswin.on_sent (pending_, deadline now + retransmission timeout), state sent
-AE -> NET : sstate_prepare_data_msg copies into a slot, sstate_seal, sendmmsg\ndata(id, size, payload)
+AA -> AQ : send(peer, payload): enqueue copies the payload into a slot,\nid = ++last_id into send_queue, state queued; wake the engine
+AQ -> AE : a round, collect_tx: take_send_queue into out_queue; established,\nswin.on_lent (pending_, deadline now + retransmission timeout), state sent
+AE -> NET : sstate_prepare_slot_msg writes the header in front of the payload,\nsstate_seal, sendmmsg: data(id, size, payload)
 NET -> BE : recvmmsg into a slot, handle_datagram: parse, peer_for
-BE -> BQ : handle_data_msg: classify(id) = fresh; deliver pushes the payload\ninto delivery; rwin.accept(id): a record in ring_[id], on the list of the entries due now
+BE -> BQ : handle_data_msg: classify(id) = fresh; deliver copies the payload into\na delivery block, pushes the entry; rwin.accept(id): a record in ring_[id], on the list of the entries due now
 
 == the confirmation ==
 BE -> NET : the next round: rwin.poll returns the entry received(id) and\nreschedules it with back-off (peer_heartbeat_delay);\nconfirmation(watermark, [received id]), sendmmsg
@@ -27,7 +27,7 @@ AE -> AQ : publish_events: push_event(delivered, peer, id)
 AQ -> AA : poll_events returns it
 
 == the application takes the message ==
-BQ -> BA : receive(): delivery front and pop (a move); it releases confirmations\nthat were held back because the queue was long, and tells A nothing else
+BQ -> BA : receive(): delivery front, copy out of the block, pop; it releases confirmations\nthat were held back because the queue was long, and tells A nothing else
 AA -> AA : A's application may release the buffer at the event delivered
 
 == settling ==
@@ -38,7 +38,7 @@ NET -> BE : handle_confirm_msg: rwin.on_watermark(w): ids up to w leave ring_\n(
 note over AE, BE
 The entry is lost: id stays in pending_ (a confirmation of an id early_retransmission_distance later
 sends it again at once; failing that) its deadline passes, swin.poll returns it (attempt 1),
-collect_tx puts it in backlog and then a slot; sendmmsg sends the data again (after packet_retransmission_timeout,
+collect_tx puts it in backlog and takes it from there; sendmmsg sends it from its slot again (after packet_retransmission_timeout,
 each further wait doubles, up to a cap). B: classify(id) = duplicate, rwin.rearm(id): the entry is
 due now. After retransmission_retry_limit retransmissions A ends the message as timeout.
 end note

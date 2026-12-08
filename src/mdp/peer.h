@@ -10,6 +10,7 @@
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
+#include "payload_memory.h"
 #include "queue.h"
 #include "receiver_window.h"
 #include "sender_window.h"
@@ -21,7 +22,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -68,17 +68,25 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     recovery_set* const instance_recovery; // the instance's, same condition
     std::unique_ptr<recovery_tap> tap;     // what the sender window reports to
 
-    // Received messages of this peer that are not yet the application's. It goes up as they enter the instance's
-    // delivery queue, and down once receive() has handed them over or when stop() drops them unread. Eviction waits for
-    // zero.
-    std::atomic<uint64_t> delivery_queue_length{ 0 };
+    // Received messages of this peer that are not yet the application's: those that entered the instance's delivery
+    // queue (written under the engine lock) less those that receive() has handed over or stop() has dropped (added by
+    // the consumers). Eviction waits for zero.
+    std::atomic<uint64_t> delivery_in{ 0 };
+    std::atomic<uint64_t> delivery_out{ 0 };
+    [[nodiscard]] uint64_t delivery_queue_length() const
+    {
+        const uint64_t out = delivery_out.load(std::memory_order_acquire);
+        return delivery_in.load(std::memory_order_relaxed) - out;
+    }
 
     // ---- what send() touches -------------------------------------------------
 
     struct queued_message
     {
         msg_id id = 0;
-        payload_ptr payload;
+        std::byte* slot = nullptr; // the payload of a message of one datagram, in its slot; null for a larger message
+        uint32_t size = 0;         // payload bytes
+        payload_ptr whole;         // a larger message
         time_point queued_at;
     };
 
@@ -90,8 +98,11 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     // From enqueue() to the engine, which moves them to out_queue.
     static constexpr size_t send_queue_chunk = 64;
     spsc_queue<queued_message, send_queue_chunk> send_queue;
-    std::atomic<uint64_t> ended{ 0 }; // messages that reached an outcome: accepted - ended are queued or unconfirmed
+    // Messages that reached an outcome (written under the engine lock): accepted - ended are queued or unconfirmed.
+    std::atomic<uint64_t> ended{ 0 };
     message_states_table sent_states;
+    // Where the messages of one datagram wait (payload_memory.h); the producer takes under mtx.
+    message_slots slots;
 
     // No message is taken from now on; the ones taken before are in send_queue or further.
     void seal()
@@ -102,10 +113,10 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     // ---- sending (the engine's) ----------------------------------------------
 
-    std::deque<queued_message> out_queue;
+    ring_queue<queued_message> out_queue;
     size_t queued_single = 0; // messages of out_queue that are one datagram
     sender_window swin;
-    std::deque<sender_window::transmission> backlog; // retransmissions waiting for a datagram slot
+    ring_queue<sender_window::transmission> backlog; // retransmissions waiting for a datagram of a round
     // When something sent to the peer was last confirmed, or the peer was established (config::max_datagrams_in_flight).
     time_point confirmed_at;
     size_t block_share_carry = 0; // hundredths of a place in flight the blocks are owed
@@ -130,13 +141,20 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         path_refused, // the largest datagram does not fit the path (mtu_refused): nothing is sent to the peer, so nothing is
                       // queued
     };
-    // Queues a message and gives it the next id.
-    enqueue_result enqueue(payload_ptr payload, size_t max_messages, msg_id& id_out);
+    // Queues a message and gives it the next id. A message of one datagram is copied into a slot; a larger one is kept
+    // in `whole`, which holds `payload`.
+    enqueue_result enqueue(std::span<const std::byte> payload, const payload_ptr& whole, size_t max_messages, msg_id& id_out);
+    enqueue_result enqueue(const payload_ptr& payload, size_t max_messages, msg_id& id_out)
+    {
+        return enqueue(payload->cspan(), payload, max_messages, id_out);
+    }
 
     struct tx_item
     {
         msg_id id = 0;
-        payload_ptr payload;
+        std::byte* slot = nullptr; // the payload of a message of one datagram, in its slot
+        uint32_t size = 0;         // payload bytes of the message
+        payload_ptr whole;         // otherwise the message
         bool retransmission = false;
         bool multipart = false; // one block of the message, not the whole message
         uint32_t block = 0;
@@ -172,14 +190,17 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     uint64_t announced_watermark = 0;                       // the watermark of the last service datagram prepared for the peer
     std::chrono::steady_clock::time_point last_notice_sent; // our last closing notice to the peer
 
-    // The entries of a confirmation from the peer; events to publish are returned. Early retransmissions that it brings
-    // go to the backlog.
-    sender_window::actions on_entries(std::span<const uint64_t> entries, time_point now);
+    // What the window says has to happen, kept for its memory.
+    sender_window::actions window_actions;
+
+    // The entries of a confirmation from the peer; events to publish are returned, and last until the next call that
+    // hands this record entries or collects what to send. Early retransmissions that it brings go to the backlog.
+    const sender_window::actions& on_entries(std::span<const uint64_t> entries, time_point now);
 
     // Blocks of our message `message` that is pending as blocks (0: none): the bitmap size of its entry.
     uint64_t block_count(msg_id message) const;
     // A blocks entry (progress of a message sent as blocks).
-    sender_window::actions on_block_entry(const wire::entry_view& e, time_point now);
+    const sender_window::actions& on_block_entry(const wire::entry_view& e, time_point now);
 
     // Any thread, without a lock.
     [[nodiscard]] message_status state_of(msg_id message) const { return sent_states.get(message); }
@@ -258,7 +279,9 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     peer_stats stats_snapshot();
 
 private:
+    // What follows from ended messages: their slots come back and they are counted.
     void apply(const std::vector<sender_window::event>& events);
+    void ends(uint64_t messages) { ended.store(ended.load(std::memory_order_relaxed) + messages, std::memory_order_release); }
     // The parts of collect_tx(). The first ends the queued messages that will not be sent and says whether
     // anything is to be sent; the second takes the retransmissions that wait for a datagram and returns the room left;
     // the third bounds the first transmissions of the round by the places free in flight.

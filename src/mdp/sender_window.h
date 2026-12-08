@@ -6,6 +6,9 @@
 //
 //   pending            transmitted, not confirmed yet (retransmitted)
 //
+// The methods that say what has to happen have two forms: one appends to `actions` the caller keeps, which allocates
+// nothing once they have grown, and one returns new ones.
+//
 // A message ends when the peer confirms it (event `delivered`), is given up, refused or ended by a restart; the
 // window keeps no record of it after that.
 //
@@ -113,7 +116,7 @@ struct sender_window_types
     struct transmission
     {
         msg_id id = 0;
-        payload_ptr payload;
+        payload_ptr payload;  // null for a message whose bytes the window was lent: lent() has them while it is pending
         uint32_t attempt = 0; // poll(): 1 is the first retransmission; take(): 0 is a first transmission
         uint32_t block = 0;
         bool multipart = false;
@@ -143,6 +146,8 @@ struct sender_window_types
         // NOLINTEND(readability-redundant-member-init)
         uint64_t size = 0;    // payload bytes
         uint32_t retries = 0; // data datagrams of the message sent again (its blocks together)
+        // The bytes the window was lent for the message (on_lent()), which are the caller's again; null otherwise.
+        const std::byte* lent = nullptr; // NOLINT(readability-redundant-member-init): see queued_at
     };
 
     struct actions
@@ -150,6 +155,14 @@ struct sender_window_types
         std::vector<transmission> retransmit;
         std::vector<event> events;
         uint32_t ignored_entries = 0; // entries for ids that are not waiting
+
+        // Emptied, with the memory kept.
+        void clear()
+        {
+            retransmit.clear();
+            events.clear();
+            ignored_entries = 0;
+        }
     };
 };
 
@@ -173,17 +186,36 @@ public:
     // (the round began before the call).
     void on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at = {});
 
+    // The same for a message of one datagram whose `bytes` stay the caller's: the window keeps no more than where they
+    // are, until the event that ends the message gives them back (event::lent).
+    void on_lent(msg_id id, std::span<const std::byte> bytes, time_point now, time_point queued_at = {});
+
+    // The bytes lent for message `id`; empty when it is not pending or was not lent.
+    [[nodiscard]] std::span<const std::byte> lent(msg_id id) const;
+
     // Message `id` was given up before it was ever transmitted: the ids up to it
     // are settled for the watermark (it never holds the watermark back).
     void skip(msg_id id) { last_sent_ = std::max(last_sent_, id); }
 
     // Entry words of a confirmation (wire::make_entry): received. Messages to send again early are in `retransmit`.
-    actions on_entries(std::span<const uint64_t> entries, time_point now);
+    void on_entries(std::span<const uint64_t> entries, time_point now, actions& a);
+    actions on_entries(std::span<const uint64_t> entries, time_point now)
+    {
+        actions a;
+        on_entries(entries, now, a);
+        return a;
+    }
 
     // The peer refused these ids (it is closing, closing notice): every one that is pending ends with
     // `refused_by_peer` and leaves the window (the watermark passes it); the others are ignored
     // (counted in ignored_entries).
-    actions refuse(std::span<const uint64_t> ids, time_point now);
+    void refuse(std::span<const uint64_t> ids, time_point now, actions& a);
+    actions refuse(std::span<const uint64_t> ids, time_point now)
+    {
+        actions a;
+        refuse(ids, now, a);
+        return a;
+    }
 
     // Number of blocks of pending message `id` sent as blocks (0: not pending, or
     // a single-packet message): the length of the bitmap of its blocks entry.
@@ -192,17 +224,35 @@ public:
     // A blocks entry: the blocks with a bit set in `bits` (all blocks of the
     // message, from block 0) are present at the peer. An entry that does not fit
     // the message is ignored (counted in ignored_entries).
-    actions on_block_entry(msg_id id, std::span<const std::byte> bits, time_point now);
+    void on_block_entry(msg_id id, std::span<const std::byte> bits, time_point now, actions& a);
+    actions on_block_entry(msg_id id, std::span<const std::byte> bits, time_point now)
+    {
+        actions a;
+        on_block_entry(id, bits, now, a);
+        return a;
+    }
 
     // Retransmissions of single-packet messages that are due and messages to
     // abandon (events).
-    actions poll(time_point now);
+    void poll(time_point now, actions& a);
+    actions poll(time_point now)
+    {
+        actions a;
+        poll(now, a);
+        return a;
+    }
 
     // At most `max` blocks to transmit now: those whose deadline passed
     // (retransmissions), then never-sent ones (`retransmit`, attempt 0), at most `max_new` of them. Their
     // deadlines start now. A message with a due block whose retries are used up
     // is abandoned (event `timeout`, all its state erased) when that block is reached.
-    actions take(time_point now, size_t max, size_t max_new = std::numeric_limits<size_t>::max());
+    void take(time_point now, size_t max, size_t max_new, actions& a);
+    actions take(time_point now, size_t max, size_t max_new = std::numeric_limits<size_t>::max())
+    {
+        actions a;
+        take(now, max, max_new, a);
+        return a;
+    }
 
     // True while a started message has a block never handed out.
     [[nodiscard]] bool blocks_waiting();
@@ -212,7 +262,13 @@ public:
     // deadlines are gone. Ids continue: the watermark becomes the last id sent. `pending_kind` is
     // the event of the pending messages (peer_restarted, or datagram_exceeds_mtu when the path to
     // the peer cannot carry a datagram).
-    actions abandon_all(time_point now, event_kind pending_kind = event_kind::peer_restarted);
+    void abandon_all(time_point now, event_kind pending_kind, actions& a);
+    actions abandon_all(time_point now, event_kind pending_kind = event_kind::peer_restarted)
+    {
+        actions a;
+        abandon_all(now, pending_kind, a);
+        return a;
+    }
 
     // True while `block` of message `id` is waiting for a confirmation.
     [[nodiscard]] bool block_wanted(msg_id id, uint32_t block) const;
@@ -271,6 +327,9 @@ private:
     void erase_deadlines(msg_id id, const entry& e);
     void abandon(msg_id id, time_point now, actions& a);
     static event ended(event_kind kind, msg_id id, const entry& e);
+    // The record of the first transmission of `id`; false when the id is not above the last.
+    bool begin(msg_id id, time_point queued_at, entry& e);
+    void add_single(msg_id id, entry&& e, time_point now);
 };
 
 // unused-symbol-ok: both forms are instantiated in sender_window.cc; the build uses one, the test of the windows both

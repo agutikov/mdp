@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -50,7 +51,8 @@ struct sender_block_state
 // What the window keeps of one message it waits for.
 struct sender_entry
 {
-    std::shared_ptr<const buffer> payload;
+    std::span<const std::byte> bytes;    // the payload
+    std::shared_ptr<const buffer> owner; // keeps `bytes` alive; null: the caller lends them until the message ends
     uint32_t attempts = 0;
     time_point deadline;
     time_point queued_at, first_tx;

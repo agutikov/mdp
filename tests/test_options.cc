@@ -24,15 +24,15 @@ const setting settings[] = {
     { "send_wait_pause 2ms", "send_wait_pause=2ms\nsend_wait_min_datagrams=1\nsend_wait_interval=1s" },
     { "send_from_payload", "send_from_payload=true" },
     { "no peer counters", "peer_traffic_counters=false" },
-    { "receive_clock call", "receive_clock=call" },
+    { "receive_clock datagram", "receive_clock=datagram" },
     { "receive_gather_pause", "receive_gather_pause=200us" },
     { "confirmation repeats late", "confirmation_repeat_delay=300ms" },
     { "all together",
       "send_wait=gather_after_round\nsend_from_payload=true\npeer_traffic_counters=false\n"
-      "receive_clock=call\nreceive_gather_pause=200us\nconfirmation_repeat_delay=300ms" },
+      "receive_clock=datagram\nreceive_gather_pause=200us\nconfirmation_repeat_delay=300ms" },
     { "all together, no offloads",
       "send_wait=gather_after_round\nsend_from_payload=true\npeer_traffic_counters=false\n"
-      "receive_clock=call\nreceive_gather_pause=200us\nconfirmation_repeat_delay=300ms\n"
+      "receive_clock=datagram\nreceive_gather_pause=200us\nconfirmation_repeat_delay=300ms\n"
       "send_segmentation=false\nreceive_coalescing=false" },
 };
 
