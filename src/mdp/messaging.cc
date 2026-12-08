@@ -335,109 +335,40 @@ std::vector<sent_message> context::send_batch(std::span<const outgoing_message> 
     return r;
 }
 
-namespace {
-
-// Waits for `ready` the way config::engine_idle says: spinning for config::engine_spin (or all of `timeout`, or not at
-// all), then asleep. `lock` holds the consumers' mutex of `gate` afterwards.
-template<class Ready>
-void wait_for_work(const config& cfg,
-                   sleepers& gate,
-                   std::unique_lock<std::mutex>& lock,
-                   std::chrono::milliseconds timeout,
-                   Ready ready)
-{
-    if (timeout.count() <= 0) {
-        lock.lock();
-        return;
-    }
-    const auto start = std::chrono::steady_clock::now();
-    if (cfg.engine_idle != engine_idle_policy::sleep) {
-        const auto spin = cfg.engine_idle == engine_idle_policy::spin
-                              ? std::chrono::nanoseconds(timeout)
-                              : std::min<std::chrono::nanoseconds>(cfg.engine_spin, timeout);
-        while (!ready() && std::chrono::steady_clock::now() - start < spin) {
-            spin_yield();
-        }
-    }
-    lock.lock();
-    const std::chrono::nanoseconds left = std::chrono::nanoseconds(timeout) - (std::chrono::steady_clock::now() - start);
-    if (!ready() && left.count() > 0) {
-        gate.wait_for(lock, left, ready);
-    }
-}
-
-} // namespace
-
 size_t context::receive(std::vector<received_message>& out, size_t max, std::chrono::milliseconds timeout)
 {
-    struct taken_message
+    impl& in = *impl_;
+    size_t taken = 0;
+    size_t popped = 0;
     {
-        mdp_peer* peer = nullptr; // stays until its entry is counted out below
-        msg_id id = 0;
-        std::chrono::steady_clock::time_point entered;
-        uint64_t size = 0;
-    };
-    std::vector<taken_message> taken;
-    bool released = false; // the queue is short enough again for the confirmations held back
-    {
-        std::unique_lock<std::mutex> lock(impl_->rx.mutex, std::defer_lock);
-        wait_for_work(impl_->cfg, impl_->rx, lock, timeout, [&] { return !impl_->delivery.empty() || impl_->stopping(); });
-        while (taken.size() < max) {
-            rx_entry* e = impl_->delivery.front();
+        std::unique_lock<std::mutex> lock(in.rx.mutex, std::defer_lock);
+        wait_for_work(in.cfg, in.rx, lock, timeout, [&] { return in.delivery.unpassed() != 0 || in.stopping(); });
+        const time_point now = in.stamp_received ? std::chrono::steady_clock::now() : time_point{};
+        impl::peer_run last;
+        while (taken < max) {
+            rx_entry* e = in.delivery.peek();
             if (e == nullptr) {
                 break;
             }
             // A message of one datagram is copied out of its delivery block, which is free from then on; the buffer of
             // a reassembled one is handed over.
             buffer payload = e->data != nullptr ? buffer(std::span<const std::byte>(e->data, e->size)) : std::move(e->whole);
-            const uint64_t size = payload.size();
+            in.hand_out(*e, payload.size(), now);
             out.push_back({ .peer = e->peer->id, .id = e->id, .payload = std::move(payload) });
-            if (e->data != nullptr) {
-                impl_->blocks_of_delivery.done(e->chunk);
-            }
-            add(e->peer->ctrs.messages_delivered);
-            add(impl_->ctrs.messages_delivered);
-            taken.push_back({ .peer = e->peer, .id = e->id, .entered = e->entered, .size = size });
-            impl_->delivery.pop();
+            e->done = true;
+            in.delivery.pass();
+            // Behind the views of a batch_receiver nothing is popped until they are released.
+            popped += in.pop_done(last);
+            taken++;
         }
-        const size_t waiting = impl_->delivery.size();
-        if (waiting == 0 && !taken.empty()) {
-            impl_->rx_drained_cv.notify_all();
+        last.end();
+        if (taken != 0 && in.delivery.unpassed() == 0) {
+            in.rx_drained_cv.notify_all();
         }
-        released = waiting <= impl_->hold_above && waiting + taken.size() > impl_->hold_above;
-    }
-    if (released) {
-        impl_->wake.notify();
     }
     // The application has the messages; taking them tells the senders nothing more than that held confirmations may go.
-    const auto now = std::chrono::steady_clock::now();
-    size_t run = 0; // taken messages of one peer in a row, not yet counted out
-    for (size_t i = 0; i < taken.size(); i++) {
-        const auto& [peer, id, entered, size] = taken[i];
-        if (impl_->latency) {
-            const auto wait = now - entered;
-            impl_->latency->record(latency_kind::receive_wait, wait);
-            peer->latency->record(latency_kind::receive_wait, wait);
-        }
-        if (impl_->trace) {
-            impl_->trace->record({
-                .kind = record_kind::received,
-                .peer = peer->id,
-                .id = id,
-                .size = size,
-                .sent_ns = to_ns(entered),
-                .first_tx_ns = 0,
-                .end_ns = to_ns(now),
-            });
-        }
-        // Only now are the messages out of the delivery queue for eviction: the record may go once they are counted.
-        run++;
-        if (i + 1 == taken.size() || taken[i + 1].peer != peer) {
-            peer->delivery_out.fetch_add(run, std::memory_order_release);
-            run = 0;
-        }
-    }
-    return taken.size();
+    in.popped_down(popped);
+    return taken;
 }
 
 size_t context::poll_events(std::vector<event>& out, size_t max, std::chrono::milliseconds timeout)

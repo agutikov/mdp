@@ -111,7 +111,8 @@ void mdp_peer::end_queued(message_status status,
         const queued_message m = pop_queued();
         swin.skip(m.id);
         sent_states.change(m.id, message_status::queued, status);
-        events.push_back({ .kind = kind, .id = m.id, .queued_at = m.queued_at, .first_tx = {}, .size = m.size });
+        events.push_back(
+            { .kind = kind, .id = m.id, .queued_at = m.queued_at, .first_tx = {}, .size = m.size, .batch = m.batch });
         if (m.slot != nullptr) {
             slots.give(m.slot);
         }
@@ -205,7 +206,7 @@ mdp_peer::enqueue_result mdp_peer::enqueue(std::span<const std::byte> payload,
     if (mtu_refused.load(std::memory_order_relaxed)) {
         return enqueue_result::path_refused;
     }
-    if (accepted - ended.load(std::memory_order_acquire) >= max_messages) {
+    if (accepted - ended.load(std::memory_order_acquire) + claimed >= max_messages) {
         return enqueue_result::full;
     }
     if (last_id + 1 > wire::id_limit) {
@@ -231,6 +232,81 @@ mdp_peer::enqueue_result mdp_peer::enqueue(std::span<const std::byte> payload,
     m.queued_at = std::chrono::steady_clock::now();
     send_queue.push(std::move(m));
     return enqueue_result::ok;
+}
+
+send_status mdp_peer::claim(std::vector<send_slot>& held, size_t want, size_t max_messages)
+{
+    std::scoped_lock lock(mtx);
+    if (sealed) {
+        return send_status::stopped;
+    }
+    if (mtu_refused.load(std::memory_order_relaxed)) {
+        return send_status::datagram_exceeds_mtu;
+    }
+    // Both counts with the slots held already.
+    const uint64_t taken = claimed + std::max<uint64_t>(accepted - ended.load(std::memory_order_acquire), committed - reported);
+    size_t room = taken < max_messages ? static_cast<size_t>(max_messages - taken) : 0;
+    while (held.size() < want && room > 0) {
+        std::byte* const slot = slots.take();
+        if (slot == nullptr) { // a round of sends holds back the slots that ended in it
+            break;
+        }
+        held.push_back({ .data = slot, .size = 0 });
+        claimed++;
+        room--;
+    }
+    return held.empty() ? send_status::queue_full : send_status::ok;
+}
+
+commit_result mdp_peer::commit(std::span<const send_slot> held, size_t n, size_t capacity)
+{
+    commit_result r;
+    std::scoped_lock lock(mtx);
+    if (sealed) {
+        r.status = send_status::stopped;
+        return r;
+    }
+    // As in enqueue(): a message queued here with the flag clear is ended by refuse_path().
+    if (mtu_refused.load(std::memory_order_relaxed)) {
+        r.status = send_status::datagram_exceeds_mtu;
+        return r;
+    }
+    const auto now = std::chrono::steady_clock::now(); // one for the batch
+    for (const send_slot& s : held.first(n)) {
+        if (s.size == 0) {
+            r.status = send_status::empty_message;
+            break;
+        }
+        if (s.size > capacity) {
+            r.status = send_status::message_too_large;
+            break;
+        }
+        if (last_id + 1 > wire::id_limit) {
+            id_exhausted.store(true);
+            r.status = send_status::id_space_exhausted;
+            break;
+        }
+        const msg_id next = ++last_id;
+        if (r.count++ == 0) {
+            r.first = next;
+        }
+        sent_states.queued(next);
+        send_queue.push({ .id = next, .slot = s.data, .size = s.size, .whole = {}, .queued_at = now, .batch = true });
+    }
+    accepted += r.count;
+    committed += r.count;
+    claimed -= r.count;
+    return r;
+}
+
+void mdp_peer::close_sender(std::span<const send_slot> held)
+{
+    std::scoped_lock lock(mtx);
+    for (const send_slot& s : held) {
+        slots.put_back(s.data);
+    }
+    claimed -= held.size();
+    sender_open = false;
 }
 
 void mdp_peer::take_send_queue()
@@ -392,7 +468,7 @@ void mdp_peer::collect_tx(time_point now,
             }
             queued_message m = pop_queued();
             if (single) {
-                swin.on_lent(m.id, { m.slot, m.size }, now, m.queued_at);
+                swin.on_lent(m.id, { m.slot, m.size }, now, m.queued_at, m.batch);
                 items.push_back({ .id = m.id, .slot = m.slot, .size = m.size, .whole = {}, .retransmission = false });
                 room--;
             } else {
@@ -491,8 +567,8 @@ bool mdp_peer::evict_if_idle(std::chrono::steady_clock::time_point now, std::chr
     }
     std::scoped_lock lock(mtx);
     // Pinned and blacklisted are read again: both are set under mtx.
-    if (pinned.load(std::memory_order_relaxed) || blacklisted.load(std::memory_order_relaxed) || holds_unsent() ||
-        !swin.empty() || !rwin.empty() || delivery_queue_length() != 0) {
+    if (pinned.load(std::memory_order_relaxed) || blacklisted.load(std::memory_order_relaxed) || sender_open ||
+        holds_unsent() || !swin.empty() || !rwin.empty() || delivery_queue_length() != 0) {
         return false;
     }
     evicted = true;

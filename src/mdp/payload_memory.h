@@ -52,6 +52,11 @@ public:
     // The producer: the payload area of a free slot, or null when `most` are out.
     std::byte* take()
     {
+        if (!returned_.empty()) {
+            std::byte* const slot = returned_.back();
+            returned_.pop_back();
+            return slot;
+        }
         if (std::byte* const* back = free_.front()) {
             std::byte* const slot = *back;
             free_.pop();
@@ -70,6 +75,9 @@ public:
         left_--;
         return std::exchange(next_, next_ + stride_);
     }
+
+    // The producer: a slot it took and put no message into.
+    void put_back(std::byte* slot) { returned_.push_back(slot); }
 
     // The engine's side: the message in `slot` has ended. While datagrams of a round point into slots of this peer
     // (hold()), the slot is put aside: nothing may be written into it before the kernel has read it.
@@ -107,6 +115,7 @@ private:
     std::byte* next_ = nullptr;
     size_t left_ = 0; // slots of the last chunk never taken
     size_t made_ = 0;
+    std::vector<std::byte*> returned_; // taken and given back unused
     // From the engine's side to the producer.
     spsc_queue<std::byte*, free_per_chunk> free_;
     // The engine's side.

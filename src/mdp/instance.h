@@ -43,6 +43,7 @@ struct rx_entry
     uint32_t size = 0;                             // payload bytes of such a message
     mdp::buffer whole;                             // a reassembled message
     std::chrono::steady_clock::time_point entered; // when it entered the queue; set only when the timing is on
+    bool done = false; // handed to the application and let go of: popped once everything before it is
 };
 
 struct context::impl
@@ -88,7 +89,8 @@ struct context::impl
     spsc_queue<rx_entry, queue_chunk> delivery;
     delivery_blocks blocks_of_delivery; // where the messages of one datagram in the queue are
     sleepers rx;
-    std::condition_variable rx_drained_cv; // the delivery queue became empty (stop waits for the application)
+    std::condition_variable rx_drained_cv; // everything queued was handed out (stop waits for the application)
+    bool receiver_open = false;            // a batch_receiver is open (under rx.mutex)
     // The length of the delivery queue above which the confirmations of received messages are held back
     // (config::confirmation_hold_percent).
     const size_t hold_above;
@@ -118,10 +120,10 @@ struct context::impl
     // Appends to the events queue (dropping the oldest beyond the limit).
     void push_event(event_type type, peer_id peer, msg_id id);
 
-    // Wakes the application threads that sleep in receive() or poll_events() and have something to take.
+    // Wakes the application threads that sleep in receive(), take() or poll_events() and have something to take.
     void wake_consumers()
     {
-        if (!delivery.empty()) {
+        if (delivery.unpassed() != 0) {
             rx.notify();
         }
         if (!events.empty()) {
@@ -176,7 +178,25 @@ public:
     // Starts closing: new peers and new ids are refused, every peer is told.
     void begin_closing();
 
-    // Drops what is left in the delivery queue; returns how many messages.
+    // What receive() and take() do with the entry at the read position: counts it as handed over and records its timing
+    // (`now` is read only when the timing is on). The consumers' lock is held.
+    void hand_out(const rx_entry& entry, uint64_t size, time_point now);
+
+    // The records of the entries popped learn of them one run of a peer at a time (mdp_peer::delivery_out): a record may
+    // go from then on.
+    struct peer_run
+    {
+        mdp_peer* peer = nullptr;
+        uint64_t entries = 0;
+        void end();
+    };
+    // Pops the entries at the front of the delivery queue that are done with and returns how many; `last` is ended by
+    // the caller. The consumers' lock is held.
+    size_t pop_done(peer_run& last);
+    // After a consumer popped `popped` entries: lets the confirmations held back go when the queue is short again.
+    void popped_down(size_t popped);
+
+    // Drops what was never handed out; returns how many messages.
     uint64_t drop_unread();
 
     // Seals the send queues, wakes whoever sleeps and makes the engine's loop exit.

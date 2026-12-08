@@ -3,6 +3,9 @@
 // A queue between one producer and one consumer, without a lock: where several threads are on one side, they hold a
 // lock of that side among themselves and the other side takes none.
 //
+// A consumer that reads items before it drops them has a read position of its own, at or after the front: peek() is the
+// item at it and pass() moves past it. Such a consumer pops only what it has passed.
+//
 // The items are kept in chunks. A chunk is allocated when the producer needs one and has none to use again, and the
 // consumer hands every chunk it has emptied back: a queue allocates only while it is longer than it has ever been, and
 // its memory stays at that length until it goes. The queue itself has no bound: the producer asks size().
@@ -88,6 +91,10 @@ public:
             chunk* emptied = head_;
             head_ = emptied->next.load(std::memory_order_acquire);
             head_pos_ = 0;
+            if (look_ == emptied) { // the read position stood at the end of it
+                look_ = head_;
+                look_pos_ = 0;
+            }
             // Only the producer takes from the list, and it takes all of it: the push needs no more than this.
             chunk* top = spare_.load(std::memory_order_relaxed);
             emptied->next.store(top, std::memory_order_relaxed);
@@ -103,6 +110,36 @@ public:
     {
         head_->items[head_pos_++] = T{};
         popped_.store(++popped_local_, std::memory_order_release);
+    }
+
+    // The consumer: the oldest item not passed, or null.
+    T* peek()
+    {
+        if (passed_.load(std::memory_order_relaxed) == pushed_.load(std::memory_order_acquire)) {
+            return nullptr;
+        }
+        if (look_ == nullptr) {
+            look_ = first_.load(std::memory_order_acquire);
+        }
+        if (look_pos_ == Items) {
+            look_ = look_->next.load(std::memory_order_acquire);
+            look_pos_ = 0;
+        }
+        return &look_->items[look_pos_];
+    }
+
+    // The consumer: moves past the item peek() returned.
+    void pass()
+    {
+        look_pos_++;
+        passed_.store(passed_.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    }
+
+    // Any thread: the items pushed and not passed. Read by another than the consumer it may be more than there are.
+    [[nodiscard]] size_t unpassed() const
+    {
+        const uint64_t passed = passed_.load(std::memory_order_relaxed);
+        return static_cast<size_t>(pushed_.load(std::memory_order_acquire) - passed);
     }
 
 private:
@@ -133,6 +170,9 @@ private:
     size_t head_pos_ = 0;
     uint64_t popped_local_ = 0;
     std::atomic<uint64_t> popped_{ 0 };
+    chunk* look_ = nullptr; // the read position
+    size_t look_pos_ = 0;
+    std::atomic<uint64_t> passed_{ 0 };
     // The emptied chunks on their way back to the producer, linked by `next`.
     std::atomic<chunk*> spare_{ nullptr };
 };

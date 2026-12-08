@@ -21,11 +21,12 @@ socket | src/mdp/instance.h | sock | docs/architecture/threads.dot | | the UDP s
 socket | src/mdp/instance.h | io | docs/architecture/instance.dot | io: io_context | asio io_context that only holds the socket handle; nothing runs it
 
 # ---- queues and rings
-queue | src/mdp/instance.h | delivery | docs/architecture/instance.dot | | messages waiting for receive(); pushed by the engine, popped by receive() and drop_unread() under rx.mutex
+queue | src/mdp/instance.h | delivery | docs/architecture/instance.dot | | messages waiting for receive() or take(), and views not released; pushed by the engine, read and popped by the consumers under rx.mutex
 queue | src/mdp/instance.h | events | docs/architecture/instance.dot | | events waiting for poll_events(); pushed by whoever holds the engine lock, popped by poll_events() under ev.mutex
 queue | src/mdp/peer.h | send_queue | docs/architecture/state.dot | | messages from send() to the engine for one peer; pushed under the producer lock, popped by the engine
+queue | src/mdp/peer.h | completions | docs/architecture/state.dot | | how committed messages ended, as id ranges; pushed by whoever holds the engine lock, popped by the batch_sender of the peer
 queue | src/mdp/peer.h | out_queue | docs/architecture/state.dot | | messages queued for one peer and not yet transmitted; the engine's
-queue | src/mdp/payload_memory.h | free_ | docs/architecture/state.dot | | message slots of one peer that are free; pushed by the engine, popped by send() under the producer lock
+queue | src/mdp/payload_memory.h | free_ | docs/architecture/state.dot | | message slots of one peer that are free; pushed by the engine, popped by send() and claim() under the producer lock
 queue | src/mdp/peer.h | backlog | docs/architecture/state.dot | | retransmissions that wait for a datagram of a round, due ones and early ones; the engine's
 queue | src/mdp/sender_window.h | emit_queue_ | docs/architecture/state.dot | | ids of messages with blocks never sent, in order; the engine's
 queue | src/mdp/sender.h | released | docs/architecture/instance.dot | sstate.released | held datagrams released this round; the engine's
@@ -69,13 +70,13 @@ map | src/mdp/receiver_window.h | report_due_ | docs/architecture/state.dot | | 
 mutex | src/mdp/engine.h | mutex_ | docs/architecture/locks.dot | engine_lock::mutex_ | the protocol state of the instance
 mutex | src/mdp/peer.h | mtx | docs/architecture/locks.dot | mdp_peer::mtx | per peer: the producer side of its send queue, and the seal
 mutex | src/mdp/peer.h | peer_mutex_ | docs/architecture/locks.dot | peer_table::peer_mutex_ | the two peer maps
-mutex | src/mdp/wake.h | mutex | docs/architecture/locks.dot | sleepers::mutex | the consumers' side of delivery (rx) and of events (ev)
+mutex | src/mdp/wake.h | mutex | docs/architecture/locks.dot | sleepers::mutex | the consumers' side of delivery (rx) and of events (ev), and the wait of completed() (mdp_peer::done)
 mutex | src/mdp/instance.h | lifecycle_mutex | docs/architecture/locks.dot | context::impl::lifecycle_mutex | start() and stop()
 mutex | src/mdp/instance.h | error_mutex | docs/architecture/locks.dot | context::impl::error_mutex | the first error
 mutex | src/mdp/receiver_window.h | m_ | docs/architecture/locks.dot | reassembly_budget::m_ | the reassembly budget shared by all peers
 mutex | src/mdp/timing.h | mutex_ | docs/architecture/locks.dot | trace_ring::mutex_ | the message trace ring
 mutex | src/mdp/filter.cc | m | docs/architecture/locks.dot | loss_filter::state::direction::m | the random generator and script of one direction of the loss filter
-condvar | src/mdp/wake.h | cv_ | docs/architecture/locks.dot | sleepers::cv_ | receive() and poll_events() sleep; with sleepers::mutex
+condvar | src/mdp/wake.h | cv_ | docs/architecture/locks.dot | sleepers::cv_ | receive(), take(), poll_events() and completed() sleep; with sleepers::mutex
 condvar | src/mdp/instance.h | rx_drained_cv | docs/architecture/locks.dot | | stop() waits for the application to empty delivery; with rx.mutex
 
 # ---- storage of the timing statistics

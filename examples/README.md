@@ -7,6 +7,7 @@ test.
 | Folder | Shows | Test |
 | --- | --- | --- |
 | [echo/](echo/) | the smallest server and client | `examples` |
+| [stream/](stream/) | a stream of messages over the batch calls (`mdp/batch.h`): written and read in the library's memory | `stream_example` |
 | [chat/](chat/) | a terminal chat: a server, clients, private messages | `chat_example` |
 | [blockfile/](blockfile/) | 4 KiB reads and writes of a file mapped by a server, and the load that measures them | `blockfile_example` |
 
@@ -15,6 +16,13 @@ test.
 ```
 build/examples/echo/echo_server 127.0.0.1 9000 1 &     # receives one message and answers it
 build/examples/echo/echo_client 127.0.0.1 9000 1
+```
+
+## stream
+
+```
+build/examples/stream/stream_sink 127.0.0.1 9001 1000000 &     # takes views until it has the million
+build/examples/stream/stream_source 127.0.0.1 9001 1000000     # claim, commit, completed
 ```
 
 ## chat

@@ -8,11 +8,13 @@ digraph locks {
 
   engine [label="engine_lock::mutex_   (context::impl::engine)\lguards: the protocol state: windows, queues and run state of every peer,\lthe datagram slots, and being the producer of delivery and events\ltaken by: mdp-engine while it works (not while it receives or waits);\lfor the time of one call: stats_snapshot, reset_peer, a refusal by\lconnect, stop (quiescent). Those who wait go first.\l"];
 
-  mtx [label="mdp_peer::mtx   (one per peer: the producer lock)\lguards: last_id, accepted, evicted, sealed, pinned and blacklisted\las seen by eviction, and being the producer of send_queue\ltaken by: application (send: enqueue; connect, blacklist),\lmdp-engine (eviction, a refused path), stop (seal)\l"];
+  mtx [label="mdp_peer::mtx   (one per peer: the producer lock)\lguards: last_id, accepted, evicted, sealed, pinned and blacklisted\las seen by eviction, claimed and sender_open, and being the producer\lof send_queue\ltaken by: application (send: enqueue; claim, commit; connect, blacklist),\lmdp-engine (eviction, a refused path), stop (seal)\l"];
 
-  rx [label="sleepers::mutex of context::impl::rx\lguards: being the consumer of delivery\lcondition variables: sleepers::cv_ (receive sleeps; the engine notifies\lwhen a thread sleeps; request_stop), rx_drained_cv (stop waits;\lreceive notifies when the queue became empty)\ltaken by: application (receive), stop; mdp-engine only to wake a sleeper\l"];
+  rx [label="sleepers::mutex of context::impl::rx\lguards: being the consumer of delivery, and receiver_open\lcondition variables: sleepers::cv_ (receive and take sleep; the engine\lnotifies when a thread sleeps; request_stop), rx_drained_cv (stop waits;\lreceive and take notify when everything was handed out)\ltaken by: application (receive, take, release), stop; mdp-engine only to\lwake a sleeper\l"];
 
   ev [label="sleepers::mutex of context::impl::ev\lguards: being the consumer of events\lcondition variable: sleepers::cv_ (poll_events sleeps)\ltaken by: application (poll_events); mdp-engine to wake a sleeper,\land to drop the oldest event when the queue is at its bound\l"];
+
+  done [label="sleepers::mutex of mdp_peer::done   (one per peer)\lguards: nothing but the wait: the completion queue has one producer\land one consumer and needs no lock\lcondition variable: sleepers::cv_ (completed() sleeps)\ltaken by: application (completed with a timeout);\lmdp-engine to wake a sleeper\l"];
 
   budget [label="reassembly_budget::m_\lguards: bytes_, messages_\lshared by the windows of all peers (reserve, release)\ltaken by: whoever adds a block, drops or resets a reassembly\l(engine lock held); stats readers\l"];
 
@@ -26,15 +28,16 @@ digraph locks {
 
   life [label="context::impl::lifecycle_mutex\lguards: started, stopped\lheld for the whole of start() and stop() (begin_closing,\lquiescent polling, join, waiting for the application)\ltaken by: application (start, stop)\l"];
 
-  order [shape=note, fillcolor="#ffffff", label="Lock order: the engine lock first, then any of the others it is connected to;\lnever the reverse. send(), receive(), poll_events() and message_state()\ltake no engine lock. lifecycle_mutex is held outside all of them;\lthe others are leaves.\l"];
+  order [shape=note, fillcolor="#ffffff", label="Lock order: the engine lock first, then any of the others it is connected to;\lnever the reverse. send(), receive(), poll_events(), message_state() and\lthe batch calls take no engine lock. lifecycle_mutex is held outside all of them;\lthe others are leaves.\l"];
 
   engine -> mtx [label="eviction,\nrefused path", color="#aa0000", fontcolor="#aa0000", penwidth=2];
   engine -> budget [label="add_block, drop,\nreset", color="#aa0000", fontcolor="#aa0000", penwidth=2];
   engine -> peer_mutex_ [label="lookup, create,\nerase", color="#aa0000", fontcolor="#aa0000", penwidth=2];
   engine -> ev [label="the oldest event\ndropped; wake", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+  engine -> done [label="wake", color="#aa0000", fontcolor="#aa0000", penwidth=2];
   rx -> trace [style=invis]; ev -> filter [style=invis]; budget -> err [style=invis];
   trace -> life [style=invis];
-  {rank=same; mtx; budget; peer_mutex_; ev; rx;}
+  {rank=same; mtx; budget; peer_mutex_; ev; rx; done;}
   {rank=same; trace; filter;}
   {rank=same; err; life; order;}
 }

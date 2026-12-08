@@ -103,6 +103,9 @@
  *   ends a message: the event and state delivered mean the message is in the
  *   peer's application memory, so the sender may release its buffer; they do not
  *   say that the peer's application has called receive() or processed it.
+ *   Beside these are the batch calls of mdp/batch.h (open_sender(),
+ *   open_receiver()): the same peers, ids and wire, many messages to a call,
+ *   written and read in the library's memory.
  *
  * Pacing (docs/protocol.md, "Pacing and repair"; 0 in a key turns its rule off)
  *   At most config::max_datagrams_in_flight datagrams to one peer are sent and
@@ -120,7 +123,7 @@
  *   unconfirmed, what is in the delivery queue stays there. stop(timeout) (or
  *   stop(network_timeout, application_timeout), one budget for each of the
  *   parts 2 and 3) runs a sequence so that what was confirmed is not lost:
- *   1. Closing. send() returns `stopped`. New peers are refused (no record, no
+ *   1. Closing. send(), and claim() and commit() of mdp/batch.h, return `stopped`. New peers are refused (no record, no
  *      reply) and so are new message ids from known peers (not stored, not
  *      confirmed). A closing notice tells every peer, which ends the messages
  *      the notice names as refused_by_peer (known not delivered: send them
@@ -133,11 +136,12 @@
  *      (the peer has seen the confirmations), or the network budget has passed,
  *      the engine stops and the socket is closed: the kernel drops what arrives
  *      later (a peer that still sends gets timeouts, outcome unknown).
- *   3. The application takes what is queued. receive() keeps working during
- *      the whole sequence, from another thread than the one in stop(). stop()
- *      waits until the delivery queue is empty, up to the application budget;
- *      what is left is dropped, counted in messages_dropped_at_stop and logged
- *      with the number.
+ *   3. The application takes what is queued. receive() and batch_receiver::take()
+ *      keep working during the whole sequence, from another thread than the one in
+ *      stop(). stop() waits until every queued message was handed out, up to the
+ *      application budget; what is left is dropped, counted in
+ *      messages_dropped_at_stop and logged with the number. Views not released
+ *      are not waited for and stay valid.
  *   It returns true when nothing was left: no own message pending, nothing owed,
  *   nothing incomplete, every peer saw the last confirmations, nothing dropped.
  *   A budget of 0 for both is the immediate stop(); a network budget of 0 closes
@@ -159,6 +163,7 @@
  *   stats_snapshot() returns the counters and gauges (mdp/stats.h).
  */
 
+#include "mdp/batch.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
 #include "mdp/stats.h"
@@ -264,6 +269,17 @@ public:
     std::vector<sent_message> send_batch(std::span<const outgoing_message> messages);
     /// @}
 
+    /// @name The batch calls (mdp/batch.h)
+    /// @{
+
+    /// A sender of messages of one datagram to `peer`, which is not evicted while it exists. None when the id is unknown
+    /// or a sender is open for the peer.
+    std::optional<batch_sender> open_sender(peer_id peer);
+
+    /// The receiver of views of the received messages. None when one is open.
+    std::optional<batch_receiver> open_receiver();
+    /// @}
+
     /// @name Receiving
     /// @{
 
@@ -294,7 +310,8 @@ public:
     struct impl;
 
 private:
-    std::unique_ptr<impl> impl_;
+    // Shared with the objects of mdp/batch.h, which may outlive the context.
+    std::shared_ptr<impl> impl_;
 };
 // NOLINTEND(modernize-use-nodiscard)
 

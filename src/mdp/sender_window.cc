@@ -25,6 +25,7 @@ basic_sender_window<Store>::event basic_sender_window<Store>::ended(event_kind k
         .size = e.bytes.size(),
         .retries = e.blocks ? e.blocks->retries : e.attempts + (e.early ? 1U : 0U),
         .lent = e.owner ? nullptr : e.bytes.data(),
+        .batch = e.batch,
     };
 }
 
@@ -92,13 +93,18 @@ void basic_sender_window<Store>::add_single(msg_id id, entry&& e, time_point now
 }
 
 template<class Store>
-void basic_sender_window<Store>::on_lent(msg_id id, std::span<const std::byte> bytes, time_point now, time_point queued_at)
+void basic_sender_window<Store>::on_lent(msg_id id,
+                                         std::span<const std::byte> bytes,
+                                         time_point now,
+                                         time_point queued_at,
+                                         bool batch)
 {
     entry e;
     if (!begin(id, queued_at, e)) {
         return;
     }
     e.bytes = bytes;
+    e.batch = batch;
     add_single(id, std::move(e), now);
 }
 

@@ -28,6 +28,10 @@ digraph state {
       <TR><TD ALIGN="LEFT">  taken by send() under mtx, given back by the engine into free_</TD></TR>
       <TR><TD ALIGN="LEFT">sent_states: message_states_table, a word per tracked id, no lock</TD></TR>
       <TR><TD ALIGN="LEFT">ended: messages that reached an outcome (atomic)</TD></TR>
+      <TR><TD ALIGN="LEFT">batch_sender (at most one open; the record stays while it is): sender_open,</TD></TR>
+      <TR><TD ALIGN="LEFT">  claimed slots (under mtx), committed and reported counts (its own)</TD></TR>
+      <TR><TD ALIGN="LEFT">completions: spsc_queue of id ranges with their outcome; done: sleepers</TD></TR>
+      <TR><TD ALIGN="LEFT">  push: whoever holds the engine lock   pop: batch_sender::completed()</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>the engine's (the engine lock)</B></TD></TR>
       <TR><TD ALIGN="LEFT">out_queue: ring_queue of queued_message, taken from send_queue</TD></TR>
       <TR><TD ALIGN="LEFT">backlog: ring_queue of retransmissions that wait for a datagram (due, or early)</TD></TR>

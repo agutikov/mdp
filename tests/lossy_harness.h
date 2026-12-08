@@ -1,6 +1,7 @@
 // Two contexts in one process talking over loopback through seeded packet
 // filters (loss, duplication, reordering); the receiving application verifies
-// every payload and everything is held to the oracle (tests/oracle/oracle.h).
+// every payload and everything is held to the oracle (tests/oracle/oracle.h). Either end may use the batch calls
+// (mdp/batch.h) in place of send() and receive().
 #pragma once
 
 #include "check.h"
@@ -10,11 +11,13 @@
 #include "mdp/filter.h"
 #include "oracle/oracle.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <mutex>
 #include <set>
 #include <string>
@@ -43,6 +46,10 @@ struct test_case
     uint32_t retry_limit = 80;
     // Configuration of both contexts in addition to the common one ("key=value" lines).
     std::string config;
+    // The batch calls (mdp/batch.h): the first sending thread claims and commits, the first consumer takes views and
+    // releases them; the other threads of each use send() and receive().
+    bool batch_send = false;
+    bool batch_receive = false;
 };
 
 template<class F>
@@ -135,34 +142,74 @@ inline outcome run(const test_case& c)
 
     oracle::reliable_channel orc;
     std::atomic<bool> senders_done{ false };
+    std::atomic<bool> senders_committed{ false };
     std::atomic<bool> stop_all{ false };
     std::atomic<int> payload_errors{ 0 };
     std::atomic<int> sent_count{ 0 };
 
     // receiving application(s)
+    const auto consume = [&](uint64_t id, std::span<const std::byte> payload) {
+        if (!payload_ok(payload, c.max_size, c.fixed_size)) {
+            payload_errors++;
+        }
+        orc.received(0, id, payload);
+        if (c.consumer_delay_us) {
+            std::this_thread::sleep_for(std::chrono::microseconds(c.consumer_delay_us));
+        }
+    };
     std::vector<std::thread> consumers;
     for (int t = 0; t < c.consumer_threads; t++) {
+        if (t == 0 && c.batch_receive) {
+            // Views are held over later takes and released a part at a time; each is read when it is taken and again just
+            // before it is released.
+            consumers.emplace_back([&] {
+                auto receiver = b.open_receiver();
+                std::deque<std::pair<mdp::received_view, uint64_t>> held; // the view and the hash of what it held
+                while (!stop_all) {
+                    const auto views = receiver->take(32, held.empty() ? 20ms : 1ms);
+                    for (const auto& v : views) {
+                        held.emplace_back(v, oracle::fnv(v.payload));
+                        consume(v.id, v.payload);
+                    }
+                    size_t n = views.empty() ? held.size() : held.size() - std::min<size_t>(held.size(), views.size() % 7);
+                    for (size_t i = 0; i < n; i++) {
+                        if (oracle::fnv(held[i].first.payload) != held[i].second) {
+                            payload_errors++;
+                        }
+                    }
+                    if (receiver->release(n) != n) {
+                        payload_errors++;
+                    }
+                    held.erase(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(n));
+                }
+            });
+            continue;
+        }
         consumers.emplace_back([&] {
             std::vector<mdp::received_message> in;
             while (!stop_all) {
                 in.clear();
                 b.receive(in, 32, 20ms);
                 for (auto& m : in) {
-                    if (!payload_ok(m.payload.cspan(), c.max_size, c.fixed_size)) {
-                        payload_errors++;
-                    }
-                    orc.received(0, m.id, m.payload.cspan());
-                    if (c.consumer_delay_us) {
-                        std::this_thread::sleep_for(std::chrono::microseconds(c.consumer_delay_us));
-                    }
+                    consume(m.id, m.payload.cspan());
                 }
             }
         });
     }
-    // events of the sender
+    // the outcomes of the sender: the events of send(), the completions of commit()
     std::mutex em;
     std::set<uint64_t> delivered_ev, timeout_ev;
     int event_errors = 0;
+    const auto ended = [&](mdp::event_type type, uint64_t id) { // `em` is held
+        bool fresh = false; // the pair neither restarts nor closes in these runs, and loopback carries every block size
+        if (type == mdp::event_type::delivered) {
+            fresh = delivered_ev.insert(id).second && !timeout_ev.contains(id);
+        } else if (type == mdp::event_type::timeout) {
+            fresh = timeout_ev.insert(id).second && !delivered_ev.contains(id);
+            orc.timed_out(0, id);
+        }
+        event_errors += fresh ? 0 : 1; // an outcome is reported once
+    };
     std::thread events([&] {
         std::vector<mdp::event> ev;
         while (!stop_all) {
@@ -170,26 +217,7 @@ inline outcome run(const test_case& c)
             a.poll_events(ev, 4096, 20ms);
             std::lock_guard<std::mutex> l(em);
             for (auto& e : ev) {
-                bool fresh = true;
-                switch (e.type) {
-                    case mdp::event_type::delivered:
-                        fresh = delivered_ev.insert(e.id).second;
-                        break;
-                    case mdp::event_type::timeout:
-                        fresh = timeout_ev.insert(e.id).second;
-                        orc.timed_out(0, e.id);
-                        break;
-                    case mdp::event_type::peer_restarted:
-                        fresh = false; // the pair does not restart in these runs
-                        break;
-                    case mdp::event_type::datagram_exceeds_mtu:
-                        fresh = false; // loopback carries every block size
-                        break;
-                    case mdp::event_type::refused_by_peer:
-                        fresh = false; // nobody closes in these runs
-                        break;
-                }
-                event_errors += fresh ? 0 : 1; // an event is produced once
+                ended(e.type, e.id);
             }
         }
     });
@@ -198,7 +226,67 @@ inline outcome run(const test_case& c)
     auto t0 = std::chrono::steady_clock::now();
     std::vector<std::thread> senders;
     std::atomic<int> next_tag{ 1 };
+    // The thread that claims and commits reads its completions too, until the run ends.
+    const auto send_batches = [&] {
+        auto sender = a.open_sender(pb);
+        std::array<mdp::completion, 16> ranges{};
+        const auto read = [&](std::chrono::milliseconds timeout) {
+            const size_t k = sender->completed(ranges, timeout);
+            std::lock_guard<std::mutex> l(em);
+            for (size_t i = 0; i < k; i++) {
+                for (uint64_t id = ranges[i].first; id < ranges[i].first + ranges[i].count; id++) {
+                    ended(ranges[i].outcome, id);
+                }
+            }
+        };
+        std::vector<mdp::buffer> payloads;
+        for (unsigned turn = 0;; turn++) {
+            const mdp::claim_result claim = sender->claim(1 + (turn * 7) % 62);
+            if (claim.status == mdp::send_status::queue_full) {
+                read(1ms);
+                continue;
+            }
+            if (claim.status != mdp::send_status::ok) {
+                payload_errors++;
+                return;
+            }
+            payloads.clear();
+            for (auto& slot : claim.slots) {
+                const int tag = next_tag++;
+                if (tag > c.messages) {
+                    break;
+                }
+                payloads.push_back(make_payload(static_cast<uint64_t>(tag), c.max_size, c.fixed_size));
+                std::memcpy(slot.data, payloads.back().data(), payloads.back().size());
+                slot.size = static_cast<uint32_t>(payloads.back().size());
+            }
+            const mdp::commit_result done = sender->commit(payloads.size());
+            if (done.status != mdp::send_status::ok || done.count != payloads.size()) {
+                payload_errors++;
+                return;
+            }
+            for (size_t i = 0; i < done.count; i++) {
+                orc.sent(0, done.first + i, payloads[i].cspan());
+                sent_count++;
+            }
+            read(0ms);
+            if (next_tag > c.messages) {
+                break;
+            }
+        }
+        senders_committed = true;
+        while (!stop_all) {
+            read(5ms);
+            if (!stop_all) {
+                std::this_thread::sleep_for(1ms);
+            }
+        }
+    };
     for (int t = 0; t < c.sender_threads; t++) {
+        if (t == 0 && c.batch_send) {
+            senders.emplace_back(send_batches);
+            continue;
+        }
         senders.emplace_back([&] {
             for (;;) {
                 int tag = next_tag++;
@@ -223,8 +311,11 @@ inline outcome run(const test_case& c)
             }
         });
     }
-    for (auto& t : senders) {
-        t.join();
+    for (size_t t = c.batch_send ? 1 : 0; t < senders.size(); t++) {
+        senders[t].join();
+    }
+    if (c.batch_send && !wait_for([&] { return senders_committed.load() || payload_errors != 0; }, 180s)) {
+        CHECK(false);
     }
     senders_done = true;
 
@@ -243,6 +334,9 @@ inline outcome run(const test_case& c)
     auto elapsed = std::chrono::steady_clock::now() - t0;
     std::this_thread::sleep_for(50ms);
     stop_all = true;
+    if (c.batch_send) {
+        senders[0].join();
+    }
     for (auto& t : consumers) {
         t.join();
     }

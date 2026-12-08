@@ -138,6 +138,9 @@ auto sent = ctx.send(peer, payload.cspan());// sent.id, sent.status
 ctx.stop();              // joins; the destructor does the same
 ```
 
+For many small messages there are batch calls beside these, which write and read in the
+library's memory (`mdp/batch.h`; [docs/api.md](docs/api.md#the-batch-calls), [examples/stream/](examples/stream/)).
+
 ## Documentation and tests
 
 [docs/README.md](docs/README.md) lists the pages in reading order.

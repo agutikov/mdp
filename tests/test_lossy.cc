@@ -84,6 +84,42 @@ int main(int argc, char** argv)
         c.seed = 101;
         cases.push_back(c);
     }
+    // The same channel through the batch calls, at both ends and at one against the single calls at the other; and both
+    // kinds of calls at once at each end.
+    {
+        const size_t plain = cases.size();
+        const auto batch = [&](const lossy::test_case& base, const char* calls, bool send, bool receive) {
+            lossy::test_case c = base;
+            c.name += calls;
+            // A slow application that drops at a queue of 16 makes progress one retransmission timer at a time: a quarter
+            // of the messages is enough of that.
+            if (c.rx_queue == 16) {
+                c.messages /= 4;
+            }
+            c.batch_send = send;
+            c.batch_receive = receive;
+            c.seed += 200 + cases.size();
+            cases.push_back(c);
+        };
+        for (size_t i = 0; i < plain; i++) {
+            const lossy::test_case base = cases[i];
+            if (base.max_size > 1024 || base.sender_threads > 1) {
+                continue;
+            }
+            batch(base, " [batch]", true, true);
+        }
+        const lossy::test_case mixed = cases[7]; // loss 10% dup 10% reorder 20%
+        batch(mixed, " [commit to receive()]", true, false);
+        batch(mixed, " [send() to take]", false, true);
+        lossy::test_case slow = cases[8]; // slow application, rx queue 16
+        batch(slow, " [commit to receive()]", true, false);
+        batch(slow, " [send() to take]", false, true);
+        lossy::test_case large = cases[13]; // large messages, loss 5% reorder 20%
+        batch(large, " [send() to take]", false, true);
+        lossy::test_case many = cases[9]; // 4 senders, 3 consumers
+        many.name = "4 senders, 3 consumers, one of each batch";
+        batch(many, "", true, true);
+    }
     for (auto& c : cases) {
         auto o = lossy::run(c);
         std::printf("%s%s\n", o.ok ? "" : "FAILED ", o.summary.c_str());

@@ -34,8 +34,8 @@ digraph threads {
     label="application threads (the caller's own; the library creates none of these)";
     style="dashed"; color="#777777"; fontsize=11; labelloc=b;
     app_ctl  [label="start() / stop()\lconnect, disconnect, blacklist, peers\lstats_snapshot, reset_peer: the engine lock for the call\lstop(): request_stop sets stop_flag, seals, wakes and\lshutdown(sock); joins the engine; waits on\lrx_drained_cv, then drop_unread\l", fillcolor="#f2f2f2"];
-    app_send [label="send() / send_batch()   (queue_one)\lcopies the payload once, enqueues per peer under its producer lock\lnever waits: queue_full is a status\l", fillcolor="#f2f2f2"];
-    app_recv [label="receive(out, max, timeout)\lspins, then sleeps up to timeout (wait_for_work)\lhands the messages over; sends nothing\l", fillcolor="#f2f2f2"];
+    app_send [label="send() / send_batch()   (queue_one)\lcopies the payload once, enqueues per peer under its producer lock\lbatch_sender: claim() slots, commit() them (the lock once a call),\lcompleted(): the outcomes, no lock\lnever waits for room: queue_full is a status\l", fillcolor="#f2f2f2"];
+    app_recv [label="receive(out, max, timeout)\lbatch_receiver: take(), release()\lspins, then sleeps up to timeout (wait_for_work)\lhands the messages over or their views; sends nothing\l", fillcolor="#f2f2f2"];
     app_evt  [label="poll_events(out, max, timeout)\lmessage_state(), message_states(): no lock\l", fillcolor="#f2f2f2"];
   }
 
@@ -51,7 +51,7 @@ digraph threads {
   e_round -> evq [label="publish_events"];
 
   peers -> app_send [dir=back, label="get_peer_by_id;\nmtx: push into send_queue;\nthen wake.notify()"];
-  rxq -> app_recv [label="front, pop"];
+  rxq -> app_recv [label="peek, pass; pop"];
   evq -> app_evt [label="front, pop"];
   peers -> app_ctl [dir=both, label="connect, blacklist,\nstats_snapshot"];
   e_each -> cb [style=dotted, arrowhead=none];

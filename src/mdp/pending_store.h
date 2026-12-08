@@ -58,6 +58,7 @@ struct sender_entry
     time_point queued_at, first_tx;
     bool retried = false;                       // a datagram of it was sent again and it is counted as retried
     bool early = false;                         // a message of one datagram that was sent again before its timer
+    bool batch = false;                         // committed by a batch_sender: its end is reported to it
     std::unique_ptr<sender_block_state> blocks; // null for a single-packet message
 };
 

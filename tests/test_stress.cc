@@ -1,9 +1,10 @@
-// Many application threads on two instances at once: send, receive, poll_events, statistics, states, connect, disconnect,
-// blacklist, reset_peer, and a stop at a random time while the others go on. Run under the thread sanitizer too.
+// Many application threads on two instances at once: send, receive, poll_events, claim, commit, completed, take,
+// release, statistics, states, connect, disconnect, blacklist, reset_peer, and a stop at a random time while the others
+// go on. Run under the thread sanitizer too.
 //
 // What must hold in every round:
-//   - a message accepted by send() gets at most one outcome, and exactly one when stop(timeout) of its sender returned
-//     true;
+//   - a message accepted by send() or commit() gets at most one outcome, and exactly one when stop(timeout) of its
+//     sender returned true;
 //   - a message is received at most once, and one reported `delivered` is received unless its receiver says it dropped
 //     messages at its stop (both are only checked in rounds without reset_peer(), which starts a new run of the pair);
 //   - after a stop send() answers `stopped`, and every call returns.
@@ -22,6 +23,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <set>
 #include <span>
@@ -58,6 +60,8 @@ struct side
     uint64_t repeated_outcomes = 0;
     uint64_t repeated_messages = 0;
     std::map<uint64_t, uint64_t> tag_of; // id -> tag of what was sent
+    // The batch_sender of the committing thread, which reads what is left of its outcomes after the stops.
+    std::optional<mdp::batch_sender> sender;
 };
 
 struct round_plan
@@ -109,6 +113,86 @@ void take_messages(side& s, std::atomic<bool>& done)
                 std::memcpy(&tag, m.payload.data(), sizeof(tag));
                 s.repeated_messages += s.received.insert(tag).second ? 0 : 1;
             }
+        }
+    }
+}
+
+// How committed messages ended; the number of ids read.
+size_t read_completions(side& s, std::chrono::milliseconds timeout)
+{
+    std::array<mdp::completion, 8> ranges{};
+    const size_t n = s.sender->completed(ranges, timeout);
+    size_t ids = 0;
+    std::scoped_lock lock(s.mutex);
+    for (size_t i = 0; i < n; i++) {
+        for (uint64_t id = ranges[i].first; id < ranges[i].first + ranges[i].count; id++) {
+            s.repeated_outcomes += s.ends.emplace(id, ranges[i].outcome).second ? 0 : 1;
+            ids++;
+        }
+    }
+    return ids;
+}
+
+// Claims, writes, commits some of it and reads outcomes; now and then the sender object is closed and another opened,
+// which reads what its predecessor committed.
+void commit_some(side& s, std::atomic<bool>& done, std::atomic<uint64_t>& tags, uint32_t seed)
+{
+    std::mt19937 rng(seed);
+    s.sender = s.context.open_sender(s.other);
+    CHECK(s.sender.has_value());
+    while (!done) {
+        const mdp::claim_result claim = s.sender->claim(1 + (rng() % 64));
+        std::vector<uint64_t> written;
+        for (auto& slot : claim.slots) {
+            const size_t size = 8 + (rng() % 200);
+            const uint64_t tag = tags.fetch_add(1);
+            std::memset(slot.data, 3, size);
+            std::memcpy(slot.data, &tag, sizeof(tag));
+            slot.size = static_cast<uint32_t>(size);
+            written.push_back(tag);
+        }
+        const mdp::commit_result r = s.sender->commit(written.empty() ? 0 : rng() % (written.size() + 1));
+        {
+            std::scoped_lock lock(s.mutex);
+            for (size_t i = 0; i < r.count; i++) {
+                CHECK(s.accepted.insert(r.first + i).second);
+                s.tag_of[r.first + i] = written[i];
+            }
+        }
+        if (claim.status == mdp::send_status::stopped || r.status == mdp::send_status::stopped) {
+            return;
+        }
+        read_completions(s, std::chrono::milliseconds(r.count == 0 ? 1 : 0));
+        if (rng() % 128 == 0) {
+            s.sender.reset();
+            s.sender = s.context.open_sender(s.other);
+            CHECK(s.sender.has_value());
+        }
+    }
+}
+
+// Takes views and releases them a part at a time, beside the threads that call receive().
+void take_views(side& s, std::atomic<bool>& done, uint32_t seed)
+{
+    std::mt19937 rng(seed);
+    auto receiver = s.context.open_receiver();
+    CHECK(receiver.has_value());
+    while (!done) {
+        const auto views = receiver->take(1 + (rng() % 64), 1ms);
+        {
+            std::scoped_lock lock(s.mutex);
+            for (const auto& v : views) {
+                if (v.payload.size() >= sizeof(uint64_t)) {
+                    uint64_t tag = 0;
+                    std::memcpy(&tag, v.payload.data(), sizeof(tag));
+                    s.repeated_messages += s.received.insert(tag).second ? 0 : 1;
+                }
+            }
+        }
+        receiver->release(views.empty() || rng() % 4 == 0 ? receiver->held() : rng() % (receiver->held() + 1));
+        if (rng() % 256 == 0) {
+            receiver.reset(); // releases what it holds
+            receiver = s.context.open_receiver();
         }
     }
 }
@@ -203,7 +287,9 @@ void one_round(const round_plan& plan)
         for (int i = 0; i < 2; i++) {
             senders.emplace_back(send_some, std::ref(*s), std::ref(sending_done), std::ref(tags), rng());
         }
+        senders.emplace_back(commit_some, std::ref(*s), std::ref(sending_done), std::ref(tags), rng());
         senders.emplace_back(poke, std::ref(*s), std::ref(sending_done), other, plan.resets, rng());
+        takers.emplace_back(take_views, std::ref(*s), std::ref(taking_done), rng());
         takers.emplace_back(take_messages, std::ref(*s), std::ref(taking_done));
         takers.emplace_back(take_messages, std::ref(*s), std::ref(taking_done));
         takers.emplace_back(take_events, std::ref(*s), std::ref(taking_done));
@@ -238,6 +324,9 @@ void one_round(const round_plan& plan)
                                     std::tuple<side*, side*, bool>{ &second, &first, second_clean } }) {
         CHECK(s->context.send(s->other, std::array<std::byte, 8>{}).status == mdp::send_status::stopped);
         CHECK(!s->context.failed());
+        CHECK(s->sender->claim(1).status == mdp::send_status::stopped);
+        while (read_completions(*s, 0ms) != 0) {
+        }
         CHECK_EQ(s->repeated_outcomes, uint64_t{ 0 });
         size_t without = 0;
         for (const uint64_t id : s->accepted) {

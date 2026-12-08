@@ -37,11 +37,12 @@ the source declares one that is not listed, and when a listed name or a picture'
 
 | Name | Declared in | What it is | Picture |
 | --- | --- | --- | --- |
-| `delivery` | `src/mdp/instance.h` | messages waiting for receive(); pushed by the engine, popped by receive() and drop_unread() under rx.mutex | [instance.dot](instance.svg) |
+| `delivery` | `src/mdp/instance.h` | messages waiting for receive() or take(), and views not released; pushed by the engine, read and popped by the consumers under rx.mutex | [instance.dot](instance.svg) |
 | `events` | `src/mdp/instance.h` | events waiting for poll_events(); pushed by whoever holds the engine lock, popped by poll_events() under ev.mutex | [instance.dot](instance.svg) |
 | `send_queue` | `src/mdp/peer.h` | messages from send() to the engine for one peer; pushed under the producer lock, popped by the engine | [state.dot](state.svg) |
+| `completions` | `src/mdp/peer.h` | how committed messages ended, as id ranges; pushed by whoever holds the engine lock, popped by the batch_sender of the peer | [state.dot](state.svg) |
 | `out_queue` | `src/mdp/peer.h` | messages queued for one peer and not yet transmitted; the engine's | [state.dot](state.svg) |
-| `free_` | `src/mdp/payload_memory.h` | message slots of one peer that are free; pushed by the engine, popped by send() under the producer lock | [state.dot](state.svg) |
+| `free_` | `src/mdp/payload_memory.h` | message slots of one peer that are free; pushed by the engine, popped by send() and claim() under the producer lock | [state.dot](state.svg) |
 | `backlog` | `src/mdp/peer.h` | retransmissions that wait for a datagram of a round, due ones and early ones; the engine's | [state.dot](state.svg) |
 | `emit_queue_` | `src/mdp/sender_window.h` | ids of messages with blocks never sent, in order; the engine's | [state.dot](state.svg) |
 | `released` | `src/mdp/sender.h` | held datagrams released this round; the engine's | [instance.dot](instance.svg) |
@@ -99,7 +100,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `mutex_` | `src/mdp/engine.h` | the protocol state of the instance | [locks.dot](locks.svg) |
 | `mtx` | `src/mdp/peer.h` | per peer: the producer side of its send queue, and the seal | [locks.dot](locks.svg) |
 | `peer_mutex_` | `src/mdp/peer.h` | the two peer maps | [locks.dot](locks.svg) |
-| `mutex` | `src/mdp/wake.h` | the consumers' side of delivery (rx) and of events (ev) | [locks.dot](locks.svg) |
+| `mutex` | `src/mdp/wake.h` | the consumers' side of delivery (rx) and of events (ev), and the wait of completed() (mdp_peer::done) | [locks.dot](locks.svg) |
 | `lifecycle_mutex` | `src/mdp/instance.h` | start() and stop() | [locks.dot](locks.svg) |
 | `error_mutex` | `src/mdp/instance.h` | the first error | [locks.dot](locks.svg) |
 | `m_` | `src/mdp/receiver_window.h` | the reassembly budget shared by all peers | [locks.dot](locks.svg) |
@@ -110,7 +111,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 
 | Name | Declared in | What it is | Picture |
 | --- | --- | --- | --- |
-| `cv_` | `src/mdp/wake.h` | receive() and poll_events() sleep; with sleepers::mutex | [locks.dot](locks.svg) |
+| `cv_` | `src/mdp/wake.h` | receive(), take(), poll_events() and completed() sleep; with sleepers::mutex | [locks.dot](locks.svg) |
 | `rx_drained_cv` | `src/mdp/instance.h` | stop() waits for the application to empty delivery; with rx.mutex | [locks.dot](locks.svg) |
 
 ## Histograms

@@ -2,6 +2,9 @@
 
 // Who wakes whom: the engine, asleep for lack of work, and an application thread, asleep in receive() or poll_events().
 
+#include "mdp/config.h"
+
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -125,5 +128,34 @@ private:
     std::atomic<uint32_t> count_{ 0 };
     std::condition_variable cv_;
 };
+
+// Waits for `ready` the way config::engine_idle says: spinning for config::engine_spin (or all of `timeout`, or not at
+// all), then asleep. `lock` holds the consumers' mutex of `gate` afterwards.
+template<class Ready>
+void wait_for_work(const config& cfg,
+                   sleepers& gate,
+                   std::unique_lock<std::mutex>& lock,
+                   std::chrono::milliseconds timeout,
+                   Ready ready)
+{
+    if (timeout.count() <= 0) {
+        lock.lock();
+        return;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    if (cfg.engine_idle != engine_idle_policy::sleep) {
+        const auto spin = cfg.engine_idle == engine_idle_policy::spin
+                              ? std::chrono::nanoseconds(timeout)
+                              : std::min<std::chrono::nanoseconds>(cfg.engine_spin, timeout);
+        while (!ready() && std::chrono::steady_clock::now() - start < spin) {
+            spin_yield();
+        }
+    }
+    lock.lock();
+    const std::chrono::nanoseconds left = std::chrono::nanoseconds(timeout) - (std::chrono::steady_clock::now() - start);
+    if (!ready() && left.count() > 0) {
+        gate.wait_for(lock, left, ready);
+    }
+}
 
 } // namespace mdp

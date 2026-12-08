@@ -3,7 +3,7 @@
 //
 //   1. Once a pair of instances has seen its busiest moment, their engines allocate nothing for messages of one datagram,
 //      with the timing off and with all of it on: the count of all threads' allocations moves by exactly what the
-//      application's one thread made.
+//      application's one thread made. Through the batch calls (mdp/batch.h) nothing allocates at all.
 //   2. A slot comes back by every way a message ends (confirmed, refused by a closing peer, the peer restarted,
 //      reset_peer(), timed out after being sent, timed out while queued): max_enqueued_messages can be queued again at
 //      once, one more is queue_full, and every datagram carries the bytes of its id.
@@ -163,6 +163,105 @@ void steady_state(const std::string& keys)
                 static_cast<unsigned long long>(all - mine),
                 static_cast<unsigned long long>(mine));
     CHECK_EQ(all - mine, 0u);
+    CHECK_EQ(a.stats_snapshot().counters.retransmissions_data, 0u);
+    CHECK_EQ(b.stats_snapshot().counters.retransmissions_data, 0u);
+    a.stop();
+    b.stop();
+}
+
+// The same through the batch calls, where nothing at all is allocated: not by the engines and not by the application's
+// calls.
+void steady_state_batch(const std::string& keys)
+{
+    constexpr size_t N = 3000;
+    // The first round is queued before the engines run, which makes the queues towards them as long as they get: it is
+    // two chunks of such a queue (64 messages each) longer than the others.
+    constexpr size_t first = N + 128;
+    constexpr size_t batch = 62;
+    constexpr int warm = 4;
+    constexpr int measured = 6;
+    // The states kept for message_state() are allocated a page at a time until the ids have gone round them once: kept
+    // short here, so that the warm rounds see to it.
+    const std::string common = "packet_retransmission_timeout=20s\nmax_enqueued_packets=64\nwatermark_announce_ids=1\n"
+                               "max_tracked_messages=1024\n" +
+                               keys;
+    mdp::context a(node(common));
+    mdp::context b(node(common));
+    const mdp::peer_id to_b = a.connect(b.local_endpoint());
+    const mdp::peer_id to_a = b.connect(a.local_endpoint());
+    auto send_a = a.open_sender(to_b);
+    auto send_b = b.open_sender(to_a);
+    auto take_a = a.open_receiver();
+    auto take_b = b.open_receiver();
+    std::array<mdp::completion, 16> ranges{};
+
+    // The outcomes are read between the commits, as an application does: how many ranges wait depends on how the
+    // confirmations arrive, and the queue of them is as long as it has ever been.
+    size_t done_a = 0, done_b = 0;
+    const auto read = [&](mdp::batch_sender& s, size_t& done) {
+        const size_t n = s.completed(ranges);
+        for (size_t i = 0; i < n; i++) {
+            done += ranges[i].count;
+        }
+    };
+    const auto send_all = [&](size_t total) {
+        done_a = done_b = 0;
+        for (mdp::batch_sender* s : { &*send_a, &*send_b }) {
+            for (size_t sent = 0; sent < total;) {
+                read(*send_a, done_a);
+                read(*send_b, done_b);
+                const mdp::claim_result c = s->claim(std::min(batch, total - sent));
+                CHECK(!c.slots.empty());
+                for (auto& slot : c.slots) {
+                    slot.size = static_cast<uint32_t>(sent % 3 == 0 ? block : 100);
+                    slot.data[0] = std::byte{ 1 };
+                }
+                const mdp::commit_result r = s->commit(c.slots.size());
+                CHECK_EQ(r.count, c.slots.size());
+                sent += r.count;
+                if (r.count == 0) {
+                    return;
+                }
+            }
+        }
+    };
+    const auto take_all = [&](size_t total) {
+        CHECK(wait_for([&] {
+            read(*send_a, done_a);
+            read(*send_b, done_b);
+            return done_a == total && done_b == total;
+        }));
+        size_t n_a = 0, n_b = 0;
+        CHECK(wait_for([&] {
+            const size_t in_a = take_a->take(256).size();
+            CHECK_EQ(take_a->release(in_a), in_a);
+            const size_t in_b = take_b->take(256).size();
+            CHECK_EQ(take_b->release(in_b), in_b);
+            n_a += in_a;
+            n_b += in_b;
+            return n_a == total && n_b == total;
+        }));
+    };
+
+    send_all(first);
+    a.start();
+    b.start();
+    take_all(first);
+    for (int round = 1; round < warm; round++) {
+        send_all(N);
+        take_all(N);
+    }
+    const uint64_t all_before = g_allocations.load();
+    for (int round = 0; round < measured; round++) {
+        send_all(N);
+        take_all(N);
+    }
+    const uint64_t all = g_allocations.load() - all_before;
+    std::printf("%-40s: %zu messages each way through the batch calls: %llu allocations\n",
+                keys.empty() ? "defaults" : keys.c_str(),
+                N * measured,
+                static_cast<unsigned long long>(all));
+    CHECK_EQ(all, 0u);
     CHECK_EQ(a.stats_snapshot().counters.retransmissions_data, 0u);
     CHECK_EQ(b.stats_snapshot().counters.retransmissions_data, 0u);
     a.stop();
@@ -491,6 +590,8 @@ int main()
     steady_state("");
     steady_state("checksum=crc32c\nlatency_histograms=true\nrecovery_histograms=true\nmessage_trace_capacity=256\n");
     steady_state("send_segmentation=false\nreceive_coalescing=false\n");
+    steady_state_batch("");
+    steady_state_batch("checksum=crc32c\nlatency_histograms=true\nrecovery_histograms=true\nmessage_trace_capacity=256\n");
     every_end_gives_the_slot_back();
     refused_gives_the_slot_back();
     timeouts_give_the_slot_back();

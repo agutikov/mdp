@@ -41,13 +41,15 @@ any thread at any time, also after `stop()`.
   over peers can be below the instance total (see `include/mdp/stats.h`). With
   `peer_traffic_counters=false` the datagram, byte, block and retransmission counters of the peers stay 0
   ([options.md](options.md)).
-- **Delivery.** `messages_delivered` counts the messages `receive()` returned;
-  `delivery_queue_length` is the received messages still waiting for it.
+- **Delivery.** `messages_delivered` counts the messages handed to the application, by
+  `receive()` or `batch_receiver::take()`; `delivery_queue_length` is the received messages
+  still waiting for it, the views taken and not released, and what `receive()` took behind
+  such views.
 - **Reliability.** `retransmissions_data` counts data datagrams sent again (they
   are also in `tx_data_packets` and `messages_sent`; first sends are
   `messages_sent - retransmissions_data`); `messages_timed_out` messages given up;
   `messages_confirmed` the messages the peer confirmed (event `delivered`; do not read it
-  as `messages_delivered`, which counts what `receive()` returned on this side);
+  as `messages_delivered`, which counts what was handed to the application on this side);
   `confirmations_ignored` entries
   for messages that were not waiting (repeats, late ones);
   `filter_tx_dropped`, `filter_rx_dropped`, `filter_duplicated`, `filter_corrupted`, `filter_delayed` what a packet filter did; `peers_evicted` idle peers removed; `peers_restarted` peers recognised as a new run (a greater incarnation) and `messages_peer_restarted` the messages that ended because of it (outcome unknown); `stale_incarnation` confirmations dropped because they come from an older run of the peer or answer an older run of this instance; `duplicates_dropped`, `stale_dropped`, `rx_queue_full`, `reordered_seen`
@@ -105,16 +107,17 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
 - **Stamps.** All are `steady_clock` readings the library takes anyway: the `send()` call,
   the start of the round of sends that takes the message from its queue for its first
   datagram (the call itself if it came later), the moment the engine handles the peer's
-  confirmation (the event `delivered`; the application sees the event at
-  `poll_events()`, later), the moment a received message enters the receive queue, and the return
-  of `receive()`. The two stamps taken while datagrams are handled (confirmation, queue entry) are
+  confirmation (the event `delivered`; the application sees it at `poll_events()` or
+  `completed()`, later), the moment a received message enters the receive queue, and the
+  `receive()` or `take()` that hands it out. The messages of one `commit()` share the stamp of
+  the call. The two stamps taken while datagrams are handled (confirmation, queue entry) are
   by default the time of the receive call that brought them, as coarse as the handling of one call
   (`receive_clock`, [options.md](options.md)).
 - **Histograms** (`latency_histograms=true`): per peer and for the instance (evicted peers
   included), four kinds in `latency`: `queue_wait` (call to first datagram), `confirm` (call to
   confirmation), `network` (first datagram to confirmation) of the messages the peer confirmed, so
   that for every message `confirm = queue_wait + network` and the three `sum_ns` agree exactly;
-  and `receive_wait` (receive queue entry to `receive()`) of the messages returned. A message that
+  and `receive_wait` (receive queue entry to `receive()` or `take()`) of the messages handed out. A message that
   was not confirmed (timed out, ended by a restart) is in none of the first three. Each summary
   has `count`, `sum_ns`, `p50_ns`, `p95_ns`, `p99_ns`, `p999_ns` and `max_ns`. The histogram is
   `mdp/histogram.h`: 512 buckets, 8 sub-buckets per power of two, 4 KiB per histogram (16 KiB per
@@ -126,7 +129,7 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
 - **Message trace** (`message_trace_capacity` = records): a ring of the last records, one per
   message that reached an outcome at the sender (`confirmed`, `timed_out`, `peer_restarted`,
   `datagram_exceeds_mtu`) and one
-  per message `receive()` returned (`received`), each with its stamps in nanoseconds of
+  per message `receive()` or `take()` handed out (`received`), each with its stamps in nanoseconds of
   `steady_clock` (see `message_record`). `context::message_trace(out)` appends the records,
   oldest first. A full ring overwrites its oldest record; `trace.records`, `trace.capacity` and
   `trace.overwritten` say how many were written, held and lost. Memory is fixed at capacity times

@@ -14,7 +14,8 @@ digraph instance {
       <TR><TD ALIGN="LEFT">engine_thread (mdp-engine), engine: engine_lock, wake: engine_wake</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>to the application</B></TD></TR>
       <TR><TD ALIGN="LEFT">delivery: spsc_queue of rx_entry   rx: sleepers, rx_drained_cv</TD></TR>
-      <TR><TD ALIGN="LEFT">  push: the engine (deliver)   pop: receive(), drop_unread()</TD></TR>
+      <TR><TD ALIGN="LEFT">  push: the engine (deliver)   read: receive(), batch_receiver::take(), drop_unread()</TD></TR>
+      <TR><TD ALIGN="LEFT">  popped, in order, once handed over (receive) or released (batch_receiver)</TD></TR>
       <TR><TD ALIGN="LEFT">blocks_of_delivery: delivery_blocks, the payloads of the entries that are one</TD></TR>
       <TR><TD ALIGN="LEFT">  datagram, packed into chunks; filled by the engine, given back in order</TD></TR>
       <TR><TD ALIGN="LEFT">events: spsc_queue of event   ev: sleepers</TD></TR>

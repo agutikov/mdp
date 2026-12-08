@@ -148,6 +148,7 @@ struct sender_window_types
         uint32_t retries = 0; // data datagrams of the message sent again (its blocks together)
         // The bytes the window was lent for the message (on_lent()), which are the caller's again; null otherwise.
         const std::byte* lent = nullptr; // NOLINT(readability-redundant-member-init): see queued_at
+        bool batch = false;              // what on_lent() was told
     };
 
     struct actions
@@ -188,7 +189,8 @@ public:
 
     // The same for a message of one datagram whose `bytes` stay the caller's: the window keeps no more than where they
     // are, until the event that ends the message gives them back (event::lent).
-    void on_lent(msg_id id, std::span<const std::byte> bytes, time_point now, time_point queued_at = {});
+    // `batch` is kept for the event that ends the message.
+    void on_lent(msg_id id, std::span<const std::byte> bytes, time_point now, time_point queued_at = {}, bool batch = false);
 
     // The bytes lent for message `id`; empty when it is not pending or was not lent.
     [[nodiscard]] std::span<const std::byte> lent(msg_id id) const;

@@ -1,8 +1,8 @@
 # Library API
 
 Describes what the library does today. Headers: `include/mdp/context.h`
-(entry point), `include/mdp/config.h`, `include/mdp/messages.h`,
-`include/mdp/stats.h`; the comments in them are the reference. Configuration
+(entry point), `include/mdp/batch.h` (the batch calls), `include/mdp/config.h`,
+`include/mdp/messages.h`, `include/mdp/stats.h`; the comments in them are the reference. Configuration
 keys: [config-keys.md](config-keys.md). Statistics: [statistics.md](statistics.md).
 
 **IPv4 only.** Addresses and peers are IPv4 UDP endpoints; a context refuses an
@@ -17,6 +17,7 @@ IPv6 listen address.
 | `incarnation`, `reset_peer`, `config::on_peer_restarted` | complete: a peer that starts again on the same address is recognised, see Peers |
 | `send`, `send_batch` | complete: one copy of the payload into library storage, one id per (message, peer) |
 | `receive` | complete; messages arrive from all peers in arrival order, each once |
+| `open_sender`, `open_receiver` (`mdp/batch.h`, [The batch calls](#the-batch-calls)) | complete: sending, messages of one datagram; receiving, views of every message |
 | `poll_events` | `delivered`, `timeout`, `peer_restarted`, `refused_by_peer`, `datagram_exceeds_mtu` are produced |
 | `message_state`, `message_states` | all states are reported |
 | `config::from_string`, `from_dict`, `to_string` | complete; two keys are still `reserved` (see config-keys.md) |
@@ -46,14 +47,15 @@ That outcome is *unknown*: the peer may have received the message and only its
 confirmations were lost.
 
 The receiver drops duplicates (it confirms them again), drops messages the
-sender has given up once it learns that, and queues the rest for `receive()`
+sender has given up once it learns that, and queues the rest for `receive()` or
+[`take()`](#the-batch-calls)
 (at most `max_rx_queue`; when the queue is full the packet is dropped
 unconfirmed and the sender retransmits; confirmations are held back before that,
 below). A message is confirmed once: when the
 receiving library holds it in its queue for the application, the sender ends the
 message with the event and state `delivered`. That is the whole meaning of
 `delivered`: the message is in the peer's application memory, so the sender may
-release its buffer. The peer's application may not have called `receive()` yet,
+release its buffer. The peer's application may not have called `receive()` or `take()` yet,
 and what it does with the message is its own protocol (a response, an
 acknowledgement of its own, nothing). A message given
 up and arriving anyway after the receiver learned of it is dropped and counted
@@ -70,7 +72,8 @@ turns its rule off):
   `early_retransmission_distance` (64) later is confirmed
   (`tx_decided_early_retransmission_packets`).
 - While more than `confirmation_hold_percent` (50) of `max_rx_queue` waits for
-  `receive()`, nothing received is confirmed: the senders stop at their limit, and
+  `receive()` or `take()`, or is held as views not released, nothing received is
+  confirmed: the senders stop at their limit, and
   `receive()` releases the confirmations. Nothing is lost by it, but a sender sees
   `delivered` later, and an application that does not call `receive()` for the
   retransmissions' time (76.6 s at the defaults) makes its senders report `timeout`
@@ -97,9 +100,9 @@ keeps the promise of a confirmation: a message the library confirmed is in the
 application's hands, so it reaches `receive()` unless the application does not take
 it in time. `stop(network_timeout, application_timeout)` gives each part its own
 budget; `stop(timeout)` gives both the same one, so the whole is at most twice that.
-The call blocks, so `receive()` has to be called from another thread meanwhile.
+The call blocks, so `receive()` (or `take()`) has to be called from another thread meanwhile.
 
-1. **Closing.** `send()` returns `stopped`. New peers are refused (no record, no
+1. **Closing.** `send()`, `claim()` and `commit()` return `stopped`. New peers are refused (no record, no
    reply; counted `peers_refused_closing`) and so are new message ids from known
    peers (not stored, not confirmed; counted `messages_refused_closing`). Messages
    already seen are finished: blocks of an incomplete message are taken, a duplicate
@@ -115,10 +118,11 @@ The call blocks, so `receive()` has to be called from another thread meanwhile.
    it (so the peer has the confirmations), or when the network budget has passed,
    the engine stops and the socket is closed: the kernel drops what arrives later.
    A confirmation lost on the way is thus sent again before the socket closes.
-3. **The application takes what is queued.** The call waits until `receive()` has
-   taken every queued message, up to the application budget; the rest is dropped,
-   counted in `messages_dropped_at_stop` (instance and peer) and logged with the
-   number.
+3. **The application takes what is queued.** The call waits until `receive()` or
+   `take()` has handed out every queued message, up to the application budget; the
+   rest is dropped, counted in `messages_dropped_at_stop` (instance and peer) and
+   logged with the number. It does not wait for views to be released: they stay
+   valid.
 
 It returns true when nothing was left: no own message pending, nothing owed,
 nothing incomplete, every peer saw the last confirmations and nothing was dropped.
@@ -243,10 +247,10 @@ context (or, for what is sent to a peer, the peer's record) is gone, so the data
 nothing once it has seen its busiest moment:
 
 - Sending: a slot of `block_size` + 64 bytes for every message to a peer that is queued or
-  unconfirmed, at most `max_enqueued_messages` of them. At the defaults 8192 slots, 8.5 MiB, for a
+  unconfirmed, and for every slot a `batch_sender` holds, at most `max_enqueued_messages` of them. At the defaults 8192 slots, 8.5 MiB, for a
   peer that ever had that many outstanding; a peer that was sent a few messages has 16 slots or so.
-- Receiving: the messages waiting for `receive()`, packed one behind the other, each from a
-  boundary of 64 bytes. At the defaults 16384 of them fit 16.8 MiB when all are full blocks.
+- Receiving: the messages waiting for `receive()` or held as views, packed one behind the
+  other, each from a boundary of 64 bytes. At the defaults 16384 of them fit 16.8 MiB when all are full blocks.
 
 What the application holds (its own payloads, received buffers) is not part of either. Messages
 larger than a datagram are allocated one by one, as large as they are.
@@ -259,6 +263,82 @@ same way.
 
 `message_state(peer, id)` reports where a message is; the last
 `max_tracked_messages` ids per peer are tracked, older ones read `unknown`.
+
+## The batch calls
+
+Beside `send()`, `receive()` and `poll_events()`, on the same context, the same peers
+and the same wire, are calls that move many messages at a time without copying or
+allocating for any of them (`mdp/batch.h`, whose comments are the reference). Neither
+set is the default: the single calls take any size and hand the application buffers of
+its own; the batch calls send messages of one datagram that are written into the
+library's memory, and hand out received messages as views of it.
+
+```cpp
+std::optional<mdp::batch_sender> out = ctx.open_sender(peer);     // one per peer
+std::array<mdp::completion, 32> ended;
+
+const mdp::claim_result c = out->claim(62);                       // up to 62 free slots of capacity() bytes
+for (mdp::send_slot& s : c.slots) {
+    s.size = write_message(s.data);                               // 1 .. capacity()
+}
+const mdp::commit_result r = out->commit(c.slots.size());          // ids r.first .. r.first + r.count - 1
+
+for (size_t i = 0, n = out->completed(ended); i < n; i++) {
+    // ended[i].count ids from ended[i].first ended with ended[i].outcome
+}
+
+std::optional<mdp::batch_receiver> in = other.open_receiver();    // one per context
+const std::span<const mdp::received_view> views = in->take(256, 10ms);
+for (const mdp::received_view& v : views) {
+    handle(v.peer, v.id, v.payload);                              // valid until released
+}
+in->release(views.size());                                        // the oldest first
+```
+
+[`examples/stream/`](../examples/stream/) is a complete pair of programs.
+
+**Sending.**
+
+- `claim(want)` makes the sender hold up to `want` free slots and returns them, oldest
+  first; those claimed before and not committed are among them. With no slot, `status`
+  says why: `queue_full`, `stopped`, `peer_blacklisted`, `datagram_exceeds_mtu`.
+- `commit(n)` sends the first `n` slots held. It stops before a slot whose `size` is 0
+  (`empty_message`) or above `capacity()` (`message_too_large`); that one and those
+  after it stay held. Ids are given at commit: `send()` and `commit()` draw from one
+  sequence per peer in the order of the calls, and a slot never committed uses none.
+- `completed()` returns how committed messages ended, as ranges of ids with one
+  outcome (`delivered`, `timeout`, `refused_by_peer`, `peer_restarted`,
+  `datagram_exceeds_mtu`). These messages make no events, and those of `send()` are
+  not reported here; `message_state()` answers for both. With a timeout it waits for
+  the first outcome and returns at once when none is awaited.
+- `max_enqueued_messages` bounds the messages queued or unconfirmed and the slots held,
+  for `send()` and `claim()` alike; it also bounds, for `claim()`, the committed
+  messages that `completed()` has not reported. An application that never reads its
+  outcomes gets `queue_full`; nothing is dropped.
+
+**Receiving.**
+
+- `take(max, timeout)` returns up to `max` messages not handed out before, from all
+  peers in arrival order. Nothing is copied: a message of one datagram is read where it
+  was received into, a larger one in the buffer it was reassembled in. The span is
+  valid until the next `take()`, the bytes of a view until it is released.
+- `release(n)` gives back the `n` oldest views held. A view held is a message waiting
+  in the delivery queue: it counts against `max_rx_queue` and
+  `confirmation_hold_percent`, so an application that stops releasing is, to its
+  senders, one that stops receiving.
+- `receive()` may be called beside it: each message goes to one of the two. The room of
+  what `receive()` took while views are held is freed when the views before it are
+  released.
+
+**Across restarts, stops and the end.** Committed messages that were sent and not
+confirmed when the peer restarts end as `peer_restarted`; queued ones go to the new
+run. Claimed slots and views stay as they are. A `commit()` is either wholly before the
+stop of the context or returns `stopped` with nothing accepted, and after a
+`stop(timeout)` that returned true every committed message has its outcome. A peer with
+a sender open is not evicted. A sender or receiver object may outlive its context,
+whose memory it keeps; `claim()` and `commit()` then return `stopped`. A sender object
+destroyed gives back the slots it held; the outcomes it did not read are read by the
+next sender of the peer.
 
 ## Sizes and bounds
 
@@ -328,6 +408,10 @@ Every member function of `context` can be called from any thread.
   not wait for the engine: messages, events and states cross by queues and atomics.
   Sends to one peer are serialised among themselves, and so are the callers of
   `receive()`, and of `poll_events()`.
+- The batch calls do not wait for the engine either. One `batch_sender` or
+  `batch_receiver` object is used by one thread at a time; objects of different peers,
+  and every member of `context`, may be used beside it. `commit()` takes the peer's
+  producer lock once for its batch, `take()` and `release()` the consumers' lock once.
 - `stats_snapshot()`, `reset_peer()` and the checks of `stop()` run while the engine
   is between two pieces of work (it holds its lock while it handles what one receive
   call brought or while it prepares and sends one round, and lets a waiting call in
@@ -338,8 +422,8 @@ Every member function of `context` can be called from any thread.
 - While a callback, a log sink or the packet filter runs on the engine thread, the
   context receives and sends nothing: keep them short.
 
-With nothing to do the engine, and a thread waiting in `receive()` or
-`poll_events()` with a timeout, first go on looking for `engine_spin` (50 us), giving
+With nothing to do the engine, and a thread waiting in `receive()`, `take()`,
+`completed()` or `poll_events()` with a timeout, first go on looking for `engine_spin` (50 us), giving
 the processor at each turn to any thread that waits for it, and then sleep: the engine until a datagram arrives or work is queued for it, and one
 millisecond at most, so what falls due by the clock (a retransmission, a heartbeat)
 is found at the latest that much later and a context without traffic wakes once a

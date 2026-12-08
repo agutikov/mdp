@@ -488,6 +488,24 @@ void context::impl::time_outcome(mdp_peer& peer, const sender_window::event& e, 
 
 void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window::event> ended, time_point now)
 {
+    // The ends of committed messages go to the peer's completion queue as ranges, those of send() to the events.
+    completion range;
+    bool reported = false;
+    const auto report = [&](event_type type, const sender_window::event& e) {
+        if (!e.batch) {
+            push_event(type, peer.id, e.id);
+            return;
+        }
+        if (range.count != 0 && (range.outcome != type || range.first + range.count != e.id)) {
+            peer.completions.push(range);
+            range.count = 0;
+        }
+        if (range.count == 0) {
+            range = { .first = e.id, .count = 0, .outcome = type };
+            reported = true;
+        }
+        range.count++;
+    };
     for (const auto& e : ended) {
         if (recovery && peer.recovery) {
             recovery->retry_count(e.retries);
@@ -503,35 +521,39 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
                     break; // the application is never told: what it waits for never comes
                 }
 #endif
-                push_event(event_type::delivered, peer.id, e.id);
+                report(event_type::delivered, e);
                 break;
             case sender_window::event_kind::timeout:
                 add(peer.ctrs.messages_timed_out);
                 add(ctrs.messages_timed_out);
                 time_outcome(peer, e, record_kind::timed_out, now);
                 SPDLOG_LOGGER_DEBUG(log, "[sender] message {} to {} timed out: outcome unknown", e.id, to_string(peer.addr));
-                push_event(event_type::timeout, peer.id, e.id);
+                report(event_type::timeout, e);
                 break;
             case sender_window::event_kind::peer_restarted:
                 add(peer.ctrs.messages_peer_restarted);
                 add(ctrs.messages_peer_restarted);
                 time_outcome(peer, e, record_kind::peer_restarted, now);
-                push_event(event_type::peer_restarted, peer.id, e.id);
+                report(event_type::peer_restarted, e);
                 break;
             case sender_window::event_kind::refused_by_peer:
                 add(peer.ctrs.messages_refused_by_peer);
                 add(ctrs.messages_refused_by_peer);
                 time_outcome(peer, e, record_kind::refused_by_peer, now);
                 SPDLOG_LOGGER_DEBUG(log, "[sender] message {} to {} refused: the peer is closing", e.id, to_string(peer.addr));
-                push_event(event_type::refused_by_peer, peer.id, e.id);
+                report(event_type::refused_by_peer, e);
                 break;
             case sender_window::event_kind::datagram_exceeds_mtu:
                 add(peer.ctrs.messages_datagram_exceeds_mtu);
                 add(ctrs.messages_datagram_exceeds_mtu);
                 time_outcome(peer, e, record_kind::datagram_exceeds_mtu, now);
-                push_event(event_type::datagram_exceeds_mtu, peer.id, e.id);
+                report(event_type::datagram_exceeds_mtu, e);
                 break;
         }
+    }
+    if (reported) {
+        peer.completions.push(range);
+        peer.done.notify();
     }
 }
 
@@ -553,9 +575,12 @@ void context::impl::request_stop()
     stop_flag.store(true, std::memory_order_seq_cst);
     peers.seal();
     wake.notify_stop();
-    // Wake the threads blocked in receive() and poll_events().
+    // Wake the threads blocked in receive(), take(), poll_events() and completed().
     rx.notify_all();
     ev.notify_all();
+    for (const auto& peer : peers.get_all_peers()) {
+        peer->done.notify_all();
+    }
     // Ends a send that waits for room in the socket.
     ::shutdown(sock.native_handle(), SHUT_RDWR);
 }
@@ -576,11 +601,15 @@ void context::impl::fail(error e)
     }
 }
 
-context::context(config cfg) : impl_(std::make_unique<impl>(std::move(cfg))) {}
+context::context(config cfg) : impl_(std::make_shared<impl>(std::move(cfg))) {}
 
 context::~context()
 {
     stop();
+    // The objects of mdp/batch.h may keep the instance's memory: the socket goes with the context.
+    asio::error_code ec;
+    // NOLINTNEXTLINE(bugprone-unused-return-value): nothing can be done about an error of closing
+    (void)impl_->sock.close(ec);
 }
 
 namespace {
@@ -668,28 +697,85 @@ void context::impl::begin_closing()
     SPDLOG_LOGGER_INFO(log, "[context] stopping: no new peers or message ids are taken, the peers are told");
 }
 
+void context::impl::hand_out(const rx_entry& entry, uint64_t size, time_point now)
+{
+    add(entry.peer->ctrs.messages_delivered);
+    add(ctrs.messages_delivered);
+    if (latency) {
+        const auto wait = now - entry.entered;
+        latency->record(latency_kind::receive_wait, wait);
+        entry.peer->latency->record(latency_kind::receive_wait, wait);
+    }
+    if (trace) {
+        trace->record({
+            .kind = record_kind::received,
+            .peer = entry.peer->id,
+            .id = entry.id,
+            .size = size,
+            .sent_ns = to_ns(entry.entered),
+            .first_tx_ns = 0,
+            .end_ns = to_ns(now),
+        });
+    }
+}
+
+void context::impl::peer_run::end()
+{
+    if (peer != nullptr) {
+        peer->delivery_out.fetch_add(entries, std::memory_order_release);
+        peer = nullptr;
+        entries = 0;
+    }
+}
+
+size_t context::impl::pop_done(peer_run& last)
+{
+    size_t popped = 0;
+    for (const rx_entry* e = delivery.front(); e != nullptr && e->done; e = delivery.front()) {
+        if (e->data != nullptr) {
+            blocks_of_delivery.done(e->chunk);
+        }
+        if (e->peer != last.peer) {
+            last.end();
+            last.peer = e->peer;
+        }
+        last.entries++;
+        delivery.pop();
+        popped++;
+    }
+    return popped;
+}
+
+void context::impl::popped_down(size_t popped)
+{
+    const size_t waiting = delivery.size();
+    if (waiting <= hold_above && waiting + popped > hold_above) {
+        wake.notify();
+    }
+}
+
 uint64_t context::impl::drop_unread()
 {
     uint64_t left = 0;
     {
         std::scoped_lock lock(rx.mutex);
-        while (const rx_entry* e = delivery.front()) {
-            mdp_peer* const peer = e->peer;
-            if (e->data != nullptr) {
-                blocks_of_delivery.done(e->chunk);
-            }
-            add(peer->ctrs.messages_dropped_at_stop);
+        // What a batch_receiver holds stays: it was handed out. The rest is popped when everything before it is.
+        while (rx_entry* e = delivery.peek()) {
+            add(e->peer->ctrs.messages_dropped_at_stop);
             add(ctrs.messages_dropped_at_stop);
-            delivery.pop();
-            peer->delivery_out.fetch_add(1, std::memory_order_release); // the record may go from here on
+            e->done = true;
+            delivery.pass();
             left++;
         }
+        peer_run last;
+        pop_done(last);
+        last.end();
     }
     if (left != 0) {
         SPDLOG_LOGGER_WARN(
             log,
-            "[context] stop: {} confirmed message(s) were not taken by the application with receive() in time and "
-            "are dropped (counted in messages_dropped_at_stop)",
+            "[context] stop: {} confirmed message(s) were not taken by the application with receive() or take() in time "
+            "and are dropped (counted in messages_dropped_at_stop)",
             left);
     }
     return left;
@@ -731,10 +817,11 @@ bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milli
         // NOLINTNEXTLINE(bugprone-unused-return-value): nothing can be done about an error of closing at stop
         (void)in.sock.close(ec);
         SPDLOG_LOGGER_INFO(in.log, "[context] stop: network closed, waiting for the application to take the received messages");
-        // 3. The application part: until receive() took every queued message, or the budget ends; the rest is dropped.
+        // 3. The application part: until receive() or take() has every queued message, or the budget ends; the rest is
+        // dropped.
         {
             std::unique_lock<std::mutex> rx_lock(in.rx.mutex);
-            in.rx_drained_cv.wait_for(rx_lock, application_timeout, [&] { return in.delivery.empty(); });
+            in.rx_drained_cv.wait_for(rx_lock, application_timeout, [&] { return in.delivery.unpassed() == 0; });
         }
         dropped = in.drop_unread();
     }
