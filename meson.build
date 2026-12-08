@@ -46,25 +46,6 @@ elif get_option('src_warnings') == 'review'
     src_args = cxx.get_supported_arguments(src_warnings_clean + src_warnings_open)
 endif
 
-# The allocator (meson option allocator). It takes the place of the C library's malloc only when it is searched before
-# the C library, so the program links it too: the arguments go to the library, to whatever is built against mdp_dep and
-# into the pkg-config file.
-allocator_link_args = []
-allocator = get_option('allocator')
-if allocator != 'system'
-    if get_option('b_sanitize') != 'none'
-        error('-Dallocator=' + allocator + ': a sanitizer replaces malloc itself; build with -Dallocator=system')
-    endif
-    allocator_names = {
-        'jemalloc' : ['jemalloc', 'jemalloc'],
-        'tcmalloc' : ['libtcmalloc_minimal', 'tcmalloc_minimal'],
-        'mimalloc' : ['mimalloc', 'mimalloc'],
-    }
-    allocator_dep = dependency(allocator_names[allocator][0], required : true)
-    allocator_link_args = ['-L' + allocator_dep.get_variable(pkgconfig : 'libdir'),
-        '-Wl,--push-state,--no-as-needed', '-l' + allocator_names[allocator][1], '-Wl,--pop-state']
-endif
-
 # Which form of the sender window's records a context uses (src/mdp/pending_store.h). Both are compiled into every
 # build; the definition names the one, for the library and for the tests that include its headers.
 if get_option('sender_window') == 'ring'

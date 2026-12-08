@@ -103,7 +103,6 @@ Debian's; Arch: `spdlog fmt glaze`):
 | spdlog with fmt | `libspdlog-dev` | logging; part of the public headers (`mdp::config::log`), so programs that use the library need it too |
 | Glaze | `libglaze-dev` | JSON output of the statistics; needs C++23; not in the public headers |
 | FTXUI, optional | `libftxui-dev` (Arch `ftxui`) | the screen of the chat example's client; without it that client is not built |
-| jemalloc, tcmalloc or mimalloc, optional | `libjemalloc-dev`, `libgoogle-perftools-dev`, `libmimalloc-dev` | only with `-Dallocator=`: that allocator linked in place of the C library's ([docs/options.md](docs/options.md)) |
 
 ```
 meson setup build

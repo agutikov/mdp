@@ -68,16 +68,6 @@ test('timing_alloc', executable('test_timing_alloc', 'test_timing_alloc.cc',
         dependencies : external_deps + [mdp_dep]),
     timeout : 300)
 
-# With another allocator than the system's (meson option allocator): malloc of a program built against the library is that
-# allocator's.
-if allocator != 'system'
-    test('allocator', executable('test_allocator', 'test_allocator.cc',
-            include_directories : [inc, tests_inc],
-            cpp_args : werror_args + ['-DMDP_ALLOCATOR_NAME="' + allocator_names[allocator][1] + '"'],
-            dependencies : external_deps + [mdp_dep]),
-        timeout : 60)
-endif
-
 # Counters and output formats; the output files are checked by a python script
 # against the generated schema.
 stats_exe = executable('test_stats', 'test_stats.cc',

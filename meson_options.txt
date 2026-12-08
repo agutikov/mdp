@@ -6,8 +6,6 @@ option('mdp_trace', type : 'boolean', value : false,
     description : 'Compile the trace log level (per-packet lines) into the library')
 option('mutations', type : 'boolean', value : false,
     description : 'Test build: compile deliberate defects into the library, switched on by the environment variable MDP_MUTATION (src/mdp/mutation.h); the default build contains none')
-option('allocator', type : 'combo', choices : ['system', 'jemalloc', 'tcmalloc', 'mimalloc'], value : 'system',
-    description : 'The allocator linked with the library and with what is built against it here: system = the C library\'s; the others must be installed (found by pkg-config) and replace malloc for the whole process')
 option('sender_window', type : 'combo', choices : ['map', 'ring'], value : 'ring',
     description : 'The records of what a sender window waits for: ring = a ring indexed by message id with deadline lists, map = ordered map and set (src/mdp/pending_store.h); the datagrams, events and statistics are the same')
 option('src_warnings', type : 'combo', choices : ['off', 'gate', 'review'], value : 'off',

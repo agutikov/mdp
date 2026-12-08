@@ -20,7 +20,6 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `receive_gather_pause` | key | `0s` | `0s` (no pause) to `10ms` |
 | `receive_coalescing` | key | `true` | `true`, `false` |
 | `sender_window` | build | `ring` | `map`, `ring` |
-| `allocator` | build | `system` | `system`, `jemalloc`, `tcmalloc`, `mimalloc` |
 
 ## The receiver thread's clock (`receive_clock`)
 
@@ -91,15 +90,6 @@ into deadline lists by how often a message was sent: no allocation per message, 
 set by deadline: two allocations per message, memory by the messages that are pending, for a process with very many peers
 or little memory. Every call returns the same in both (`tests/test_sender_window.cc`, both forms are compiled into every
 build).
-
-## The allocator (`-Dallocator=`)
-
-`system` is the C library's `malloc`. The others link the named allocator with the library and with what is built against
-it here (`pkg-config` names `jemalloc`, `libtcmalloc_minimal`, `mimalloc`); it must be installed when the library is
-configured, and none is needed otherwise. It replaces `malloc` for the whole process, the application's own allocations
-included, and only if the program links it before the C library, which the dependency and the `pkg-config` file of the
-library see to. A sanitizer build keeps `system`. How an allocator keeps memory that one thread allocates and another
-frees differs between them; watch the resident size under many senders before choosing one.
 
 ## Segmentation and coalescing
 
