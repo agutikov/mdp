@@ -568,7 +568,10 @@ size_t handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
         unanswered += held_by_it;
         if (unanswered >= receiver_state::datagrams_between_sends && i + 1 < rcvd_count) {
             unanswered = 0;
-            send_round(inst, std::chrono::steady_clock::now());
+            const auto now = std::chrono::steady_clock::now();
+            send_round(inst, now);
+            // What the rest of the call is stamped with is not older than a round that may have sent again.
+            inst.rstate.call_time = now;
             inst.wake_consumers();
         }
     }
