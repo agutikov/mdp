@@ -30,7 +30,7 @@ AR -> AW : peer.on_entries: swin.settle(id): out of pending_, nothing kept;\nsta
 AR -> AA : publish_events: push_event(delivered, peer, id), notify event_cv\npoll_events returns it
 
 == the application takes the message ==
-BA -> BW : receive(): rx_queue pop_front (a move); nothing is sent to A
+BA -> BW : receive(): rx_queue pop_front (a move); it releases confirmations\nthat were held back because the queue was long, and tells A nothing else
 AA -> AA : A's application may release the buffer at the event delivered
 
 == settling ==
@@ -40,7 +40,8 @@ BR -> BW : ids up to w leave ring_ (their entries are no longer repeated)
 
 == a lost confirmation ==
 note over AS, BW
-The entry is lost: id stays in pending_, its deadline passes, swin.poll returns it (attempt 1),
+The entry is lost: id stays in pending_ (a confirmation of an id early_retransmission_distance later
+sends it again at once; failing that) its deadline passes, swin.poll returns it (attempt 1),
 collect_tx puts it in backlog and then a slot; sendmmsg sends the data again (after packet_retransmission_timeout,
 each further wait doubles, up to a cap). B: classify(id) = duplicate, rwin.rearm(id): the entry is
 due now. After retransmission_retry_limit retransmissions A ends the message as timeout.

@@ -42,7 +42,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `events` | `src/mdp/instance.h` | events waiting for poll_events(); pushed by any thread under event_mutex, popped by poll_events() | [instance.dot](instance.svg) |
 | `out_queue` | `src/mdp/peer.h` | messages queued by send() for one peer; pushed by the application, popped by mdp-send (collect_tx); under the peer lock | [state.dot](state.svg) |
 | `tracked` | `src/mdp/peer.h` | status of the latest messages of one peer, by id; under the peer lock | [state.dot](state.svg) |
-| `backlog` | `src/mdp/peer.h` | retransmissions that are due and wait for a datagram slot; mdp-send, under the peer lock | [state.dot](state.svg) |
+| `backlog` | `src/mdp/peer.h` | retransmissions that wait for a datagram slot: due ones from mdp-send, early ones from mdp-recv; under the peer lock | [state.dot](state.svg) |
 | `emit_queue_` | `src/mdp/sender_window.h` | ids of messages with blocks never sent, in order; under the peer lock | [state.dot](state.svg) |
 | `released` | `src/mdp/sender.h` | held datagrams released this round; mdp-send only | [instance.dot](instance.svg) |
 

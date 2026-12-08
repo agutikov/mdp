@@ -25,7 +25,8 @@ digraph state {
       <TR><TD ALIGN="LEFT">out_queue: deque of queued_message (id, payload, queued_at)</TD></TR>
       <TR><TD ALIGN="LEFT">last_id: last id given by enqueue</TD></TR>
       <TR><TD ALIGN="LEFT">tracked: deque of message_status, tracked_base</TD></TR>
-      <TR><TD ALIGN="LEFT">backlog: deque of due retransmissions waiting for a slot</TD></TR>
+      <TR><TD ALIGN="LEFT">backlog: deque of retransmissions waiting for a slot (due, or early)</TD></TR>
+      <TR><TD ALIGN="LEFT">confirmed_at, block_share_carry (the limit in flight)</TD></TR>
       <TR><TD ALIGN="LEFT">swin: sender_window (what we sent to the peer)</TD></TR>
       <TR><TD ALIGN="LEFT">rwin: receiver_window (what the peer sent to us)</TD></TR>
       <TR><TD ALIGN="LEFT">max_id_seen, stale_seen, stale_warn_at</TD></TR>
@@ -51,6 +52,7 @@ digraph state {
       <TR><TD ALIGN="LEFT">block_deadlines_: set (deadline, id, block), blocks of larger messages</TD></TR>
       <TR><TD ALIGN="LEFT">emit_queue_: deque of ids with blocks never sent, in order</TD></TR>
       <TR><TD ALIGN="LEFT">last_sent_, watermark_ (never decreases), anomalies_</TD></TR>
+      <TR><TD ALIGN="LEFT">max_confirmed_, early_next_: early retransmission</TD></TR>
       <TR><TD ALIGN="LEFT">moved by: on_sent, take, poll (mdp-send, collect_tx);</TD></TR>
       <TR><TD ALIGN="LEFT">on_entries, on_block_entry, refuse (mdp-recv)</TD></TR>
     </TABLE>>];

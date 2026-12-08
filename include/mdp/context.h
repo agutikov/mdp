@@ -102,8 +102,18 @@
  *   arrive in the order they were received, not in id order. One confirmation
  *   ends a message: the event and state delivered mean the message is in the
  *   peer's application memory, so the sender may release its buffer; they do not
- *   say that the peer's application has called receive() or processed it, and
- *   receive() sends nothing.
+ *   say that the peer's application has called receive() or processed it.
+ *
+ * Pacing (docs/protocol.md, "Pacing and repair"; 0 in a key turns its rule off)
+ *   At most config::max_datagrams_in_flight datagrams to one peer are sent and
+ *   not confirmed; what is more stays queued, and ends as a timeout, unsent,
+ *   when the peer confirms nothing for as long as the retransmissions of a sent
+ *   message take. A datagram is sent again before its timer when later ones are
+ *   confirmed (config::early_retransmission_distance). While more than
+ *   config::confirmation_hold_percent of max_rx_queue waits for receive(), the
+ *   confirmations are held back and receive() releases them: an application that
+ *   does not receive for the retransmissions' time makes its senders report
+ *   timeouts for messages it will still get.
  *
  * Stopping
  *   stop() ends the threads at once: messages not yet confirmed stay

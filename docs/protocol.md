@@ -75,8 +75,9 @@ protocol does not negotiate it, and a datagram longer than the receiver's
   top byte and the message id in the low 56 bits: `0x40` the message (all of it,
   all its blocks) is held by the receiver: the one confirmation of a message, at
   which the sender ends it (the event `delivered`: the message is in the peer's
-  application memory and the sender may release its buffer; nothing is sent when
-  the application calls `receive()`), `0x20` some blocks of a larger message are
+  application memory and the sender may release its buffer; no datagram says that
+  the application took it, though a receiver whose application is far behind sends
+  this entry later: "Pacing and repair"), `0x20` some blocks of a larger message are
   present. Any other type is malformed. The blocks entry is the id
   word followed by the bitmap of all blocks of the message, from block 0 (bit `i`
   of byte `j` is block `8j + i`; `ceil(blocks / 64)` words, so the length is a
@@ -187,6 +188,56 @@ the sender never takes the old run's repeated entries for its own.
 
 A data packet is retransmitted with exponential back-off until its confirmation arrives; a received message is confirmed until the watermark passes it. `config::filter` (see `mdp/filter.h`) can drop, duplicate and delay datagrams in tests.
 
+## Pacing and repair
+
+Five rules say when a datagram is sent, none of them what it holds; each is turned
+off by 0 in its key, and no end needs to know the other end's settings.
+
+**A limit in flight** (`max_datagrams_in_flight`, 2048, per peer). A datagram is in
+flight from its first transmission until it is confirmed: a message of one datagram
+until its entry, a block until a report or the message's entry. A first transmission
+waits for a free place and its message stays queued; retransmissions are of
+datagrams already counted. When fewer places are free than a round's datagrams, the
+blocks keep `block_share_percent` of the free ones, so with one free place at a time
+a queued message and a block take turns. Behind a peer that stops confirming, a
+queued message would follow one limit at a time, each after the retransmissions of
+the one before; instead, once nothing of the peer was confirmed for the time the
+retransmissions of a message take, a queued message that has waited as long ends as
+`timeout`, never sent. Example: limit 4, ten messages to a peer that has died, 200 ms
+first timeout, 10 retries: 1 to 4 are retransmitted and all ten end after 76.6 s.
+
+**The watermark by count** (`watermark_announce_ids`, 1024). A heartbeat goes when
+the watermark has advanced that far past the last one sent to the peer and no
+confirmation datagram carries it, so the receiver's records of confirmed ids stay
+few at any rate.
+
+**Early retransmission** (`early_retransmission_distance`, 64). When a confirmation
+shows a message that many ids after a pending message of one datagram, the pending
+one is sent again at once, without waiting for its timer; inside a message of many
+blocks, a block likewise when a report shows a block that many numbers later. Each
+is looked at once; its timer and its count of retries stay as they were, so a
+`timeout` comes no sooner. A datagram that was only late by more than the distance
+arrives twice and the second is dropped. Example, distance 2, ids 1 to 6, id 2 lost:
+the confirmation of 4 sends 2 again; if that copy is lost too, the timer sends it.
+
+**Confirmations held** (`confirmation_hold_percent`, 50). While more than that share
+of `max_rx_queue` messages wait for `receive()`, the entries of received messages
+are not sent; heartbeats, watermarks, block reports and closing notices are. A
+sender with a limit in flight stops when its places are taken, so the queue holds at
+most the share plus one limit per sender and nothing is dropped; the held entries
+go when `receive()` has brought the queue back. The sender's timers still run: an
+application that takes longer than the first timeout to catch up is sent duplicates
+(dropped, not answered), and one that takes nothing for the retransmissions' whole
+time makes the sender report `timeout` for messages that are later delivered. With
+more senders than the room above the share can hold, messages are dropped
+unconfirmed when the queue is full. A context that is stopping holds nothing.
+
+**Reports by count** (`blocks_per_progress_report`, 256). Beside the report at most
+once per `peer_heartbeat_delay` (below), one goes at once when that many new blocks
+of a message have arrived since the last: without it a limit in flight would move a
+large message one limit per delay. A sender whose limit is below the receiver's
+count is in that case.
+
 ## Validation
 
 A datagram is dropped, counted under exactly one reason and never read beyond
@@ -213,7 +264,7 @@ not confirmed.
 Selective retransmission: every block has its own timer (the same back-off as a
 single packet, starting when the block is sent); a block present in the receiver's
 bitmap is never sent again, one that is not is sent again when its timer
-expires. After `retransmission_retry_limit` retransmissions of one block the
+expires or early ("Pacing and repair"). After `retransmission_retry_limit` retransmissions of one block the
 message is given up (`timeout`, outcome unknown). The message stays pending, and
 holds the watermark back, until every block is confirmed.
 
@@ -237,7 +288,10 @@ confirmed; the messages after it are confirmed one by one, and
 
 The receiver keeps a buffer of the announced size and the bitmap of the blocks
 present for every incomplete message, and reports its progress (the whole
-bitmap, one entry) at most once per `peer_heartbeat_delay` per message. Before
+bitmap, one entry) at most once per `peer_heartbeat_delay` per message and after
+every `blocks_per_progress_report` new blocks. Blocks dropped for a limit keep
+their places in the sender's limit in flight until they are admitted or given up, so
+the sender's other messages to this receiver can wait with them. Before
 any buffer is allocated the announced size is compared with `max_message_size`
 (and so with the largest the block size carries), and the number and total memory
 of the incomplete messages (all peers together) with `max_incomplete_messages`

@@ -48,20 +48,39 @@ confirmations were lost.
 The receiver drops duplicates (it confirms them again), drops messages the
 sender has given up once it learns that, and queues the rest for `receive()`
 (at most `max_rx_queue`; when the queue is full the packet is dropped
-unconfirmed and the sender retransmits). A message is confirmed once: when the
+unconfirmed and the sender retransmits; confirmations are held back before that,
+below). A message is confirmed once: when the
 receiving library holds it in its queue for the application, the sender ends the
 message with the event and state `delivered`. That is the whole meaning of
 `delivered`: the message is in the peer's application memory, so the sender may
 release its buffer. The peer's application may not have called `receive()` yet,
 and what it does with the message is its own protocol (a response, an
-acknowledgement of its own, nothing); `receive()` sends nothing. A message given
+acknowledgement of its own, nothing). A message given
 up and arriving anyway after the receiver learned of it is dropped and counted
 (`stale_dropped`).
 
+What paces a stream ([protocol.md](protocol.md), "Pacing and repair"; 0 in a key
+turns its rule off):
+
+- At most `max_datagrams_in_flight` (2048) datagrams to one peer are sent and not
+  confirmed. What is more waits in the queue (state `queued`) and, when the peer has
+  confirmed nothing for the time the retransmissions of a message take, ends as
+  `timeout` without having been sent.
+- A datagram is sent again before its timer when one
+  `early_retransmission_distance` (64) later is confirmed (`retransmissions_early`).
+- While more than `confirmation_hold_percent` (50) of `max_rx_queue` waits for
+  `receive()`, nothing received is confirmed: the senders stop at their limit, and
+  `receive()` releases the confirmations. Nothing is lost by it, but a sender sees
+  `delivered` later, and an application that does not call `receive()` for the
+  retransmissions' time (76.6 s at the defaults) makes its senders report `timeout`
+  for messages it will still get. Two applications that each wait for all their
+  outcomes before they receive anything wait for each other once both queues are
+  above the mark.
+
 `send()` returns `queue_full` when `max_enqueued_messages` messages to the peer
-are queued or not yet confirmed; messages also wait in the queue while the span
-between the last message sent and the peer's watermark has reached
-`max_enqueued_packets`.
+are queued or not yet confirmed; messages also wait in the queue while no place in
+flight is free, and while the span between the last message sent and the peer's
+watermark has reached `max_enqueued_packets`.
 
 Limits: message ids to one peer run to 2^53; beyond that `send()` returns
 `id_space_exhausted` and the instance stops with that error.
@@ -208,7 +227,8 @@ A received message's `payload` is an `mdp::buffer` (`include/mdp/buffer.h`): own
 vector; with timeout 0 they only look, otherwise they wait for the first item.
 Both queues are bounded (`max_rx_queue` for received messages, `max_pending_events`);
 a full delivery queue makes the library drop data packets unconfirmed (the sender
-retransmits), a full event queue discards the oldest events, each with one warning
+retransmits; confirmations are held back long before, `confirmation_hold_percent`), a full
+event queue discards the oldest events, each with one warning
 in the log. Nothing is delivered by callback.
 
 `message_trace(out)` appends the records of the message trace (`message_trace_capacity` records of the
@@ -245,6 +265,12 @@ described together in [options.md](options.md). With $B$ = `block_size`:
   data (first transmissions, retransmissions, blocks), of confirmation entries
   ($B/8 - 2$ one-word entries each) and of closing notices ($B/8 - 1$ refused ids
   each). No memory of their own; what is left over goes in the next round.
+- `max_datagrams_in_flight`: datagrams to one peer sent and not confirmed. It bounds
+  what a burst puts into the receiver's socket buffer, and on a long path the rate:
+  one limit per round trip (2048 datagrams of 1 KiB per 10 ms are 200 MB/s). Peers do
+  not share it. `watermark_announce_ids` and `blocks_per_progress_report` are the
+  counts after which the sender tells its watermark and the receiver the blocks it
+  has. No memory of their own.
 - `block_share_percent`: the share of the data datagrams of one peer in a round that
   the blocks of larger messages keep while a queued message waits (percent of
   `max_data_datagrams_per_peer`, one datagram at least). Within a round, for one peer:

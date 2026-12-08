@@ -19,7 +19,7 @@
   when the wait ends, at the latest after that millisecond, and an idle context wakes `mdp-send` once a millisecond.
 - Whoever publishes work for `mdp-send` calls `sender_wake::notify` after publishing it: `send()` (after the message is queued),
   `mdp-recv` (once for each batch of datagrams it handled: confirmations owed, windows opened, a hello), `connect`, `reset_peer`,
-  `begin_closing` and `request_stop`. A notification sets a flag (`pending_`); only when `mdp-send` is in the wait (`asleep_`) it
+  `begin_closing`, `request_stop` and a `receive()` that releases held confirmations. A notification sets a flag (`pending_`); only when `mdp-send` is in the wait (`asleep_`) it
   also takes the mutex and signals the condition variable, one system call. `mdp-send` clears the flag at the top of every round,
   so a thread that is busy, or was notified and has not yet run, is not notified again. With the default of the key `send_wait`
   (`gather_by_rate`), when it sends datagrams faster than one in ten microseconds (and at least two between two waits) the wait is

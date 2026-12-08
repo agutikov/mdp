@@ -7,7 +7,8 @@
 - Columns: application and `mdp-send`/`mdp-recv` threads of each side, and the peer lock (with the windows and,
   on B, the `rx_queue`) that they meet at. Arrows are calls or hand-overs, not packets, except through `UDP`.
 - One confirmation: B's entry means the message is in B's memory, queued for B's application; A ends the message when it
-  reads it (event and state `delivered`), and `receive()` on B sends nothing. B's `mdp-send` prepares the entry when it
+  reads it (event and state `delivered`), and `receive()` on B says nothing to A (while B's queue is above the share
+  `confirmation_hold_percent` the entry is not sent until `receive()` has caught up). B's `mdp-send` prepares the entry when it
   is due and repeats it with back-off until A's watermark passes the id.
 - A never waits for B: `send()` returns after the enqueue; the states `queued`, `sent`, `delivered` are the `tracked`
   deque of the peer, advanced by `mdp-send` and `mdp-recv`, and each outcome also appears as an event for

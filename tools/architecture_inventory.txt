@@ -26,7 +26,7 @@ queue | src/mdp/instance.h | rx_queue | docs/architecture/instance.dot | | messa
 queue | src/mdp/instance.h | events | docs/architecture/instance.dot | | events waiting for poll_events(); pushed by any thread under event_mutex, popped by poll_events()
 queue | src/mdp/peer.h | out_queue | docs/architecture/state.dot | | messages queued by send() for one peer; pushed by the application, popped by mdp-send (collect_tx); under the peer lock
 queue | src/mdp/peer.h | tracked | docs/architecture/state.dot | | status of the latest messages of one peer, by id; under the peer lock
-queue | src/mdp/peer.h | backlog | docs/architecture/state.dot | | retransmissions that are due and wait for a datagram slot; mdp-send, under the peer lock
+queue | src/mdp/peer.h | backlog | docs/architecture/state.dot | | retransmissions that wait for a datagram slot: due ones from mdp-send, early ones from mdp-recv; under the peer lock
 queue | src/mdp/sender_window.h | emit_queue_ | docs/architecture/state.dot | | ids of messages with blocks never sent, in order; under the peer lock
 queue | src/mdp/sender.h | released | docs/architecture/instance.dot | sstate.released | held datagrams released this round; mdp-send only
 ring | src/mdp/timing.h | ring_ | docs/architecture/instance.dot | | the message trace: fixed-size ring of message records, any thread, under trace_ring::mutex_

@@ -28,9 +28,9 @@ In priority order:
 | Goal | Met today | Not yet |
 | --- | --- | --- |
 | 1 | Messages are independent: none waits for another, each is confirmed and retransmitted on its own; datagrams go in batches (`sendmmsg`/`recvmmsg`). A 4 KiB message is one datagram with 4 KiB blocks (MTU 9000), four with 1 KiB blocks (MTU 1500). | The cost per message limits the rate: each message is tracked in node-based maps under one lock per peer. One context has one sender and one receiver thread. A 4 KiB block plus an application header no longer fits one datagram. |
-| 2 | Only missing messages and blocks are sent again; a complete message is delivered at once, whatever is still missing elsewhere. | The retransmission timeout is fixed (`packet_retransmission_timeout`, doubling up to `max_backoff_doublings` = 6 times, so 64 times as long), not derived from the round trip, and a receiver does not report a gap before it expires. New messages wait while the ids from the oldest unconfirmed message to the last one sent span `max_enqueued_packets`: a message lost again and again holds back the ones after it for its back-off. No flow or congestion control: a receiver that falls behind loses datagrams in its socket buffer, and each costs a timeout. |
+| 2 | Only missing messages and blocks are sent again; a complete message is delivered at once, whatever is still missing elsewhere. A lost datagram is sent again as soon as later ones are confirmed; a receiver whose application is behind holds its confirmations, which stops its senders instead of dropping. | The retransmission timeout is fixed (`packet_retransmission_timeout`, doubling up to `max_backoff_doublings` = 6 times, so 64 times as long), not derived from the round trip. A datagram with nothing after it, and one lost twice, wait for that timer. New messages wait while the ids from the oldest unconfirmed message to the last one sent span `max_enqueued_packets`. No congestion control: the limit in flight is a fixed number per peer, which a slow link or many senders to one socket can still exceed. |
 | 3 | Blocks of 1, 4 and 8 KiB; selective retransmission of blocks. Equal datagrams to one peer go to the kernel as one message that it cuts again (`UDP_SEGMENT`, `send_segmentation`, for messages up to `send_segmentation_max_message`), and joined datagrams can be taken as one message (`UDP_GRO`, `receive_coalescing`). | By default every transmission copies its block into the datagram (`send_from_payload` hands the kernel the message's own bytes). |
-| 4 | Largest message 7.8 MiB with 1 KiB blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB: 4 MiB fits at MTU 1500, 256 MiB needs 8 KiB blocks. | All blocks of a message go out before any message queued after it, so a large message delays the small ones behind it. Reassembly memory is bounded for all peers together (`max_reassembly_bytes`, by default four times the largest message), not per peer; the sender's memory is bounded in messages, not bytes. |
+| 4 | Largest message 7.8 MiB with 1 KiB blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB: 4 MiB fits at MTU 1500, 256 MiB needs 8 KiB blocks. | Reassembly memory is bounded for all peers together (`max_reassembly_bytes`, by default four times the largest message), not per peer; the sender's memory is bounded in messages, not bytes. |
 | 5 | `send` and `receive` take whole messages; the payload is an `mdp::buffer`. | No request/response pairing: the application matches answers to requests itself. |
 | 6 | Several contexts per process, each on its own port; statistics per peer; a datagram larger than the MTU is an error, never fragmented (the MTU is checked per peer). | Any datagram from a new address creates a peer (no admission, no authentication); IPv4 only; the path MTU is read, not discovered: a path that shrinks later ends that peer's messages with an error. |
 
@@ -59,9 +59,11 @@ In priority order:
   its length before use ([docs/protocol.md](docs/protocol.md)).
 - Reliable delivery: the sender keeps and retransmits each message
   (exponential back-off, retry limit, then a `timeout` event); the receiver drops
-  duplicates, confirms what it took in and what the application consumed, and
-  queues messages for `receive()`; the watermark the sender announces is the
-  highest id below every unconfirmed one ([docs/api.md](docs/api.md)).
+  duplicates, confirms what it took in, and queues messages for `receive()`; the
+  watermark the sender announces is the highest id below every unconfirmed one
+  ([docs/api.md](docs/api.md)). A limit of datagrams in flight, early
+  retransmission and confirmations held for a slow application pace the stream
+  ([docs/protocol.md](docs/protocol.md), "Pacing and repair").
 - Messages larger than one block are cut into blocks of `block_size` (1, 4 or
   8 KiB; 1 KiB by default, MTU 1500; 4 and 8 KiB need MTU 9000; a datagram
   larger than the MTU is an error, never fragmented), confirmed
@@ -76,9 +78,9 @@ In priority order:
 
 ## What does not work yet
 
-- There is no flow or congestion control: a message is sent as fast as the
-  sender thread's per-round budget allows, and the sender holds every
-  unconfirmed message in memory (bounded by `max_enqueued_messages`, not by
+- There is no congestion control and no window the receiver advertises: the limit
+  in flight (`max_datagrams_in_flight`) is fixed, and the sender holds every
+  queued and unconfirmed message in memory (bounded by `max_enqueued_messages`, not by
   bytes). A few percent of blocks are sent again without loss when the
   retransmission timeout is short against the round trip.
 - An incomplete message that the receiver releases after `reassembly_timeout`
