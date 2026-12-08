@@ -40,6 +40,11 @@ struct sender_block_state
     buffer bits;          // confirmed blocks, bit i of byte j = block 8j + i
     std::vector<uint32_t> attempts;
     std::vector<time_point> deadline;
+    // Early retransmission (sender_window::params::early_distance): the highest block confirmed, the first block not yet
+    // looked at, and the blocks that were sent again before their timer.
+    uint32_t highest = 0;
+    uint32_t early_next = 0;
+    std::vector<uint8_t> early;
 };
 
 // What the window keeps of one message it waits for.
@@ -50,6 +55,7 @@ struct sender_entry
     time_point deadline;
     time_point queued_at, first_tx;
     bool retried = false;                       // a datagram of it was sent again and it is counted as retried
+    bool early = false;                         // a message of one datagram that was sent again before its timer
     std::unique_ptr<sender_block_state> blocks; // null for a single-packet message
 };
 

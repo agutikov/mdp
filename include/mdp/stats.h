@@ -57,8 +57,9 @@
  * Recovery distributions (config::recovery_histograms, off by default), per peer and for the
  * instance, in `recovery`:
  *   retransmission_latency  per retransmission of a data datagram: the time since the
- *                           datagram's previous transmission (never below the retransmission
- *                           timeout in force)
+ *                           datagram's previous transmission (by its timer never below the
+ *                           retransmission timeout in force; an early one comes before it, and the
+ *                           timer after an early one is timed from the transmission before that)
  *   retry_count             per message that reached an outcome at the sender (confirmed, timed
  *                           out, ended by a restart): how many data datagrams were sent again
  *                           (the blocks of a larger message together)
@@ -150,6 +151,7 @@
     X(datagrams_refused_mtu, "Datagrams the kernel refused as larger than the path MTU (EMSGSIZE): not sent, never fragmented") \
     X(peers_refused_mtu, "Times a peer was refused for data because the largest datagram does not fit the path to it (connect(), first contact, or a datagram refused by the kernel)") \
     X(retransmissions_data, "Data message retransmissions") \
+    X(retransmissions_early, "Of retransmissions_data: datagrams sent again before their timer because later ones were confirmed (early_retransmission_distance)") \
     X(tx_decided_packets, "Datagrams the sender decided to send, counted before the packet filter (a dropped one is in it, a duplicate is not)") \
     X(tx_decided_bytes, "Bytes of those datagrams, headers included") \
     X(tx_decided_retransmission_packets, "Data datagrams among them that were sent again") \

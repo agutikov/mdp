@@ -88,6 +88,9 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     uint64_t tracked_base = 1;
     sender_window swin;
     std::deque<sender_window::transmission> backlog; // retransmissions waiting for a datagram slot
+    // When something sent to the peer was last confirmed, or the peer was established (config::max_datagrams_in_flight).
+    time_point confirmed_at;
+    size_t block_share_carry = 0; // hundredths of a place in flight the blocks are owed
     uint64_t anomalies_reported = 0;
 
     // Takes the first queued message out of out_queue (under mtx).
@@ -112,6 +115,16 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         bool retransmission = false;
         bool multipart = false; // one block of the message, not the whole message
         uint32_t block = 0;
+        bool early = false; // a retransmission before its timer
+    };
+    // The bounds of one round for one peer.
+    struct round_limits
+    {
+        size_t room = 0;          // datagrams
+        size_t block_reserve = 0; // of them, what the blocks keep while a message waits in the queue
+        size_t block_share_percent = 0;
+        size_t max_span = 0;      // config::max_enqueued_packets
+        size_t max_in_flight = 0; // config::max_datagrams_in_flight; 0: no limit
     };
     // What to transmit now (at most `room` datagrams): retransmissions that are
     // due, then queued messages (in order) while the span last sent - watermark is below `max_span`, and
@@ -120,11 +133,11 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     // messages are started with what is more, and a larger message is started ahead of its predecessor's
     // blocks only when a message of one datagram waits behind it. `block_reserve` of the whole room
     // sends every block of the started messages before the next queued message.
+    // First transmissions also stay within `max_in_flight`; when that leaves fewer than `room`, the blocks keep
+    // `block_share_percent` of what it leaves.
     // Events (timeouts) go to `events`.
     void collect_tx(time_point now,
-                    size_t room,
-                    size_t block_reserve,
-                    size_t max_span,
+                    const round_limits& limits,
                     std::vector<tx_item>& items,
                     std::vector<sender_window::event>& events);
 
@@ -134,7 +147,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     uint64_t announced_watermark = 0; // the watermark of the last service datagram prepared for the peer (sender thread only)
     std::chrono::steady_clock::time_point last_notice_sent; // our last closing notice to the peer (sender thread only)
 
-    // The entries of a confirmation from the peer; events to publish are returned.
+    // The entries of a confirmation from the peer; events to publish are returned. Early retransmissions that it brings
+    // go to the backlog.
     sender_window::actions on_entries(std::span<const uint64_t> entries, time_point now);
 
     // Blocks of our message `message` that is pending as blocks (0: none): the bitmap size of its entry.
@@ -219,6 +233,12 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
 private:
     void apply(const std::vector<sender_window::event>& events);
+    // The parts of collect_tx(), under mtx. The first ends the queued messages that will not be sent and says whether
+    // anything is to be sent; the second takes the retransmissions that wait for a datagram and returns the room left;
+    // the third bounds the first transmissions of the round by the places free in flight.
+    bool end_unsendable(time_point now, size_t max_in_flight, std::vector<sender_window::event>& events);
+    size_t send_backlog(size_t room, std::vector<tx_item>& items);
+    void keep_within_flight(const round_limits& limits, size_t& room, size_t& block_reserve);
     // Under mtx. Ends the messages at the head of the queue for which `due` holds, none of them ever sent: each
     // becomes `status` and is reported by an event of `kind`.
     template<class Due>

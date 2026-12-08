@@ -280,7 +280,12 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of the sender thread; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
     X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of the sender thread; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
     X(max_rx_held_datagrams, count, "100000", applied, "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216") \
-    X(max_backoff_doublings, count, "6", applied, "Times a wait doubles at most: the k-th wait after a send of a data datagram (base packet_retransmission_timeout), of a confirmation or of a refused id (base peer_heartbeat_delay) is the base times 2^min(k, this); 0: every wait is the base; 0 to 16")
+    X(max_backoff_doublings, count, "6", applied, "Times a wait doubles at most: the k-th wait after a send of a data datagram (base packet_retransmission_timeout), of a confirmation or of a refused id (base peer_heartbeat_delay) is the base times 2^min(k, this); 0: every wait is the base; 0 to 16") \
+    X(max_datagrams_in_flight, count, "2048", applied, "Datagrams to one peer sent and not yet confirmed: messages of one datagram and blocks of larger ones. A first transmission waits for a free place, its message staying queued; a retransmission is of a datagram already counted. Peers do not share places. When nothing of the peer was confirmed for the time the retransmissions of a message take, a queued message that has waited as long ends as timed out, never sent. 0: no limit") \
+    X(watermark_announce_ids, count, "1024", applied, "A heartbeat carries the watermark to a peer when it has advanced this many ids past the last one sent to it and no confirmation datagram carries it, so that the peer's records of confirmed ids stay few; 0: the watermark goes with confirmations and periodic heartbeats only") \
+    X(early_retransmission_distance, count, "64", applied, "A message of one datagram is sent again at once, before its timer, when a message this many ids later is confirmed; a block likewise when a progress report shows a block this many blocks later. Once for each, and the retries and the time of a timeout are not changed. A datagram that is only late by more is sent twice. 0: timers only") \
+    X(confirmation_hold_percent, count, "50", applied, "While more than this share of max_rx_queue waits for receive(), the confirmations of received messages are held back, so that senders with a limit in flight stop instead of filling the queue until it drops; block progress reports, heartbeats and closing notices go on, and a closing context holds nothing. 0: never held; 0 to 100") \
+    X(blocks_per_progress_report, count, "256", applied, "Receiver: a progress report of a message that is not complete goes at once when this many new blocks of it arrived since the last one (and otherwise at most once per peer_heartbeat_delay); a sender whose max_datagrams_in_flight is below this sends a large message one limit per report period. 0: by the time only")
 // NOLINTEND(cppcoreguidelines-macro-usage)
 
 // clang-format on
@@ -373,6 +378,13 @@ struct config
     // The waits of the back-offs (of data, of confirmations, of refused ids) double this many times at most
     // (0 to 16).
     uint32_t max_backoff_doublings = 6;
+
+    // What bounds and repairs a stream (docs/protocol.md, "Pacing and repair"); 0 turns each off.
+    size_t max_datagrams_in_flight = 2048;
+    size_t watermark_announce_ids = 1024;
+    size_t early_retransmission_distance = 64;
+    size_t confirmation_hold_percent = 50;
+    size_t blocks_per_progress_report = 256;
     // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
     // CPU the receiver and the sender thread are pinned to (sched affinity of

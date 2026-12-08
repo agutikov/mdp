@@ -17,6 +17,12 @@
 // started (on_sent) before its first block is handed out: the caller may start later messages
 // before the blocks of earlier ones are out, so that a message of one datagram does not wait for them.
 //
+// A datagram is in flight while it was sent and is not confirmed: in_flight() counts them for the caller's limit.
+//
+// Early retransmission (params::early_distance): when a message that many ids above a pending one is confirmed, the
+// pending one is sent again at once, and a block likewise when a block that many numbers later is confirmed. Each is
+// looked at once, and neither its deadline nor its count of retries changes.
+//
 // The watermark announced to the peer is (smallest pending id) - 1, or the last
 // transmitted id when nothing is pending; it never decreases.
 
@@ -100,6 +106,8 @@ struct sender_window_types
         uint64_t block_size = std::numeric_limits<uint64_t>::max();
         // How far the newest id waited for may be above the oldest (config::max_enqueued_packets): pending_ring grows to it.
         size_t id_span = config{}.max_enqueued_packets;
+        // Early retransmission; 0: timers only.
+        uint64_t early_distance = config{}.early_retransmission_distance;
     };
 
     struct transmission
@@ -109,6 +117,7 @@ struct sender_window_types
         uint32_t attempt = 0; // poll(): 1 is the first retransmission; take(): 0 is a first transmission
         uint32_t block = 0;
         bool multipart = false;
+        bool early = false; // sent again before its timer
     };
 
     enum class event_kind : uint8_t
@@ -167,7 +176,7 @@ public:
     // are settled for the watermark (it never holds the watermark back).
     void skip(msg_id id) { last_sent_ = std::max(last_sent_, id); }
 
-    // Entry words of a confirmation (wire::make_entry): received.
+    // Entry words of a confirmation (wire::make_entry): received. Messages to send again early are in `retransmit`.
     actions on_entries(std::span<const uint64_t> entries, time_point now);
 
     // The peer refused these ids (it is closing, closing notice): every one that is pending ends with
@@ -213,6 +222,14 @@ public:
     uint64_t watermark();
 
     [[nodiscard]] size_t pending() const { return pending_.size(); }
+    // Datagrams sent and not confirmed: pending messages of one datagram, and blocks sent and not reported.
+    [[nodiscard]] size_t in_flight() const { return pending_.size() - multipart_pending_ + block_deadlines_.size(); }
+    // True while a message of one datagram is waiting for its confirmation.
+    [[nodiscard]] bool single_wanted(msg_id id) const
+    {
+        const entry* e = pending_.find(id);
+        return e != nullptr && !e->blocks;
+    }
     [[nodiscard]] bool empty() const { return pending_.size() == 0; }
     [[nodiscard]] uint64_t last_sent() const { return last_sent_; }
     [[nodiscard]] uint64_t anomalies() const { return anomalies_; }
@@ -234,6 +251,12 @@ private:
     uint64_t last_sent_ = 0;
     uint64_t watermark_ = 0;
     uint64_t anomalies_ = 0;
+    size_t multipart_pending_ = 0; // pending messages sent as blocks
+    msg_id max_confirmed_ = 0;     // the highest id an entry confirmed
+    msg_id early_next_ = 1;        // ids below it were looked at for an early retransmission
+
+    void send_singles_early(time_point now, actions& a);
+    void send_blocks_early(msg_id id, entry& e, time_point now, actions& a);
 
     // Recovery tracking (only with an observer). An episode is open while a message with a
     // retransmission is pending; it starts at the first transmission of the first datagram that

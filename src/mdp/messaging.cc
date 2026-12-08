@@ -327,6 +327,7 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
         uint64_t size = 0;
     };
     std::vector<taken_message> taken;
+    bool released = false; // the queue is short enough again for the confirmations held back
     {
         std::unique_lock<std::mutex> lock(impl_->rx_mutex);
         if (impl_->rx_queue.empty() && timeout.count() > 0) {
@@ -348,8 +349,14 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
         if (impl_->rx_queue.empty() && !taken.empty()) {
             impl_->rx_drained_cv.notify_all();
         }
+        released = impl_->rx_waiting.load(std::memory_order_relaxed) > impl_->hold_above &&
+                   impl_->rx_queue.size() <= impl_->hold_above;
+        impl_->rx_waiting.store(impl_->rx_queue.size(), std::memory_order_relaxed);
     }
-    // The application has the messages; nothing is sent to the senders, who were told when the library queued them.
+    if (released) {
+        impl_->sstate.wake.notify();
+    }
+    // The application has the messages; taking them tells the senders nothing more than that held confirmations may go.
     const auto now = std::chrono::steady_clock::now();
     for (auto& [peer, id, entered, size] : taken) {
         if (impl_->latency) {

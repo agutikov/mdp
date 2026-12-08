@@ -77,7 +77,14 @@ struct fixture
         clock = at;
         std::vector<mdp::mdp_peer::tx_item> items;
         std::vector<mdp::sender_window::event> events;
-        peer->collect_tx(t0 + at, room, reserve, span, items, events);
+        peer->collect_tx(t0 + at,
+                         { .room = room,
+                           .block_reserve = reserve,
+                           .block_share_percent = reserve * 100 / room,
+                           .max_span = span,
+                           .max_in_flight = cfg.max_datagrams_in_flight },
+                         items,
+                         events);
         CHECK(events.empty());
         std::vector<std::string> out;
         for (const auto& it : items) {

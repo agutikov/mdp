@@ -235,8 +235,11 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
         head = { .watermark = peer.swin.watermark(), .incarnation = peer.my_inc, .answers = peer.peer_inc };
         peer_closing = peer.closing;
     }
-    // A peer that is closing waits for our watermark to pass what it confirmed or refused: tell it at every advance.
-    const bool watermark_news = peer_closing && head.watermark > peer.announced_watermark;
+    // A peer that is closing waits for our watermark to pass what it confirmed or refused: tell it at every advance. Any
+    // peer is told after config::watermark_announce_ids of them, so that what it keeps of confirmed ids stays small.
+    const uint64_t every = inst.cfg.watermark_announce_ids;
+    const bool watermark_news = head.watermark > peer.announced_watermark &&
+                                (peer_closing || (every != 0 && head.watermark - peer.announced_watermark >= every));
     inst.note_anomalies(peer);
 
     // Incomplete messages that got no new block for too long are released.
@@ -262,7 +265,8 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
         std::vector<receiver_window::entry_out> entries;
         {
             std::scoped_lock lock(peer.mtx);
-            entries = peer.rwin.poll(now, sstate.msg_confirms_capacity);
+            // Asked under the peer's lock, under which a message enters the delivery queue and the window together.
+            entries = peer.rwin.poll(now, sstate.msg_confirms_capacity, !inst.holds_confirmations());
         }
         if (entries.empty()) {
             break;
@@ -323,7 +327,16 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     // The share of the round that blocks keep while a queued message waits: a percentage of the allowance, one datagram at
     // least.
     const size_t block_reserve = std::max<size_t>(1, ((allowance * inst.cfg.block_share_percent) + percent - 1) / percent);
-    peer.collect_tx(now, allowance, block_reserve, inst.cfg.max_enqueued_packets, items, events);
+    peer.collect_tx(now,
+                    {
+                        .room = allowance,
+                        .block_reserve = block_reserve,
+                        .block_share_percent = inst.cfg.block_share_percent,
+                        .max_span = inst.cfg.max_enqueued_packets,
+                        .max_in_flight = inst.cfg.max_datagrams_in_flight,
+                    },
+                    items,
+                    events);
     inst.publish_events(peer, events, now);
     inst.note_anomalies(peer);
     const uint64_t p = sstate.payload_max_size;
@@ -338,6 +351,7 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
         if (data != nullptr) {
             tx_tag& tag = sstate.tags[sstate.msg_count - 1];
             tag.retransmission = m.retransmission;
+            tag.early = m.early;
             // The blocks of a long message are a burst that nothing bounds: they are not made cheaper to send.
             tag.segmentable = n <= inst.cfg.send_segmentation_max_message;
             sstate_fill_payload(sstate, data, m.payload, offset, len);
@@ -411,6 +425,7 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
                     add(inst.ctrs.filter_duplicated);
                     tx_tag copy = tag;
                     copy.retransmission = false;
+                    copy.early = false;
                     copy.retransmitted_entries = 0;
                     hold(inst, *tag.peer, copy, changed.cspan(), now + v.duplicate_delay);
                 }
@@ -421,6 +436,7 @@ void sender_build_batch(context::impl& inst, std::chrono::steady_clock::time_poi
                 add(inst.ctrs.filter_duplicated);
                 tx_tag copy = tag; // counted as a datagram sent, not as a retransmission
                 copy.retransmission = false;
+                copy.early = false;
                 copy.retransmitted_entries = 0;
                 hold(inst, *tag.peer, copy, datagram, now + v.duplicate_delay);
             }
@@ -482,6 +498,9 @@ void count_taken(atomic_counters& c, const tx_tag& tag, uint64_t bytes)
     count_tx(c, tag.cls, bytes);
     if (tag.retransmission) {
         add(c.retransmissions_data);
+    }
+    if (tag.early) {
+        add(c.retransmissions_early);
     }
     if (tag.block) {
         add(c.blocks_sent);

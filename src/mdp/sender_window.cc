@@ -23,7 +23,7 @@ basic_sender_window<Store>::event basic_sender_window<Store>::ended(event_kind k
         .queued_at = e.queued_at,
         .first_tx = e.first_tx,
         .size = e.payload->size(),
-        .retries = e.blocks ? e.blocks->retries : e.attempts,
+        .retries = e.blocks ? e.blocks->retries : e.attempts + (e.early ? 1U : 0U),
     };
 }
 
@@ -51,7 +51,7 @@ void basic_sender_window<Store>::end_tracking(const entry& e, bool confirmed, ti
 {
     if (e.blocks) {
         for (uint32_t b = 0; b < e.blocks->next_new; b++) {
-            obs_->block_retries(e.blocks->attempts[b]);
+            obs_->block_retries(e.blocks->attempts[b] + e.blocks->early[b]);
         }
     }
     if (!e.retried) {
@@ -85,9 +85,11 @@ void basic_sender_window<Store>::on_sent(msg_id id, payload_ptr payload, time_po
         b->bits = buffer(wire::window_bytes(b->count));
         std::ranges::fill(b->bits.span(), std::byte{ 0 });
         b->attempts.assign(b->count, 0);
+        b->early.assign(b->count, 0);
         b->deadline.assign(b->count, time_point{});
         e.blocks = std::move(b);
         emit_queue_.push_back(id);
+        multipart_pending_++;
         pending_.add(id, std::move(e));
         return;
     }
@@ -122,6 +124,7 @@ void basic_sender_window<Store>::abandon(msg_id id, time_point now, actions& a)
     if (obs_ != nullptr) {
         end_tracking(e, false, now);
     }
+    multipart_pending_ -= e.blocks ? 1U : 0U;
     pending_.erase(id);
 }
 
@@ -138,6 +141,7 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::abandon_all(time
     pending_.clear();
     block_deadlines_.clear();
     emit_queue_.clear();
+    multipart_pending_ = 0;
     return a;
 }
 
@@ -177,7 +181,7 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::on_block_entry(m
                                                                                time_point now)
 {
     actions a;
-    const entry* e = pending_.find(id);
+    entry* e = pending_.find(id);
     if (e == nullptr || !e->blocks) {
         a.ignored_entries++;
         return a;
@@ -188,6 +192,12 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::on_block_entry(m
         return a;
     }
     for (uint32_t b = 0; b < m.count; b++) {
+        // A report repeats everything the peer has: a byte of it with nothing new is passed at once.
+        if (b % wire::bits_per_byte == 0 &&
+            (bits[b / wire::bits_per_byte] & ~m.bits.cspan()[b / wire::bits_per_byte]) == std::byte{ 0 }) {
+            b += wire::bits_per_byte - 1;
+            continue;
+        }
         if (!blocks::bit_get(bits, b) || blocks::bit_get(m.bits.cspan(), b)) {
             continue;
         }
@@ -198,11 +208,57 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::on_block_entry(m
         block_deadlines_.erase({ m.deadline[b], id, b });
         blocks::bit_set(m.bits.span(), b);
         m.confirmed++;
+        m.highest = std::max(m.highest, b);
     }
     if (m.confirmed == m.count) {
         settle(id, now, a);
+    } else {
+        send_blocks_early(id, *e, now, a);
     }
     return a;
+}
+
+template<class Store>
+void basic_sender_window<Store>::send_blocks_early(msg_id id, entry& e, time_point now, actions& a)
+{
+    block_state& m = *e.blocks;
+    if (params_.early_distance == 0 || m.highest < params_.early_distance) {
+        return;
+    }
+    const uint64_t last = m.highest - params_.early_distance; // blocks up to it are far enough below
+    for (; m.early_next <= last; m.early_next++) {
+        const uint32_t b = m.early_next;
+        if (blocks::bit_get(m.bits.cspan(), b) || m.attempts[b] != 0) {
+            continue;
+        }
+        m.early[b] = 1;
+        m.retries++;
+        if (obs_ != nullptr) {
+            note_retransmission(e, m.deadline[b] - params_.retransmission_timeout, true, now);
+        }
+        a.retransmit.push_back({ .id = id, .payload = e.payload, .attempt = 0, .block = b, .multipart = true, .early = true });
+    }
+}
+
+template<class Store>
+void basic_sender_window<Store>::send_singles_early(time_point now, actions& a)
+{
+    if (params_.early_distance == 0 || max_confirmed_ < params_.early_distance || pending_.size() == 0) {
+        return;
+    }
+    const msg_id last = max_confirmed_ - params_.early_distance; // ids up to it are far enough below
+    for (early_next_ = std::max(early_next_, pending_.oldest()); early_next_ <= last; early_next_++) {
+        entry* e = pending_.find(early_next_);
+        // A message of many blocks is repaired by its own reports; one the timer sent again has had its copy.
+        if (e == nullptr || e->blocks || e->attempts != 0) {
+            continue;
+        }
+        e->early = true;
+        if (obs_ != nullptr) {
+            note_retransmission(*e, e->first_tx, true, now);
+        }
+        a.retransmit.push_back({ .id = early_next_, .payload = e->payload, .early = true });
+    }
 }
 
 template<class Store>
@@ -272,6 +328,7 @@ void basic_sender_window<Store>::settle(msg_id id, time_point now, actions& a)
     if (obs_ != nullptr) {
         end_tracking(e, true, now);
     }
+    multipart_pending_ -= e.blocks ? 1U : 0U;
     pending_.erase(id);
 }
 
@@ -282,11 +339,14 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::on_entries(std::
     for (const uint64_t word : entries) {
         const msg_id id = wire::entry_id(word);
         if (wire::entry_type(word) == wire::entry_received && pending_.find(id) != nullptr) {
+            max_confirmed_ = std::max(max_confirmed_, id);
             settle(id, now, a);
         } else {
             a.ignored_entries++;
         }
     }
+    // Once the whole datagram is taken: what it confirms is not missing.
+    send_singles_early(now, a);
     return a;
 }
 
@@ -305,6 +365,7 @@ basic_sender_window<Store>::actions basic_sender_window<Store>::refuse(std::span
         if (obs_ != nullptr) {
             end_tracking(*e, false, now);
         }
+        multipart_pending_ -= e->blocks ? 1U : 0U;
         pending_.erase(id);
     }
     return a;

@@ -98,6 +98,8 @@ public:
         size_t block_size = config{}.block_size; // payload of a full datagram
         size_t max_message_size = config{}.message_size_limit();
         std::chrono::milliseconds reassembly_timeout = config{}.reassembly_timeout;
+        // A progress report goes at once after this many new blocks of a message; 0: by `delay` only.
+        size_t report_blocks = config{}.blocks_per_progress_report;
         // Null: a private one, as large as an instance with these two sizes gives its peers by default.
         std::shared_ptr<reassembly_budget> budget;
     };
@@ -193,8 +195,9 @@ public:
     // Entries that are due, in at most `max_words` words (a single entry is one
     // word, a blocks entry 1 + the bitmap words; an entry is never split, so a
     // blocks entry that does not fit waits for the next call), each returned
-    // once per call; schedules their next send.
-    std::vector<entry_out> poll(time_point now, size_t max_words);
+    // once per call; schedules their next send. With `words` false the one-word entries (messages received) stay where
+    // they are, due as before, and only the progress reports are returned (config::confirmation_hold_percent).
+    std::vector<entry_out> poll(time_point now, size_t max_words, bool words = true);
 
     [[nodiscard]] uint64_t pccmid() const { return pccmid_; }
     [[nodiscard]] size_t confirmed() const { return confirmed_count_; }
@@ -251,6 +254,7 @@ private:
         bool dirty = false;
         time_point report_due;
         time_point next_report;
+        uint32_t unreported = 0; // new blocks since the last report (params::report_blocks)
     };
 
     params params_;

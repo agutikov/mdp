@@ -411,6 +411,11 @@ std::span<const key_entry> keys()
         MDP_KEY(size, max_closing_datagrams_per_peer),
         MDP_KEY(size, max_rx_held_datagrams),
         MDP_KEY(count, max_backoff_doublings),
+        MDP_KEY(size, max_datagrams_in_flight),
+        MDP_KEY(size, watermark_announce_ids),
+        MDP_KEY(size, early_retransmission_distance),
+        MDP_KEY(size, confirmation_hold_percent),
+        MDP_KEY(size, blocks_per_progress_report),
     });
     return table;
 }

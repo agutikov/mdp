@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <limits>
 #include <linux/udp.h>
 #include <memory>
 #include <mutex>
@@ -92,8 +93,8 @@ constexpr std::array<duration_key, 5> duration_keys{
 constexpr size_t most_slots = 65536;
 // The most datagrams of one kind for one peer in one round.
 constexpr size_t most_datagrams_per_peer = 65536;
-// The most of a round that blocks may keep: all of it, in percent.
-constexpr size_t most_block_share = 100;
+// The whole of a share given in percent.
+constexpr size_t most_percent = 100;
 // The most received datagrams a packet filter can be let to hold back.
 constexpr size_t most_held_datagrams = size_t{ 1 } << 24U;
 // The most doublings of a back-off: a wait of 2^16 times its base.
@@ -121,7 +122,7 @@ constexpr std::array ranged_keys{
         .least = 1,
         .most = most_datagrams_per_peer,
     },
-    ranged_key{ .name = "block_share_percent", .member = &config::block_share_percent, .least = 1, .most = most_block_share },
+    ranged_key{ .name = "block_share_percent", .member = &config::block_share_percent, .least = 1, .most = most_percent },
     ranged_key{
         .name = "send_wait_min_datagrams",
         .member = &config::send_wait_min_datagrams,
@@ -145,6 +146,12 @@ constexpr std::array ranged_keys{
         .member = &config::max_rx_held_datagrams,
         .least = 1,
         .most = most_held_datagrams,
+    },
+    ranged_key{
+        .name = "confirmation_hold_percent",
+        .member = &config::confirmation_hold_percent,
+        .least = 0,
+        .most = most_percent,
     },
 };
 
@@ -216,6 +223,17 @@ constexpr size_t largest_socket_buffer = size_t{ 1 } << 30U; // a larger configu
 // filter held back.
 constexpr suseconds_t filtered_receive_timeout_us = 1000;
 
+// The length of the delivery queue above which confirmations are held back (config::confirmation_hold_percent), in two
+// steps so that no length overflows.
+size_t hold_mark(const config& c)
+{
+    if (c.confirmation_hold_percent == 0) {
+        return std::numeric_limits<size_t>::max();
+    }
+    return (c.max_rx_queue / most_percent * c.confirmation_hold_percent) +
+           (c.max_rx_queue % most_percent * c.confirmation_hold_percent / most_percent);
+}
+
 int clamp_buffer(size_t n)
 {
     return static_cast<int>(std::min(n, largest_socket_buffer));
@@ -227,7 +245,7 @@ context::impl::impl(config c) :
     cfg(validated(std::move(c))), incarnation(mint_incarnation()), sock(io),
     recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), rstate(cfg), sstate(cfg),
     budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)),
-    peers(cfg, budget, incarnation, recovery.get())
+    peers(cfg, budget, incarnation, recovery.get()), hold_above(hold_mark(cfg))
 {
     if (cfg.latency_histograms) {
         latency = std::make_unique<latency_set>();
@@ -416,6 +434,7 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, bu
             .payload = std::move(payload),
             .entered = stamp_received ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{},
         });
+        rx_waiting.store(rx_queue.size(), std::memory_order_relaxed);
         peer->delivery_queue_length.fetch_add(1, std::memory_order_relaxed);
     }
     rx_cv.notify_one();
@@ -643,6 +662,7 @@ uint64_t context::impl::drop_unread()
     {
         std::scoped_lock lock(rx_mutex);
         left.swap(rx_queue);
+        rx_waiting.store(0, std::memory_order_relaxed);
     }
     for (const auto& e : left) {
         e.peer->delivery_queue_length.fetch_sub(1, std::memory_order_relaxed);

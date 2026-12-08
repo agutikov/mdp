@@ -63,6 +63,7 @@
     "datagrams_refused_mtu",
     "peers_refused_mtu",
     "retransmissions_data",
+    "retransmissions_early",
     "tx_decided_packets",
     "tx_decided_bytes",
     "tx_decided_retransmission_packets",
@@ -222,6 +223,7 @@
         "datagrams_refused_mtu",
         "peers_refused_mtu",
         "retransmissions_data",
+        "retransmissions_early",
         "tx_decided_packets",
         "tx_decided_bytes",
         "tx_decided_retransmission_packets",
@@ -512,6 +514,11 @@
           "type": "integer",
           "minimum": 0,
           "description": "Data message retransmissions"
+        },
+        "retransmissions_early": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Of retransmissions_data: datagrams sent again before their timer because later ones were confirmed (early_retransmission_distance)"
         },
         "tx_decided_packets": {
           "type": "integer",

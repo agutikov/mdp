@@ -77,6 +77,10 @@ struct context::impl
     std::condition_variable rx_cv;
     std::condition_variable rx_drained_cv; // the delivery queue became empty (stop waits for the application)
     std::deque<rx_entry> rx_queue;
+    // The length of rx_queue, for the send thread to read without rx_mutex, and the length above which the confirmations
+    // of received messages are held back (config::confirmation_hold_percent).
+    std::atomic<size_t> rx_waiting{ 0 };
+    const size_t hold_above;
     bool rx_full_warned = false; // under rx_mutex
     std::mutex event_mutex;
     std::condition_variable event_cv;
@@ -108,6 +112,13 @@ struct context::impl
     // Queues a received message for receive(). False (and `payload` is not
     // moved from) when the delivery queue is full.
     bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload);
+
+    // True while the application is so far behind that no received message is confirmed. A closing instance confirms
+    // what it has accepted.
+    bool holds_confirmations() const
+    {
+        return rx_waiting.load(std::memory_order_relaxed) > hold_above && !closing.load(std::memory_order_acquire);
+    }
 
     // Counts and publishes what the sender window reported for `peer`; `now` is the time the events
     // were handled (the stamp of the confirmation).

@@ -43,6 +43,7 @@ struct tx_tag
     mdp_peer* peer = nullptr; // the datagram's peer: never null in a prepared datagram
     uint32_t retransmitted_entries = 0;
     bool retransmission = false; // a data datagram sent again
+    bool early = false;          // sent again before its timer
     bool block = false;          // a block of a message larger than one datagram
     bool segmentable = true;     // may share one message to the kernel with its neighbours (UDP_SEGMENT)
 };

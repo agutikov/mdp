@@ -318,6 +318,12 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b,
     }
     touch(b.id, r, now);
     mark_dirty(b.id, r, now);
+    if (++r.unreported >= params_.report_blocks && params_.report_blocks != 0 && r.report_due > now) {
+        // Enough is new that the sender should hear of it now: its places in flight are waiting.
+        report_due_.erase({ r.report_due, b.id });
+        r.report_due = now;
+        report_due_.insert({ r.report_due, b.id });
+    }
     return block_verdict::accepted;
 }
 
@@ -381,11 +387,11 @@ void receiver_window::on_watermark(uint64_t w)
     }
 }
 
-std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, size_t max_words)
+std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, size_t max_words, bool words)
 {
     std::vector<entry_out> out;
     // Collect first: sending reschedules the entries. The next entry due is the earliest of the fronts of the lists.
-    while (out.size() < max_words && nonempty_ != 0) {
+    while (words && out.size() < max_words && nonempty_ != 0) {
         const record* best = nullptr;
         for (uint32_t bits = nonempty_; bits != 0; bits &= bits - 1) {
             const record* h = find(due_lists_[static_cast<size_t>(std::countr_zero(bits))].head);
@@ -425,6 +431,7 @@ std::vector<receiver_window::entry_out> receiver_window::poll(time_point now, si
         report_due_.erase(report_due_.begin());
         r.dirty = false;
         r.next_report = now + params_.delay;
+        r.unreported = 0;
     }
     return out;
 }
