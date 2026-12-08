@@ -87,7 +87,8 @@ std::string text(const mdp::buffer& b)
     return std::string(reinterpret_cast<const char*>(b.data()), b.size());
 }
 
-// Takes the messages of an instance as they arrive, as text, in order.
+// Takes the messages of an instance as they arrive, as text, in order. A sender's `delivered` says that the receiving
+// library holds a message, not that the collector has it yet: a count is waited for before it is compared.
 class collector
 {
 public:
@@ -309,6 +310,7 @@ void receiver_restart()
         for (auto& s : got1.distinct_with("A1:")) {
             delivered_somewhere.insert(s);
         }
+        CHECK(wait_for_count([&] { return got1.count_with("A1:"); }, 100));
         CHECK_EQ(got1.count_with("A1:"), 100u);
         CHECK(r1.stop(5s));
     }
@@ -322,6 +324,7 @@ void receiver_restart()
     CHECK(wait_for([&] { return w.restarts == 1; }));
     auto third = send_all(a, pr, "A3", 100);
     CHECK(wait_for([&] { return with_state(a, pr, third, mdp::message_status::delivered) == third.size(); }));
+    CHECK(wait_for_count([&] { return got2.count_with("A3:"); }, 100));
     CHECK_EQ(got2.count_with("A3:"), 100u);
     CHECK_EQ(got2.distinct_with("A3:").size(), 100u);
     // no message is delivered twice, and A claims nothing r2 did not deliver
@@ -400,12 +403,14 @@ void restart_with_pending_both_ways()
     mute_r = false;
     auto fresh = send_all(a2, a2_to_r, "A2", 30);
     CHECK(wait_for([&] { return with_state(a2, a2_to_r, fresh, mdp::message_status::delivered) == 30; }));
+    CHECK(wait_for_count([&] { return got_r.count_with("A2:"); }, 30));
     CHECK_EQ(got_r.count_with("A2:"), 30u);
     CHECK_EQ(got_r.distinct_with("A2:").size(), 30u);
     // ids continue at R toward the same address: its next message is id 21 and arrives
     auto next = send_all(r, r_to_a, "R2", 5);
     CHECK_EQ(next.begin()->first, 21u);
     CHECK(wait_for([&] { return with_state(r, r_to_a, next, mdp::message_status::delivered) == 5; }));
+    CHECK(wait_for_count([&] { return got_a2.count_with("R2:"); }, 5));
     CHECK_EQ(got_a2.distinct_with("R2:").size(), 5u);
     CHECK_EQ(got_a2.count_with("R:"), 0u); // none of the 20 that ended
 }
@@ -468,6 +473,7 @@ void hello_trouble(int drops, std::chrono::microseconds delay)
     std::this_thread::sleep_for(100ms);
     // nothing was put on the wire before the peer had answered, so nothing was dropped as stale or doubled
     CHECK_EQ(hf.data_before_heard.load(), 0);
+    CHECK(wait_for_count([&] { return got.count_with("B:"); }, 10));
     CHECK_EQ(got.count_with("B:"), 10u);
     CHECK_EQ(got.distinct_with("B:").size(), 10u);
     auto rs = r.stats_snapshot().counters;
@@ -521,12 +527,14 @@ void explicit_reset()
     auto after = send_all(a, ab, "A3", 20);
     CHECK_EQ(after.begin()->first, 26u); // ids continue
     CHECK(wait_for([&] { return with_state(a, ab, after, mdp::message_status::delivered) == 20; }));
+    CHECK(wait_for_count([&] { return got_b.count_with("A3:"); }, 20));
     CHECK_EQ(got_b.count_with("A3:"), 20u);
     CHECK_EQ(got_b.distinct_with("A3:").size(), 20u);
     CHECK_EQ(got_b.count_with("A2:"), 0u); // nobody takes the ended messages
     // and the other direction works after it
     auto back = send_all(b, ba, "B1", 10);
     CHECK(wait_for([&] { return with_state(b, ba, back, mdp::message_status::delivered) == 10; }));
+    CHECK(wait_for_count([&] { return got_a.count_with("B1:"); }, 10));
     CHECK_EQ(got_a.distinct_with("B1:").size(), 10u);
     CHECK_EQ(b.stats_snapshot().counters.peers_restarted, 1u);
     CHECK_EQ(a.stats_snapshot().counters.peers_restarted, 0u);
