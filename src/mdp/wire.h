@@ -30,8 +30,10 @@
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <span>
 #include <vector>
 
@@ -119,14 +121,60 @@ enum class malformed_reason : uint8_t
     block, // a block datagram or a blocks entry that contradicts itself
 };
 
-uint64_t get_u64(std::span<const std::byte, word_bytes> in);
-uint32_t get_u32(std::span<const std::byte, 4> in);
-void put_u64(std::span<std::byte, word_bytes> out, uint64_t v);
-void put_u32(std::span<std::byte, 4> out, uint32_t v);
+// The words of the format are big-endian. Defined here, so that reading and writing a header is a few instructions in
+// whatever translation unit does it.
+template<class T>
+constexpr T big_endian(T v)
+{
+    return std::endian::native == std::endian::little ? std::byteswap(v) : v;
+}
+
+inline uint64_t get_u64(std::span<const std::byte, word_bytes> in)
+{
+    uint64_t v = 0;
+    std::memcpy(&v, in.data(), sizeof(v));
+    return big_endian(v);
+}
+
+inline uint32_t get_u32(std::span<const std::byte, 4> in)
+{
+    uint32_t v = 0;
+    std::memcpy(&v, in.data(), sizeof(v));
+    return big_endian(v);
+}
+
+inline void put_u64(std::span<std::byte, word_bytes> out, uint64_t v)
+{
+    v = big_endian(v);
+    std::memcpy(out.data(), &v, sizeof(v));
+}
+
+inline void put_u32(std::span<std::byte, 4> out, uint32_t v)
+{
+    v = big_endian(v);
+    std::memcpy(out.data(), &v, sizeof(v));
+}
 
 // Writes the 20 header bytes of `h` (h.crc as given).
-void encode_header(const header& h, std::span<std::byte, header_size> out);
-header decode_header(std::span<const std::byte, header_size> in);
+inline void encode_header(const header& h, std::span<std::byte, header_size> out)
+{
+    put_u64(out.subspan<offset_flags_and_id, word_bytes>(), (static_cast<uint64_t>(h.flags) << id_bits) | (h.id & id_mask));
+    put_u32(out.subspan<offset_size, 4>(), h.size);
+    put_u32(out.subspan<offset_block, 4>(), h.block);
+    put_u32(out.subspan<offset_checksum, 4>(), h.crc);
+}
+
+inline header decode_header(std::span<const std::byte, header_size> in)
+{
+    const uint64_t fid = get_u64(in.subspan<offset_flags_and_id, word_bytes>());
+    return {
+        .flags = static_cast<uint8_t>(fid >> id_bits),
+        .id = fid & id_mask,
+        .size = get_u32(in.subspan<offset_size, 4>()),
+        .block = get_u32(in.subspan<offset_block, 4>()),
+        .crc = get_u32(in.subspan<offset_checksum, 4>()),
+    };
+}
 
 // CRC-32C (Castagnoli, as iSCSI) of the concatenation of `a` and `b`: with the
 // processor's instruction where there is one, otherwise in software; the

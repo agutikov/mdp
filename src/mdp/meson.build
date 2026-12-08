@@ -4,6 +4,7 @@ lib_sources = files('batch.cc', 'context.cc', 'engine.cc', 'wake.cc', 'stats.cc'
 mdp_lib = library('mdp', lib_sources,
                         include_directories : inc,
                         cpp_args : src_args + trace_args + mutation_args,
+                        link_args : cxx.get_supported_link_arguments('-Wl,-Bsymbolic-functions'),
                         dependencies : external_deps,
                         version : meson.project_version(),
                         soversion : '0',

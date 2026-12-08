@@ -16,60 +16,6 @@
 
 namespace mdp::wire {
 
-uint64_t get_u64(std::span<const std::byte, word_bytes> in)
-{
-    uint64_t v = 0;
-    for (size_t i = 0; i < word_bytes; i++) {
-        // cppcheck-suppress useStlAlgorithm ; a byte loop on the data path
-        v = (v << bits_per_byte) | static_cast<uint8_t>(in[i]);
-    }
-    return v;
-}
-
-uint32_t get_u32(std::span<const std::byte, 4> in)
-{
-    uint32_t v = 0;
-    for (size_t i = 0; i < 4; i++) {
-        // cppcheck-suppress useStlAlgorithm ; a byte loop on the data path
-        v = (v << bits_per_byte) | static_cast<uint8_t>(in[i]);
-    }
-    return v;
-}
-
-void put_u64(std::span<std::byte, word_bytes> out, uint64_t v)
-{
-    for (size_t i = 0; i < word_bytes; i++) {
-        out[word_bytes - 1 - i] = static_cast<std::byte>(v >> (bits_per_byte * i));
-    }
-}
-
-void put_u32(std::span<std::byte, 4> out, uint32_t v)
-{
-    for (size_t i = 0; i < 4; i++) {
-        out[3 - i] = static_cast<std::byte>(v >> (bits_per_byte * i));
-    }
-}
-
-void encode_header(const header& h, std::span<std::byte, header_size> out)
-{
-    put_u64(out.subspan<offset_flags_and_id, word_bytes>(), (static_cast<uint64_t>(h.flags) << id_bits) | (h.id & id_mask));
-    put_u32(out.subspan<offset_size, 4>(), h.size);
-    put_u32(out.subspan<offset_block, 4>(), h.block);
-    put_u32(out.subspan<offset_checksum, 4>(), h.crc);
-}
-
-header decode_header(std::span<const std::byte, header_size> in)
-{
-    header h;
-    const uint64_t fid = get_u64(in.subspan<offset_flags_and_id, word_bytes>());
-    h.flags = static_cast<uint8_t>(fid >> id_bits);
-    h.id = fid & id_mask;
-    h.size = get_u32(in.subspan<offset_size, 4>());
-    h.block = get_u32(in.subspan<offset_block, 4>());
-    h.crc = get_u32(in.subspan<offset_checksum, 4>());
-    return h;
-}
-
 namespace {
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): CRC-32C: slicing by eight, and the 8, 4, 2 and 1 byte instructions
