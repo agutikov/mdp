@@ -163,10 +163,11 @@ void reports_by_count_and_entries_held()
     p.block_size = 1024;
     p.report_blocks = 4;
     mdp::receiver_window r(p);
-    const std::vector<std::byte> block(1024);
+    mdp::buffer block(1024);
+    std::ranges::fill(block.span(), std::byte{ 0 });
     const auto deliver = [](mdp::buffer&) { return true; };
     const auto add = [&](uint32_t b, std::chrono::milliseconds t) {
-        CHECK(r.add_block({ .id = 1, .total = 20 * 1024, .block = b, .data = block }, at(t), deliver, true) ==
+        CHECK(r.add_block({ .id = 1, .total = 20 * 1024, .block = b, .data = block.cspan() }, at(t), deliver, true) ==
               mdp::receiver_window::block_verdict::accepted);
     };
     add(0, 0ms);

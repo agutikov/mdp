@@ -44,7 +44,7 @@ struct sender_block_state
     // looked at, and the blocks that were sent again before their timer.
     uint32_t highest = 0;
     uint32_t early_next = 0;
-    std::vector<uint8_t> early;
+    std::vector<bool> early;
 };
 
 // What the window keeps of one message it waits for.

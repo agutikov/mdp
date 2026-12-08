@@ -51,7 +51,7 @@ void basic_sender_window<Store>::end_tracking(const entry& e, bool confirmed, ti
 {
     if (e.blocks) {
         for (uint32_t b = 0; b < e.blocks->next_new; b++) {
-            obs_->block_retries(e.blocks->attempts[b] + e.blocks->early[b]);
+            obs_->block_retries(e.blocks->attempts[b] + (e.blocks->early[b] ? 1U : 0U));
         }
     }
     if (!e.retried) {
@@ -85,7 +85,7 @@ void basic_sender_window<Store>::on_sent(msg_id id, payload_ptr payload, time_po
         b->bits = buffer(wire::window_bytes(b->count));
         std::ranges::fill(b->bits.span(), std::byte{ 0 });
         b->attempts.assign(b->count, 0);
-        b->early.assign(b->count, 0);
+        b->early.assign(b->count, false);
         b->deadline.assign(b->count, time_point{});
         e.blocks = std::move(b);
         emit_queue_.push_back(id);
@@ -231,7 +231,7 @@ void basic_sender_window<Store>::send_blocks_early(msg_id id, entry& e, time_poi
         if (blocks::bit_get(m.bits.cspan(), b) || m.attempts[b] != 0) {
             continue;
         }
-        m.early[b] = 1;
+        m.early[b] = true;
         m.retries++;
         if (obs_ != nullptr) {
             note_retransmission(e, m.deadline[b] - params_.retransmission_timeout, true, now);
