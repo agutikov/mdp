@@ -6,6 +6,7 @@
 
 #include "mdp/context.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -63,13 +64,13 @@ static void held_over_the_stop(std::chrono::milliseconds budget)
     b.start();
     a.start();
     const mdp::peer_id to_b = a.connect(b.local_endpoint());
-    const std::vector<std::byte> first(100, std::byte{ 2 });
+    const std::array<std::byte, 100> first{};
     CHECK(a.send(to_b, first).status == mdp::send_status::ok);
 
     mdp::sent_message late;
     std::thread sender([&] {
         hold_this_thread = true;
-        const std::vector<std::byte> payload(marked, std::byte{ 1 });
+        const std::array<std::byte, marked> payload{};
         late = a.send(to_b, payload);
     });
     while (!held) {

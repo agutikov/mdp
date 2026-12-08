@@ -833,7 +833,7 @@ void an_episode_is_never_shorter_than_the_timeout()
             std::this_thread::sleep_for(100us);
         }
     });
-    const std::vector<std::byte> payload(100);
+    const std::array<std::byte, 100> payload{};
     constexpr uint64_t timeout_ns = 3'000'000;
     uint64_t count = 0;
     uint64_t sum = 0;

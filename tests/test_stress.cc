@@ -11,6 +11,7 @@
 
 #include "mdp/context.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -23,6 +24,7 @@
 #include <mutex>
 #include <random>
 #include <set>
+#include <span>
 #include <thread>
 #include <vector>
 
@@ -69,10 +71,11 @@ struct round_plan
 void send_some(side& s, std::atomic<bool>& done, std::atomic<uint64_t>& tags, uint32_t seed)
 {
     std::mt19937 rng(seed);
-    std::vector<std::byte> payload;
+    std::array<std::byte, 20000> bytes{};
     while (!done) {
-        const size_t size = rng() % 50 == 0 ? 1 + (rng() % 20000) : 8 + (rng() % 200);
-        payload.assign(size, std::byte{ 3 });
+        const size_t size = rng() % 50 == 0 ? 1 + (rng() % bytes.size()) : 8 + (rng() % 200);
+        const std::span<std::byte> payload = std::span(bytes).first(size);
+        std::ranges::fill(payload, std::byte{ 3 });
         const uint64_t tag = tags.fetch_add(1);
         std::memcpy(payload.data(), &tag, std::min(size, sizeof(tag)));
         const mdp::sent_message r = s.context.send(s.other, payload);
@@ -155,7 +158,7 @@ void poke(side& s, std::atomic<bool>& done, const mdp::endpoint& other, bool res
                 break;
             case 5:
                 if (const auto id = s.context.connect(nobody); id != s.other) {
-                    (void)s.context.send(id, std::vector<std::byte>(16));
+                    (void)s.context.send(id, std::array<std::byte, 16>{});
                     (void)s.context.disconnect(id);
                 }
                 break;
@@ -233,7 +236,7 @@ void one_round(const round_plan& plan)
 
     for (auto [s, other, clean] : { std::tuple<side*, side*, bool>{ &first, &second, first_clean },
                                     std::tuple<side*, side*, bool>{ &second, &first, second_clean } }) {
-        CHECK(s->context.send(s->other, std::vector<std::byte>(8)).status == mdp::send_status::stopped);
+        CHECK(s->context.send(s->other, std::array<std::byte, 8>{}).status == mdp::send_status::stopped);
         CHECK(!s->context.failed());
         CHECK_EQ(s->repeated_outcomes, uint64_t{ 0 });
         size_t without = 0;
