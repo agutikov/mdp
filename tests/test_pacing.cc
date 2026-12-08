@@ -472,6 +472,8 @@ void with_the_key_off_the_timer_repairs()
 void a_large_message_goes_through_a_small_limit()
 {
     run_scripted("peer_heartbeat_delay=10s\nmax_datagrams_in_flight=16\nblocks_per_progress_report=4\n", {}, 2, 100 * 1024);
+    // The count left at its default, which is above the limit: the receiver, configured alike, reports at half of its own.
+    run_scripted("peer_heartbeat_delay=10s\nmax_datagrams_in_flight=16\n", {}, 2, 100 * 1024);
 }
 
 // The sender's watermark reaches the receiver every 4 ids although no heartbeat is due for 10 s.

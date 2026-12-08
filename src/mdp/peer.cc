@@ -39,6 +39,18 @@ sender_window::params sender_params(const config& c)
     return p;
 }
 
+// The new blocks of a message after which its progress is reported at once: config::blocks_per_progress_report, and
+// never more than half of this instance's own limit in flight. The limit that matters is the sender's, which no packet
+// says; with the two ends configured alike, a limit smaller than the count would leave a large message one limit per
+// report period.
+size_t report_count(const config& c)
+{
+    if (c.max_datagrams_in_flight == 0) {
+        return c.blocks_per_progress_report;
+    }
+    return std::min(c.blocks_per_progress_report, std::max<size_t>(1, c.max_datagrams_in_flight / 2));
+}
+
 receiver_window::params receiver_params(const config& c, std::shared_ptr<reassembly_budget> budget)
 {
     receiver_window::params p;
@@ -49,7 +61,7 @@ receiver_window::params receiver_params(const config& c, std::shared_ptr<reassem
     p.max_message_size = c.max_message_size;
     p.block_size = c.block_size;
     p.reassembly_timeout = c.reassembly_timeout;
-    p.report_blocks = c.blocks_per_progress_report;
+    p.report_blocks = report_count(c);
     p.budget = std::move(budget);
     return p;
 }

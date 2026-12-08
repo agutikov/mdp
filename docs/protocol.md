@@ -235,8 +235,10 @@ unconfirmed when the queue is full. A context that is stopping holds nothing.
 **Reports by count** (`blocks_per_progress_report`, 256). Beside the report at most
 once per `peer_heartbeat_delay` (below), one goes at once when that many new blocks
 of a message have arrived since the last: without it a limit in flight would move a
-large message one limit per delay. A sender whose limit is below the receiver's
-count is in that case.
+large message one limit per delay. The count is never more than half of the
+receiver's own limit in flight (when that is not 0), so that ends configured alike
+report within the limit; no packet says what the sender's limit is, so a sender
+whose limit is below the receiver's count is in that case.
 
 ## Validation
 
