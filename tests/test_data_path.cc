@@ -100,7 +100,7 @@ void steady_state(const std::string& keys)
     mdp::context b(node(common));
     const mdp::peer_id to_b = a.connect(b.local_endpoint());
     const mdp::peer_id to_a = b.connect(a.local_endpoint());
-    std::vector<std::byte> payload(block);
+    std::array<std::byte, block> payload{};
     std::vector<mdp::received_message> got_a, got_b;
     std::vector<mdp::event> events_a, events_b;
     got_a.reserve(N);
@@ -202,7 +202,7 @@ struct pair_with_raw
     raw::socket_to r;
     mdp::peer_id peer;
     uint64_t next = 1; // the id the next message gets
-    std::vector<std::byte> payload = std::vector<std::byte>(block);
+    std::array<std::byte, block> payload{};
 
     explicit pair_with_raw(mdp::config cfg) : a(std::move(cfg)), r(a.local_endpoint()), peer(a.connect(endpoint_of(r))) {}
 
@@ -390,7 +390,7 @@ void a_waiting_retransmission_of_an_ended_message_is_not_sent()
         nullptr);
     peer->established = true;
     const auto t0 = std::chrono::steady_clock::now();
-    std::vector<std::byte> payload(block);
+    std::array<std::byte, block> payload{};
     uint64_t next = 1;
     const auto queue = [&](size_t n) {
         for (size_t i = 0; i < n; i++) {
@@ -433,7 +433,7 @@ void delivery_keeps_the_bytes()
     mdp::context b(node("max_rx_queue=" + std::to_string(bound) + "\n"));
     raw::socket_to r(b.local_endpoint());
     b.start();
-    std::vector<std::byte> payload(block);
+    std::array<std::byte, block> payload{};
     uint64_t sent = 0;
     const auto send = [&](uint64_t id) {
         const std::span<std::byte> bytes = std::span(payload).first(size_of(id));
