@@ -2,6 +2,7 @@
 
 #include "engine.h"
 #include "instance.h"
+#include "mdp/batch.h"
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
@@ -746,7 +747,7 @@ size_t context::impl::pop_done(peer_run& last)
     return popped;
 }
 
-void context::impl::popped_down(size_t popped)
+void context::impl::popped_down(size_t popped) const
 {
     const size_t waiting = delivery.size();
     if (waiting <= hold_above && waiting + popped > hold_above) {

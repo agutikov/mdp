@@ -7,7 +7,6 @@
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
-#include "mdp/stats.h"
 #include "peer.h"
 #include "sender_window.h"
 #include "stat_counters.h"

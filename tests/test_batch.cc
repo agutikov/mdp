@@ -3,6 +3,7 @@
 // and the end of the context. No timing is asserted.
 #include "check.h"
 
+#include "mdp/buffer.h"
 #include "mdp/context.h"
 
 #include <algorithm>
@@ -351,11 +352,11 @@ void large_messages_are_views_too()
 {
     pair p;
     auto r = p.b.open_receiver();
-    std::vector<std::byte> large(10'000);
+    mdp::buffer large(10'000);
     for (size_t i = 0; i < large.size(); i++) {
-        large[i] = static_cast<std::byte>(i * 7);
+        large.span()[i] = static_cast<std::byte>(i * 7);
     }
-    CHECK(p.a.send(p.to_b, large).status == mdp::send_status::ok);
+    CHECK(p.a.send(p.to_b, large.cspan()).status == mdp::send_status::ok);
     std::vector<mdp::received_view> kept;
     CHECK(wait_for([&] {
         const auto views = r->take(10, 5ms);
@@ -363,7 +364,7 @@ void large_messages_are_views_too()
         return !kept.empty();
     }));
     CHECK_EQ(kept.size(), size_t{ 1 });
-    CHECK(std::ranges::equal(kept[0].payload, large));
+    CHECK(std::ranges::equal(kept[0].payload, large.cspan()));
     CHECK_EQ(r->release(1), size_t{ 1 });
 }
 

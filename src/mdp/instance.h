@@ -194,7 +194,7 @@ public:
     // the caller. The consumers' lock is held.
     size_t pop_done(peer_run& last);
     // After a consumer popped `popped` entries: lets the confirmations held back go when the queue is short again.
-    void popped_down(size_t popped);
+    void popped_down(size_t popped) const;
 
     // Drops what was never handed out; returns how many messages.
     uint64_t drop_unread();

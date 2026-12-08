@@ -4,9 +4,11 @@
 #include "mdp/batch.h"
 
 #include "instance.h"
+#include "mdp/config.h"
 #include "mdp/context.h"
 #include "mdp/messages.h"
 #include "peer.h"
+#include "pending_store.h"
 #include "wake.h"
 
 #include <algorithm>
@@ -177,9 +179,9 @@ batch_receiver::~batch_receiver() = default;
 std::span<const received_view> batch_receiver::take(size_t max, std::chrono::milliseconds timeout)
 {
     state& s = *state_;
-    context::impl& in = *s.inst;
     s.views.clear();
     {
+        context::impl& in = *s.inst;
         std::unique_lock<std::mutex> lock(in.rx.mutex, std::defer_lock);
         wait_for_work(in.cfg, in.rx, lock, timeout, [&] { return in.delivery.unpassed() != 0 || in.stopping(); });
         const time_point now = in.stamp_received ? std::chrono::steady_clock::now() : time_point{};

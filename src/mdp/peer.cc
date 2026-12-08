@@ -1,5 +1,6 @@
 #include "peer.h"
 
+#include "mdp/batch.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
 #include "mdp/stats.h"
