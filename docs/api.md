@@ -76,7 +76,10 @@ turns its rule off):
   retransmissions' time (76.6 s at the defaults) makes its senders report `timeout`
   for messages it will still get. Two applications that each wait for all their
   outcomes before they receive anything wait for each other once both queues are
-  above the mark.
+  above the mark, at the defaults with more than 8192 messages each way: what is
+  not confirmed by then ends as `timeout`, and no more reaches each application
+  than its queue holds (`max_rx_queue`, 16 384). Call `receive()` while waiting
+  for outcomes.
 
 `send()` returns `queue_full` when `max_enqueued_messages` messages to the peer
 are queued or not yet confirmed; messages also wait in the queue while no place in
