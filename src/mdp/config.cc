@@ -416,7 +416,6 @@ std::span<const key_entry> keys()
         MDP_KEY(short_duration, send_wait_pause),
         MDP_KEY(short_duration, send_wait_interval),
         MDP_KEY(size, send_wait_min_datagrams),
-        MDP_KEY(flag, send_from_payload),
         MDP_KEY(flag, send_segmentation),
         MDP_KEY(size, send_segmentation_max_message),
         MDP_KEY(short_duration, receive_gather_pause),

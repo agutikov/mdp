@@ -22,11 +22,12 @@
   engine writes the header in front of them, and `sendmmsg` takes header and payload from the slot into the kernel
   (copy 2), at the first transmission and at every retransmission. A slot whose message ends while a round of sends is
   being built is given back after the round.
-  A larger message is copied once into a shared buffer, which travels as a `shared_ptr` through the peer's queues and
-  the sender window. The engine copies each block into a datagram slot of `sstate.payload_store` (copy 2); the header is
-  encoded into `sstate.header_store`; `sendmmsg` gathers both with two `iovec` entries (copy 3). With `send_from_payload`
-  the payload entry points into the message's buffer and the copy into the datagram slot is not made
-  ([options](../options.md)). Confirmations are encoded straight into a datagram slot.
+  A larger message is a list of blocks of the send pool (`block_list`), which travels as a `shared_ptr` through the peer's
+  queues and the sender window: `send()` copies the message into the blocks (copy 1), or the application writes them
+  (`claim_message()`) and nothing is copied. The header is encoded into `sstate.header_store`; the payload `iovec` of the
+  datagram points at the block, and `sendmmsg` gathers both (copy 2, the kernel's), at the first transmission and at every
+  retransmission. The datagram slot holds the list until the round has been handed to the kernel, so a block is not free
+  while a datagram points into it. Confirmations are encoded straight into a datagram slot.
   With `send_segmentation` (default true) `sstate_group` turns the batch into messages: a run of datagrams to one peer that are
   equal in size, the last one possibly shorter, at most 64 and at most 65507 bytes, is one message with the control message
   `UDP_SEGMENT` (`sstate.gso_messages`, `sstate.gso_iovecs`), which the kernel cuts into the same datagrams again; the datagrams

@@ -216,7 +216,7 @@ void handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer
     const auto v = peer->rwin.add_block(
         { .id = id, .total = p.h.size, .block = p.h.block, .data = p.payload },
         now,
-        [&](buffer& complete) { return inst.deliver(peer, id, std::move(complete)); },
+        [&](receiver_window::block_table& complete) { return inst.deliver(peer, id, complete); },
         !inst.closing.load(std::memory_order_acquire));
     const auto count = [&](std::atomic<uint64_t> atomic_counters::* c) {
         add(peer->ctrs.*c);

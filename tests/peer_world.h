@@ -32,7 +32,7 @@ struct peer_world
     explicit peer_world(const mdp::config& c) :
         cfg(small(c)), plan(mdp::plan_memory(cfg)), mem(plan),
         slots(mem.slot_area, mem.slot_list, plan.slot_stride, plan.slots, plan.peers, plan.slots_guaranteed),
-        env(mem.units, mem.nodes, mem.large, slots, plan)
+        env(mem.units, mem.nodes, mem.large, slots, mem.send_blocks, mem.reassembly_blocks, plan)
     {
     }
 

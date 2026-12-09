@@ -7,6 +7,8 @@
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
+#include "block_list.h"
+#include "payload_copy.h"
 #include "peer.h"
 #include "sender_window.h"
 #include "stat_counters.h"
@@ -84,8 +86,6 @@ const char* to_string(message_status status)
 
 namespace {
 
-using payload_ptr = std::shared_ptr<const mdp::buffer>;
-
 // The socket is IPv4: a record of another address could never be sent to.
 void require_v4(const endpoint& address, const char* call)
 {
@@ -94,9 +94,9 @@ void require_v4(const endpoint& address, const char* call)
     }
 }
 
-// Queues one message; `copy` is made on first use, so that a message for several
-// peers is copied once.
-sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte> payload, payload_ptr& copy)
+// Queues one message. A message of one datagram is copied into a slot of the peer, a larger one into blocks claimed for it,
+// for each peer: the library's copy of it, counted (statistics `copies`).
+sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte> payload)
 {
     sent_message r;
     r.peer = id;
@@ -108,7 +108,7 @@ sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte>
         r.status = send_status::empty_message;
         return r;
     }
-    if (payload.size() > in.cfg.max_message_size) {
+    if (payload.size() > in.plan.max_send_message_size) {
         r.status = send_status::message_too_large;
         return r;
     }
@@ -125,19 +125,22 @@ sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte>
         r.status = send_status::datagram_exceeds_mtu;
         return r;
     }
-    // A message of one datagram is copied into a slot of each peer; a larger one is copied once and shared.
-    if (!copy && payload.size() > in.cfg.block_size) {
-        try {
-            // From the memory of larger messages, the control block too: the copy is shared by the peers' queues
-            copy = std::allocate_shared<const buffer>(
-                std::pmr::polymorphic_allocator<buffer>(&in.mem.large), payload, in.mem.large);
-        } catch (const std::bad_alloc&) {
-            add(in.ctrs.messages_refused_memory);
+    // A message of one datagram is copied into a slot of each peer; a larger one into the blocks of each: all of them or
+    // none.
+    std::shared_ptr<block_list> list;
+    if (payload.size() > in.cfg.block_size) {
+        if (block_list::make(list, in.mem.send_blocks, in.mem.large, peer->memory.index(), payload.size(), false, peer) !=
+            block_list::made::ok) {
+            add_unlocked(in.ctrs.messages_refused_memory);
             r.status = send_status::queue_full;
             return r;
         }
+        const size_t p = in.cfg.block_size;
+        for (size_t b = 0; b < list->count(); b++) {
+            copy_payload_shared(peer->copied_in_blocks, payload.subspan(b * p, list->length_of(b)), list->block(b));
+        }
     }
-    switch (peer->enqueue(payload, copy, in.cfg.max_enqueued_messages, r.id)) {
+    switch (peer->enqueue(payload, list, in.cfg.max_enqueued_messages, r.id)) {
         case mdp_peer::enqueue_result::ok:
             in.wake.notify();
             break;
@@ -331,16 +334,14 @@ std::optional<peer_info> context::peer(peer_id id) const
 
 sent_message context::send(peer_id peer, std::span<const std::byte> payload)
 {
-    payload_ptr copy;
-    return queue_one(*impl_, peer, payload, copy);
+    return queue_one(*impl_, peer, payload);
 }
 
 std::vector<sent_message> context::send(std::span<const peer_id> peers, std::span<const std::byte> payload)
 {
-    payload_ptr copy;
     std::vector<sent_message> r;
     r.reserve(peers.size());
-    std::ranges::transform(peers, std::back_inserter(r), [&](peer_id id) { return queue_one(*impl_, id, payload, copy); });
+    std::ranges::transform(peers, std::back_inserter(r), [&](peer_id id) { return queue_one(*impl_, id, payload); });
     return r;
 }
 
@@ -348,9 +349,7 @@ std::vector<sent_message> context::send_batch(std::span<const outgoing_message> 
 {
     std::vector<sent_message> r;
     for (const auto& m : messages) {
-        payload_ptr copy;
-        std::ranges::transform(
-            m.peers, std::back_inserter(r), [&](peer_id id) { return queue_one(*impl_, id, m.payload, copy); });
+        std::ranges::transform(m.peers, std::back_inserter(r), [&](peer_id id) { return queue_one(*impl_, id, m.payload); });
     }
     return r;
 }
@@ -370,11 +369,19 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
             if (e == nullptr) {
                 break;
             }
-            // A message is copied out of its delivery block or its reassembly buffer, which are free from then on: the
-            // memory of the instance never leaves it. The application's buffer is its own, and outlives the instance.
-            buffer payload = e->data != nullptr ? buffer(std::span<const std::byte>(e->data, e->size))
-                                                : buffer(std::span<const std::byte>(e->whole.cspan()));
-            e->whole = buffer();
+            // A message is copied out of its delivery block or its blocks, which are free from then on: the memory of the
+            // instance never leaves it. The application's buffer is its own, and outlives the instance.
+            buffer payload(e->size);
+            if (e->table == nullptr) {
+                copy_payload(in.copied_out, std::span<const std::byte>(e->data, e->size), payload.data());
+            } else {
+                const size_t p = in.cfg.block_size;
+                for (size_t b = 0; b < e->blocks; b++) {
+                    const size_t length = std::min<size_t>(p, e->size - (b * p));
+                    copy_payload(in.copied_out, std::span<const std::byte>(e->table[b], length), payload.data() + (b * p));
+                }
+                in.give_back(*e);
+            }
             in.hand_out(*e, payload.size(), now);
             out.push_back({ .peer = e->peer->id, .id = e->id, .payload = std::move(payload) });
             e->done = true;

@@ -61,6 +61,10 @@ std::string mib(uint64_t bytes)
     return std::to_string(bytes) + " bytes (" + std::to_string((bytes + bytes_in_mib - 1) / bytes_in_mib) + " MiB)";
 }
 
+constexpr uint64_t page_bytes = 4096;
+constexpr uint64_t kib = 1024;
+constexpr uint64_t guarantee_share_divisor = 2; // the peers are guaranteed half of the send blocks, equally
+
 uint64_t slot_stride_of(const config& c)
 {
     return message_slots::head_room + payload_memory::on_lines(c.block_size);
@@ -121,6 +125,11 @@ uint64_t engine_bytes_of(const config& c)
 
 } // namespace
 
+uint64_t block_stride_of(uint64_t block_size)
+{
+    return align_up(block_size, block_size % page_bytes == 0 ? page_bytes : (block_size % kib == 0 ? kib : memory_alignment));
+}
+
 uint64_t peer_layout::bytes() const
 {
     uint64_t sum = 0;
@@ -173,8 +182,27 @@ memory_plan plan_memory(const config& c)
     while (p.max_message_size > 0 && reassembly_cost(p.max_message_size) > p.reassembly_bytes) {
         p.max_message_size -= std::min<uint64_t>(p.max_message_size, reassembly_cost(p.max_message_size) - p.reassembly_bytes);
     }
+    // The blocks of the two shares, and a heap for the records of what is in them: the part of the plan that was one heap
+    // of the two shares and a ninth more.
+    p.block_stride = block_stride_of(c.block_size);
+    p.send_blocks = p.send_copy_bytes / p.block_stride;
+    p.reassembly_blocks = p.reassembly_bytes / p.block_stride;
+    p.send_blocks_guaranteed = p.send_blocks / (guarantee_share_divisor * std::max<uint64_t>(c.max_peers, 1));
+    // The most blocks one peer can ever hold is its guarantee and all that is shared: a larger message is never admitted.
+    const uint64_t most_blocks = p.send_blocks - ((std::max<uint64_t>(c.max_peers, 1) - 1) * p.send_blocks_guaranteed);
+    p.max_send_message_size = std::min<uint64_t>(p.max_message_size, most_blocks * c.block_size);
+    p.send_area_bytes = align_up(p.send_blocks * p.block_stride, page_bytes);
+    p.reassembly_area_bytes = align_up(p.reassembly_blocks * p.block_stride, page_bytes);
+    p.block_list_bytes = align_up(p.send_blocks * sizeof(void*), memory_alignment) +
+                         align_up(p.reassembly_blocks * sizeof(void*), memory_alignment);
     p.large_bytes = align_up(((p.reassembly_bytes + p.send_copy_bytes) / large_slack_divisor * (large_slack_divisor + 1)),
                              memory_alignment);
+    if (p.large_bytes < p.send_area_bytes + p.reassembly_area_bytes + p.block_list_bytes + page_bytes) {
+        throw std::invalid_argument("mdp::config::memory_limit: " + mib(c.memory_limit) +
+                                    " leaves a larger message less than one block of " + std::to_string(c.block_size) +
+                                    " bytes; the limit has to be larger");
+    }
+    p.records_bytes = p.large_bytes - p.send_area_bytes - p.reassembly_area_bytes - p.block_list_bytes;
     if (c.memory_limit / large_share_divisor < c.block_size) {
         throw std::invalid_argument("mdp::config::memory_limit: " + mib(c.memory_limit) +
                                     " leaves a larger message less than one block of " + std::to_string(c.block_size) +

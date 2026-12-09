@@ -406,7 +406,11 @@ void large_messages_are_views_too()
         return !kept.empty();
     }));
     CHECK_EQ(kept.size(), size_t{ 1 });
-    CHECK(std::ranges::equal(kept[0].payload, large.cspan()));
+    CHECK_EQ(kept[0].size, large.size());
+    CHECK(kept[0].payload.empty()); // a message of several blocks is its blocks, not one span
+    mdp::buffer flat(large.size());
+    CHECK_EQ(mdp::linearize(kept[0], flat.span()), large.size());
+    CHECK(std::ranges::equal(flat.cspan(), large.cspan()));
     CHECK_EQ(r->release(1), size_t{ 1 });
 }
 

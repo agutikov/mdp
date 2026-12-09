@@ -195,8 +195,13 @@ public:
     // send() call, kept for the events; the first transmission is stamped `now`, or `queued_at` if that is later
     // (the round began before the call).
     // `prepared` is the record of the blocks of a message of more than one datagram, made by make_block_state() where a
-    // refusal can be answered; without it the window makes one.
-    void on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at = {}, block_state_ptr prepared = {});
+    // refusal can be answered; without it the window makes one. `batch` is kept for the event that ends the message.
+    void on_sent(msg_id id,
+                 payload_ptr payload,
+                 time_point now,
+                 time_point queued_at = {},
+                 block_state_ptr prepared = {},
+                 bool batch = false);
 
     // The same for a message of one datagram whose `bytes` stay the caller's: the window keeps no more than where they
     // are, until the event that ends the message gives them back (event::lent).

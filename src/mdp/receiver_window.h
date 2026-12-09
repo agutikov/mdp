@@ -107,6 +107,9 @@ public:
         size_t report_blocks = config{}.blocks_per_progress_report;
         // Null: a private one, as large as an instance with these two sizes gives its peers by default.
         std::shared_ptr<reassembly_budget> budget;
+        // Where the payload of the datagrams is placed (the bytes counted here are copies of the library's, statistics
+        // `copies`); null: not counted.
+        std::atomic<uint64_t>* placed_bytes = nullptr;
         // Where the window's memory comes from. With `memory.eager` the ring is made at once with `id_span` places (a
         // power of two), and a message with an id beyond it is `beyond`: dropped unconfirmed, for its sender to repeat.
         window_memory memory;
@@ -146,9 +149,17 @@ public:
         refused, // a new message while closing (add_block with accept_new false): nothing stored; the caller refuse()s it
     };
 
-    // The delivery of a complete message (the buffer is taken, i.e. moved from,
-    // only when it returns true).
-    using deliver_fn = function_ref<bool(buffer&)>;
+    // The blocks of a message being reassembled or complete: `count` of them, in index order, in the memory of the window's
+    // block source; `blocks` is an array made in the window's records. Whoever takes a complete message takes both.
+    struct block_table
+    {
+        std::byte** blocks = nullptr;
+        uint32_t count = 0;
+        uint32_t total = 0; // bytes of the message
+    };
+
+    // The delivery of a complete message (the table is taken, i.e. `blocks` set to null, only when it returns true).
+    using deliver_fn = function_ref<bool(block_table&)>;
 
     struct entry_out
     {
@@ -267,7 +278,7 @@ private:
         uint32_t total = 0;
         uint32_t count = 0;
         uint32_t have = 0;
-        buffer data;
+        std::byte** table = nullptr; // `count` blocks of the block source, taken at the first block, in index order
         buffer bits;
         size_t cost = 0;
         time_point last_progress;
@@ -279,6 +290,10 @@ private:
     };
 
     params params_;
+    std::unique_ptr<block_source> own_blocks_; // a window with none given makes blocks from the heap
+    block_source* blocks_;
+    std::atomic<uint64_t> placed_local_{ 0 };
+    std::atomic<uint64_t>* placed_;
     std::shared_ptr<reassembly_budget> budget_;
     uint64_t pccmid_ = 0;
     std::pmr::vector<record> ring_;     // the record of id i is ring_[i & (size - 1)] while i - pccmid_ <= size

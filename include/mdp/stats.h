@@ -91,7 +91,7 @@
 // one definition that the structures below, the writers and the schema generator read
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 15
+#define MDP_STATS_SCHEMA_VERSION 16
 
 // clang-format off
 
@@ -254,25 +254,43 @@
     X(limit_bytes, "config::memory_limit") \
     X(region_bytes, "The region taken at the start, every page written (the limit rounded down to what the parts take)") \
     X(start_ns, "Time to map and write the region, nanoseconds") \
-    X(used_bytes, "Bytes of the region handed out now: the fixed rings, the peers' parts, the slots, the larger messages and the nodes in use") \
+    X(used_bytes, "Bytes of the region handed out now: the fixed rings, the peers' parts, the slots, the blocks of larger messages, their records and the nodes in use") \
     X(peers_max, "config::max_peers") \
     X(peers_in_use, "Parts of the region held by peer records now") \
     X(peers_high_water, "Most parts held at once") \
     X(peer_unit_bytes, "One peer's part: its windows, queues and tables") \
-    X(max_message_size, "The largest message in effect: config::max_message_size, lowered when memory_limit holds less (a sixteenth of it)") \
+    X(max_message_size, "The largest message the receiver accepts: config::max_message_size, lowered when memory_limit holds less (a sixteenth of it)") \
+    X(max_send_message_size, "The largest message send() and claim_message() admit: max_message_size and what one peer can hold of the send blocks (its guarantee and all that is shared)") \
     X(span, "Message ids a window of one peer holds above its watermark (a power of two; max_enqueued_packets lowered to it)") \
     X(slots, "Message slots of the pool, all peers") \
     X(slots_in_use, "Slots held by queued, unconfirmed and received messages now") \
     X(slots_high_water, "Most slots held at once") \
     X(slots_refused, "Draws that got fewer slots than asked: send() answered queue_full (the instance has no slot left for the peer)") \
-    X(large_bytes, "The heap of messages larger than one datagram: send copies, reassembly buffers, and their records") \
-    X(large_in_use, "Bytes of it handed out now") \
-    X(large_high_water, "Most bytes handed out at once") \
-    X(large_refused, "Requests it could not serve: a larger message refused (send(): queue_full) or not reassembled (not confirmed)") \
+    X(block_bytes, "The distance between two blocks of larger messages: the block size, aligned") \
+    X(blocks_send, "Blocks of the pool of messages of several blocks to send, all peers (a sixteenth of the limit)") \
+    X(blocks_send_in_use, "Send blocks claimed by the application or held by messages not yet ended, now") \
+    X(blocks_send_high_water, "Most send blocks held at once") \
+    X(blocks_send_refused, "Claims of blocks that got none: send() or claim_message() answered queue_full (not enough free blocks for the peer now)") \
+    X(blocks_reassembly, "Blocks of the pool of messages of several blocks being received, all peers (max_reassembly_bytes in effect)") \
+    X(blocks_reassembly_in_use, "Reassembly blocks held by messages being reassembled, or waiting for receive(), take() and release(), now") \
+    X(blocks_reassembly_high_water, "Most reassembly blocks held at once") \
+    X(blocks_reassembly_refused, "First blocks of a message that found no reassembly block free: dropped unconfirmed, repeated by the sender") \
+    X(records_bytes, "The heap of the records of larger messages: their tables of blocks, bitmaps and states") \
+    X(records_in_use, "Bytes of it handed out now") \
+    X(records_high_water, "Most bytes handed out at once") \
+    X(records_refused, "Requests it could not serve: a larger message refused (queue_full) or not reassembled (not confirmed)") \
     X(nodes_bytes, "The part for peer records and the nodes of the peer table") \
     X(nodes_used, "Bytes of it handed out") \
     X(delivery_entries, "Messages the delivery queue holds") \
     X(delivery_blocks_refused, "Messages not queued for lack of a block of delivery memory (the plan makes this impossible; not zero is a defect)")
+
+// The bytes of payload the library copied, by kind (src/mdp/payload_copy.h; tools/check_payload_copies.py holds that no other copy
+// of payload bytes is made): X(name, description).
+#define MDP_COPY_FIELDS(X) \
+    X(in_bytes, "Bytes send() copied into slots and blocks (the sending side; claim() and claim_message() copy none)") \
+    X(placed_bytes, "Bytes the engine copied from receive slots into blocks and delivery blocks (the receiving side; the one copy that stays)") \
+    X(out_bytes, "Bytes receive() copied into the buffers it returned") \
+    X(linearized_bytes, "Bytes linearize() copied into the application's memory")
 
 // The message trace: X(name, description).
 #define MDP_TRACE_FIELDS(X) \
@@ -353,6 +371,13 @@ struct memory_stats
 #undef X
 };
 
+struct copy_stats
+{
+#define X(name, desc) uint64_t name = 0;
+    MDP_COPY_FIELDS(X)
+#undef X
+};
+
 struct trace_stats
 {
 #define X(name, desc) uint64_t name = 0;
@@ -387,6 +412,7 @@ struct stats
     mdp::recovery_stats recovery;     // the instance: all peers, evicted ones included
     mdp::trace_stats trace;
     mdp::memory_stats memory;
+    mdp::copy_stats copies;
     uint64_t peer_count = 0;
     std::vector<peer_stats> peers; // in order of creation
 };

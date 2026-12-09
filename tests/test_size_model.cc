@@ -125,7 +125,7 @@ void send_limit(size_t block)
 {
     mdp::context a(node(block));
     mdp::context b(node(block));
-    const size_t max = effective_max(a);
+    const size_t max = static_cast<size_t>(a.stats_snapshot().memory.max_send_message_size);
     CHECK(max <= mdp::max_message_size_for(block));
     a.start();
     b.start();

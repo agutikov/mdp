@@ -1,5 +1,6 @@
 #include "sender.h"
 
+#include "block_list.h"
 #include "blocks.h"
 #include "engine.h"
 #include "instance.h"
@@ -311,22 +312,14 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     }
 }
 
-// The payload of the datagram prepared last: `len` bytes of the message at `offset`. A copy into its slot, or, with
-// config::send_from_payload, the slot's iovec pointed at the message's own buffer, which the slot then holds.
-void sstate_fill_payload(sender_state& sstate,
-                         std::byte* slot_area,
-                         std::shared_ptr<const buffer>& message,
-                         size_t offset,
-                         size_t len)
+// The payload of the datagram prepared last is block `block` of its message, where it is: the slot's payload iovec points at
+// it and the slot holds the message's list until the datagrams of the round have been given to the kernel, so that a
+// confirmation that arrives between preparing and sending cannot give the block back. Nothing is copied.
+void sstate_point_at_block(sender_state& sstate, std::shared_ptr<const buffer>& message, uint32_t block)
 {
-    const auto bytes = message->cspan().subspan(offset, len);
-    if (sstate.pinned.empty()) {
-        std::ranges::copy(bytes, slot_area);
-        return;
-    }
     const size_t slot = sstate.msg_count - 1;
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): sendmmsg() takes a mutable base it only reads
-    sstate.iovecs[slot].payload_iovec.iov_base = const_cast<std::byte*>(bytes.data());
+    sstate.iovecs[slot].payload_iovec.iov_base = const_cast<std::byte*>(static_cast<const block_list&>(*message).block(block));
     sstate.pinned[slot] = std::move(message);
 }
 
@@ -391,14 +384,12 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     for (auto& m : items) {
         const uint64_t n = m.size;
         std::byte* data = nullptr;
-        uint64_t offset = 0;
         uint64_t len = n;
         if (m.slot != nullptr) {
             if (!sstate_prepare_slot_msg(sstate, peer, m.slot, m.size, m.id)) {
                 continue;
             }
         } else {
-            offset = blocks::block_offset(m.block, p);
             len = blocks::block_length(n, p, m.block);
             data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block);
             if (data == nullptr) {
@@ -411,10 +402,10 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
         // The blocks of a long message are a burst that nothing bounds: they are not made cheaper to send.
         tag.segmentable = n <= inst.cfg.send_segmentation_max_message;
         if (data != nullptr) {
-            sstate_fill_payload(sstate, data, m.whole, offset, len);
+            sstate_point_at_block(sstate, m.whole, m.block);
         }
     }
-    items.clear(); // lets go of the buffers of larger messages that no datagram slot holds
+    items.clear(); // lets go of the lists of larger messages that no datagram slot holds
 }
 
 // Copies datagram `i` of the prepared slots (header and payload) into `out`.
@@ -789,16 +780,14 @@ bool sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
     return true;
 }
 
-// The kernel has copied what it was given: the datagram slots let go of the messages they pointed into
-// (config::send_from_payload), and what ended during the round gets its message slot back.
+// The kernel has copied what it was given: the datagram slots let go of the messages they pointed into, and what ended during the round gets its message slot back.
 void sstate_unpin(sender_state& sstate)
 {
     for (mdp_peer* const peer : sstate.holding) {
         peer->slots.let_go();
     }
     sstate.holding.clear();
-    const size_t prepared = std::min(sstate.msg_count, sstate.pinned.size());
-    for (size_t i = 0; i < prepared; i++) {
+    for (size_t i = 0; i < sstate.msg_count; i++) {
         sstate.pinned[i].reset();
     }
 }

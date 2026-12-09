@@ -10,6 +10,7 @@
 #include "memory_plan.h"
 #include "mtu.h"
 #include "mutation.h" // NOLINT(misc-include-cleaner): used inside #ifdef MDP_MUTATIONS
+#include "payload_copy.h"
 #include "peer.h"
 #include "receiver.h"
 #include "receiver_window.h"
@@ -257,7 +258,7 @@ int clamp_buffer(size_t n)
 context::impl::impl(config c) :
     cfg(planned(validated(std::move(c)))), plan(plan_memory(cfg)), mem(plan),
     slots(mem.slot_area, mem.slot_list, plan.slot_stride, plan.slots, plan.peers, plan.slots_guaranteed),
-    env(mem.units, mem.nodes, mem.large, slots, plan), incarnation(mint_incarnation()), sock(io),
+    env(mem.units, mem.nodes, mem.large, slots, mem.send_blocks, mem.reassembly_blocks, plan), incarnation(mint_incarnation()), sock(io),
     recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), rstate(cfg), sstate(cfg, plan),
     budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)),
     peers(cfg, budget, incarnation, recovery.get(), env), delivery(&mem.delivery_ring, plan.delivery_entries),
@@ -462,7 +463,7 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, st
     if (at.data == nullptr) { // the plan makes enough chunks for a full queue; this counts a defect, as a full queue
         return false;
     }
-    std::ranges::copy(payload, at.data);
+    copy_payload(env.copied_placed, payload, at.data);
     rx_entry entry;
     entry.id = id;
     entry.data = at.data;
@@ -472,16 +473,28 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, st
     return true;
 }
 
-bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload)
+bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, receiver_window::block_table& table)
 {
-    if (!delivery_has_room(payload.size())) {
+    if (!delivery_has_room(table.total)) {
         return false;
     }
     rx_entry entry;
     entry.id = id;
-    entry.whole = std::move(payload);
+    entry.table = table.blocks;
+    entry.blocks = table.count;
+    entry.size = table.total;
+    table.blocks = nullptr; // taken
     queue_delivery(*peer, std::move(entry));
     return true;
+}
+
+void context::impl::give_back(rx_entry& entry)
+{
+    if (entry.table != nullptr) {
+        mem.reassembly_blocks.give(entry.table, entry.blocks, 0);
+        mem.large.deallocate(entry.table, entry.blocks * sizeof(std::byte*), alignof(std::byte*));
+        entry.table = nullptr;
+    }
 }
 
 // NOLINTNEXTLINE(readability-make-member-function-const): it records into the instance through pointers
@@ -789,6 +802,7 @@ uint64_t context::impl::drop_unread()
         while (rx_entry* e = delivery.peek()) {
             add(e->peer->ctrs.messages_dropped_at_stop);
             add(ctrs.messages_dropped_at_stop);
+            give_back(*e);
             e->done = true;
             delivery.pass();
             left++;
@@ -889,21 +903,32 @@ memory_stats context::impl::memory_snapshot() const
     m.peers_high_water = mem.units.high_water();
     m.peer_unit_bytes = plan.peer_unit_bytes;
     m.max_message_size = plan.max_message_size;
+    m.max_send_message_size = plan.max_send_message_size;
     m.span = plan.span;
     m.slots = plan.slots;
     m.slots_in_use = slots_used;
     m.slots_high_water = slots.high_water();
     m.slots_refused = slots.refusals();
-    m.large_bytes = mem.large.size();
-    m.large_in_use = mem.large.in_use();
-    m.large_high_water = mem.large.high_water();
-    m.large_refused = mem.large.refusals();
+    m.block_bytes = plan.block_stride;
+    m.blocks_send = plan.send_blocks;
+    m.blocks_send_in_use = mem.send_blocks.used();
+    m.blocks_send_high_water = mem.send_blocks.high_water();
+    m.blocks_send_refused = mem.send_blocks.refusals();
+    m.blocks_reassembly = plan.reassembly_blocks;
+    m.blocks_reassembly_in_use = mem.reassembly_blocks.used();
+    m.blocks_reassembly_high_water = mem.reassembly_blocks.high_water();
+    m.blocks_reassembly_refused = mem.reassembly_blocks.refusals();
+    m.records_bytes = mem.large.size();
+    m.records_in_use = mem.large.in_use();
+    m.records_high_water = mem.large.high_water();
+    m.records_refused = mem.large.refusals();
     m.nodes_bytes = plan.node_bytes;
     m.nodes_used = nodes_used;
     m.delivery_entries = plan.delivery_entries;
     m.delivery_blocks_refused = blocks_of_delivery.refusals();
     m.used_bytes = plan.delivery_bytes + plan.event_bytes + (m.peers_in_use * plan.peer_unit_bytes) +
-                   (slots_used * plan.slot_stride) + m.large_in_use + nodes_used;
+                   (slots_used * plan.slot_stride) + ((m.blocks_send_in_use + m.blocks_reassembly_in_use) * plan.block_stride) +
+                   m.records_in_use + nodes_used;
     return m;
 }
 
@@ -928,7 +953,12 @@ stats context::stats_snapshot() const
         s.trace = impl_->trace->summary();
     }
     s.memory = impl_->memory_snapshot();
+    s.copies.placed_bytes = impl_->env.copied_placed.load(std::memory_order_relaxed);
+    s.copies.out_bytes = impl_->copied_out.load(std::memory_order_relaxed);
+    s.copies.linearized_bytes = impl_->copied_linearized.load(std::memory_order_relaxed);
+    s.copies.in_bytes = impl_->env.copied_in_retired.load(std::memory_order_relaxed);
     for (const auto& peer : impl_->peers.get_all_peers()) {
+        s.copies.in_bytes += peer->copied_in.load(std::memory_order_relaxed) + peer->copied_in_blocks.load(std::memory_order_relaxed);
         s.peers.push_back(peer->stats_snapshot());
         const peer_stats& p = s.peers.back();
 #define X(name, desc) s.gauges.name += p.gauges.name;

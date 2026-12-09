@@ -52,11 +52,22 @@ void print(const char* name, const mdp::memory_plan& p)
                 n(p.delivery_bytes),
                 n(p.event_entries),
                 n(p.event_bytes));
-    std::printf("  peer unit %llu, peers %llu bytes; nodes %llu; large heap %llu\n",
+    std::printf("  peer unit %llu, peers %llu bytes; nodes %llu; larger messages %llu bytes\n",
                 n(p.peer_unit_bytes),
                 n(p.peers_bytes),
                 n(p.node_bytes),
                 n(p.large_bytes));
+    std::printf("  blocks: stride %llu, send %llu (%llu bytes, %llu guaranteed a peer, largest send %llu), reassembly %llu (%llu bytes), "
+                "lists %llu, records %llu\n",
+                n(p.block_stride),
+                n(p.send_blocks),
+                n(p.send_area_bytes),
+                n(p.send_blocks_guaranteed),
+                n(p.max_send_message_size),
+                n(p.reassembly_blocks),
+                n(p.reassembly_area_bytes),
+                n(p.block_list_bytes),
+                n(p.records_bytes));
     std::printf("  unit: pending_ring %llu receiver_ring %llu actions %llu backlog %llu queues %llu completions %llu "
                 "slot_lists %llu sender_room %llu states %llu nodes %llu histograms %llu\n",
                 n(p.peer.pending_ring),
@@ -83,13 +94,18 @@ void examples_of_the_page()
     CHECK_EQ(p.max_message_size, 8'192'000u);
     CHECK_EQ(p.reassembly_bytes, 32'768'000u);
     CHECK_EQ(p.slot_stride, 1088u);
-    CHECK_EQ(p.slots, 495'461u);
+    CHECK_EQ(p.slots, 495'701u);
     CHECK_EQ(p.slots_guaranteed, 256u);
-    CHECK_EQ(p.slots_shared, 479'077u);
+    CHECK_EQ(p.slots_shared, 479'317u);
     CHECK_EQ(p.peer_unit_bytes, 5'865'792u);
     CHECK_EQ(p.peers_bytes, 375'410'688u);
     CHECK_EQ(p.large_bytes, 112'361'472u);
-    CHECK_EQ(p.delivery_bytes, 18'284'544u);
+    CHECK_EQ(p.send_blocks, 65'536u);
+    CHECK_EQ(p.reassembly_blocks, 32'000u);
+    CHECK_EQ(p.send_blocks_guaranteed, 512u);
+    CHECK_EQ(p.records_bytes, 11'704'320u);
+    CHECK_EQ(p.send_area_bytes + p.reassembly_area_bytes + p.block_list_bytes + p.records_bytes, p.large_bytes);
+    CHECK_EQ(p.delivery_bytes, 18'022'400u);
     CHECK_EQ(p.event_bytes, 3'145'728u);
     CHECK_EQ(p.region_bytes, 1'052'770'304u);
     CHECK(p.total_bytes <= p.limit);
@@ -97,11 +113,11 @@ void examples_of_the_page()
     const mdp::memory_plan few = mdp::plan_memory(with(gib, 8));
     CHECK_EQ(few.span, 131'072u);
     CHECK_EQ(few.peer_unit_bytes, 45'187'392u);
-    CHECK_EQ(few.slots, 508'378u);
+    CHECK_EQ(few.slots, 508'617u);
 
     const mdp::memory_plan big = mdp::plan_memory(with(24 * gib, 64));
     CHECK_EQ(big.span, 131'072u);
-    CHECK_EQ(big.slots, 19'147'868u);
+    CHECK_EQ(big.slots, 19'148'107u);
     CHECK_EQ(big.large_bytes, 1'848'803'328u);
     CHECK_EQ(big.send_copy_bytes, 1'610'612'736u);
     CHECK_EQ(big.region_bytes, 25'748'832'256u);
@@ -110,7 +126,7 @@ void examples_of_the_page()
     const mdp::memory_plan many = mdp::plan_memory(with(24 * gib, 1024));
     CHECK_EQ(many.span, 16'384u);
     CHECK_EQ(many.peer_unit_bytes, 8'487'232u);
-    CHECK_EQ(many.slots, 13'853'045u);
+    CHECK_EQ(many.slots, 13'853'284u);
 }
 
 // What every limit, count of peers and block size makes of the keys: a plan that is held to the limit, or a refusal that
@@ -186,7 +202,7 @@ void statistics_of_a_context()
     CHECK(s.memory.start_ns > 0);
     CHECK(s.memory.used_bytes <= s.memory.region_bytes);
     CHECK_EQ(s.memory.peers_in_use, 0u);
-    CHECK_EQ(s.memory.slots_refused + s.memory.large_refused + s.memory.delivery_blocks_refused, 0u);
+    CHECK_EQ(s.memory.slots_refused + s.memory.records_refused + s.memory.delivery_blocks_refused, 0u);
     std::printf("start: region %llu MiB written in %llu ms\n",
                 static_cast<unsigned long long>(s.memory.region_bytes / mib),
                 static_cast<unsigned long long>(s.memory.start_ns / 1'000'000));
@@ -247,7 +263,7 @@ void the_shared_slots_run_out_and_the_guarantee_stays()
                 last,
                 static_cast<unsigned long long>(p.slots),
                 static_cast<unsigned long long>(p.slots - pool.used()));
-    CHECK_EQ(last, 3'173u);
+    CHECK_EQ(last, 3'413u);
     const uint64_t refused_by_61 = pool.refusals();
     CHECK(refused_by_61 > 0);                                // the draw that found the shared part empty
     CHECK_EQ(p.slots - pool.used(), 3 * p.slots_guaranteed); // what is left is the guarantees of the other 3 peers
@@ -256,16 +272,62 @@ void the_shared_slots_run_out_and_the_guarantee_stays()
     CHECK_EQ(p.slots - pool.used(), 2 * p.slots_guaranteed);
 }
 
-// The worked refusal of docs/memory.md: at the default limit the heap of larger messages (107 MiB) takes whole messages of
-// the largest size until it has no room for another; the refused one changes nothing.
-void the_heap_refuses_the_message_that_does_not_fit()
+// The pools of blocks: a pool with no parts (reassembly) serves its blocks again and again, whole or not at all; one with parts
+// (send) keeps each part's guarantee while the others hold the shared blocks, and takes nothing when it would fall short.
+void the_block_pools_count_what_they_hand_out()
+{
+    constexpr size_t count = 64, stride = 1024;
+    std::unique_ptr<std::byte[]> area(new std::byte[count * stride]);
+    std::vector<std::byte*> list(count);
+    mdp::block_pool one(area.get(), list.data(), stride, stride, count, 0, 0);
+    std::vector<std::byte*> got(count);
+    for (int round = 0; round < 10; round++) { // 10 times the pool's blocks, in pieces of 2: none is lost
+        for (size_t at = 0; at < count; at += 2) {
+            CHECK(one.take(&got[at], 2, 0));
+        }
+        CHECK_EQ(one.used(), count);
+        CHECK(!one.take(got.data(), 1, 0));
+        one.give(got.data(), count, 0);
+        CHECK_EQ(one.used(), size_t{ 0 });
+    }
+    CHECK_EQ(one.refusals(), uint64_t{ 10 });
+
+    std::vector<std::byte*> list2(count);
+    mdp::block_pool parts(area.get(), list2.data(), stride, stride, count, 4, 4); // 4 guaranteed to each of 4, 48 shared
+    std::vector<std::byte*> a(count), b(count), c(count), d(count);
+    CHECK(parts.take(a.data(), 20, 0));  // 4 of its own and 16 shared
+    CHECK(parts.take(b.data(), 30, 1));  // 4 of its own and 26 shared: 6 are left of them
+    CHECK(!parts.take(b.data() + 30, 11, 1)); // 11 shared are needed: nothing is taken
+    CHECK_EQ(parts.used(), size_t{ 50 });
+    CHECK(parts.take(c.data(), 4, 2));   // part 2's guarantee, whatever the others hold
+    CHECK(parts.take(d.data(), 10, 3));  // 4 of its own and the 6 shared that are left
+    CHECK_EQ(parts.used(), count);
+    CHECK(!parts.take(d.data() + 10, 1, 3));
+    parts.give(a.data(), 20, 0);         // 16 shared blocks are free again
+    CHECK_EQ(parts.used(), size_t{ 44 });
+    CHECK(parts.take(a.data(), 16, 3));
+    CHECK(!parts.take(a.data() + 16, 1, 3));
+    parts.give(a.data(), 16, 3);
+    parts.give(d.data(), 10, 3);
+    parts.give(c.data(), 4, 2);
+    parts.give(b.data(), 30, 1);
+    CHECK_EQ(parts.used(), size_t{ 0 });
+    CHECK(parts.take(a.data(), 52, 0));   // its guarantee and all that is shared: the others' guarantees are kept
+    CHECK(!parts.take(b.data(), 1, 0));
+    CHECK(parts.take(b.data(), 4, 1));
+}
+
+// The worked refusal of docs/memory.md: at the default limit the send pool (65536 blocks of 1024 bytes) holds, for one peer,
+// its guarantee of 512 blocks and what the 64 peers share (32768): 33280 blocks. Messages of the largest size (8000 blocks)
+// are taken whole until a fifth has no room; the refused one takes nothing.
+void the_pool_refuses_the_message_that_does_not_fit()
 {
     mdp::config c = mdp::config::from_string("log_level=off\npacket_retransmission_timeout=20s\n");
     c.listen = mdp::resolve("127.0.0.1", "0");
     mdp::context a(c);
     mdp::context b(c); // not started: the messages stay with a
     const mdp::peer_id to_b = a.connect(b.local_endpoint());
-    const size_t largest = static_cast<size_t>(a.stats_snapshot().memory.max_message_size);
+    const size_t largest = static_cast<size_t>(a.stats_snapshot().memory.max_send_message_size);
     mdp::buffer message(largest);
     std::memset(message.data(), 3, message.size());
     size_t accepted = 0;
@@ -278,17 +340,20 @@ void the_heap_refuses_the_message_that_does_not_fit()
         accepted++;
     }
     const mdp::memory_stats m = a.stats_snapshot().memory;
-    std::printf("the heap of %llu bytes took %zu messages of %zu bytes (%llu bytes in use), then queue_full\n",
-                static_cast<unsigned long long>(m.large_bytes),
+    std::printf("the send pool of %llu blocks took %zu messages of %zu bytes (%llu blocks in use), then queue_full\n",
+                static_cast<unsigned long long>(m.blocks_send),
                 accepted,
                 largest,
-                static_cast<unsigned long long>(m.large_in_use));
+                static_cast<unsigned long long>(m.blocks_send_in_use));
     CHECK(status == mdp::send_status::queue_full);
-    CHECK_EQ(accepted, 13u);
-    CHECK_EQ(m.large_refused, 1u);
+    CHECK_EQ(largest, 8'192'000u);
+    CHECK_EQ(m.blocks_send, 65'536u);
+    CHECK_EQ(accepted, 4u);
+    CHECK_EQ(m.blocks_send_in_use, 4u * 8000u);
+    CHECK_EQ(m.blocks_send_refused, 1u);
     CHECK(a.send(to_b, message.cspan()).status == mdp::send_status::queue_full);
-    CHECK_EQ(a.stats_snapshot().memory.large_in_use, m.large_in_use);
-    CHECK_EQ(a.stats_snapshot().memory.large_refused, 2u);
+    CHECK_EQ(a.stats_snapshot().memory.blocks_send_in_use, m.blocks_send_in_use);
+    CHECK_EQ(a.stats_snapshot().memory.blocks_send_refused, 2u);
     CHECK_EQ(a.stats_snapshot().counters.messages_refused_memory, 2u);
 }
 
@@ -312,7 +377,8 @@ int main(int argc, char** argv)
     the_region_holds_what_the_plan_counted();
     statistics_of_a_context();
     limits_that_cannot_hold_the_keys();
-    the_heap_refuses_the_message_that_does_not_fit();
+    the_block_pools_count_what_they_hand_out();
+    the_pool_refuses_the_message_that_does_not_fit();
     the_shared_slots_run_out_and_the_guarantee_stays();
     return CHECK_RESULT();
 }

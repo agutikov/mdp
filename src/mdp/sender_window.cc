@@ -136,12 +136,14 @@ void basic_sender_window<Store>::on_sent(msg_id id,
                                          payload_ptr payload,
                                          time_point now,
                                          time_point queued_at,
-                                         block_state_ptr prepared)
+                                         block_state_ptr prepared,
+                                         bool batch)
 {
     entry e;
     if (!begin(id, queued_at, e)) {
         return;
     }
+    e.batch = batch;
     e.bytes = payload->cspan();
     e.owner = std::move(payload);
     if (!is_multipart(e.bytes.size())) {

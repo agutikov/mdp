@@ -10,7 +10,7 @@ foreach t : ['smoke']
 endforeach
 
 # Tests of the library through its public header.
-foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'batch', 'reliable', 'lossy', 'large', 'large_invariance', 'filter', 'options']
+foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'batch', 'blocklists', 'reliable', 'lossy', 'large', 'large_invariance', 'filter', 'options']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc],
         cpp_args : werror_args,
@@ -150,7 +150,7 @@ test('oracle', executable('test_oracle', 'test_oracle.cc',
 
 # The generated documentation is what its sources say, and the diagrams are rendered from their sources.
 python = find_program('python3')
-foreach g : ['gen_config_docs', 'gen_stats_schema', 'gen_diagrams', 'check_options_page']
+foreach g : ['gen_config_docs', 'gen_stats_schema', 'gen_diagrams', 'check_options_page', 'check_payload_copies']
     test(g, python, timeout : 300, args : [files('../tools/' + g + '.py'), '--check'])
 endforeach
 

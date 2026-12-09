@@ -2,6 +2,7 @@
 // datagrams in flight, early retransmission, confirmations held back from a slow application, progress reports by count,
 // the watermark by count. The windows and the peer record are driven directly with the time as an argument; the rest are
 // contexts over loopback with a packet filter that names what it loses.
+#include "block_table.h"
 #include "check.h"
 
 #include "mdp/config.h"
@@ -185,7 +186,7 @@ void reports_by_count_and_entries_held()
     mdp::receiver_window r(p);
     mdp::buffer block(1024);
     std::ranges::fill(block.span(), std::byte{ 0 });
-    const auto deliver = [](mdp::buffer&) { return true; };
+    const test::by_buffer deliver([](mdp::buffer&) { return true; }, 1024);
     const auto add = [&](uint32_t b, std::chrono::milliseconds t) {
         CHECK(r.add_block({ .id = 1, .total = 20 * 1024, .block = b, .data = block.cspan() }, at(t), deliver, true) ==
               mdp::receiver_window::block_verdict::accepted);

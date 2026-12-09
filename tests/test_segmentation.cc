@@ -139,6 +139,7 @@ static mdp::config node(size_t block, const std::string& keys)
     mdp::config cfg = mdp::config::from_string("packet_retransmission_timeout=20ms\n"
                                                "peer_heartbeat_delay=5ms\n"
                                                "log_level=off\n"
+                                               "max_peers=2\n"
                                                "block_size=" +
                                                std::to_string(block) + "\n" + keys);
     cfg.listen = mdp::resolve("127.0.0.1", "0");

@@ -3,10 +3,12 @@
 
 #include "mdp/batch.h"
 
+#include "block_list.h"
 #include "instance.h"
 #include "mdp/config.h"
 #include "mdp/context.h"
 #include "mdp/messages.h"
+#include "payload_copy.h"
 #include "peer.h"
 #include "pending_store.h"
 #include "wake.h"
@@ -15,6 +17,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -28,6 +31,8 @@ namespace {
 
 // The messages the objects make room for when they are opened, at most; a configured bound above it grows as used.
 constexpr size_t most_reserved = size_t{ 1 } << 20U;
+// The blocks of messages of several blocks that the views of one take() may list, at most.
+constexpr size_t most_blocks_viewed = size_t{ 1 } << 17U;
 
 } // namespace
 
@@ -114,6 +119,112 @@ commit_result batch_sender::commit(size_t n)
     return r;
 }
 
+claim_message_result batch_sender::claim_message(uint64_t bytes)
+{
+    state& s = *state_;
+    claim_message_result r;
+    const config& cfg = s.inst->cfg;
+    r.status = s.refusal();
+    if (r.status != send_status::ok) {
+        return r;
+    }
+    if (bytes == 0) {
+        r.status = send_status::empty_message;
+        return r;
+    }
+    if (bytes > s.inst->plan.max_send_message_size) {
+        r.status = send_status::message_too_large;
+        return r;
+    }
+    message_claim c;
+    if (bytes <= cfg.block_size) { // one datagram: a slot, as claim() has it
+        std::byte* slot = nullptr;
+        r.status = s.peer->claim_message(&slot, cfg.max_enqueued_messages);
+        if (r.status != send_status::ok) {
+            return r;
+        }
+        c.slot_ = slot;
+        c.one_ = { .data = slot, .size = static_cast<uint32_t>(bytes) };
+        c.spans_ = std::span<const block_span>(&c.one_, 1);
+    } else {
+        std::shared_ptr<block_list> list;
+        if (block_list::make(list, s.inst->mem.send_blocks, s.inst->mem.large, s.peer->memory.index(), bytes, true, s.peer) !=
+            block_list::made::ok) {
+            add_unlocked(s.inst->ctrs.messages_refused_memory);
+            r.status = send_status::queue_full;
+            return r;
+        }
+        r.status = s.peer->claim_message(nullptr, cfg.max_enqueued_messages);
+        if (r.status != send_status::ok) {
+            return r; // the list is destroyed: its blocks go back
+        }
+        c.spans_ = list->spans();
+        c.list_ = std::move(list);
+    }
+    c.instance_ = s.inst;
+    c.peer_ = s.peer;
+    c.size_ = bytes;
+    r.claim = std::move(c);
+    return r;
+}
+
+commit_result batch_sender::commit_message(message_claim& c, uint64_t bytes)
+{
+    state& s = *state_;
+    commit_result r;
+    if (!c || c.peer_ != s.peer) { // empty, or the claim of another sender
+        r.status = send_status::empty_message;
+        return r;
+    }
+    r.status = s.refusal();
+    if (r.status != send_status::ok) {
+        return r;
+    }
+    const uint64_t n = bytes == 0 ? c.size_ : bytes;
+    if (n > c.size_) {
+        r.status = send_status::message_too_large;
+        return r;
+    }
+    const size_t capacity = s.inst->cfg.block_size;
+    if (c.list_ && n > capacity) {
+        r = s.peer->commit_blocks(std::static_pointer_cast<block_list>(c.list_), n);
+    } else {
+        // One datagram goes from a slot. A claim of several blocks committed for no more than one: the bytes are copied into
+        // a slot, the one copy this interface makes (counted), and the blocks go back.
+        std::byte* slot = c.slot_;
+        if (c.list_) {
+            {
+                std::scoped_lock lock(s.peer->mtx);
+                slot = s.peer->slots.take();
+            }
+            if (slot == nullptr) {
+                r.status = send_status::queue_full;
+                return r;
+            }
+            copy_payload_shared(s.peer->copied_in_blocks, std::span<const std::byte>(static_cast<block_list*>(c.list_.get())->block(0), n), slot);
+        }
+        const send_slot one{ .data = slot, .size = static_cast<uint32_t>(n) };
+        r = s.peer->commit(std::span<const send_slot>(&one, 1), 1, capacity);
+        if (r.count == 0) {
+            if (c.list_) {
+                std::scoped_lock lock(s.peer->mtx);
+                s.peer->slots.put_back(slot);
+            }
+            return r;
+        }
+    }
+    if (r.count != 0) {
+        s.inst->wake.notify();
+        c.list_.reset();
+        c.slot_ = nullptr;
+        c.peer_.reset(); // committed: nothing is held
+        c.instance_.reset();
+        c.spans_ = {};
+        c.size_ = 0;
+    }
+    return r;
+}
+
 size_t batch_sender::completed(std::span<completion> out, std::chrono::milliseconds timeout)
 {
     state& s = *state_;
@@ -151,8 +262,41 @@ peer_id batch_sender::peer() const
 struct batch_receiver::state
 {
     std::shared_ptr<context::impl> inst;
-    std::vector<received_view> views; // of the last take()
-    size_t held = 0;                  // views taken and not released
+    std::vector<received_view> views;  // of the last take()
+    // The blocks of the views held, in a ring: a view keeps its list of blocks until it is released, whatever is taken
+    // meanwhile. Each held view has a record of the entries it uses (and the gap left at the end of the ring before it).
+    std::vector<block_view> store;
+    std::vector<uint32_t> used_by;     // per view held, in order: its entries and the gap before them
+    size_t store_head = 0;             // the oldest entry in use
+    size_t store_used = 0;             // entries in use, gaps included
+    size_t used_head = 0;              // the oldest record
+    size_t records = 0;                // records in use
+    size_t held = 0;                   // views taken and not released
+
+    // Room for `n` entries in a row; the first of them, or no_room.
+    static constexpr size_t no_room = ~size_t{ 0 };
+    size_t reserve_entries(size_t n, uint32_t& consumed)
+    {
+        const size_t cap = store.size();
+        if (records == used_by.size() || n > cap) {
+            return no_room;
+        }
+        const size_t tail = (store_head + store_used) % cap;
+        size_t gap = 0;
+        size_t at = tail;
+        if (tail + n > cap) {
+            gap = cap - tail;
+            at = 0;
+        }
+        if (store_used + gap + n > cap) {
+            return no_room;
+        }
+        consumed = static_cast<uint32_t>(gap + n);
+        store_used += gap + n;
+        used_by[(used_head + records) % used_by.size()] = consumed;
+        records++;
+        return at;
+    }
 
     state() = default;
     state(const state&) = delete;
@@ -177,7 +321,14 @@ struct batch_receiver::state
             context::impl::peer_run last;
             // Everything done with at the front is popped as it appears, so the front is the oldest view held.
             for (size_t i = 0; i < n; i++) {
-                inst->delivery.front()->done = true;
+                rx_entry* const front = inst->delivery.front();
+                inst->give_back(*front); // a message of several blocks: its blocks are free for the next
+                const uint32_t consumed = used_by[used_head];
+                used_head = (used_head + 1) % used_by.size();
+                records--;
+                store_head = (store_head + consumed) % store.size();
+                store_used -= consumed;
+                front->done = true;
                 popped += inst->pop_done(last);
             }
             last.end();
@@ -207,11 +358,31 @@ std::span<const received_view> batch_receiver::take(size_t max, std::chrono::mil
             if (e == nullptr) {
                 break;
             }
-            // A message of one datagram is read where it is; a reassembled one in its buffer, which the entry keeps.
-            const std::span<const std::byte> payload =
-                e->data != nullptr ? std::span<const std::byte>(e->data, e->size) : e->whole.cspan();
-            s.views.push_back({ .peer = e->peer->id, .id = e->id, .payload = payload });
-            in.hand_out(*e, payload.size(), now);
+            uint32_t consumed = 0;
+            const size_t at = s.reserve_entries(e->table != nullptr ? e->blocks : 1, consumed);
+            if (at == state::no_room) {
+                break; // the list of its blocks does not fit beside those held: the next call, after a release, has it
+            }
+            // A message of one datagram is read where it is; one of several blocks as the list of its blocks, which stay
+            // where the engine placed them until the message is released.
+            received_view v;
+            v.peer = e->peer->id;
+            v.id = e->id;
+            v.size = e->size;
+            v.linearized = &in.copied_linearized;
+            if (e->table == nullptr) {
+                v.payload = std::span<const std::byte>(e->data, e->size);
+                s.store[at] = { .data = e->data, .size = e->size };
+                v.blocks = std::span<const block_view>(&s.store[at], 1);
+            } else {
+                const size_t p = in.cfg.block_size;
+                for (size_t b = 0; b < e->blocks; b++) {
+                    s.store[at + b] = { .data = e->table[b], .size = std::min<size_t>(p, e->size - (b * p)) };
+                }
+                v.blocks = std::span<const block_view>(&s.store[at], e->blocks);
+            }
+            s.views.push_back(v);
+            in.hand_out(*e, e->size, now);
             in.delivery.pass();
         }
         s.held += s.views.size();
@@ -230,6 +401,72 @@ size_t batch_receiver::release(size_t n)
 size_t batch_receiver::held() const
 {
     return state_->held;
+}
+
+message_claim::message_claim(message_claim&& other) noexcept :
+    instance_(std::move(other.instance_)), peer_(std::move(other.peer_)), list_(std::move(other.list_)), slot_(other.slot_),
+    spans_(other.spans_), one_(other.one_), size_(other.size_)
+{
+    if (slot_ != nullptr) { // the view of a slot is in the handle
+        spans_ = std::span<const block_span>(&one_, 1);
+    }
+    other.slot_ = nullptr;
+    other.spans_ = {};
+    other.size_ = 0;
+}
+
+message_claim& message_claim::operator=(message_claim&& other) noexcept
+{
+    if (this != &other) {
+        release();
+        instance_ = std::move(other.instance_);
+        peer_ = std::move(other.peer_);
+        list_ = std::move(other.list_);
+        slot_ = other.slot_;
+        spans_ = other.spans_;
+        one_ = other.one_;
+        size_ = other.size_;
+        if (slot_ != nullptr) {
+            spans_ = std::span<const block_span>(&one_, 1);
+        }
+        other.slot_ = nullptr;
+        other.spans_ = {};
+        other.size_ = 0;
+    }
+    return *this;
+}
+
+message_claim::~message_claim()
+{
+    release();
+}
+
+void message_claim::release() noexcept
+{
+    if (peer_) {
+        list_.reset(); // the blocks go back
+        static_cast<mdp_peer*>(peer_.get())->drop_claim(slot_);
+    }
+    slot_ = nullptr;
+    spans_ = {};
+    size_ = 0;
+    peer_.reset();
+    instance_.reset();
+}
+
+size_t linearize(const received_view& v, std::span<std::byte> out)
+{
+    if (out.size() < v.size) {
+        return 0;
+    }
+    std::atomic<uint64_t> unnamed{ 0 };
+    std::atomic<uint64_t>& counter = v.linearized != nullptr ? *v.linearized : unnamed;
+    std::byte* to = out.data();
+    for (const block_view& b : v.blocks) {
+        copy_payload_shared(counter, std::span<const std::byte>(b.data, b.size), to);
+        to += b.size;
+    }
+    return v.size;
 }
 
 std::optional<batch_sender> context::open_sender(peer_id peer)
@@ -256,6 +493,9 @@ std::optional<batch_receiver> context::open_receiver()
 {
     auto s = std::make_unique<batch_receiver::state>();
     s->views.reserve(std::min(impl_->cfg.max_rx_queue, most_reserved));
+    // Entries for the blocks of the views held: those of the reassembly pool, and one for each message of one datagram.
+    s->store.resize(std::min<size_t>(impl_->plan.reassembly_blocks + impl_->cfg.max_rx_queue, most_blocks_viewed));
+    s->used_by.resize(impl_->cfg.max_rx_queue + 1);
     {
         std::scoped_lock lock(impl_->rx.mutex);
         if (impl_->receiver_open) {

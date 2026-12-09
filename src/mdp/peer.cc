@@ -1,5 +1,7 @@
 #include "peer.h"
 
+#include "payload_copy.h"
+
 #include "function_ref.h"
 #include "mdp/batch.h"
 #include "mdp/config.h"
@@ -73,7 +75,8 @@ receiver_window::params receiver_params(const config& c,
     p.reassembly_timeout = c.reassembly_timeout;
     p.report_blocks = report_count(c);
     p.budget = std::move(budget);
-    p.memory = { .nodes = nodes, .large = &env.large, .eager = true };
+    p.placed_bytes = &env.copied_placed;
+    p.memory = { .nodes = nodes, .large = &env.large, .blocks = &env.reassembly_blocks, .eager = true };
     return p;
 }
 
@@ -103,7 +106,8 @@ mdp_peer::mdp_peer(peer_id own_id,
     memory(env.units, cfg.max_peers), id(own_id), addr(std::move(remote)), created_ns(to_ns(std::chrono::steady_clock::now())),
     latency(cfg.latency_histograms ? make_pmr<latency_set>(memory.resource()) : pmr_ptr<latency_set>{}),
     recovery(cfg.recovery_histograms ? make_pmr<recovery_set>(memory.resource()) : pmr_ptr<recovery_set>{}),
-    instance_recovery(of_instance), large(&env.large), block_bytes(cfg.block_size),
+    instance_recovery(of_instance), large(&env.large), send_blocks(env.send_blocks), block_bytes(cfg.block_size),
+    copied_in_retired(env.copied_in_retired),
     send_queue(memory.resource(), cfg.max_enqueued_messages), sent_states(cfg.max_tracked_messages, memory.resource()),
     slots(env.slots, cfg.max_enqueued_messages, memory.resource()), out_queue(memory.resource(), cfg.max_enqueued_messages),
     swin(sender_params(cfg, env, memory.resource())), backlog(memory.resource(), env.plan.span),
@@ -249,7 +253,7 @@ mdp_peer::enqueue_result mdp_peer::enqueue(std::span<const std::byte> payload,
         if (m.slot == nullptr) {
             return enqueue_result::full;
         }
-        std::ranges::copy(payload, m.slot);
+        copy_payload(copied_in, payload, m.slot);
     }
     id_out = ++last_id;
     accepted++;
@@ -323,6 +327,82 @@ commit_result mdp_peer::commit(std::span<const send_slot> held, size_t n, size_t
     accepted += r.count;
     committed += r.count;
     claimed -= r.count;
+    return r;
+}
+
+send_status mdp_peer::claim_message(std::byte** slot, size_t max_messages)
+{
+    std::scoped_lock lock(mtx);
+    if (sealed) {
+        return send_status::stopped;
+    }
+    if (mtu_refused.load(std::memory_order_relaxed)) {
+        return send_status::datagram_exceeds_mtu;
+    }
+    // Both counts with the claims held already, as claim() has it.
+    const uint64_t taken = claimed + std::max<uint64_t>(accepted - ended.load(std::memory_order_acquire), committed - reported);
+    if (taken >= max_messages) {
+        return send_status::queue_full;
+    }
+    if (slot != nullptr) {
+        *slot = slots.take();
+        if (*slot == nullptr) { // a round of sends holds back the slots that ended in it
+            return send_status::queue_full;
+        }
+    }
+    claimed++;
+    return send_status::ok;
+}
+
+void mdp_peer::drop_claim(std::byte* slot)
+{
+    std::scoped_lock lock(mtx);
+    if (slot != nullptr) {
+        slots.put_back(slot);
+    }
+    claimed--;
+}
+
+commit_result mdp_peer::commit_blocks(const std::shared_ptr<block_list>& list, uint64_t bytes)
+{
+    commit_result r;
+    std::scoped_lock lock(mtx);
+    if (sealed) {
+        r.status = send_status::stopped;
+        return r;
+    }
+    // As in enqueue(): a message queued here with the flag clear is ended by refuse_path().
+    if (mtu_refused.load(std::memory_order_relaxed)) {
+        r.status = send_status::datagram_exceeds_mtu;
+        return r;
+    }
+    if (last_id + 1 > wire::id_limit) {
+        id_exhausted.store(true);
+        r.status = send_status::id_space_exhausted;
+        return r;
+    }
+    if (bytes < list->size()) { // the message is shorter than was claimed: the blocks it does not need go back now
+        list->shrink(bytes);
+    }
+    queued_message m;
+    m.size = static_cast<uint32_t>(list->size());
+    m.batch = true;
+    m.whole = list;
+    try {
+        m.blocks = make_block_state(list->size(), block_bytes, large);
+    } catch (const std::bad_alloc&) { // the heap of the records has no room: as the memory being full
+        r.status = send_status::queue_full;
+        return r;
+    }
+    m.id = ++last_id;
+    m.queued_at = std::chrono::steady_clock::now();
+    sent_states.queued(m.id);
+    r.first = m.id;
+    r.count = 1;
+    [[maybe_unused]] const bool pushed = send_queue.push(std::move(m)); // as many places as messages may be queued
+    accepted++;
+    committed++;
+    claimed--;
     return r;
 }
 
@@ -497,7 +577,7 @@ void mdp_peer::collect_tx(time_point now,
                 items.push_back({ .id = m.id, .slot = m.slot, .size = m.size, .whole = {}, .retransmission = false });
                 room--;
             } else {
-                swin.on_sent(m.id, std::move(m.whole), now, m.queued_at, std::move(m.blocks));
+                swin.on_sent(m.id, std::move(m.whole), now, m.queued_at, std::move(m.blocks), m.batch);
             }
             sent_states.change(m.id, message_status::queued, message_status::sent);
             moved = true;

@@ -2,6 +2,7 @@
 // wire forms of a block and of a blocks entry (fixed byte vectors, malformed
 // forms), reassembly in receiver_window (every arrival order, limits, expiry,
 // reports) and the selective retransmission of sender_window.
+#include "block_table.h"
 #include "check.h"
 
 #include "blocks.h"
@@ -305,13 +306,15 @@ static std::set<uint32_t> present(const std::vector<receiver_window::entry_out>&
     return s;
 }
 
-static std::function<bool(mdp::buffer&)> sink(mdp::buffer& out, bool& got)
+static test::by_buffer sink(mdp::buffer& out, bool& got)
 {
-    return [&out, &got](mdp::buffer& b) {
-        out = std::move(b);
-        got = true;
-        return true;
-    };
+    return test::by_buffer(
+        [&out, &got](mdp::buffer& b) {
+            out = std::move(b);
+            got = true;
+            return true;
+        },
+        P);
 }
 
 // Every arrival order of the blocks of messages of 2..6 blocks completes the
@@ -591,13 +594,15 @@ static void queue_full_at_completion()
     mdp::buffer m = message_of(250, 9); // 3 blocks
     bool open = false;
     mdp::buffer got;
-    std::function<bool(mdp::buffer&)> deliver = [&](mdp::buffer& b) {
-        if (!open) {
-            return false;
-        }
-        got = std::move(b);
-        return true;
-    };
+    test::by_buffer deliver(
+        [&](mdp::buffer& b) {
+            if (!open) {
+                return false;
+            }
+            got = std::move(b);
+            return true;
+        },
+        P);
     auto add = [&](uint32_t b, int64_t t) {
         auto d = block_data(m, b);
         return r.add_block({ 6, 250, b, d.cspan() }, T(t), deliver);

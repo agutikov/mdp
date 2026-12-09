@@ -36,6 +36,20 @@
  *   called beside it: each message goes to one of the two, and the room of what receive() took while views are held
  *   is freed when the views before it are released.
  *
+ * Messages of several blocks
+ *   A message larger than one datagram (capacity() bytes) is sent as blocks. claim_message(bytes) holds the blocks of a whole
+ *   message for the peer, all or none, and returns a handle whose blocks() are where the application writes it: block b at
+ *   blocks()[b].data, capacity() bytes each but the last. commit_message() sends it with no copy by the library, and every
+ *   transmission and retransmission reads the same blocks until the message ends; its blocks go back at that end, before
+ *   completed() reports it. A handle destroyed uncommitted gives its blocks back. A message of one datagram claimed this way
+ *   is one slot, as claim() has it.
+ *
+ *   take() hands a message of several blocks out as one view whose blocks are the library's own memory in index order, with
+ *   `payload` empty; `blocks` of a message of one datagram holds that one. The blocks are valid until release(). The
+ *   application reads them where they are (pwritev() takes block_view as it takes iovec) or has them copied into its own memory
+ *   with linearize(). The library places each received datagram's payload into a block: that one copy of a message stays,
+ *   and is counted (statistics `copies`).
+ *
  * Restarts and stopping
  *   Messages committed and sent but not confirmed when the peer restarts end as peer_restarted; queued ones go to
  *   the new run; claimed slots and views stay as they are. commit() either is wholly before the stop of the context,
@@ -52,6 +66,7 @@
 
 #include "mdp/messages.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -88,12 +103,73 @@ struct completion
     event_type outcome = event_type::delivered;
 };
 
+/// One writable block of a message being claimed: `size` bytes of the message go in it.
+struct block_span
+{
+    std::byte* data = nullptr;
+    uint32_t size = 0;
+};
+
+/// One block of a received message, in the library's memory. The layout of `iovec`: a vectored call takes an array of them.
+struct block_view
+{
+    const std::byte* data = nullptr;
+    size_t size = 0;
+};
+
 /// A received message in the library's memory.
 struct received_view
 {
     peer_id peer = 0;
     msg_id id = 0;
-    std::span<const std::byte> payload;
+    std::span<const std::byte> payload; ///< the message when it is one datagram; empty when it has several blocks
+    uint64_t size = 0;                  ///< bytes of the message
+    std::span<const block_view> blocks; ///< in index order; one for a message of one datagram
+    std::atomic<uint64_t>* linearized = nullptr; ///< the context's count of the bytes linearize() has copied (set by take())
+};
+
+/// Copies the message of `v` into `out` and returns its size; 0 (nothing copied) when `out` is smaller. The one call that
+/// copies a message of several blocks in this interface: the memory is the application's, and the copy is counted.
+size_t linearize(const received_view& v, std::span<std::byte> out);
+
+class batch_sender;
+
+/// A message of one datagram or of several blocks, claimed and not yet committed. Move-only; destroyed uncommitted, what it
+/// holds goes back. It keeps the memory of its context alive.
+class message_claim
+{
+public:
+    message_claim() = default;
+    message_claim(message_claim&& other) noexcept;
+    message_claim& operator=(message_claim&& other) noexcept;
+    message_claim(const message_claim&) = delete;
+    message_claim& operator=(const message_claim&) = delete;
+    ~message_claim();
+
+    /// The blocks, in index order: capacity() bytes each but the last. Valid while the handle lives.
+    [[nodiscard]] std::span<const block_span> blocks() const { return spans_; }
+    /// The bytes asked for.
+    [[nodiscard]] uint64_t size() const { return size_; }
+    /// False: empty, moved from, or committed.
+    explicit operator bool() const { return peer_ != nullptr; }
+
+private:
+    friend class batch_sender;
+    void release() noexcept;
+
+    std::shared_ptr<void> instance_; ///< the context's memory
+    std::shared_ptr<void> peer_;     ///< the peer's record: what it holds counts against its limit
+    std::shared_ptr<void> list_;     ///< the blocks of a message of several; null for one datagram
+    std::byte* slot_ = nullptr;      ///< the slot of a message of one datagram
+    std::span<const block_span> spans_;
+    block_span one_{};
+    uint64_t size_ = 0;
+};
+
+struct claim_message_result
+{
+    send_status status = send_status::ok; ///< with no claim: why
+    message_claim claim;
 };
 
 class batch_sender
@@ -114,6 +190,15 @@ public:
     /// Sends the first `n` slots held. Stops before one whose size is 0 (empty_message) or above capacity()
     /// (message_too_large): it and those after it stay held.
     commit_result commit(size_t n);
+
+    /// Holds the blocks of a message of `bytes` (1 to the largest message) for the peer, all or none. `queue_full`: not
+    /// enough free now, or the peer holds its limit of messages (nothing is kept); `message_too_large`: never admitted (above
+    /// the largest message, or more blocks than one peer can ever hold); `empty_message` for 0.
+    claim_message_result claim_message(uint64_t bytes);
+
+    /// Sends the message of `c`, `bytes` of it (0: as claimed; else at most as claimed, and the blocks it does not need go
+    /// back), and returns its id (`first`, `count` 1). Refused as claim() is; the claim stays held then.
+    commit_result commit_message(message_claim& c, uint64_t bytes = 0);
 
     /// Writes into `out` how committed messages ended and returns the number of ranges. With a timeout it waits for the
     /// first; it returns at once when no committed message awaits an outcome.

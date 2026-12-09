@@ -141,6 +141,30 @@ void commit_some(side& s, std::atomic<bool>& done, std::atomic<uint64_t>& tags, 
     s.sender = s.context.open_sender(s.other);
     CHECK(s.sender.has_value());
     while (!done) {
+        if (rng() % 6 == 0) { // a message of several blocks: written in place, committed whole, short, or given back
+            const size_t size = 2000 + (rng() % 60000);
+            mdp::claim_message_result big = s.sender->claim_message(size);
+            if (big.status == mdp::send_status::stopped) {
+                return;
+            }
+            if (big.status == mdp::send_status::ok && rng() % 8 != 0) {
+                const uint64_t tag = tags.fetch_add(1);
+                const auto blocks = big.claim.blocks();
+                std::memset(blocks[0].data, 3, blocks[0].size);
+                std::memcpy(blocks[0].data, &tag, sizeof(tag));
+                const uint64_t bytes = rng() % 4 == 0 ? 8 + (rng() % (size - 8)) : 0;
+                const mdp::commit_result r = s.sender->commit_message(big.claim, bytes);
+                if (r.count == 1) {
+                    std::scoped_lock lock(s.mutex);
+                    CHECK(s.accepted.insert(r.first).second);
+                    s.tag_of[r.first] = tag;
+                } else if (r.status == mdp::send_status::stopped) {
+                    return;
+                }
+            } // else: destroyed at the end of the block, uncommitted
+            read_completions(s, 0ms);
+            continue;
+        }
         const mdp::claim_result claim = s.sender->claim(1 + (rng() % 64));
         std::vector<uint64_t> written;
         for (auto& slot : claim.slots) {
@@ -182,9 +206,11 @@ void take_views(side& s, std::atomic<bool>& done, uint32_t seed)
         {
             std::scoped_lock lock(s.mutex);
             for (const auto& v : views) {
-                if (v.payload.size() >= sizeof(uint64_t)) {
+                // A message of one datagram is its payload, a larger one its blocks (the first holds the tag).
+                const std::span<const std::byte> first = v.blocks.empty() ? v.payload : std::span(v.blocks[0].data, v.blocks[0].size);
+                if (v.size >= sizeof(uint64_t) && first.size() >= sizeof(uint64_t)) {
                     uint64_t tag = 0;
-                    std::memcpy(&tag, v.payload.data(), sizeof(tag));
+                    std::memcpy(&tag, first.data(), sizeof(tag));
                     s.repeated_messages += s.received.insert(tag).second ? 0 : 1;
                 }
             }

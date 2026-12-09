@@ -291,7 +291,6 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(send_wait_pause, short_duration, "200us", applied, "The pause of the gathering send_wait policies, and the sleep of fixed_sleep: work that arrives meanwhile is sent in one round; 0 to 10ms") \
     X(send_wait_interval, short_duration, "10us", applied, "gather_by_rate: the mean time per datagram below which the engine holds data back; gather_after_short_wait: the length of an idle time below which it does; 0 to 1s") \
     X(send_wait_min_datagrams, count, "2", applied, "Datagrams since the last wait below which gather_by_rate and gather_after_round do not pause; 1 to 65536") \
-    X(send_from_payload, flag, "false", applied, "Hand the kernel a block's payload from the message's own buffer instead of a copy in the datagram slot: one copy less per block sent (a message of one datagram is always sent from its slot); the message's buffer is kept until the datagrams that point into it have been given to the kernel; the datagrams are the same") \
     X(send_segmentation, flag, "true", applied, "Send equal datagrams to one peer as one message with UDP_SEGMENT (Linux), which the kernel cuts into the same datagrams again: fewer calls into the kernel per datagram, the same datagrams on the wire; true is used where the kernel takes it and is turned off for the instance at the first refusal; false sends one datagram per message") \
     X(send_segmentation_max_message, size, "4194304", applied, "Longest message whose datagrams send_segmentation joins: the blocks of a longer message are sent one by one, because nothing but the sender's speed paces so long a burst and a receiver that falls behind loses what its socket buffer cannot hold; 0 joins service datagrams only") \
     X(receive_gather_pause, short_duration, "0s", applied, "Time for which the engine makes no further receive call when datagrams came faster than one per 10us since the last look (at least 2 of them), so that more collect in the socket buffer and one call takes them: fewer calls, at a delay of up to the pause; at a lower rate no call is delayed; 0 (no pause) to 10ms") \
@@ -380,8 +379,6 @@ struct config
     std::chrono::microseconds send_wait_pause{ 200 };
     std::chrono::microseconds send_wait_interval{ 10 };
     size_t send_wait_min_datagrams = 2;
-    // The payload of a datagram is read by the kernel from the message's buffer (true) or from a copy in its slot.
-    bool send_from_payload = false;
     // Datagrams of equal size to one peer go to the kernel as one message (UDP_SEGMENT) when true.
     bool send_segmentation = true;
     // The longest message whose datagrams are joined that way; the blocks of a longer one are sent one by one.

@@ -7,6 +7,7 @@
 // over goes through `send_queue`, whose producers hold `mtx`, the producer lock; the engine takes `mtx` only for what
 // must not happen while a message is queued: eviction, a refused path and the seal. The rest is atomic.
 
+#include "block_list.h"
 #include "function_ref.h"
 #include "mdp/batch.h"
 #include "mdp/buffer.h"
@@ -43,16 +44,26 @@ struct peer_environment
                      node_pool& records,
                      std::pmr::memory_resource& larger,
                      slot_pool& message_slots,
+                     block_source& send_pool,
+                     block_source& reassembly_pool,
                      const memory_plan& the_plan) :
-        units(parts), nodes(records), large(larger), slots(message_slots), plan(the_plan)
+        units(parts), nodes(records), large(larger), slots(message_slots), send_blocks(send_pool),
+        reassembly_blocks(reassembly_pool), plan(the_plan)
     {
     }
     // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members): the pools belong to the instance, which outlives every
     // peer
     unit_pool& units;                 // a peer's part
     node_pool& nodes;                 // the records themselves and the nodes of the peer table
-    std::pmr::memory_resource& large; // larger messages: send copies, reassembly and their records
+    std::pmr::memory_resource& large; // the records of larger messages: tables, bitmaps and states
     slot_pool& slots;                 // message slots
+    block_source& send_blocks;        // the blocks of larger messages to send
+    block_source& reassembly_blocks;  // the blocks of larger messages being received
+    // The bytes the senders of records that are gone had copied in (statistics `copies`): what a record counted is added
+    // here when it is destroyed.
+    mutable std::atomic<uint64_t> copied_in_retired{ 0 };
+    // The bytes the engine placed into blocks and delivery blocks (statistics `copies`), written under the engine lock.
+    mutable std::atomic<uint64_t> copied_placed{ 0 };
     const memory_plan& plan;
     // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
 };
@@ -73,6 +84,16 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     // The peer's part of the region. First, so that the last of the members to go: what is made of it goes before.
     peer_memory memory;
+
+    ~mdp_peer()
+    {
+        copied_in_retired.fetch_add(copied_in.load(std::memory_order_relaxed) + copied_in_blocks.load(std::memory_order_relaxed),
+                                    std::memory_order_relaxed);
+    }
+    mdp_peer(const mdp_peer&) = delete;
+    mdp_peer& operator=(const mdp_peer&) = delete;
+    mdp_peer(mdp_peer&&) = delete;
+    mdp_peer& operator=(mdp_peer&&) = delete;
 
     const peer_id id;
     const endpoint addr;
@@ -101,9 +122,16 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     recovery_set* const instance_recovery; // the instance's, same condition
     pmr_ptr<recovery_tap> tap;             // what the sender window reports to
 
-    // Larger messages: where the copy of one and the record of its blocks are made, and the size of a block.
+    // Larger messages: where the records of the blocks of one are made, the pool of the blocks, and the size of a block.
     std::pmr::memory_resource* const large;
+    block_source& send_blocks;
     const size_t block_bytes;
+    // Bytes send() copied into this peer's slots and blocks, written under `mtx` (statistics `copies`); at the end they are
+    // added to the instance's count of records that are gone.
+    std::atomic<uint64_t> copied_in{ 0 };
+    // The same for the blocks of larger messages, which are copied before the lock is taken: added up with fetch_add().
+    std::atomic<uint64_t> copied_in_blocks{ 0 };
+    std::atomic<uint64_t>& copied_in_retired;
 
     // Received messages of this peer that are not yet the application's: those that entered the instance's delivery
     // queue (written under the engine lock) less those that receive() has handed over or stop() has dropped (added by
@@ -177,8 +205,15 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         no_memory,    // the memory of larger messages has no room for the record of the message's blocks
     };
     // Queues a message and gives it the next id. A message of one datagram is copied into a slot; a larger one is kept
-    // in `whole`, which holds `payload`.
+    // in `whole`, the list of its blocks, which holds `payload` (a size and no bytes).
     enqueue_result enqueue(std::span<const std::byte> payload, const payload_ptr& whole, size_t max_messages, msg_id& id_out);
+
+    // A message of several blocks claimed by a sender object: the claim is held (it counts against max_messages), a slot
+    // too when `slot` is not null (a message of one datagram); then commit_blocks() sends a list, or the claim ends
+    // uncommitted (drop_claim()). The slot of a message of one datagram is sent by commit().
+    send_status claim_message(std::byte** slot, size_t max_messages);
+    void drop_claim(std::byte* slot);
+    commit_result commit_blocks(const std::shared_ptr<block_list>& list, uint64_t bytes);
     enqueue_result enqueue(const payload_ptr& payload, size_t max_messages, msg_id& id_out)
     {
         return enqueue(payload->cspan(), payload, max_messages, id_out);

@@ -13,6 +13,10 @@
 //      meanwhile, and whose slot another message has, is not sent.
 //   5. Delivery blocks: messages of all sizes, read a few at a time, keep their bytes, and a full queue drops and takes
 //      again.
+//   6b. Messages of several blocks through the calls that move them in place (claim_message, commit_message, take of a view of
+//      blocks, linearize, release): the engines allocate nothing, and neither do the calls, in a measured window with loss;
+//      a pool of blocks used up refuses with queue_full and allocates nothing, and releasing the views and the claims gives
+//      every block back.
 //   6. After start nothing allocates, with a new peer in the middle of a burst, loss and larger messages; a budget
 //      used up (peers, slots) refuses with a defined answer and allocates nothing.
 #include "check.h"
@@ -723,6 +727,133 @@ void nothing_is_allocated_after_start()
     c.stop();
 }
 
+// Large messages through claim_message()/commit_message() and take()/linearize()/release(): after a warm round, in a measured
+// window with loss, no thread allocates; the pools of blocks are used up and refuse; everything comes back.
+void large_messages_in_place_allocate_nothing()
+{
+    const std::string common = "packet_retransmission_timeout=20ms\npeer_heartbeat_delay=5ms\nmax_peers=2\nmemory_limit=268435456\n"
+                               "max_enqueued_messages=64\nmax_tracked_messages=1024\nmax_rx_queue=256\n";
+    mdp::config ca = node(common);
+    ca.filter = drops_every(9);
+    mdp::context a(std::move(ca));
+    mdp::context b(node(common));
+    a.start();
+    b.start();
+    const mdp::peer_id to_b = a.connect(b.local_endpoint());
+    auto out = a.open_sender(to_b);
+    auto in = b.open_receiver();
+    std::array<mdp::completion, 16> ranges{};
+    std::vector<std::byte> flat(40000);
+    uint64_t calls_allocated = 0;
+    size_t sent = 0, ended = 0, taken = 0;
+    const auto round = [&](size_t count) {
+        for (size_t i = 0; i < count; i++) {
+            const size_t size = 2000 + ((i * 7919) % 36000);
+            const uint64_t before = t_allocations;
+            mdp::claim_message_result c = out->claim_message(size);
+            calls_allocated += t_allocations - before;
+            if (c.status != mdp::send_status::ok) {
+                CHECK(c.status == mdp::send_status::queue_full);
+                i--;
+            } else {
+                for (const mdp::block_span& blk : c.claim.blocks()) {
+                    std::memset(blk.data, static_cast<int>(sent), blk.size);
+                }
+                const uint64_t before_commit = t_allocations;
+                const mdp::commit_result r = out->commit_message(c.claim);
+                calls_allocated += t_allocations - before_commit;
+                CHECK_EQ(r.count, size_t{ 1 });
+                sent++;
+            }
+            const uint64_t before_read = t_allocations;
+            const size_t n = out->completed(ranges);
+            for (size_t k = 0; k < n; k++) {
+                ended += ranges[k].count;
+            }
+            const auto views = in->take(8, 0ms);
+            for (const auto& v : views) {
+                CHECK(v.payload.empty() && !v.blocks.empty());
+                CHECK_EQ(mdp::linearize(v, flat), static_cast<size_t>(v.size));
+                taken++;
+            }
+            in->release(views.size());
+            calls_allocated += t_allocations - before_read;
+        }
+    };
+    const auto settle = [&] {
+        return wait_for([&] {
+            const size_t n = out->completed(ranges);
+            for (size_t k = 0; k < n; k++) {
+                ended += ranges[k].count;
+            }
+            const auto views = in->take(8, 1ms);
+            taken += views.size();
+            in->release(views.size());
+            return ended == sent && taken == sent;
+        });
+    };
+    round(120); // warm: the busiest moment of the queues, with loss
+    CHECK(settle());
+    calls_allocated = 0;
+    const uint64_t all_before = g_allocations.load();
+    const uint64_t mine_before = t_allocations;
+    round(300);
+    CHECK(settle());
+    const uint64_t mine = t_allocations - mine_before;
+    const uint64_t engines = (g_allocations.load() - all_before) - mine;
+    std::printf("%-40s: %zu messages of several blocks in place, loss: engines %llu allocations, the calls %llu\n",
+                "large messages in place",
+                sent,
+                static_cast<unsigned long long>(engines),
+                static_cast<unsigned long long>(calls_allocated));
+    CHECK_EQ(engines, 0u);
+    CHECK_EQ(calls_allocated, 0u);
+    CHECK(a.stats_snapshot().counters.retransmissions_data > 0);
+    CHECK_EQ(a.stats_snapshot().memory.blocks_send_in_use, uint64_t{ 0 });
+    CHECK_EQ(b.stats_snapshot().memory.blocks_reassembly_in_use, uint64_t{ 0 });
+
+    // Exhaustion: claims hold the pool until it refuses; the refusals allocate nothing; giving the claims back frees it.
+    std::vector<mdp::message_claim> held;
+    held.reserve(4096);
+    const std::vector<std::byte> big(400000);
+    mdp::send_status last = mdp::send_status::ok;
+    while (held.size() < 4096) {
+        mdp::claim_message_result c = out->claim_message(400000); // 391 blocks: the pool is used up before the 64 messages are
+        last = c.status;
+        if (last != mdp::send_status::ok) {
+            const uint64_t before = t_allocations;
+            CHECK(out->claim_message(400000).status == mdp::send_status::queue_full);
+            CHECK(a.send(to_b, big).status == mdp::send_status::queue_full);
+            CHECK_EQ(t_allocations - before, 0u);
+            break;
+        }
+        held.push_back(std::move(c.claim));
+    }
+    CHECK(last == mdp::send_status::queue_full);
+    CHECK(!held.empty() && held.size() < 4096);
+    CHECK(a.stats_snapshot().memory.blocks_send_refused > 0);
+    CHECK(a.stats_snapshot().memory.blocks_send_in_use > 0);
+    held.clear();
+    CHECK_EQ(a.stats_snapshot().memory.blocks_send_in_use, uint64_t{ 0 });
+    // the views held by the application hold the reassembly pool; releasing them frees it
+    for (int i = 0; i < 6; i++) {
+        mdp::claim_message_result c = out->claim_message(30000);
+        CHECK(c.status == mdp::send_status::ok);
+        CHECK(out->commit_message(c.claim).count == 1);
+    }
+    std::vector<mdp::received_view> kept;
+    CHECK(wait_for([&] {
+        const auto views = in->take(8, 1ms);
+        kept.insert(kept.end(), views.begin(), views.end());
+        return kept.size() == 6;
+    }));
+    CHECK(b.stats_snapshot().memory.blocks_reassembly_in_use > 0);
+    CHECK_EQ(in->release(kept.size()), kept.size());
+    CHECK_EQ(b.stats_snapshot().memory.blocks_reassembly_in_use, uint64_t{ 0 });
+    a.stop();
+    b.stop();
+}
+
 // A context whose peers are all taken and whose slots are all in use: what does not fit is refused with a defined answer,
 // and refusing allocates nothing (the exception of connect() is the application's).
 void a_used_up_budget_refuses_and_allocates_nothing()
@@ -776,7 +907,7 @@ void a_used_up_budget_refuses_and_allocates_nothing()
                 "budget used up",
                 static_cast<unsigned long long>(a.stats_snapshot().counters.peers_refused_limit),
                 static_cast<unsigned long long>(engines));
-    // Larger messages to a peer that is not started, until the heap of larger messages has no room: queue_full, with the
+    // Larger messages to a peer that is not started, until the pool of blocks has no room: queue_full, with the
     // heap as it was and no allocation by the refused call.
     int accepted = 0;
     mdp::send_status status = mdp::send_status::ok;
@@ -792,10 +923,10 @@ void a_used_up_budget_refuses_and_allocates_nothing()
     CHECK(status == mdp::send_status::queue_full);
     CHECK(accepted > 0 && accepted < 64);
     const mdp::stats full_heap = a.stats_snapshot();
-    CHECK(full_heap.memory.large_refused > 0);
+    CHECK(full_heap.memory.blocks_send_refused > 0);
     CHECK(full_heap.counters.messages_refused_memory > 0);
     CHECK(a.send(to_c, large.cspan()).status == mdp::send_status::queue_full);
-    CHECK_EQ(a.stats_snapshot().memory.large_in_use, full_heap.memory.large_in_use);
+    CHECK_EQ(a.stats_snapshot().memory.blocks_send_in_use, full_heap.memory.blocks_send_in_use);
     // A message of one datagram still fits: its slot is a peer's own.
     CHECK(a.send(to_c, small.cspan()).status == mdp::send_status::ok);
     // What was accepted is delivered, once, when its peer starts; what was refused never was (the oracle knows only the
@@ -839,6 +970,7 @@ int main()
     a_waiting_retransmission_of_an_ended_message_is_not_sent();
     delivery_keeps_the_bytes();
     nothing_is_allocated_after_start();
+    large_messages_in_place_allocate_nothing();
     a_used_up_budget_refuses_and_allocates_nothing();
     return CHECK_RESULT();
 }

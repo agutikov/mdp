@@ -9,7 +9,8 @@
 //   bump_resource       a part used as a stack of blocks that are given back all at once
 //   node_pool           size classes over an upstream: the small blocks of nodes and records, used again by class
 //   unit_pool           the equal parts a peer's memory is made of (one for each of the peers the instance may have)
-//   large_heap          blocks of any size (messages, reassembly), first fit with the neighbours joined on release
+//   large_heap          blocks of any size (the records of larger messages), first fit with the neighbours joined on release
+//   block_pool          the equal blocks a message of several datagrams is made of: sent from, or reassembled into
 
 #include "mdp/config.h"
 
@@ -37,6 +38,8 @@ constexpr size_t align_up(size_t n, size_t to)
     return (n + to - 1) / to * to;
 }
 
+class block_source;
+
 // Where the memory of a window of one peer comes from (sender_window.h, receiver_window.h). The defaults are the heap and
 // rings that grow as the ids reach them, which is what a window standing alone (a test) uses; a peer of an instance gives
 // its part of the region and has the rings made at their full size.
@@ -44,6 +47,7 @@ struct window_memory
 {
     std::pmr::memory_resource* nodes = std::pmr::get_default_resource(); // the arrays and the nodes of the sets and maps
     std::pmr::memory_resource* large = std::pmr::get_default_resource(); // what is kept of a larger message: bitmaps, records
+    block_source* blocks = nullptr; // where the blocks of a message being reassembled are; null: the window makes its own, from the heap
     bool eager = false;                                                  // the rings are made at their full size
 };
 
@@ -220,7 +224,7 @@ private:
 class unit_pool
 {
 public:
-    unit_pool(std::byte* base, size_t unit_bytes, size_t count) : unit_bytes_(unit_bytes), count_(count)
+    unit_pool(std::byte* base, size_t unit_bytes, size_t count) : base_(base), unit_bytes_(unit_bytes), count_(count)
     {
         free_.reserve(count);
         for (size_t i = count; i > 0; i--) {
@@ -248,6 +252,8 @@ public:
 
     [[nodiscard]] size_t unit_bytes() const { return unit_bytes_; }
     [[nodiscard]] size_t count() const { return count_; }
+    // Which of the parts `unit` is: 0 to count() - 1.
+    [[nodiscard]] size_t index_of(const std::byte* unit) const { return static_cast<size_t>(unit - base_) / unit_bytes_; }
     [[nodiscard]] size_t in_use() const
     {
         const std::scoped_lock lock(m_);
@@ -260,6 +266,7 @@ public:
     }
 
 private:
+    std::byte* const base_;
     const size_t unit_bytes_;
     const size_t count_;
     mutable std::mutex m_;
@@ -290,12 +297,157 @@ public:
 
     // The arrays (whole, from the front of the part) and the nodes (by class) of the peer.
     [[nodiscard]] std::pmr::memory_resource* resource() { return &nodes_; }
+    // Which of the instance's parts this is (0 to max_peers - 1): what the pools of blocks account a peer by.
+    [[nodiscard]] size_t index() const { return units_.index_of(unit_); }
 
 private:
     unit_pool& units_;
     std::byte* unit_;
     bump_resource bump_;
     node_pool nodes_;
+};
+
+// Where the blocks of a message of several datagrams come from and go back to. A message takes all its blocks or none.
+// `who` is the part of the region of the peer that asks (memory_region: peer_memory::index()); a source with no
+// guarantees ignores it.
+class block_source
+{
+public:
+    block_source() = default;
+    block_source(const block_source&) = delete;
+    block_source& operator=(const block_source&) = delete;
+    block_source(block_source&&) = delete;
+    block_source& operator=(block_source&&) = delete;
+    virtual ~block_source() = default;
+
+    // Bytes of a block's payload (config::block_size).
+    [[nodiscard]] virtual size_t block_bytes() const = 0;
+    // `n` blocks into `out`; false, and none, when they are not there for `who`.
+    virtual bool take(std::byte** out, size_t n, size_t who) = 0;
+    // `n` blocks back, that `who` took.
+    virtual void give(std::byte* const* blocks, size_t n, size_t who) = 0;
+};
+
+// The blocks of one span of the region, equal and aligned (`stride` apart), and the list of those that are free, last
+// freed first taken. Each of `peers` parts is guaranteed `guaranteed` blocks whatever the others hold; the rest are shared,
+// first come, first served (the slots of payload_memory.h are drawn the same way). Reassembly has no guarantees: peers 0.
+// One lock, taken once a message, not a block. Thread safe.
+class block_pool final : public block_source
+{
+public:
+    // `list` has room for `count` pointers and `peers` counts of the blocks each part holds are made (here, once).
+    block_pool(std::byte* base, std::byte** list, size_t stride, size_t block_bytes, size_t count, size_t peers, size_t guaranteed) :
+        block_bytes_(block_bytes), count_(count), list_(list), left_(count), guaranteed_(peers == 0 ? 0 : guaranteed),
+        shared_(count - std::min(count, peers * guaranteed_)), held_(peers, 0)
+    {
+        for (size_t i = 0; i < count; i++) {
+            list_[i] = base + ((count - 1 - i) * stride);
+        }
+    }
+
+    [[nodiscard]] size_t block_bytes() const override { return block_bytes_; }
+
+    bool take(std::byte** out, size_t n, size_t who) override
+    {
+        const std::scoped_lock lock(m_);
+        // With no parts (peers == 0) the blocks are one pool: nothing is guaranteed, nothing counted apart.
+        const size_t have = held_.empty() ? 0 : held_[who];
+        const size_t own = have < guaranteed_ ? std::min(n, guaranteed_ - have) : 0;
+        const size_t shared = held_.empty() ? 0 : n - own;
+        if (n > left_ || shared > shared_ - shared_used_) {
+            refused_++;
+            return false;
+        }
+        for (size_t i = 0; i < n; i++) {
+            out[i] = list_[--left_];
+        }
+        if (!held_.empty()) {
+            held_[who] += static_cast<uint32_t>(n);
+        }
+        shared_used_ += shared;
+        used_ += n;
+        high_ = std::max(high_, used_);
+        return true;
+    }
+
+    void give(std::byte* const* blocks, size_t n, size_t who) override
+    {
+        const std::scoped_lock lock(m_);
+        for (size_t i = 0; i < n; i++) {
+            list_[left_++] = blocks[i];
+        }
+        if (!held_.empty()) {
+            const size_t have = held_[who];
+            const size_t above_before = have > guaranteed_ ? have - guaranteed_ : 0;
+            const size_t above_after = have - n > guaranteed_ ? have - n - guaranteed_ : 0;
+            shared_used_ -= above_before - above_after;
+            held_[who] -= static_cast<uint32_t>(n);
+        }
+        used_ -= n;
+    }
+
+    [[nodiscard]] size_t count() const { return count_; }
+    // The most blocks one part can ever hold: its guarantee and every shared block.
+    [[nodiscard]] size_t most_for_one() const { return guaranteed_ + shared_; }
+    [[nodiscard]] size_t used() const
+    {
+        const std::scoped_lock lock(m_);
+        return used_;
+    }
+    [[nodiscard]] size_t high_water() const
+    {
+        const std::scoped_lock lock(m_);
+        return high_;
+    }
+    // Requests that could not be served.
+    [[nodiscard]] uint64_t refusals() const
+    {
+        const std::scoped_lock lock(m_);
+        return refused_;
+    }
+
+private:
+    const size_t block_bytes_;
+    const size_t count_;
+    std::byte** const list_;
+    mutable std::mutex m_;
+    size_t left_;
+    const size_t guaranteed_;
+    const size_t shared_;
+    std::vector<uint32_t> held_; // per part
+    size_t shared_used_ = 0;
+    size_t used_ = 0;
+    size_t high_ = 0;
+    uint64_t refused_ = 0;
+};
+
+// Blocks made one by one from the heap: for a window that stands alone (a test), which has no region.
+class heap_blocks final : public block_source
+{
+public:
+    explicit heap_blocks(size_t block_bytes) : block_bytes_(block_bytes) {}
+
+    [[nodiscard]] size_t block_bytes() const override { return block_bytes_; }
+    bool take(std::byte** out, size_t n, size_t /*who*/) override
+    {
+        for (size_t i = 0; i < n; i++) {
+            out[i] = new std::byte[block_bytes_]; // NOLINT(cppcoreguidelines-owning-memory): given back by give()
+        }
+        used_ += n;
+        return true;
+    }
+    void give(std::byte* const* blocks, size_t n, size_t /*who*/) override
+    {
+        for (size_t i = 0; i < n; i++) {
+            delete[] blocks[i]; // NOLINT(cppcoreguidelines-owning-memory): made by take()
+        }
+        used_ -= n;
+    }
+    [[nodiscard]] size_t used() const { return used_; }
+
+private:
+    const size_t block_bytes_;
+    size_t used_ = 0;
 };
 
 // Blocks of any size from one span: the first free block that fits, split when it is larger; a block that is given back

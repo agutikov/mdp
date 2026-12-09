@@ -165,15 +165,27 @@ inline outcome run(const test_case& c)
             consumers.emplace_back([&] {
                 auto receiver = b.open_receiver();
                 std::deque<std::pair<mdp::received_view, uint64_t>> held; // the view and the hash of what it held
+                std::vector<std::byte> flat;
+                // The bytes of a view: its payload, or its blocks gathered into `flat`.
+                const auto bytes_of = [&](const mdp::received_view& v) -> std::span<const std::byte> {
+                    if (v.blocks.size() <= 1) {
+                        return v.blocks.empty() ? v.payload : std::span<const std::byte>(v.blocks[0].data, v.blocks[0].size);
+                    }
+                    flat.resize(v.size);
+                    if (mdp::linearize(v, flat) != v.size) {
+                        payload_errors++;
+                    }
+                    return flat;
+                };
                 while (!stop_all) {
                     const auto views = receiver->take(32, held.empty() ? 20ms : 1ms);
                     for (const auto& v : views) {
-                        held.emplace_back(v, oracle::fnv(v.payload));
-                        consume(v.id, v.payload);
+                        held.emplace_back(v, oracle::fnv(bytes_of(v)));
+                        consume(v.id, bytes_of(v));
                     }
                     size_t n = views.empty() ? held.size() : held.size() - std::min<size_t>(held.size(), views.size() % 7);
                     for (size_t i = 0; i < n; i++) {
-                        if (oracle::fnv(held[i].first.payload) != held[i].second) {
+                        if (oracle::fnv(bytes_of(held[i].first)) != held[i].second) {
                             payload_errors++;
                         }
                     }
@@ -240,6 +252,49 @@ inline outcome run(const test_case& c)
             }
         };
         std::vector<mdp::buffer> payloads;
+        if (c.max_size > 1000 || c.fixed_size > 1000) { // messages of several blocks, written in place
+            for (;;) {
+                const int tag = next_tag++;
+                if (tag > c.messages) {
+                    break;
+                }
+                const mdp::buffer p = make_payload(static_cast<uint64_t>(tag), c.max_size, c.fixed_size);
+                for (;;) {
+                    mdp::claim_message_result m = sender->claim_message(p.size());
+                    if (m.status == mdp::send_status::queue_full) {
+                        read(1ms);
+                        continue;
+                    }
+                    if (m.status != mdp::send_status::ok) {
+                        std::fprintf(stderr, "DBG claim_message(%zu) status %d\n", p.size(), static_cast<int>(m.status));
+                        payload_errors++;
+                        return;
+                    }
+                    size_t at = 0;
+                    for (const mdp::block_span& blk : m.claim.blocks()) {
+                        std::memcpy(blk.data, p.data() + at, blk.size);
+                        at += blk.size;
+                    }
+                    const mdp::commit_result done = sender->commit_message(m.claim);
+                    if (done.status != mdp::send_status::ok || done.count != 1) {
+                        payload_errors++;
+                        return;
+                    }
+                    orc.sent(0, done.first, p.cspan());
+                    sent_count++;
+                    break;
+                }
+                read(0ms);
+            }
+            senders_committed = true;
+            while (!stop_all) {
+                read(5ms);
+                if (!stop_all) {
+                    std::this_thread::sleep_for(1ms);
+                }
+            }
+            return;
+        }
         for (unsigned turn = 0;; turn++) {
             const mdp::claim_result claim = sender->claim(1 + (turn * 7) % 62);
             if (claim.status == mdp::send_status::queue_full) {

@@ -40,11 +40,12 @@ struct rx_entry
     // The record stays in the table while an entry of it is in the queue (mdp_peer::delivery_queue_length).
     mdp_peer* peer = nullptr;
     msg_id id = 0;
-    std::byte* data = nullptr;  // a message of one datagram, in its delivery block (payload_memory.h)
-    std::byte* chunk = nullptr; // of that block
-    uint32_t size = 0;          // payload bytes of such a message
-    bool done = false;          // handed to the application and let go of: popped once everything before it is
-    mdp::buffer whole;          // a reassembled message
+    std::byte* data = nullptr;   // a message of one datagram, in its delivery block (payload_memory.h)
+    std::byte* chunk = nullptr;  // of that block
+    std::byte** table = nullptr; // a message of several blocks: its blocks, in index order, in the reassembly pool
+    uint32_t blocks = 0;         // the length of the table
+    uint32_t size = 0;           // payload bytes of the message
+    bool done = false;           // handed to the application and let go of: popped once everything before it is
     std::chrono::steady_clock::time_point entered; // when it entered the queue; set only when the timing is on
 };
 
@@ -143,10 +144,18 @@ struct context::impl
         }
     }
 
-    // Queues a received message for receive(): one of one datagram, which is copied into a delivery block, or a
-    // reassembled one, whose buffer is taken. False (and the buffer is not moved from) when the delivery queue is full.
+    // Queues a received message for receive(): one of one datagram, which is placed into a delivery block, or a
+    // reassembled one, whose blocks are taken. False (and the table is not taken) when the delivery queue is full.
     bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, std::span<const std::byte> payload);
-    bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, buffer&& payload);
+    bool deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, receiver_window::block_table& table);
+
+    // The consumers': the blocks of a message of several blocks go back to the pool of reassembly (receive() and release()
+    // have no more use of them), under the lock of the delivery queue.
+    void give_back(rx_entry& entry);
+
+    // The bytes receive() and linearize() copied out (statistics `copies`; the others are in `env` and the peers).
+    std::atomic<uint64_t> copied_out{ 0 };
+    std::atomic<uint64_t> copied_linearized{ 0 };
 
 private:
     // Whether the delivery queue takes one more message of `bytes`; the first refusal is logged.

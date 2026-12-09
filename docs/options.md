@@ -16,7 +16,6 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `send_wait_pause` | key | `200us` | `0us` to `10ms` |
 | `send_wait_interval` | key | `10us` | `0us` to `1s` |
 | `send_wait_min_datagrams` | key | `2` | 1 to 65536 |
-| `send_from_payload` | key | `false` | `true`, `false` |
 | `send_segmentation` | key | `true` | `true`, `false` |
 | `send_segmentation_max_message` | key | `4194304` | bytes |
 | `receive_gather_pause` | key | `0s` | `0s` (no pause) to `10ms` |
@@ -75,15 +74,6 @@ processor time while it lasts; at each turn it gives its processor to any thread
 run the thread again). `spin_then_sleep`, the default, spins for `engine_spin` after the last work and then sleeps: a
 stream or a request/response exchange whose gaps are shorter than the spin takes no wake-ups. `sleep` sleeps at once.
 `spin` never sleeps: one processor per context busy with or without traffic, and one per waiting call.
-
-## Sending from the message's buffer (`send_from_payload`)
-
-A message of one datagram is sent from the slot `send()` copied it into, whatever this key says. For the blocks of a
-larger message the engine by default copies each block into the datagram's slot, and `sendmmsg` reads it from there.
-With `send_from_payload=true` the datagram's second `iovec` points into the buffer `send()` made, so that the one copy in
-the library on the way out after `send()` is gone. The datagram slot holds a reference to the buffer until the kernel has
-taken the datagrams: a confirmation that arrives meanwhile ends the message but not the bytes. What a packet filter
-reads, and holds back, are copies as without the key.
 
 ## Gathering on the receive side (`receive_gather_pause`)
 

@@ -103,7 +103,7 @@ int main(int argc, char** argv)
         };
         for (size_t i = 0; i < plain; i++) {
             const lossy::test_case base = cases[i];
-            if (base.max_size > 1024 || base.sender_threads > 1) {
+            if (base.sender_threads > 1) {
                 continue;
             }
             batch(base, " [batch]", true, true);
@@ -116,6 +116,7 @@ int main(int argc, char** argv)
         batch(slow, " [send() to take]", false, true);
         lossy::test_case large = cases[13]; // large messages, loss 5% reorder 20%
         batch(large, " [send() to take]", false, true);
+        batch(large, " [claim_message to receive()]", true, false);
         lossy::test_case many = cases[9]; // 4 senders, 3 consumers
         many.name = "4 senders, 3 consumers, one of each batch";
         batch(many, "", true, true);

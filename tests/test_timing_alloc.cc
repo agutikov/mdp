@@ -113,7 +113,7 @@ static uint64_t instance_sites(const mode& m, uint64_t& timed)
         in.publish_events(*peer, events, now);
     }
     for (int i = 0; i < 1000; i++) {
-        CHECK(in.deliver(peer, static_cast<uint64_t>(i + 1), std::move(payloads[static_cast<size_t>(i)])));
+        CHECK(in.deliver(peer, static_cast<uint64_t>(i + 1), payloads[static_cast<size_t>(i)].cspan()));
     }
     const uint64_t during = t_allocations - before;
     timed = in.latency ? in.latency->summary().confirm.count : 0;

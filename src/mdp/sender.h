@@ -88,9 +88,9 @@ struct sender_state
     buffer payload_store;
     std::vector<mdp_iovecs> iovecs;
 
-    // With config::send_from_payload the payload iovec of a block points into the message's buffer, and the slot
-    // holds that buffer until the datagrams of the round have been given to the kernel: a confirmation that arrives
-    // between preparing and sending ends the message and would free it. Empty without the key.
+    // The payload iovec of a block points into the message's blocks, and the slot holds the message's list (block_list.h)
+    // until the datagrams of the round have been given to the kernel: a confirmation that arrives between preparing and
+    // sending ends the message and would give the blocks back.
     std::vector<std::shared_ptr<const buffer>> pinned;
 
     // What each prepared datagram is, for the counters when it is sent.
@@ -169,7 +169,7 @@ struct sender_state
         datagram_slots(cfg.send_slots), messages(datagram_slots), payload_max_size(cfg.block_size),
         scratch(wire::header_size + cfg.block_size), header_store(datagram_slots * wire::header_size),
         payload_store(datagram_slots * payload_max_size), iovecs(datagram_slots),
-        pinned(cfg.send_from_payload ? datagram_slots : 0), tags(datagram_slots), segmentation(cfg.send_segmentation),
+        pinned(datagram_slots), tags(datagram_slots), segmentation(cfg.send_segmentation),
         msg_confirms_capacity((payload_max_size / sizeof(uint64_t)) - wire::confirmation_prefix_words)
     {
         // As large as a round gets: no round allocates. The stores are written now, as the rest of the memory is.

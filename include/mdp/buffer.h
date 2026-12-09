@@ -102,6 +102,13 @@ public:
         return true;
     }
 
+protected:
+    /// A buffer that has a size and no bytes: the base of a message whose bytes are kept elsewhere (src/mdp/block_list.h).
+    struct no_bytes_t
+    {
+    };
+    buffer(no_bytes_t /*tag*/, size_t size) : size_(size), capacity_(size) {}
+
 private:
     // The bytes go back to where they came from: a memory resource, or the heap (no resource). The capacity is the size
     // they were obtained with.

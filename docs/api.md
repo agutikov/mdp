@@ -225,14 +225,17 @@ recognised until the old state is evicted (warned, `stale_incarnation`).
 engine transmits it later. Ids to one peer are 1, 2, 3, ... in the order
 of the calls (calls from several threads are serialised per peer). A message to
 several peers (`send(span<peer_id>, payload)`, `send_batch`) gets an independent id
-and independent events per peer; one that fits a datagram is copied once for each of
-them, a larger one once for all. `status` is `queue_full` when the peer's limits are
-reached: try again later.
+and independent events per peer; the message is copied once for each of them (a message of one datagram into a
+slot, a larger one into blocks, `send()` taking the blocks of each peer: a message of 1 MiB to 8 peers holds 8 MiB of
+the send pool). `status` is `queue_full` when the peer's limits or the memory of the context are reached (try
+again later), `message_too_large` when the message could never be admitted: above `max_message_size`, or needing more
+blocks than one peer can ever hold (`stats.memory.max_send_message_size` is the largest; `max_message_size` is what a receiver accepts).
 
 A received message's `payload` is an `mdp::buffer` (`include/mdp/buffer.h`): owning, move-only,
 `size()`, `data()`, `cspan()`/`span()` views; raw bytes are never `std::vector`. It is the
 application's to keep: it holds no memory of the context. `receive()` makes it on the caller's thread, by copying the
-message out of the library's memory, which is what lets the buffer outlive the context.
+message out of the library's memory (out of its blocks, for a larger message), which is what lets the buffer outlive the
+context; the copy is counted (`copies.out_bytes`).
 
 `receive(out, max, timeout)` and `poll_events(out, max, timeout)` append to a
 vector; with timeout 0 they only look, otherwise they wait for the first item.
@@ -244,7 +247,7 @@ in the log. Nothing is delivered by callback.
 
 The memory of the data path is taken when the context is made and written then (`memory_limit`, `max_peers`:
 [memory.md](memory.md)): a new peer, a burst, loss and a larger message allocate nothing. What does not fit is
-refused: `send()` and `claim()` return `queue_full` when the peer's slots or the heap of larger messages have no room, a
+refused: `send()`, `claim()` and `claim_message()` return `queue_full` when the peer's slots or the blocks of larger messages have no room, a
 datagram from an address when `max_peers` peers exist is dropped and counted, and `connect()` then throws
 `peer_limit_error`. What the application holds (its own payloads, the buffers `receive()` returns) is not part of it.
 
@@ -263,8 +266,9 @@ Beside `send()`, `receive()` and `poll_events()`, on the same context, the same 
 and the same wire, are calls that move many messages at a time without copying or
 allocating for any of them (`mdp/batch.h`, whose comments are the reference). Neither
 set is the default: the single calls take any size and hand the application buffers of
-its own; the batch calls send messages of one datagram that are written into the
-library's memory, and hand out received messages as views of it.
+its own; the batch calls send messages that are written into the library's memory, and
+hand out received messages as views of it, for a message of one datagram (`claim()`) and for
+a message of several blocks (`claim_message()`).
 
 ```cpp
 std::optional<mdp::batch_sender> out = ctx.open_sender(peer);     // one per peer
@@ -317,7 +321,7 @@ memory of the messages themselves is that of the instance ("Sizes and bounds").
 
 - `take(max, timeout)` returns up to `max` messages not handed out before, from all
   peers in arrival order. Nothing is copied: a message of one datagram is read where it
-  was received into, a larger one in the buffer it was reassembled in (memory of the context). The span is
+  was received into, a larger one as the list of its blocks (memory of the context). The span is
   valid until the next `take()`, the bytes of a view until it is released.
 - `release(n)` gives back the `n` oldest views held. A view held is a message waiting
   in the delivery queue: it counts against `max_rx_queue` and
@@ -326,6 +330,43 @@ memory of the messages themselves is that of the instance ("Sizes and bounds").
 - `receive()` may be called beside it: each message goes to one of the two. The room of
   what `receive()` took while views are held is freed when the views before it are
   released.
+
+**Messages of several blocks.** A message larger than one datagram (`capacity()` bytes) is sent as blocks, and the
+batch calls move it with no copy by the library on the way out and none on the way to the application:
+
+```cpp
+mdp::claim_message_result c = out->claim_message(1 << 20);        // all the blocks of a 1 MiB message, or none
+for (const mdp::block_span& b : c.claim.blocks()) {
+    read_file_into(b.data, b.size);                               // block b at blocks()[b], capacity() bytes but the last
+}
+const mdp::commit_result r = out->commit_message(c.claim);         // the id is r.first; the handle is empty now
+
+for (const mdp::received_view& v : in->take(8, 10ms)) {
+    ::pwritev(fd, reinterpret_cast<const iovec*>(v.blocks.data()), v.blocks.size(), offset); // no copy: block_view is an iovec
+    // or: mdp::linearize(v, own_buffer) — one copy into the application's memory
+}
+in->release(...);
+```
+
+- `claim_message(bytes)` holds the blocks of a whole message for the peer, all or none, and returns a handle (`message_claim`)
+  whose `blocks()` are where the application writes. `queue_full`: the blocks are not free now (the pool is shared by the peers,
+  each guaranteed a part of it) or the peer holds `max_enqueued_messages`; nothing is kept. `message_too_large`: never
+  admitted. `empty_message` for 0. A handle destroyed uncommitted gives its blocks back and uses no id. A message of one
+  datagram is one slot, as `claim()` has it.
+- `commit_message(claim, bytes)` sends it and returns its id; every transmission reads the same blocks. With `bytes` below
+  the claim the blocks it does not need go back at once (a message whose size is known only when written: claim the
+  largest); at most one datagram is copied into a slot, the one copy this call makes, counted. A refused commit leaves
+  the handle held. The blocks go back when the message ends, before `completed()` reports it; the application holds
+  no pointer into them after the commit.
+- `take()` hands a message of several blocks out as one view: `size` bytes, `payload` empty, `blocks` the library's
+  blocks in index order (one for a message of one datagram, which has `payload` as before). The bytes are valid until
+  `release()`. The blocks are not adjacent; `pwritev()` and `writev()` take them as they are. A view held takes the blocks
+  of the reassembly pool (`stats.memory.blocks_reassembly_in_use`) from new messages.
+- `linearize(view, out)` is the only call that copies a message in this interface: into memory the application owns, counted
+  (`copies.linearized_bytes`); `out` smaller than the message copies nothing and returns 0.
+- What the library copies is in `stats.copies`: `in_bytes` (`send()`), `placed_bytes` (the engine puts the payload of each
+  received datagram into its block: the one copy of the library that stays on the receiving side, between the kernel's
+  receive buffer and the block), `out_bytes` (`receive()`) and `linearized_bytes`.
 
 **Across restarts, stops and the end.** Committed messages that were sent and not
 confirmed when the peer restarts end as `peer_restarted`; queued ones go to the new
