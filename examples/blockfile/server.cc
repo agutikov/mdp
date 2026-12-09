@@ -178,7 +178,7 @@ public:
     }
 
 private:
-    static constexpr size_t slots_wanted = 64; // slots one claim() asks for
+    static constexpr size_t slots_wanted = 16; // slots one claim() asks for
 
     // The connection of `peer` if it belongs to the client that owns the file, else nullptr; `claim`: a free file goes
     // to it.
