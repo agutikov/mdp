@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <thread>
@@ -29,10 +30,11 @@ namespace {
 
 mdp::config node(size_t block, const std::string& extra = "", uint16_t port = 0)
 {
-    std::string keys = std::string(block >= 8192 ? "memory_limit=512M" : (block >= 4096 ? "memory_limit=256M" : "memory_limit=128M")) +
-                       "\nmax_peers=4\nlog_level=off\npeer_heartbeat_delay=5ms\npacket_retransmission_timeout=20ms\n"
-                       "block_size=" +
-                       std::to_string(block) + "\n" + extra;
+    std::string keys =
+        std::string(block >= 8192 ? "memory_limit=512M" : (block >= 4096 ? "memory_limit=256M" : "memory_limit=128M")) +
+        "\nmax_peers=4\nlog_level=off\npeer_heartbeat_delay=5ms\npacket_retransmission_timeout=20ms\n"
+        "block_size=" +
+        std::to_string(block) + "\n" + extra;
     mdp::config c = mdp::config::from_string(keys);
     c.listen = mdp::resolve("127.0.0.1", std::to_string(port));
     return c;
@@ -85,11 +87,11 @@ void fill(std::span<const mdp::block_span> blocks, uint64_t id)
     }
 }
 
-std::vector<std::byte> bytes_of(uint64_t id, size_t n)
+mdp::buffer bytes_of(uint64_t id, size_t n)
 {
-    std::vector<std::byte> v(n);
+    mdp::buffer v(n);
     for (size_t i = 0; i < n; i++) {
-        v[i] = pattern(id, i);
+        v.data()[i] = pattern(id, i);
     }
     return v;
 }
@@ -181,11 +183,11 @@ void worked_64k_at_8k()
         CHECK_EQ(sb.copies.out_bytes, uint64_t{ 0 });
         CHECK_EQ(sb.copies.linearized_bytes, uint64_t{ 0 });
         // linearize() is the one copy of this interface, into the application's memory, counted
-        std::vector<std::byte> small(65535);
-        CHECK_EQ(mdp::linearize(v, small), size_t{ 0 });
-        std::vector<std::byte> out(65536);
-        CHECK_EQ(mdp::linearize(v, out), size_t{ 65536 });
-        CHECK(out == bytes_of(1, 65536));
+        mdp::buffer small(65535);
+        CHECK_EQ(mdp::linearize(v, small.span()), size_t{ 0 });
+        mdp::buffer out(65536);
+        CHECK_EQ(mdp::linearize(v, out.span()), size_t{ 65536 });
+        CHECK(std::ranges::equal(out.cspan(), bytes_of(1, 65536).cspan()));
         CHECK_EQ(p.b.stats_snapshot().copies.linearized_bytes, uint64_t{ 65536 });
     }
     CHECK_EQ(r->release(1), size_t{ 1 });
@@ -198,11 +200,12 @@ void worked_64k_at_8k()
 void old_calls_copy_in_and_out()
 {
     pair p(4096);
-    const std::vector<std::byte> m = bytes_of(1, 1 << 20); // 1 MiB: 256 blocks
-    CHECK(p.a.send(p.to_b, m).status == mdp::send_status::ok);
+    const mdp::buffer m = bytes_of(1, 1 << 20); // 1 MiB: 256 blocks
+    CHECK(p.a.send(p.to_b, m.cspan()).status == mdp::send_status::ok);
     std::vector<mdp::received_message> got;
     CHECK(wait_for([&] { return p.b.receive(got, 1, 5ms) == 1; }));
-    CHECK(got.size() == 1 && got[0].payload.size() == m.size() && std::equal(m.begin(), m.end(), got[0].payload.data()));
+    CHECK(got.size() == 1 && got[0].payload.size() == m.size() &&
+          std::equal(m.data(), m.data() + m.size(), got[0].payload.data()));
     const mdp::stats sa = p.a.stats_snapshot();
     const mdp::stats sb = p.b.stats_snapshot();
     CHECK_EQ(sa.copies.in_bytes, uint64_t{ 1 << 20 });
@@ -212,7 +215,7 @@ void old_calls_copy_in_and_out()
     CHECK_EQ(p.b.stats_snapshot().memory.blocks_reassembly_in_use, uint64_t{ 0 });
 
     // send() and take(): the view alone gives the out copy up
-    CHECK(p.a.send(p.to_b, m).status == mdp::send_status::ok);
+    CHECK(p.a.send(p.to_b, m.cspan()).status == mdp::send_status::ok);
     auto r = p.b.open_receiver();
     const auto views = take_one(*r);
     CHECK(views.size() == 1 && view_holds(views[0], 1, m.size()) && views[0].blocks.size() == 256);
@@ -227,7 +230,8 @@ void old_calls_copy_in_and_out()
     CHECK(s->commit_message(c.claim).count == 1);
     got.clear();
     CHECK(wait_for([&] { return p.b.receive(got, 1, 5ms) == 1; }));
-    CHECK(got.size() == 1 && got[0].payload.size() == m.size() && std::equal(m.begin(), m.end(), got[0].payload.data()));
+    CHECK(got.size() == 1 && got[0].payload.size() == m.size() &&
+          std::equal(m.data(), m.data() + m.size(), got[0].payload.data()));
     CHECK_EQ(p.a.stats_snapshot().copies.in_bytes, uint64_t{ 2u << 20 }); // the two send() calls only
 }
 
@@ -241,7 +245,7 @@ void statuses_are_told_apart()
     CHECK(largest > 8192);
     CHECK(s->claim_message(0).status == mdp::send_status::empty_message);
     CHECK(s->claim_message(largest + 1).status == mdp::send_status::message_too_large);
-    CHECK(p.a.send(p.to_b, std::vector<std::byte>(largest + 1)).status == mdp::send_status::message_too_large);
+    CHECK(p.a.send(p.to_b, mdp::buffer(largest + 1).cspan()).status == mdp::send_status::message_too_large);
 
     // 8 MiB of 8 KiB blocks is 1024; a peer is guaranteed an eighth of them and can hold what the others leave
     const uint64_t blocks = p.a.stats_snapshot().memory.blocks_send;
@@ -269,7 +273,7 @@ void statuses_are_told_apart()
     CHECK_EQ(p.a.stats_snapshot().counters.messages_refused_memory, counted + 1);
     CHECK_EQ(p.a.stats_snapshot().memory.blocks_send_in_use, taken); // nothing kept from a draw that fell short
     // send() is refused alike, and a claim destroyed frees what it held
-    CHECK(p.a.send(p.to_b, std::vector<std::byte>(guaranteed * 8192)).status == mdp::send_status::queue_full);
+    CHECK(p.a.send(p.to_b, mdp::buffer(guaranteed * 8192).cspan()).status == mdp::send_status::queue_full);
     held.pop_back();
     CHECK_EQ(p.a.stats_snapshot().memory.blocks_send_in_use, taken - guaranteed);
     CHECK(s->claim_message(guaranteed * 8192).status == mdp::send_status::ok);
@@ -341,7 +345,8 @@ void views_outlive_the_context()
     r.reset();
 }
 
-// ---- the reference over every pair of calls -----------------------------------------------------------------------------------
+// ---- the reference over every pair of calls
+// -----------------------------------------------------------------------------------
 
 enum class sends : uint8_t
 {
@@ -384,14 +389,17 @@ void the_reference_holds(size_t block, sends how_sent, takes how_taken)
     std::atomic<bool> done{ false };
     std::thread taker([&] {
         std::vector<mdp::received_message> got;
-        std::vector<std::byte> linear;
+        mdp::buffer linear;
         while (!done) {
             if (how_taken == takes::take) {
                 const auto views = r->take(8, 2ms);
                 for (const auto& v : views) {
+                    if (linear.capacity() < v.size) {
+                        linear = mdp::buffer(v.size);
+                    }
                     linear.resize(v.size);
-                    CHECK_EQ(mdp::linearize(v, linear), static_cast<size_t>(v.size));
-                    channel.received(0, v.id, linear);
+                    CHECK_EQ(mdp::linearize(v, linear.span()), static_cast<size_t>(v.size));
+                    channel.received(0, v.id, linear.cspan());
                 }
                 r->release(views.size());
             } else {
@@ -405,11 +413,11 @@ void the_reference_holds(size_t block, sends how_sent, takes how_taken)
     });
     for (uint64_t id = 1; id <= count; id++) {
         const size_t n = size_of_message(id, block);
-        const std::vector<std::byte> m = bytes_of(id, n);
-        channel.sent(0, id, m);
+        const mdp::buffer m = bytes_of(id, n);
+        channel.sent(0, id, m.cspan());
         for (;;) {
             if (how_sent == sends::send) {
-                const mdp::sent_message sm = a.send(to_b, m);
+                const mdp::sent_message sm = a.send(to_b, m.cspan());
                 CHECK(sm.status == mdp::send_status::ok || sm.status == mdp::send_status::queue_full);
                 if (sm.status == mdp::send_status::ok) {
                     CHECK_EQ(sm.id, id);
@@ -469,7 +477,7 @@ void the_reference_holds_across_restarts()
                 const size_t n = static_cast<size_t>(c.claim.size());
                 const mdp::commit_result done = s->commit_message(c.claim);
                 if (done.count == 1) {
-                    channel.sent(0, id, bytes_of(id, n));
+                    channel.sent(0, id, bytes_of(id, n).cspan());
                     committed = id;
                 }
             }
@@ -482,13 +490,16 @@ void the_reference_holds_across_restarts()
         auto r = b.open_receiver();
         std::atomic<bool> taking{ true };
         std::thread taker([&] {
-            std::vector<std::byte> linear;
+            mdp::buffer linear;
             while (taking) {
                 const auto views = r->take(4, 2ms);
                 for (const auto& v : views) {
+                    if (linear.capacity() < v.size) {
+                        linear = mdp::buffer(v.size);
+                    }
                     linear.resize(v.size);
-                    mdp::linearize(v, linear);
-                    channel.received(0, v.id, linear);
+                    mdp::linearize(v, linear.span());
+                    channel.received(0, v.id, linear.cspan());
                 }
                 r->release(views.size());
             }

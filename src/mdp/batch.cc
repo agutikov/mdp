@@ -193,7 +193,7 @@ commit_result batch_sender::commit_message(message_claim& c, uint64_t bytes)
 #ifdef MDP_MUTATIONS
         if (mutation::active("copy_on_commit")) { // the blocks are copied once more on the way out
             const auto* list = static_cast<const block_list*>(c.list_.get());
-            std::vector<std::byte> again(n);
+            buffer again(n);
             size_t at = 0;
             for (size_t b = 0; at < n; b++) {
                 const size_t length = std::min<size_t>(capacity, n - at);

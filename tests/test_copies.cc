@@ -95,9 +95,10 @@ void one(size_t block, size_t size, send_with how_sent, read_with how_read, bool
     const mdp::peer_id to_b = a.connect(b.local_endpoint());
     auto s = a.open_sender(to_b);
     auto r = b.open_receiver();
-    std::vector<std::byte> bytes(size, std::byte{ 5 });
+    mdp::buffer bytes(size);
+    std::fill(bytes.data(), bytes.data() + size, std::byte{ 5 });
     if (how_sent == send_with::send) {
-        CHECK(a.send(to_b, bytes).status == mdp::send_status::ok);
+        CHECK(a.send(to_b, bytes.cspan()).status == mdp::send_status::ok);
     } else {
         auto c = s->claim_message(size);
         CHECK(c.status == mdp::send_status::ok);
@@ -121,8 +122,8 @@ void one(size_t block, size_t size, send_with how_sent, read_with how_read, bool
         if (!kept.empty()) {
             got = kept[0].size;
             if (how_read == read_with::take_linearize) {
-                std::vector<std::byte> out(size);
-                CHECK_EQ(mdp::linearize(kept[0], out), size);
+                mdp::buffer out(size);
+                CHECK_EQ(mdp::linearize(kept[0], out.span()), size);
             }
         }
         r->release(1);

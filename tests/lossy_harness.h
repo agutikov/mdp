@@ -165,17 +165,20 @@ inline outcome run(const test_case& c)
             consumers.emplace_back([&] {
                 auto receiver = b.open_receiver();
                 std::deque<std::pair<mdp::received_view, uint64_t>> held; // the view and the hash of what it held
-                std::vector<std::byte> flat;
+                mdp::buffer flat;
                 // The bytes of a view: its payload, or its blocks gathered into `flat`.
                 const auto bytes_of = [&](const mdp::received_view& v) -> std::span<const std::byte> {
                     if (v.blocks.size() <= 1) {
                         return v.blocks.empty() ? v.payload : std::span<const std::byte>(v.blocks[0].data, v.blocks[0].size);
                     }
+                    if (flat.capacity() < v.size) {
+                        flat = mdp::buffer(v.size);
+                    }
                     flat.resize(v.size);
-                    if (mdp::linearize(v, flat) != v.size) {
+                    if (mdp::linearize(v, flat.span()) != v.size) {
                         payload_errors++;
                     }
-                    return flat;
+                    return flat.cspan();
                 };
                 while (!stop_all) {
                     const auto views = receiver->take(32, held.empty() ? 20ms : 1ms);

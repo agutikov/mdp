@@ -731,8 +731,9 @@ void nothing_is_allocated_after_start()
 // window with loss, no thread allocates; the pools of blocks are used up and refuse; everything comes back.
 void large_messages_in_place_allocate_nothing()
 {
-    const std::string common = "packet_retransmission_timeout=20ms\npeer_heartbeat_delay=5ms\nmax_peers=2\nmemory_limit=268435456\n"
-                               "max_enqueued_messages=64\nmax_tracked_messages=1024\nmax_rx_queue=256\n";
+    const std::string common =
+        "packet_retransmission_timeout=20ms\npeer_heartbeat_delay=5ms\nmax_peers=2\nmemory_limit=268435456\n"
+        "max_enqueued_messages=64\nmax_tracked_messages=1024\nmax_rx_queue=256\n";
     mdp::config ca = node(common);
     ca.filter = drops_every(9);
     mdp::context a(std::move(ca));
@@ -743,7 +744,7 @@ void large_messages_in_place_allocate_nothing()
     auto out = a.open_sender(to_b);
     auto in = b.open_receiver();
     std::array<mdp::completion, 16> ranges{};
-    std::vector<std::byte> flat(40000);
+    mdp::buffer flat(40000);
     uint64_t calls_allocated = 0;
     size_t sent = 0, ended = 0, taken = 0;
     const auto round = [&](size_t count) {
@@ -773,7 +774,7 @@ void large_messages_in_place_allocate_nothing()
             const auto views = in->take(8, 0ms);
             for (const auto& v : views) {
                 CHECK(v.payload.empty() && !v.blocks.empty());
-                CHECK_EQ(mdp::linearize(v, flat), static_cast<size_t>(v.size));
+                CHECK_EQ(mdp::linearize(v, flat.span()), static_cast<size_t>(v.size));
                 taken++;
             }
             in->release(views.size());
@@ -815,7 +816,8 @@ void large_messages_in_place_allocate_nothing()
     // Exhaustion: claims hold the pool until it refuses; the refusals allocate nothing; giving the claims back frees it.
     std::vector<mdp::message_claim> held;
     held.reserve(4096);
-    const std::vector<std::byte> big(400000);
+    mdp::buffer big(400000);
+    std::memset(big.data(), 0, big.size());
     mdp::send_status last = mdp::send_status::ok;
     while (held.size() < 4096) {
         mdp::claim_message_result c = out->claim_message(400000); // 391 blocks: the pool is used up before the 64 messages are
@@ -823,7 +825,7 @@ void large_messages_in_place_allocate_nothing()
         if (last != mdp::send_status::ok) {
             const uint64_t before = t_allocations;
             CHECK(out->claim_message(400000).status == mdp::send_status::queue_full);
-            CHECK(a.send(to_b, big).status == mdp::send_status::queue_full);
+            CHECK(a.send(to_b, big.cspan()).status == mdp::send_status::queue_full);
             CHECK_EQ(t_allocations - before, 0u);
             break;
         }
