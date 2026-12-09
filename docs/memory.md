@@ -72,6 +72,11 @@ The context takes `region + engine` and never more than `memory_limit`.
 | a block of a larger message, the heap has no room for its reassembly | dropped unconfirmed | `blocks_dropped_limit` |
 | received messages above `max_rx_queue` | dropped unconfirmed | `rx_queue_full` |
 
+A sender (configured as the receiver is) keeps the ids it sends within the span less two periods of `watermark_announce_ids`,
+which is how far the receiver's watermark may be behind its own: while a datagram is lost, its sender waits for the
+retransmission instead of sending ids the window cannot hold and having them dropped (`tests/test_overflow.cc`). A
+sender with another configuration, or a raw sender, can still exceed the window; that is the row above.
+
 A peer's part goes back when its record is gone (eviction after `peer_heartbeat_timeout`, once nothing refers to it);
 the next new address gets it.
 

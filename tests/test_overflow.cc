@@ -111,9 +111,84 @@ static uint64_t send_distinct(mdp::context& c, uint64_t most)
     return total;
 }
 
+// A sender does not send an id more above its watermark than the receiver's window holds, so a datagram that is lost for a
+// while never has the ones after it dropped: the first message is held back until the sender has stopped sending for a
+// while (its counter of data datagrams has stood still), then let through; every message arrives and none is dropped for
+// its id.
+static void a_sender_stays_within_the_span_of_the_receiver()
+{
+    mdp::config rc;
+    rc.listen = mdp::resolve("127.0.0.1", "0");
+    mdp::context receiver(rc);
+    const uint64_t span = receiver.stats_snapshot().memory.span;
+    std::atomic<bool> hold{ true };
+    mdp::config sc;
+    sc.listen = mdp::resolve("127.0.0.1", "0");
+    sc.filter = [&](mdp::filter_direction direction, const mdp::endpoint&, std::span<const std::byte> datagram) {
+        mdp::filter_verdict v;
+        v.drop = hold && direction == mdp::filter_direction::tx && datagram.size() > mdp::wire::header_size &&
+                 datagram[mdp::wire::header_size] == std::byte{ 'X' };
+        return v;
+    };
+    mdp::context sender(sc);
+    receiver.start();
+    sender.start();
+    std::atomic<bool> done{ false };
+    std::atomic<uint64_t> got{ 0 };
+    std::thread eater([&] {
+        std::vector<mdp::received_message> in;
+        while (!done) {
+            in.clear();
+            receiver.receive(in, 4096, 20ms);
+            got += in.size();
+        }
+    });
+    const auto peer = sender.connect(receiver.local_endpoint());
+    const uint64_t total = 4 * span;
+    const std::string first(100, 'X');
+    const std::string rest(100, 'a');
+    uint64_t queued = 0;
+    uint64_t last_sent = 0;
+    auto last_change = std::chrono::steady_clock::now();
+    const auto deadline = std::chrono::steady_clock::now() + 120s;
+    while (queued < total && std::chrono::steady_clock::now() < deadline) {
+        const std::string& text = queued == 0 ? first : rest;
+        if (sender.send(peer, std::as_bytes(std::span(text))).status == mdp::send_status::ok) {
+            queued++;
+        } else {
+            std::this_thread::sleep_for(1ms);
+        }
+        const uint64_t sent = sender.stats_snapshot().counters.tx_data_packets;
+        if (sent != last_sent) {
+            last_sent = sent;
+            last_change = std::chrono::steady_clock::now();
+        } else if (hold && sent > span / 2 && std::chrono::steady_clock::now() - last_change > 500ms) {
+            hold = false; // the sender has sent what it may after the held one and waits
+        }
+    }
+    hold = false;
+    while (got < total && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(5ms);
+    }
+    const mdp::stats after = receiver.stats_snapshot();
+    std::printf("span %llu, messages %llu, delivered %llu, dropped beyond the window %llu\n",
+                static_cast<unsigned long long>(span),
+                static_cast<unsigned long long>(total),
+                static_cast<unsigned long long>(got.load()),
+                static_cast<unsigned long long>(after.counters.window_span_dropped));
+    CHECK_EQ(queued, total);
+    CHECK_EQ(got.load(), total);
+    CHECK_EQ(after.counters.window_span_dropped, 0u);
+    done = true;
+    eater.join();
+    sender.stop();
+    receiver.stop();
+}
+
 int main()
 {
     callback_may_ask_the_context();
+    a_sender_stays_within_the_span_of_the_receiver();
     std::atomic<int> handler_calls{ 0 };
     mdp::config cfg;
     cfg.listen = mdp::resolve("127.0.0.1", "0");

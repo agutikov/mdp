@@ -36,6 +36,8 @@ namespace mdp {
 namespace {
 
 constexpr size_t percent = 100;
+constexpr size_t announcements_behind = 2;  // the watermark of a receiver is that many announcement periods behind at most
+constexpr size_t announcements_in_span = 4; // a span that holds fewer is too small to keep room for them
 
 // Prepares one datagram slot for a datagram with the header `h` and `payload_len` bytes of payload; returns where the
 // caller writes the payload (the checksum is stored just before sending). The payload iovec points there.
@@ -352,12 +354,21 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     // The share of the round that blocks keep while a queued message waits: a percentage of the allowance, one datagram at
     // least.
     const size_t block_reserve = std::max<size_t>(1, ((allowance * inst.cfg.block_share_percent) + percent - 1) / percent);
+    // Ids above the sender's watermark stay within what the receiver's window holds, the span of the plan, less the ids by
+    // which its watermark may be behind (it is announced every watermark_announce_ids ids, and a round more may pass
+    // before the announcement is sent; none of it when the span is too small for that): an id the window cannot hold is dropped
+    // unconfirmed and waits for a retransmission.
+    const size_t span = inst.plan.span;
+    const size_t behind = span < announcements_in_span * inst.cfg.watermark_announce_ids
+                              ? 0
+                              : announcements_behind * inst.cfg.watermark_announce_ids;
+    const size_t max_span = std::min<size_t>(inst.cfg.max_enqueued_packets, span - behind);
     peer.collect_tx(now,
                     {
                         .room = allowance,
                         .block_reserve = block_reserve,
                         .block_share_percent = inst.cfg.block_share_percent,
-                        .max_span = inst.cfg.max_enqueued_packets,
+                        .max_span = max_span,
                         .max_in_flight = inst.cfg.max_datagrams_in_flight,
                     },
                     items,
