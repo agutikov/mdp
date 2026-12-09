@@ -714,7 +714,7 @@ void the_reference_holds_across_restarts_and_a_stop()
     outcomes o;
     uint64_t committed = 0;
     std::thread writer([&] {
-        std::vector<std::byte> payload;
+        mdp::buffer payload(1024);
         while (true) {
             const mdp::claim_result c = s->claim(62);
             if (c.status == mdp::send_status::stopped) {
@@ -724,9 +724,9 @@ void the_reference_holds_across_restarts_and_a_stop()
                 const mdp::commit_result done = commit_filled(*s, c.slots, committed + 1);
                 CHECK(done.count == 0 || done.first == committed + 1);
                 for (uint64_t id = committed + 1; id <= committed + done.count; id++) {
-                    payload.resize(size_of(id));
+                    CHECK(payload.resize(size_of(id)));
                     fill(payload.data(), id);
-                    channel.sent(0, id, payload);
+                    channel.sent(0, id, payload.cspan());
                 }
                 committed += done.count;
             }
