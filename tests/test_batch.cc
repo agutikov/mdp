@@ -5,6 +5,8 @@
 
 #include "mdp/buffer.h"
 #include "mdp/context.h"
+#include "mdp/filter.h"
+#include "oracle/oracle.h"
 
 #include <algorithm>
 #include <array>
@@ -12,6 +14,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -691,6 +694,92 @@ void unreleased_views_hold_the_room()
     CHECK(o.all(1, 200, mdp::event_type::delivered));
 }
 
+// Held to the reference (tests/oracle/oracle.h) across restarts and stops: both ends on the batch calls, 1 datagram in 20
+// of the sender lost, the receiver replaced twice while messages are committed, and the sender stopped with the last of
+// them under way. A message that ended other than `delivered` has, to the reference, an unknown outcome.
+void the_reference_holds_across_restarts_and_a_stop()
+{
+    mdp::loss_filter_config loss;
+    loss.tx_drop = 0.05;
+    loss.seed = 7;
+    mdp::loss_filter filter(loss);
+    mdp::config ca = node("max_enqueued_messages=256");
+    ca.filter = filter.hook();
+    mdp::context a(std::move(ca));
+    a.start();
+    const uint16_t port = free_port();
+    const mdp::peer_id to_b = a.connect(mdp::resolve("127.0.0.1", std::to_string(port)));
+    auto s = a.open_sender(to_b);
+    oracle::reliable_channel channel;
+    outcomes o;
+    uint64_t committed = 0;
+    std::thread writer([&] {
+        std::vector<std::byte> payload;
+        while (true) {
+            const mdp::claim_result c = s->claim(62);
+            if (c.status == mdp::send_status::stopped) {
+                return;
+            }
+            if (c.status == mdp::send_status::ok) {
+                const mdp::commit_result done = commit_filled(*s, c.slots, committed + 1);
+                CHECK(done.count == 0 || done.first == committed + 1);
+                for (uint64_t id = committed + 1; id <= committed + done.count; id++) {
+                    payload.resize(size_of(id));
+                    fill(payload.data(), id);
+                    channel.sent(0, id, payload);
+                }
+                committed += done.count;
+            }
+            o.read(*s, c.status == mdp::send_status::ok ? 0ms : 1ms);
+        }
+    });
+    for (int run = 1; run <= 3; run++) {
+        mdp::context b(node("", port));
+        b.start();
+        auto r = b.open_receiver();
+        std::atomic<bool> taking{ true };
+        std::thread taker([&] {
+            while (taking) {
+                const auto views = r->take(256, 1ms);
+                for (const auto& v : views) {
+                    channel.received(0, v.id, v.payload);
+                }
+                r->release(views.size());
+            }
+        });
+        const size_t before = channel.received_count();
+        CHECK(wait_for([&] { return channel.received_count() >= before + 2000; }));
+        if (run == 3) {
+            CHECK(a.stop(20'000ms, 0ms));
+        }
+        // The application's budget lets the taker have everything that was confirmed.
+        // The sender has stopped before the last receiver does: that one cannot have its confirmations acknowledged, which is
+        // what stop() then says; nothing may be dropped unread either way.
+        const bool stopped = b.stop(2'000ms, 20'000ms);
+        CHECK(stopped || run == 3);
+        CHECK_EQ(b.stats_snapshot().counters.messages_dropped_at_stop, uint64_t{ 0 });
+        taking = false;
+        taker.join();
+    }
+    writer.join();
+    while (o.read(*s) != 0) {
+    }
+    CHECK_EQ(o.ends.size(), static_cast<size_t>(committed));
+    size_t unknown = 0;
+    for (const auto& [id, outcome] : o.ends) {
+        if (outcome != mdp::event_type::delivered) {
+            channel.timed_out(0, id);
+            unknown++;
+        }
+    }
+    const std::vector<std::string> problems = channel.verify(true);
+    for (size_t i = 0; i < problems.size() && i < 10; i++) {
+        std::fprintf(stderr, "%s\n", problems[i].c_str());
+    }
+    CHECK(problems.empty());
+    CHECK(unknown != 0); // the restarts met messages under way
+}
+
 } // namespace
 
 int main()
@@ -716,5 +805,6 @@ int main()
     stop_settles_what_was_committed();
     objects_may_outlive_the_context();
     unreleased_views_hold_the_room();
+    the_reference_holds_across_restarts_and_a_stop();
     return CHECK_RESULT();
 }
