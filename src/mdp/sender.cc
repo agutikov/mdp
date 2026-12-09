@@ -41,7 +41,7 @@ constexpr size_t announcements_in_span = 4; // a span that holds fewer ids has n
 
 // Ids by which the sender's watermark moves before the peer is told: the key, or less when the window of the peer holds
 // fewer than announcements_in_span of them, so that what the peer's watermark lags behind stays within its window.
-size_t announce_period(const context::impl& inst)
+[[gnu::noinline]] size_t announce_period(const context::impl& inst)
 {
     const size_t key = inst.cfg.watermark_announce_ids;
     return key == 0 ? 0 : std::max<size_t>(1, std::min(key, inst.plan.span / announcements_in_span));
