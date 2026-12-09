@@ -88,9 +88,9 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         msg_id id = 0;
         std::byte* slot = nullptr; // the payload of a message of one datagram, in its slot; null for a larger message
         uint32_t size = 0;         // payload bytes
+        bool batch = false;        // committed by the sender object: its end is reported to it
         payload_ptr whole;         // a larger message
         time_point queued_at;
-        bool batch = false; // committed by the sender object: its end is reported to it
     };
 
     std::mutex mtx;        // the producer lock
@@ -106,35 +106,6 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     message_states_table sent_states;
     // Where the messages of one datagram wait (payload_memory.h); the producer takes under mtx.
     message_slots slots;
-
-    // ---- what a batch_sender touches (batch.h) -------------------------------
-
-    // Under mtx: a sender object is open (the record is then not evicted), and the slots it holds.
-    bool sender_open = false;
-    size_t claimed = 0;
-    // The sender object's alone: messages it committed, and those of them completed() has handed out.
-    uint64_t committed = 0;
-    uint64_t reported = 0;
-    // How committed messages ended: from whoever holds the engine lock to the sender object.
-    static constexpr size_t completion_chunk = 256; // ranges; two chunks cover many confirmation datagrams unread
-    spsc_queue<completion, completion_chunk> completions;
-    sleepers done; // completed() with a timeout waits here
-
-    // Appends slots to `held` until it has `want` from `first` on, or there is no room: `max_messages` bounds the
-    // messages queued or unconfirmed and the slots held, and, apart from that, the committed messages whose end was not
-    // read and the slots held. The reason when none is held.
-    send_status claim(std::vector<send_slot>& held, size_t first, size_t want, size_t max_messages);
-    // Queues the first `n` of `held` and gives them the next ids; the caller removes the `count` accepted.
-    commit_result commit(std::span<const send_slot> held, size_t n, size_t capacity);
-    // The sender object goes: its slots are free again.
-    void close_sender(std::span<const send_slot> held);
-
-    // No message is taken from now on; the ones taken before are in send_queue or further.
-    void seal()
-    {
-        std::scoped_lock lock(mtx);
-        sealed = true;
-    }
 
     // ---- sending (the engine's) ----------------------------------------------
 
@@ -318,6 +289,38 @@ private:
     template<class Due>
     void end_queued(message_status status, sender_window::event_kind kind, std::vector<sender_window::event>& events, Due due);
     void drop_run_state(std::vector<sender_window::event>& events);
+
+public:
+    // ---- what a batch_sender touches (batch.h) -------------------------------
+    // Last in the record and on lines of its own: with these fields between the ones above, send() and the engine lost
+    // a fifth of their rate to the changed layout.
+
+    // Under mtx: a sender object is open (the record is then not evicted), and the slots it holds.
+    alignas(payload_memory::line) bool sender_open = false;
+    size_t claimed = 0;
+    // The sender object's alone: messages it committed, and those of them completed() has handed out.
+    uint64_t committed = 0;
+    uint64_t reported = 0;
+    // How committed messages ended: from whoever holds the engine lock to the sender object.
+    static constexpr size_t completion_chunk = 256; // ranges; two chunks cover many confirmation datagrams unread
+    spsc_queue<completion, completion_chunk> completions;
+    sleepers done; // completed() with a timeout waits here
+
+    // Appends slots to `held` until it has `want` from `first` on, or there is no room: `max_messages` bounds the
+    // messages queued or unconfirmed and the slots held, and, apart from that, the committed messages whose end was not
+    // read and the slots held. The reason when none is held.
+    send_status claim(std::vector<send_slot>& held, size_t first, size_t want, size_t max_messages);
+    // Queues the first `n` of `held` and gives them the next ids; the caller removes the `count` accepted.
+    commit_result commit(std::span<const send_slot> held, size_t n, size_t capacity);
+    // The sender object goes: its slots are free again.
+    void close_sender(std::span<const send_slot> held);
+
+    // No message is taken from now on; the ones taken before are in send_queue or further.
+    void seal()
+    {
+        std::scoped_lock lock(mtx);
+        sealed = true;
+    }
 };
 
 // The peers of one instance, keyed by remote endpoint.

@@ -38,12 +38,12 @@ struct rx_entry
     // The record stays in the table while an entry of it is in the queue (mdp_peer::delivery_queue_length).
     mdp_peer* peer = nullptr;
     msg_id id = 0;
-    std::byte* data = nullptr;                     // a message of one datagram, in its delivery block (payload_memory.h)
-    std::byte* chunk = nullptr;                    // of that block
-    uint32_t size = 0;                             // payload bytes of such a message
-    mdp::buffer whole;                             // a reassembled message
+    std::byte* data = nullptr;  // a message of one datagram, in its delivery block (payload_memory.h)
+    std::byte* chunk = nullptr; // of that block
+    uint32_t size = 0;          // payload bytes of such a message
+    bool done = false;          // handed to the application and let go of: popped once everything before it is
+    mdp::buffer whole;          // a reassembled message
     std::chrono::steady_clock::time_point entered; // when it entered the queue; set only when the timing is on
-    bool done = false; // handed to the application and let go of: popped once everything before it is
 };
 
 struct context::impl

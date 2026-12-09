@@ -146,9 +146,9 @@ struct sender_window_types
         // NOLINTEND(readability-redundant-member-init)
         uint64_t size = 0;    // payload bytes
         uint32_t retries = 0; // data datagrams of the message sent again (its blocks together)
+        bool batch = false;   // what on_lent() was told
         // The bytes the window was lent for the message (on_lent()), which are the caller's again; null otherwise.
         const std::byte* lent = nullptr; // NOLINT(readability-redundant-member-init): see queued_at
-        bool batch = false;              // what on_lent() was told
     };
 
     struct actions

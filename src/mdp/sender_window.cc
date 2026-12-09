@@ -24,8 +24,8 @@ basic_sender_window<Store>::event basic_sender_window<Store>::ended(event_kind k
         .first_tx = e.first_tx,
         .size = e.bytes.size(),
         .retries = e.blocks ? e.blocks->retries : e.attempts + (e.early ? 1U : 0U),
-        .lent = e.owner ? nullptr : e.bytes.data(),
         .batch = e.batch,
+        .lent = e.owner ? nullptr : e.bytes.data(),
     };
 }
 

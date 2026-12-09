@@ -52,14 +52,14 @@ public:
     // The producer: the payload area of a free slot, or null when `most` are out.
     std::byte* take()
     {
-        if (!returned_.empty()) {
-            std::byte* const slot = returned_.back();
-            returned_.pop_back();
-            return slot;
-        }
         if (std::byte* const* back = free_.front()) {
             std::byte* const slot = *back;
             free_.pop();
+            return slot;
+        }
+        if (!returned_.empty()) {
+            std::byte* const slot = returned_.back();
+            returned_.pop_back();
             return slot;
         }
         if (left_ == 0) {
@@ -115,12 +115,14 @@ private:
     std::byte* next_ = nullptr;
     size_t left_ = 0; // slots of the last chunk never taken
     size_t made_ = 0;
-    std::vector<std::byte*> returned_; // taken and given back unused
     // From the engine's side to the producer.
     spsc_queue<std::byte*, free_per_chunk> free_;
     // The engine's side.
     std::vector<std::byte*> aside_;
     bool held_ = false;
+    // The producer's, looked at only when free_ is empty: taken and given back unused. It is here so that the fields
+    // above keep to their own lines.
+    std::vector<std::byte*> returned_;
 };
 
 // The blocks of the delivery queue: messages of one datagram, packed in the order they arrive into chunks that hold

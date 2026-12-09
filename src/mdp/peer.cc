@@ -292,7 +292,7 @@ commit_result mdp_peer::commit(std::span<const send_slot> held, size_t n, size_t
             r.first = next;
         }
         sent_states.queued(next);
-        send_queue.push({ .id = next, .slot = s.data, .size = s.size, .whole = {}, .queued_at = now, .batch = true });
+        send_queue.push({ .id = next, .slot = s.data, .size = s.size, .batch = true, .whole = {}, .queued_at = now });
     }
     accepted += r.count;
     committed += r.count;
