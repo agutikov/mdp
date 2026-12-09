@@ -41,8 +41,7 @@ public:
 
     // `base` has room for count * stride bytes and `list` for count pointers; `peers` peers have `guaranteed` each.
     slot_pool(std::byte* base, std::byte** list, size_t stride, size_t count, size_t peers, size_t guaranteed) :
-        stride_(stride), count_(count), list_(list), left_(count), guaranteed_(guaranteed),
-        shared_(count - std::min(count, peers * guaranteed))
+        count_(count), list_(list), left_(count), guaranteed_(guaranteed), shared_(count - std::min(count, peers * guaranteed))
     {
         for (size_t i = 0; i < count; i++) {
             list_[i] = base + ((count - 1 - i) * stride) + head_room;
@@ -103,7 +102,6 @@ public:
     }
 
 private:
-    const size_t stride_;
     const size_t count_;
     std::byte** const list_;
     mutable std::mutex m_;
