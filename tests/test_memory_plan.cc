@@ -249,7 +249,7 @@ void the_shared_slots_run_out_and_the_guarantee_stays()
                 static_cast<unsigned long long>(p.slots - pool.used()));
     CHECK_EQ(last, 3'173u);
     const uint64_t refused_by_61 = pool.refusals();
-    CHECK(refused_by_61 > 0); // the draw that found the shared part empty
+    CHECK(refused_by_61 > 0);                                // the draw that found the shared part empty
     CHECK_EQ(p.slots - pool.used(), 3 * p.slots_guaranteed); // what is left is the guarantees of the other 3 peers
     CHECK_EQ(add_peer(), p.slots_guaranteed);                // the 62nd, which had nothing, still has its 256
     CHECK(pool.refusals() > refused_by_61);
