@@ -37,8 +37,9 @@ uint16_t free_port()
 
 mdp::config config_on(uint16_t port, const char* extra = "", const char* retransmission_timeout = "20ms")
 {
-    mdp::config cfg = mdp::config::from_string(std::string("packet_retransmission_timeout=") + retransmission_timeout +
-                                               "\npeer_heartbeat_delay=20ms\nlog_level=error\n" + extra);
+    mdp::config cfg =
+        mdp::config::from_string(std::string("memory_limit=128M\nmax_peers=4\npacket_retransmission_timeout=") +
+                                 retransmission_timeout + "\npeer_heartbeat_delay=20ms\nlog_level=error\n" + extra);
     cfg.listen = mdp::resolve("127.0.0.1", std::to_string(port));
     return cfg;
 }
