@@ -127,7 +127,10 @@ uint64_t engine_bytes_of(const config& c)
 
 uint64_t block_stride_of(uint64_t block_size)
 {
-    return align_up(block_size, block_size % page_bytes == 0 ? page_bytes : (block_size % kib == 0 ? kib : memory_alignment));
+    if (block_size % page_bytes == 0) {
+        return align_up(block_size, page_bytes);
+    }
+    return align_up(block_size, block_size % kib == 0 ? kib : memory_alignment);
 }
 
 uint64_t peer_layout::bytes() const

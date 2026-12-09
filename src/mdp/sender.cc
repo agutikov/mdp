@@ -318,7 +318,8 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
 void sstate_point_at_block(sender_state& sstate, std::shared_ptr<const buffer>& message, uint32_t block)
 {
     const size_t slot = sstate.msg_count - 1;
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): sendmmsg() takes a mutable base it only reads
+    // A message with blocks is a block_list; sendmmsg() takes a mutable base it only reads.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast,cppcoreguidelines-pro-type-static-cast-downcast)
     sstate.iovecs[slot].payload_iovec.iov_base = const_cast<std::byte*>(static_cast<const block_list&>(*message).block(block));
     sstate.pinned[slot] = std::move(message);
 }
@@ -383,16 +384,15 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     // A message of one datagram is in its slot; everything else is a block of a larger message.
     for (auto& m : items) {
         const uint64_t n = m.size;
-        std::byte* data = nullptr;
-        uint64_t len = n;
-        if (m.slot != nullptr) {
+        const bool of_blocks = m.slot == nullptr;
+        if (!of_blocks) {
             if (!sstate_prepare_slot_msg(sstate, peer, m.slot, m.size, m.id)) {
                 continue;
             }
         } else {
-            len = blocks::block_length(n, p, m.block);
-            data = sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block);
-            if (data == nullptr) {
+            const uint64_t len = blocks::block_length(n, p, m.block);
+            if (sstate_prepare_block_msg(sstate, peer, static_cast<uint32_t>(n), static_cast<uint32_t>(len), m.id, m.block) ==
+                nullptr) {
                 continue;
             }
         }
@@ -401,7 +401,7 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
         tag.early = m.early;
         // The blocks of a long message are a burst that nothing bounds: they are not made cheaper to send.
         tag.segmentable = n <= inst.cfg.send_segmentation_max_message;
-        if (data != nullptr) {
+        if (of_blocks) {
             sstate_point_at_block(sstate, m.whole, m.block);
         }
     }
@@ -780,7 +780,8 @@ bool sender_send_messages(context::impl& inst, std::chrono::steady_clock::time_p
     return true;
 }
 
-// The kernel has copied what it was given: the datagram slots let go of the messages they pointed into, and what ended during the round gets its message slot back.
+// The kernel has copied what it was given: the datagram slots let go of the messages they pointed into, and what ended during
+// the round gets its message slot back.
 void sstate_unpin(sender_state& sstate)
 {
     for (mdp_peer* const peer : sstate.holding) {

@@ -160,7 +160,7 @@ struct context::impl
 private:
     // Whether the delivery queue takes one more message of `bytes`; the first refusal is logged.
     bool delivery_has_room(size_t bytes);
-    void queue_delivery(mdp_peer& peer, rx_entry&& entry);
+    void queue_delivery(mdp_peer& peer, rx_entry entry);
 
 public:
     // True while the application is so far behind that no received message is confirmed. A closing instance confirms

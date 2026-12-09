@@ -3,7 +3,6 @@
 #include "engine.h"
 #include "instance.h"
 #include "mdp/batch.h"
-#include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
 #include "mdp/stats.h"
@@ -258,8 +257,8 @@ int clamp_buffer(size_t n)
 context::impl::impl(config c) :
     cfg(planned(validated(std::move(c)))), plan(plan_memory(cfg)), mem(plan),
     slots(mem.slot_area, mem.slot_list, plan.slot_stride, plan.slots, plan.peers, plan.slots_guaranteed),
-    env(mem.units, mem.nodes, mem.large, slots, mem.send_blocks, mem.reassembly_blocks, plan), incarnation(mint_incarnation()), sock(io),
-    recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), rstate(cfg), sstate(cfg, plan),
+    env(mem.units, mem.nodes, mem.large, slots, mem.send_blocks, mem.reassembly_blocks, plan), incarnation(mint_incarnation()),
+    sock(io), recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), rstate(cfg), sstate(cfg, plan),
     budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)),
     peers(cfg, budget, incarnation, recovery.get(), env), delivery(&mem.delivery_ring, plan.delivery_entries),
     blocks_of_delivery(mem.delivery_chunks, plan.delivery_chunks, cfg.block_size, std::pmr::get_default_resource()),
@@ -444,14 +443,14 @@ bool context::impl::delivery_has_room(size_t bytes)
     return true;
 }
 
-void context::impl::queue_delivery(mdp_peer& peer, rx_entry&& entry)
+void context::impl::queue_delivery(mdp_peer& peer, rx_entry entry)
 {
     peer.delivery_in.store(peer.delivery_in.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
     entry.peer = &peer;
     if (stamp_received) {
         entry.entered = rstate.now();
     }
-    [[maybe_unused]] const bool pushed = delivery.push(std::move(entry)); // delivery_has_room() saw to the room
+    [[maybe_unused]] const bool pushed = delivery.push(entry); // delivery_has_room() saw to the room
 }
 
 bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, std::span<const std::byte> payload)
@@ -469,7 +468,7 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, st
     entry.data = at.data;
     entry.chunk = at.chunk;
     entry.size = static_cast<uint32_t>(payload.size());
-    queue_delivery(*peer, std::move(entry));
+    queue_delivery(*peer, entry);
     return true;
 }
 
@@ -484,7 +483,7 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, re
     entry.blocks = table.count;
     entry.size = table.total;
     table.blocks = nullptr; // taken
-    queue_delivery(*peer, std::move(entry));
+    queue_delivery(*peer, entry);
     return true;
 }
 
@@ -492,7 +491,7 @@ void context::impl::give_back(rx_entry& entry)
 {
     if (entry.table != nullptr) {
         mem.reassembly_blocks.give(entry.table, entry.blocks, 0);
-        mem.large.deallocate(entry.table, entry.blocks * sizeof(std::byte*), alignof(std::byte*));
+        mem.large.deallocate(static_cast<void*>(entry.table), entry.blocks * sizeof(std::byte*), alignof(std::byte*));
         entry.table = nullptr;
     }
 }
@@ -640,6 +639,11 @@ context::context(config cfg) : impl_(std::make_shared<impl>(std::move(cfg))) {}
 context::~context()
 {
     stop();
+    // Messages that were never sent hold their peer's record (the blocks of a larger message do): they are let go of here, or
+    // the record and what it holds would stay for ever.
+    for (const auto& peer : impl_->peers.get_all_peers()) {
+        peer->release_messages();
+    }
     // The objects of mdp/batch.h may keep the instance's memory: the socket goes with the context.
     asio::error_code ec;
     // NOLINTNEXTLINE(bugprone-unused-return-value): nothing can be done about an error of closing
@@ -958,7 +962,8 @@ stats context::stats_snapshot() const
     s.copies.linearized_bytes = impl_->copied_linearized.load(std::memory_order_relaxed);
     s.copies.in_bytes = impl_->env.copied_in_retired.load(std::memory_order_relaxed);
     for (const auto& peer : impl_->peers.get_all_peers()) {
-        s.copies.in_bytes += peer->copied_in.load(std::memory_order_relaxed) + peer->copied_in_blocks.load(std::memory_order_relaxed);
+        s.copies.in_bytes +=
+            peer->copied_in.load(std::memory_order_relaxed) + peer->copied_in_blocks.load(std::memory_order_relaxed);
         s.peers.push_back(peer->stats_snapshot());
         const peer_stats& p = s.peers.back();
 #define X(name, desc) s.gauges.name += p.gauges.name;

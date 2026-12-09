@@ -29,9 +29,30 @@
 #include <utility>
 #include <vector>
 
+#ifdef __SANITIZE_ADDRESS__
+#define MDP_ADDRESS_SANITIZER 1
+#include <sanitizer/asan_interface.h>
+#endif
+
 namespace mdp {
 
 inline constexpr size_t memory_alignment = 64; // parts start on a cache line
+
+// A block of a pool that is free cannot be read or written: under AddressSanitizer a view or a send that outlives the block's
+// hold on it is a report, not a quiet reading of the next message's bytes. Nothing in other builds.
+inline void poison_free_block([[maybe_unused]] const std::byte* block, [[maybe_unused]] size_t bytes)
+{
+#ifdef MDP_ADDRESS_SANITIZER
+    ASAN_POISON_MEMORY_REGION(block, bytes);
+#endif
+}
+
+inline void unpoison_block([[maybe_unused]] const std::byte* block, [[maybe_unused]] size_t bytes)
+{
+#ifdef MDP_ADDRESS_SANITIZER
+    ASAN_UNPOISON_MEMORY_REGION(block, bytes);
+#endif
+}
 
 constexpr size_t align_up(size_t n, size_t to)
 {
@@ -47,8 +68,9 @@ struct window_memory
 {
     std::pmr::memory_resource* nodes = std::pmr::get_default_resource(); // the arrays and the nodes of the sets and maps
     std::pmr::memory_resource* large = std::pmr::get_default_resource(); // what is kept of a larger message: bitmaps, records
-    block_source* blocks = nullptr; // where the blocks of a message being reassembled are; null: the window makes its own, from the heap
-    bool eager = false;                                                  // the rings are made at their full size
+    block_source* blocks =
+        nullptr;        // where the blocks of a message being reassembled are; null: the window makes its own, from the heap
+    bool eager = false; // the rings are made at their full size
 };
 
 // Gives an object made by make_pmr back to the resource it came from.
@@ -121,6 +143,13 @@ public:
         next_ += n;
         left_ -= n;
         return part;
+    }
+
+    // A table of `n` pointers (the free lists of the block pools and of the slots).
+    std::byte** take_pointers(size_t n)
+    {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the region is bytes, and a part starts on a cache line
+        return reinterpret_cast<std::byte**>(take(n * sizeof(std::byte*)));
     }
 
 private:
@@ -336,12 +365,31 @@ class block_pool final : public block_source
 {
 public:
     // `list` has room for `count` pointers and `peers` counts of the blocks each part holds are made (here, once).
-    block_pool(std::byte* base, std::byte** list, size_t stride, size_t block_bytes, size_t count, size_t peers, size_t guaranteed) :
+    block_pool(std::byte* base,
+               std::byte** list,
+               size_t stride,
+               size_t block_bytes,
+               size_t count,
+               size_t peers,
+               size_t guaranteed) :
         block_bytes_(block_bytes), count_(count), list_(list), left_(count), guaranteed_(peers == 0 ? 0 : guaranteed),
         shared_(count - std::min(count, peers * guaranteed_)), held_(peers, 0)
     {
         for (size_t i = 0; i < count; i++) {
             list_[i] = base + ((count - 1 - i) * stride);
+            poison_free_block(list_[i], block_bytes);
+        }
+    }
+
+    block_pool(const block_pool&) = delete;
+    block_pool& operator=(const block_pool&) = delete;
+    block_pool(block_pool&&) = delete;
+    block_pool& operator=(block_pool&&) = delete;
+    // The region goes back to the system: what is free in it is not poisoned any more.
+    ~block_pool() override
+    {
+        for (size_t i = 0; i < left_; i++) {
+            unpoison_block(list_[i], block_bytes_);
         }
     }
 
@@ -360,6 +408,7 @@ public:
         }
         for (size_t i = 0; i < n; i++) {
             out[i] = list_[--left_];
+            unpoison_block(out[i], block_bytes_);
         }
         if (!held_.empty()) {
             held_[who] += static_cast<uint32_t>(n);
@@ -375,6 +424,7 @@ public:
         const std::scoped_lock lock(m_);
         for (size_t i = 0; i < n; i++) {
             list_[left_++] = blocks[i];
+            poison_free_block(blocks[i], block_bytes_);
         }
         if (!held_.empty()) {
             const size_t have = held_[who];
@@ -387,8 +437,6 @@ public:
     }
 
     [[nodiscard]] size_t count() const { return count_; }
-    // The most blocks one part can ever hold: its guarantee and every shared block.
-    [[nodiscard]] size_t most_for_one() const { return guaranteed_ + shared_; }
     [[nodiscard]] size_t used() const
     {
         const std::scoped_lock lock(m_);
@@ -443,7 +491,6 @@ public:
         }
         used_ -= n;
     }
-    [[nodiscard]] size_t used() const { return used_; }
 
 private:
     const size_t block_bytes_;

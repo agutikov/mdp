@@ -87,7 +87,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     ~mdp_peer()
     {
-        copied_in_retired.fetch_add(copied_in.load(std::memory_order_relaxed) + copied_in_blocks.load(std::memory_order_relaxed),
+        copied_in_retired.fetch_add(copied_in.load(std::memory_order_relaxed) +
+                                        copied_in_blocks.load(std::memory_order_relaxed),
                                     std::memory_order_relaxed);
     }
     mdp_peer(const mdp_peer&) = delete;
@@ -183,6 +184,10 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     uint64_t beyond_seen = 0; // datagrams of the peer beyond its window of ids, and when the log says so next
     uint64_t beyond_warn_at = 1;
     uint64_t backlog_dropped = 0; // retransmissions the backlog had no place for (it has as many as ids in the window)
+
+    // The context is gone and its engine stopped: lets go of every message queued or unconfirmed, so that what they hold (the
+    // blocks of a larger message hold this record) does not keep the record alive in a cycle.
+    void release_messages();
 
     // Takes the first queued message out of out_queue.
     queued_message pop_queued();

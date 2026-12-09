@@ -23,9 +23,7 @@
 #include <cstring>
 #include <iterator>
 #include <memory>
-#include <memory_resource>
 #include <mutex>
-#include <new>
 #include <optional>
 #include <span>
 #include <stdexcept>

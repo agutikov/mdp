@@ -10,9 +10,9 @@
 // points into it has not been given to the kernel. It is a `buffer` that has a size and no bytes, so that the sender's window
 // keeps it as it keeps any payload.
 
+#include "blocks.h"
 #include "mdp/batch.h"
 #include "mdp/buffer.h"
-#include "blocks.h"
 #include "memory.h"
 
 #include <algorithm>
@@ -43,17 +43,11 @@ public:
                      size_t who,
                      uint64_t bytes,
                      bool spans,
-                     std::shared_ptr<void> keep)
+                     const std::shared_ptr<void>& keep)
     {
         try {
-            out = std::allocate_shared<block_list>(std::pmr::polymorphic_allocator<block_list>(&records),
-                                                   token{},
-                                                   pool,
-                                                   records,
-                                                   who,
-                                                   bytes,
-                                                   spans,
-                                                   std::move(keep));
+            out = std::allocate_shared<block_list>(
+                std::pmr::polymorphic_allocator<block_list>(&records), token{}, pool, records, who, bytes, spans, keep);
         } catch (const std::bad_alloc&) {
             return made::no_records;
         }
@@ -70,7 +64,7 @@ public:
             pool_.give(table_, count_, who_);
         }
         if (table_ != nullptr) {
-            records_.deallocate(table_, allocated_ * sizeof(std::byte*), alignof(std::byte*));
+            records_.deallocate(static_cast<void*>(table_), allocated_ * sizeof(std::byte*), alignof(std::byte*));
         }
         if (spans_ != nullptr) {
             records_.deallocate(spans_, allocated_ * sizeof(block_span), alignof(block_span));
@@ -83,7 +77,6 @@ public:
 
     [[nodiscard]] size_t count() const { return count_; }
     [[nodiscard]] std::byte* block(size_t b) const { return table_[b]; }
-    [[nodiscard]] std::span<std::byte* const> blocks() const { return { table_, count_ }; }
     // Bytes of the message in block `b`.
     [[nodiscard]] size_t length_of(size_t b) const { return blocks::block_length(size(), pool_.block_bytes(), b); }
     // The writable view of each block (only for a list made with `spans`).
@@ -92,7 +85,7 @@ public:
     // The message is `bytes` (at most what it was): the blocks it does not need go back to the pool at once.
     void shrink(uint64_t bytes)
     {
-        const size_t keep = static_cast<size_t>(blocks::block_count(bytes, pool_.block_bytes()));
+        const auto keep = static_cast<size_t>(blocks::block_count(bytes, pool_.block_bytes()));
         if (keep < count_) {
             pool_.give(table_ + keep, count_ - keep, who_);
             count_ = keep;
@@ -104,8 +97,7 @@ public:
     }
 
     struct token
-    {
-    };
+    {};
     block_list(token /*tag*/,
                block_source& pool,
                std::pmr::memory_resource& records,
@@ -113,16 +105,15 @@ public:
                uint64_t bytes,
                bool with_spans,
                std::shared_ptr<void> keep) :
-        buffer(no_bytes_t{}, static_cast<size_t>(bytes)),
-        pool_(pool), records_(records), who_(who),
-        count_(static_cast<size_t>(blocks::block_count(bytes, pool.block_bytes()))), allocated_(count_), keep_(std::move(keep))
+        buffer(no_bytes_t{}, static_cast<size_t>(bytes)), pool_(pool), records_(records), who_(who),
+        count_(static_cast<size_t>(blocks::block_count(bytes, pool.block_bytes()))), allocated_(count_), keep_(std::move(keep)),
+        table_(static_cast<std::byte**>(records.allocate(allocated_ * sizeof(std::byte*), alignof(std::byte*))))
     {
-        table_ = static_cast<std::byte**>(records.allocate(allocated_ * sizeof(std::byte*), alignof(std::byte*)));
         if (with_spans) {
             try {
                 spans_ = static_cast<block_span*>(records.allocate(allocated_ * sizeof(block_span), alignof(block_span)));
             } catch (...) {
-                records.deallocate(table_, allocated_ * sizeof(std::byte*), alignof(std::byte*));
+                records.deallocate(static_cast<void*>(table_), allocated_ * sizeof(std::byte*), alignof(std::byte*));
                 throw;
             }
         }
@@ -148,7 +139,7 @@ private:
     size_t count_;
     const size_t allocated_;
     std::shared_ptr<void> keep_;
-    std::byte** table_ = nullptr;
+    std::byte** table_;
     block_span* spans_ = nullptr;
     bool taken_ = false;
 };

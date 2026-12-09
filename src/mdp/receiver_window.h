@@ -309,6 +309,7 @@ private:
     std::pmr::set<std::pair<time_point, msg_id>> report_due_;
     size_t rasm_bytes_ = 0;
 
+    block_verdict start_reassembly(const block_in& b, time_point now, std::pmr::map<msg_id, reassembly>::iterator& it);
     void set_due(msg_id id, time_point due);
     [[nodiscard]] record* find(msg_id id);
     [[nodiscard]] const record* find(msg_id id) const;

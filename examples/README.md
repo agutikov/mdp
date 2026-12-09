@@ -9,6 +9,7 @@ test.
 | [echo/](echo/) | the smallest server and client | `examples` |
 | [stream/](stream/) | a stream of messages over the batch calls (`mdp/batch.h`): written and read in the library's memory | `stream_example` |
 | [chat/](chat/) | a terminal chat: a server, clients, private messages | `chat_example` |
+| [filecopy/](filecopy/) | a file sent as messages of 1 MiB of several blocks: read into the claimed blocks, written from the views' blocks; the library copies nothing but the placement | `filecopy_example` |
 | [blockfile/](blockfile/) | 4 KiB reads and writes of a file mapped by a server, over the batch calls, and the load that measures them | `blockfile_example` |
 
 ## echo
@@ -108,3 +109,14 @@ Both programs use the batch calls (`mdp/batch.h`, [stream/](stream/)):
 One server context is one engine thread, and the default load (4 connections of 128) is enough to keep it busy: more
 outstanding requests make the replies wait longer, not come faster. A load far below that leaves the server idle between
 requests, and what is measured is the round trip. A client with more connections than CPUs to run them on is slower.
+
+## filecopy
+
+```
+build/examples/filecopy/file_sink 127.0.0.1 9200 /tmp/out 52428837 &    # writes each view's blocks with one pwritev
+build/examples/filecopy/file_source 127.0.0.1 9200 /tmp/in               # claim_message, preadv into its blocks, commit_message
+```
+
+Message n (counting from 1) holds the bytes from (n - 1) MiB of the file on, so the sink writes it where its number says. The
+test copies a file of 50 MiB on a tmpfs and compares it; no drive is read or written. Of the library's copies only the
+placement of each received datagram into a block is made (`stats.copies`: the statistics page).

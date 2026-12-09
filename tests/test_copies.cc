@@ -27,9 +27,10 @@ namespace {
 
 mdp::config node(size_t block, bool lossy)
 {
-    std::string keys = std::string("memory_limit=") + (block >= 8192 ? "1G" : "512M") +
-                       "\nmax_peers=2\nlog_level=off\npeer_heartbeat_delay=5ms\npacket_retransmission_timeout=20ms\nblock_size=" +
-                       std::to_string(block) + "\n";
+    std::string keys =
+        std::string("memory_limit=") + (block >= 8192 ? "1G" : "512M") +
+        "\nmax_peers=2\nlog_level=off\npeer_heartbeat_delay=5ms\npacket_retransmission_timeout=20ms\nblock_size=" +
+        std::to_string(block) + "\n";
     mdp::config c = mdp::config::from_string(keys);
     c.listen = mdp::resolve("127.0.0.1", "0");
     static mdp::loss_filter_config loss = [] {
@@ -136,8 +137,14 @@ void one(size_t block, size_t size, send_with how_sent, read_with how_read, bool
     if (bad) {
         std::fprintf(stderr,
                      "block %zu size %zu %s -> %s%s: in %llu placed %llu out %llu linearized %llu\n",
-                     block, size, name(how_sent), name(how_read), lossy ? " (loss)" : "", static_cast<unsigned long long>(in),
-                     static_cast<unsigned long long>(sb.placed_bytes), static_cast<unsigned long long>(sb.out_bytes),
+                     block,
+                     size,
+                     name(how_sent),
+                     name(how_read),
+                     lossy ? " (loss)" : "",
+                     static_cast<unsigned long long>(in),
+                     static_cast<unsigned long long>(sb.placed_bytes),
+                     static_cast<unsigned long long>(sb.out_bytes),
                      static_cast<unsigned long long>(sb.linearized_bytes));
     }
     CHECK_EQ(in, uint64_t{ how_sent == send_with::send ? size : 0 }); // claim_message(): the library copies nothing in

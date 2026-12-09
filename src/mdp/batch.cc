@@ -8,16 +8,18 @@
 #include "mdp/config.h"
 #include "mdp/context.h"
 #include "mdp/messages.h"
-#include "mutation.h"
+#include "mutation.h" // NOLINT(misc-include-cleaner): used inside #ifdef MDP_MUTATIONS
 #include "payload_copy.h"
 #include "peer.h"
 #include "pending_store.h"
+#include "stat_counters.h"
 #include "wake.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -122,7 +124,7 @@ commit_result batch_sender::commit(size_t n)
 
 claim_message_result batch_sender::claim_message(uint64_t bytes)
 {
-    state& s = *state_;
+    const state& s = *state_;
     claim_message_result r;
     const config& cfg = s.inst->cfg;
     r.status = s.refusal();
@@ -171,7 +173,7 @@ claim_message_result batch_sender::claim_message(uint64_t bytes)
 
 commit_result batch_sender::commit_message(message_claim& c, uint64_t bytes)
 {
-    state& s = *state_;
+    const state& s = *state_;
     commit_result r;
     if (!c || c.peer_ != s.peer) { // empty, or the claim of another sender
         r.status = send_status::empty_message;
@@ -195,7 +197,8 @@ commit_result batch_sender::commit_message(message_claim& c, uint64_t bytes)
             size_t at = 0;
             for (size_t b = 0; at < n; b++) {
                 const size_t length = std::min<size_t>(capacity, n - at);
-                copy_payload_shared(s.peer->copied_in_blocks, std::span<const std::byte>(list->block(b), length), again.data() + at);
+                copy_payload_shared(
+                    s.peer->copied_in_blocks, std::span<const std::byte>(list->block(b), length), again.data() + at);
                 at += length;
             }
             asm volatile("" : : "r"(again.data()) : "memory");
@@ -215,7 +218,9 @@ commit_result batch_sender::commit_message(message_claim& c, uint64_t bytes)
                 r.status = send_status::queue_full;
                 return r;
             }
-            copy_payload_shared(s.peer->copied_in_blocks, std::span<const std::byte>(static_cast<block_list*>(c.list_.get())->block(0), n), slot);
+            copy_payload_shared(s.peer->copied_in_blocks,
+                                std::span<const std::byte>(static_cast<block_list*>(c.list_.get())->block(0), n),
+                                slot);
         }
         const send_slot one{ .data = slot, .size = static_cast<uint32_t>(n) };
         r = s.peer->commit(std::span<const send_slot>(&one, 1), 1, capacity);
@@ -276,16 +281,16 @@ peer_id batch_sender::peer() const
 struct batch_receiver::state
 {
     std::shared_ptr<context::impl> inst;
-    std::vector<received_view> views;  // of the last take()
+    std::vector<received_view> views; // of the last take()
     // The blocks of the views held, in a ring: a view keeps its list of blocks until it is released, whatever is taken
     // meanwhile. Each held view has a record of the entries it uses (and the gap left at the end of the ring before it).
     std::vector<block_view> store;
-    std::vector<uint32_t> used_by;     // per view held, in order: its entries and the gap before them
-    size_t store_head = 0;             // the oldest entry in use
-    size_t store_used = 0;             // entries in use, gaps included
-    size_t used_head = 0;              // the oldest record
-    size_t records = 0;                // records in use
-    size_t held = 0;                   // views taken and not released
+    std::vector<uint32_t> used_by; // per view held, in order: its entries and the gap before them
+    size_t store_head = 0;         // the oldest entry in use
+    size_t store_used = 0;         // entries in use, gaps included
+    size_t used_head = 0;          // the oldest record
+    size_t records = 0;            // records in use
+    size_t held = 0;               // views taken and not released
 
     // Room for `n` entries in a row; the first of them, or no_room.
     static constexpr size_t no_room = ~size_t{ 0 };
@@ -400,7 +405,8 @@ std::span<const received_view> batch_receiver::take(size_t max, std::chrono::mil
                 std::swap(s.store[at], s.store[at + 1]); // two blocks of the view in each other's place
             }
             if (e->table != nullptr && mutation::active("early_give_back")) {
-                in.give_back(const_cast<rx_entry&>(*e)); // the blocks are free for the next message while the application reads them
+                in.give_back(
+                    const_cast<rx_entry&>(*e)); // the blocks are free for the next message while the application reads them
             }
 #endif
             s.views.push_back(v);

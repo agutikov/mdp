@@ -2,6 +2,7 @@
 
 #include "payload_copy.h"
 
+#include "block_list.h"
 #include "function_ref.h"
 #include "mdp/batch.h"
 #include "mdp/config.h"
@@ -107,11 +108,10 @@ mdp_peer::mdp_peer(peer_id own_id,
     latency(cfg.latency_histograms ? make_pmr<latency_set>(memory.resource()) : pmr_ptr<latency_set>{}),
     recovery(cfg.recovery_histograms ? make_pmr<recovery_set>(memory.resource()) : pmr_ptr<recovery_set>{}),
     instance_recovery(of_instance), large(&env.large), send_blocks(env.send_blocks), block_bytes(cfg.block_size),
-    copied_in_retired(env.copied_in_retired),
-    send_queue(memory.resource(), cfg.max_enqueued_messages), sent_states(cfg.max_tracked_messages, memory.resource()),
-    slots(env.slots, cfg.max_enqueued_messages, memory.resource()), out_queue(memory.resource(), cfg.max_enqueued_messages),
-    swin(sender_params(cfg, env, memory.resource())), backlog(memory.resource(), env.plan.span),
-    window_actions(memory.resource()), notice_actions(memory.resource()),
+    copied_in_retired(env.copied_in_retired), send_queue(memory.resource(), cfg.max_enqueued_messages),
+    sent_states(cfg.max_tracked_messages, memory.resource()), slots(env.slots, cfg.max_enqueued_messages, memory.resource()),
+    out_queue(memory.resource(), cfg.max_enqueued_messages), swin(sender_params(cfg, env, memory.resource())),
+    backlog(memory.resource(), env.plan.span), window_actions(memory.resource()), notice_actions(memory.resource()),
     rwin(receiver_params(cfg, std::move(budget), env, memory.resource())), hold_limit(hold_limit_of(cfg)), my_inc(incarnation),
     completions(memory.resource(), cfg.max_enqueued_messages)
 {
@@ -157,6 +157,16 @@ void mdp_peer::drop_run_state(std::vector<sender_window::event>& events)
     established = false;
     closing = false;
     hello_due.store(true, std::memory_order_relaxed);
+}
+
+void mdp_peer::release_messages()
+{
+    std::vector<sender_window::event> events;
+    take_send_queue();
+    drop_run_state(events);
+    end_queued(message_status::refused_by_peer, sender_window::event_kind::refused_by_peer, events, [](const queued_message&) {
+        return true;
+    });
 }
 
 mdp_peer::observation mdp_peer::observe(uint64_t author, uint64_t answers, std::vector<sender_window::event>& events)

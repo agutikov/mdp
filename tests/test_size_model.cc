@@ -223,9 +223,11 @@ int main(int argc, char** argv)
         CHECK(transfer(block, sizes) == reference);
     }
     if (heavy) {
-        // Two instances at the room the maximum needs: 4 KiB blocks only (2 x 2 GiB); 8 KiB blocks would take 2 x 8 GiB.
+        // Two instances at the room the maximum needs: 4 KiB blocks only (2 x 2 GiB); 8 KiB blocks would take 2 x 8 GiB. One peer
+        // each: the send blocks are guaranteed to the peers in equal parts, and the largest message a sender can hold is the pool
+        // less the guarantees of the others (memory.max_send_message_size).
         const size_t max = mdp::max_message_size_for(4096);
-        auto h = transfer(4096, { max - 1, max }, room_for_the_maximum(4096));
+        auto h = transfer(4096, { max - 1, max }, room_for_the_maximum(4096) + "max_peers=1\n");
         CHECK_EQ(h.size(), 2u);
     }
     return CHECK_RESULT();

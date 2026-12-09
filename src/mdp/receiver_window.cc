@@ -2,6 +2,7 @@
 
 #include "blocks.h"
 #include "mdp/config.h"
+#include "memory.h"
 #include "payload_copy.h"
 #include "sender_window.h"
 #include "wire.h"
@@ -34,11 +35,13 @@ std::shared_ptr<reassembly_budget> private_budget(const receiver_window::params&
 } // namespace
 
 receiver_window::receiver_window(params p) :
-    params_(std::move(p)), own_blocks_(params_.memory.blocks != nullptr ? nullptr : std::make_unique<heap_blocks>(params_.block_size)),
+    params_(std::move(p)),
+    own_blocks_(params_.memory.blocks != nullptr ? nullptr : std::make_unique<heap_blocks>(params_.block_size)),
     blocks_(params_.memory.blocks != nullptr ? params_.memory.blocks : own_blocks_.get()),
-    placed_(params_.placed_bytes != nullptr ? params_.placed_bytes : &placed_local_), budget_(params_.budget), ring_(params_.memory.nodes), far_(params_.memory.nodes),
-    refused_(params_.memory.nodes), refused_by_due_(params_.memory.nodes), rasm_(params_.memory.nodes),
-    expiry_(params_.memory.nodes), report_due_(params_.memory.nodes)
+    placed_(params_.placed_bytes != nullptr ? params_.placed_bytes : &placed_local_), budget_(params_.budget),
+    ring_(params_.memory.nodes), far_(params_.memory.nodes), refused_(params_.memory.nodes),
+    refused_by_due_(params_.memory.nodes), rasm_(params_.memory.nodes), expiry_(params_.memory.nodes),
+    report_due_(params_.memory.nodes)
 {
     if (!budget_) {
         budget_ = private_budget(params_);
@@ -215,7 +218,7 @@ void receiver_window::drop(std::pmr::map<msg_id, reassembly>::iterator it)
     }
     if (r.table != nullptr) { // not taken by the application: the blocks go back
         blocks_->give(r.table, r.count, 0);
-        params_.memory.large->deallocate(r.table, r.count * sizeof(std::byte*), alignof(std::byte*));
+        params_.memory.large->deallocate(static_cast<void*>(r.table), r.count * sizeof(std::byte*), alignof(std::byte*));
     }
     budget_->release(r.cost);
     rasm_bytes_ -= r.cost;
@@ -269,6 +272,54 @@ void receiver_window::poll_refused(time_point now, size_t max_ids, std::vector<m
     }
 }
 
+// A message we know nothing about: every check precedes the allocation. `accepted`: the reassembly is made and `it` is at it.
+receiver_window::block_verdict receiver_window::start_reassembly(const block_in& b,
+                                                                 time_point now,
+                                                                 std::pmr::map<msg_id, reassembly>::iterator& it)
+{
+    const uint64_t p = params_.block_size;
+    if (b.total > params_.max_message_size || b.total > max_message_size_for(p)) {
+        return block_verdict::oversized;
+    }
+    if (!blocks::is_multipart(b.total, p) || b.block >= blocks::block_count(b.total, p) ||
+        b.data.size() != blocks::block_length(b.total, p, b.block)) {
+        return block_verdict::mismatch;
+    }
+    const uint64_t count = blocks::block_count(b.total, p);
+    const size_t cost = b.total + wire::window_bytes(count);
+    if (!budget_->reserve(cost)) {
+        return block_verdict::limit;
+    }
+    reassembly r;
+    r.total = b.total;
+    r.count = static_cast<uint32_t>(count);
+    // All the blocks of the message, now: the message takes them all or none, as the budget is reserved whole.
+    try {
+        r.table = static_cast<std::byte**>(params_.memory.large->allocate(count * sizeof(std::byte*), alignof(std::byte*)));
+    } catch (const std::bad_alloc&) { // the records' heap has no room: as the budget saying so
+        budget_->release(cost);
+        return block_verdict::limit;
+    }
+    try {
+        r.bits = buffer(wire::window_bytes(count), *params_.memory.large);
+    } catch (const std::bad_alloc&) {
+        params_.memory.large->deallocate(static_cast<void*>(r.table), count * sizeof(std::byte*), alignof(std::byte*));
+        budget_->release(cost);
+        return block_verdict::limit;
+    }
+    if (!blocks_->take(r.table, count, 0)) { // the blocks of reassembly are all in use: not confirmed, repeated later
+        params_.memory.large->deallocate(static_cast<void*>(r.table), count * sizeof(std::byte*), alignof(std::byte*));
+        budget_->release(cost);
+        return block_verdict::limit;
+    }
+    std::ranges::fill(r.bits.span(), std::byte{ 0 });
+    r.cost = cost;
+    r.last_progress = now;
+    rasm_bytes_ += cost;
+    it = rasm_.emplace(b.id, std::move(r)).first;
+    return block_verdict::accepted;
+}
+
 receiver_window::block_verdict receiver_window::add_block(const block_in& b,
                                                           time_point now,
                                                           const deliver_fn& deliver,
@@ -290,46 +341,10 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b,
         return block_verdict::refused;
     }
     if (it == rasm_.end()) {
-        // A message we know nothing about: every check precedes the allocation.
-        if (b.total > params_.max_message_size || b.total > max_message_size_for(p)) {
-            return block_verdict::oversized;
+        const block_verdict started = start_reassembly(b, now, it);
+        if (started != block_verdict::accepted) {
+            return started;
         }
-        if (!blocks::is_multipart(b.total, p) || b.block >= blocks::block_count(b.total, p) ||
-            b.data.size() != blocks::block_length(b.total, p, b.block)) {
-            return block_verdict::mismatch;
-        }
-        const uint64_t count = blocks::block_count(b.total, p);
-        const size_t cost = b.total + wire::window_bytes(count);
-        if (!budget_->reserve(cost)) {
-            return block_verdict::limit;
-        }
-        reassembly r;
-        r.total = b.total;
-        r.count = static_cast<uint32_t>(count);
-        // All the blocks of the message, now: the message takes them all or none, as the budget is reserved whole.
-        try {
-            r.table = static_cast<std::byte**>(params_.memory.large->allocate(count * sizeof(std::byte*), alignof(std::byte*)));
-        } catch (const std::bad_alloc&) { // the records' heap has no room: as the budget saying so
-            budget_->release(cost);
-            return block_verdict::limit;
-        }
-        try {
-            r.bits = buffer(wire::window_bytes(count), *params_.memory.large);
-        } catch (const std::bad_alloc&) {
-            params_.memory.large->deallocate(r.table, count * sizeof(std::byte*), alignof(std::byte*));
-            budget_->release(cost);
-            return block_verdict::limit;
-        }
-        if (!blocks_->take(r.table, count, 0)) { // the blocks of reassembly are all in use: not confirmed, repeated later
-            params_.memory.large->deallocate(r.table, count * sizeof(std::byte*), alignof(std::byte*));
-            budget_->release(cost);
-            return block_verdict::limit;
-        }
-        std::ranges::fill(r.bits.span(), std::byte{ 0 });
-        r.cost = cost;
-        r.last_progress = now;
-        rasm_bytes_ += cost;
-        it = rasm_.emplace(b.id, std::move(r)).first;
     }
     reassembly& r = it->second;
     if (r.total != b.total || b.block >= r.count || b.data.size() != blocks::block_length(r.total, p, b.block)) {
