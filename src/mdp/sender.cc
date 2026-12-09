@@ -37,7 +37,15 @@ namespace {
 
 constexpr size_t percent = 100;
 constexpr size_t announcements_behind = 2;  // the watermark of a receiver is that many announcement periods behind at most
-constexpr size_t announcements_in_span = 4; // a span that holds fewer is too small to keep room for them
+constexpr size_t announcements_in_span = 4; // a span that holds fewer ids has no room to keep for them
+
+// Ids by which the sender's watermark moves before the peer is told: the key, or less when the window of the peer holds
+// fewer than announcements_in_span of them, so that what the peer's watermark lags behind stays within its window.
+size_t announce_period(const context::impl& inst)
+{
+    const size_t key = inst.cfg.watermark_announce_ids;
+    return key == 0 ? 0 : std::max<size_t>(1, std::min(key, inst.plan.span / announcements_in_span));
+}
 
 // Prepares one datagram slot for a datagram with the header `h` and `payload_len` bytes of payload; returns where the
 // caller writes the payload (the checksum is stored just before sending). The payload iovec points there.
@@ -257,7 +265,7 @@ void sender_prepare_service_messages(context::impl& inst, mdp_peer& peer, time_p
     const bool peer_closing = peer.closing;
     // A peer that is closing waits for our watermark to pass what it confirmed or refused: tell it at every advance. Any
     // peer is told after config::watermark_announce_ids of them, so that what it keeps of confirmed ids stays small.
-    const uint64_t every = inst.cfg.watermark_announce_ids;
+    const uint64_t every = announce_period(inst);
     const bool watermark_news = head.watermark > peer.announced_watermark &&
                                 (peer_closing || (every != 0 && head.watermark - peer.announced_watermark >= every));
     inst.note_anomalies(peer);
@@ -356,12 +364,9 @@ void sender_prepare_data_messages(context::impl& inst, mdp_peer& peer, time_poin
     const size_t block_reserve = std::max<size_t>(1, ((allowance * inst.cfg.block_share_percent) + percent - 1) / percent);
     // Ids above the sender's watermark stay within what the receiver's window holds, the span of the plan, less the ids by
     // which its watermark may be behind (it is announced every watermark_announce_ids ids, and a round more may pass
-    // before the announcement is sent; none of it when the span is too small for that): an id the window cannot hold is dropped
-    // unconfirmed and waits for a retransmission.
+    // before the announcement is sent): an id the window cannot hold is dropped unconfirmed and waits for a retransmission.
     const size_t span = inst.plan.span;
-    const size_t behind = span < announcements_in_span * inst.cfg.watermark_announce_ids
-                              ? 0
-                              : announcements_behind * inst.cfg.watermark_announce_ids;
+    const size_t behind = span < announcements_in_span ? 0 : announcements_behind * announce_period(inst);
     const size_t max_span = std::min<size_t>(inst.cfg.max_enqueued_packets, span - behind);
     peer.collect_tx(now,
                     {
