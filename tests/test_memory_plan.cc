@@ -83,25 +83,25 @@ void examples_of_the_page()
     CHECK_EQ(p.max_message_size, 8'192'000u);
     CHECK_EQ(p.reassembly_bytes, 32'768'000u);
     CHECK_EQ(p.slot_stride, 1088u);
-    CHECK_EQ(p.slots, 483'861u);
+    CHECK_EQ(p.slots, 495'461u);
     CHECK_EQ(p.slots_guaranteed, 256u);
-    CHECK_EQ(p.slots_shared, 467'477u);
-    CHECK_EQ(p.peer_unit_bytes, 6'062'400u);
-    CHECK_EQ(p.peers_bytes, 387'993'600u);
+    CHECK_EQ(p.slots_shared, 479'077u);
+    CHECK_EQ(p.peer_unit_bytes, 5'865'792u);
+    CHECK_EQ(p.peers_bytes, 375'410'688u);
     CHECK_EQ(p.large_bytes, 112'361'472u);
-    CHECK_EQ(p.delivery_bytes, 18'415'616u);
+    CHECK_EQ(p.delivery_bytes, 18'284'544u);
     CHECK_EQ(p.event_bytes, 3'145'728u);
     CHECK_EQ(p.region_bytes, 1'052'770'304u);
     CHECK(p.total_bytes <= p.limit);
 
     const mdp::memory_plan few = mdp::plan_memory(with(gib, 8));
     CHECK_EQ(few.span, 131'072u);
-    CHECK_EQ(few.peer_unit_bytes, 46'367'040u);
-    CHECK_EQ(few.slots, 499'647u);
+    CHECK_EQ(few.peer_unit_bytes, 45'187'392u);
+    CHECK_EQ(few.slots, 508'378u);
 
     const mdp::memory_plan big = mdp::plan_memory(with(24 * gib, 64));
     CHECK_EQ(big.span, 131'072u);
-    CHECK_EQ(big.slots, 19'078'864u);
+    CHECK_EQ(big.slots, 19'147'868u);
     CHECK_EQ(big.large_bytes, 1'848'803'328u);
     CHECK_EQ(big.send_copy_bytes, 1'610'612'736u);
     CHECK_EQ(big.region_bytes, 25'748'832'256u);
@@ -109,8 +109,8 @@ void examples_of_the_page()
 
     const mdp::memory_plan many = mdp::plan_memory(with(24 * gib, 1024));
     CHECK_EQ(many.span, 16'384u);
-    CHECK_EQ(many.peer_unit_bytes, 8'749'376u);
-    CHECK_EQ(many.slots, 13'608'003u);
+    CHECK_EQ(many.peer_unit_bytes, 8'487'232u);
+    CHECK_EQ(many.slots, 13'853'045u);
 }
 
 // What every limit, count of peers and block size makes of the keys: a plan that is held to the limit, or a refusal that
@@ -236,24 +236,24 @@ void the_shared_slots_run_out_and_the_guarantee_stays()
         peers.push_back(std::make_unique<mdp::message_slots>(pool, most, std::pmr::new_delete_resource()));
         return fill(*peers.back());
     };
-    for (int i = 0; i < 58; i++) { // 58 peers get what they ask for: 8192 slots each
+    for (int i = 0; i < 60; i++) { // 60 peers get what they ask for: 8192 slots each
         CHECK_EQ(add_peer(), most);
     }
-    CHECK_EQ(pool.used(), 58 * most);
+    CHECK_EQ(pool.used(), 60 * most);
     CHECK_EQ(pool.refusals(), 0u);
-    const size_t last = add_peer(); // the 59th has its 256 and what the shared part still has
-    std::printf("slots: 58 peers took %zu, the 59th %zu (of %llu), left in the pool %llu\n",
-                58 * most,
+    const size_t last = add_peer(); // the 61st has its 256 and what the shared part still has
+    std::printf("slots: 60 peers took %zu, the 61st %zu (of %llu), left in the pool %llu\n",
+                60 * most,
                 last,
                 static_cast<unsigned long long>(p.slots),
                 static_cast<unsigned long long>(p.slots - pool.used()));
-    CHECK_EQ(last, 7'445u);
-    const uint64_t refused_by_59 = pool.refusals();
-    CHECK(refused_by_59 > 0); // the draw that found the shared part empty
-    CHECK_EQ(p.slots - pool.used(), 5 * p.slots_guaranteed); // what is left is the guarantees of the other 5 peers
-    CHECK_EQ(add_peer(), p.slots_guaranteed);                // the 60th, which had nothing, still has its 256
-    CHECK(pool.refusals() > refused_by_59);
-    CHECK_EQ(p.slots - pool.used(), 4 * p.slots_guaranteed);
+    CHECK_EQ(last, 3'173u);
+    const uint64_t refused_by_61 = pool.refusals();
+    CHECK(refused_by_61 > 0); // the draw that found the shared part empty
+    CHECK_EQ(p.slots - pool.used(), 3 * p.slots_guaranteed); // what is left is the guarantees of the other 3 peers
+    CHECK_EQ(add_peer(), p.slots_guaranteed);                // the 62nd, which had nothing, still has its 256
+    CHECK(pool.refusals() > refused_by_61);
+    CHECK_EQ(p.slots - pool.used(), 2 * p.slots_guaranteed);
 }
 
 // The worked refusal of docs/memory.md: at the default limit the heap of larger messages (107 MiB) takes whole messages of

@@ -44,8 +44,11 @@ public:
     // The producer. False, and nothing is pushed, when the ring is full.
     [[nodiscard]] bool push(T item)
     {
-        if (pushed_local_ - popped_.load(std::memory_order_acquire) >= items_.size()) {
-            return false;
+        if (pushed_local_ - popped_seen_ >= items_.size()) {
+            popped_seen_ = popped_.load(std::memory_order_acquire); // looked at again only when the ring seemed full
+            if (pushed_local_ - popped_seen_ >= items_.size()) {
+                return false;
+            }
         }
         items_[pushed_local_ & mask_] = std::move(item);
         pushed_.store(++pushed_local_, std::memory_order_release);
@@ -64,8 +67,11 @@ public:
     // The consumer: the oldest item, or null. It stays until pop().
     T* front()
     {
-        if (popped_local_ == pushed_.load(std::memory_order_acquire)) {
-            return nullptr;
+        if (popped_local_ == pushed_seen_) {
+            pushed_seen_ = pushed_.load(std::memory_order_acquire); // looked at again only when the ring seemed empty
+            if (popped_local_ == pushed_seen_) {
+                return nullptr;
+            }
         }
         return &items_[popped_local_ & mask_];
     }
@@ -81,8 +87,11 @@ public:
     T* peek()
     {
         const uint64_t at = passed_.load(std::memory_order_relaxed);
-        if (at == pushed_.load(std::memory_order_acquire)) {
-            return nullptr;
+        if (at == pushed_seen_) {
+            pushed_seen_ = pushed_.load(std::memory_order_acquire);
+            if (at == pushed_seen_) {
+                return nullptr;
+            }
         }
         return &items_[at & mask_];
     }
@@ -102,9 +111,11 @@ private:
     const size_t mask_;
     // The producer's.
     alignas(cache_line) uint64_t pushed_local_ = 0;
+    uint64_t popped_seen_ = 0; // popped_ as the producer last read it: never ahead of it
     std::atomic<uint64_t> pushed_{ 0 };
     // The consumer's.
     alignas(cache_line) uint64_t popped_local_ = 0;
+    uint64_t pushed_seen_ = 0; // pushed_ as the consumer last read it: never ahead of it
     std::atomic<uint64_t> popped_{ 0 };
     std::atomic<uint64_t> passed_{ 0 };
 };

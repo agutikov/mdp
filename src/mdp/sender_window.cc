@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <memory_resource>
+#include <new>
 #include <span>
 #include <utility>
 
@@ -110,9 +111,17 @@ void basic_sender_window<Store>::on_lent(msg_id id,
     add_single(id, std::move(e), now);
 }
 
-pmr_ptr<sender_block_state> make_block_state(size_t message_size, size_t block_size, std::pmr::memory_resource* from)
+block_state_ptr make_block_state(size_t message_size, size_t block_size, std::pmr::memory_resource* from)
 {
-    auto b = make_pmr<sender_block_state>(from, from);
+    void* const place = from->allocate(sizeof(sender_block_state), alignof(sender_block_state));
+    block_state_ptr b;
+    try {
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): placed in the resource's bytes, given back by the deleter
+        b.reset(new (place) sender_block_state(from));
+    } catch (...) {
+        from->deallocate(place, sizeof(sender_block_state), alignof(sender_block_state));
+        throw;
+    }
     b->count = static_cast<uint32_t>(blocks::block_count(message_size, block_size));
     b->bits = buffer(wire::window_bytes(b->count), *from);
     std::ranges::fill(b->bits.span(), std::byte{ 0 });
@@ -127,7 +136,7 @@ void basic_sender_window<Store>::on_sent(msg_id id,
                                          payload_ptr payload,
                                          time_point now,
                                          time_point queued_at,
-                                         pmr_ptr<sender_block_state> prepared)
+                                         block_state_ptr prepared)
 {
     entry e;
     if (!begin(id, queued_at, e)) {
@@ -139,6 +148,12 @@ void basic_sender_window<Store>::on_sent(msg_id id,
         add_single(id, std::move(e), now);
         return;
     }
+    add_multipart(id, std::move(e), std::move(prepared));
+}
+
+template<class Store>
+[[gnu::noinline]] void basic_sender_window<Store>::add_multipart(msg_id id, entry&& e, block_state_ptr prepared)
+{
     e.blocks = prepared ? std::move(prepared) : make_block_state(e.bytes.size(), params_.block_size, params_.memory.large);
     emit_queue_.push_back(id);
     multipart_pending_++;

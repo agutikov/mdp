@@ -49,11 +49,27 @@ struct sender_block_state
     uint32_t early_next = 0;
     std::pmr::vector<bool> early;
 
-    explicit sender_block_state(std::pmr::memory_resource* from = std::pmr::get_default_resource()) :
-        attempts(from), deadline(from), early(from)
+    std::pmr::memory_resource* from; // where this record and its arrays are kept: the owner gives it back there
+
+    explicit sender_block_state(std::pmr::memory_resource* where = std::pmr::get_default_resource()) :
+        attempts(where), deadline(where), early(where), from(where)
     {
     }
 };
+
+// Gives a block record back to the resource it was made in. The resource is in the record, not in the pointer: a window's
+// entry stays as small as it was (a record of the ring is two cache lines).
+struct block_state_deleter
+{
+    void operator()(sender_block_state* p) const
+    {
+        std::pmr::memory_resource* const where = p->from;
+        p->~sender_block_state();
+        where->deallocate(p, sizeof(sender_block_state), alignof(sender_block_state));
+    }
+};
+using block_state_ptr = std::unique_ptr<sender_block_state, block_state_deleter>;
+static_assert(sizeof(block_state_ptr) == sizeof(void*));
 
 // What the window keeps of one message it waits for.
 struct sender_entry
@@ -63,10 +79,10 @@ struct sender_entry
     uint32_t attempts = 0;
     time_point deadline;
     time_point queued_at, first_tx;
-    bool retried = false;               // a datagram of it was sent again and it is counted as retried
-    bool early = false;                 // a message of one datagram that was sent again before its timer
-    bool batch = false;                 // committed by a batch_sender: its end is reported to it
-    pmr_ptr<sender_block_state> blocks; // null for a single-packet message
+    bool retried = false;   // a datagram of it was sent again and it is counted as retried
+    bool early = false;     // a message of one datagram that was sent again before its timer
+    bool batch = false;     // committed by a batch_sender: its end is reported to it
+    block_state_ptr blocks; // null for a single-packet message
 };
 
 // The earliest deadline of a message of one datagram, and its id.

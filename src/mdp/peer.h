@@ -126,7 +126,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         bool batch = false;        // committed by the sender object: its end is reported to it
         payload_ptr whole;         // a larger message
         time_point queued_at;
-        pmr_ptr<sender_block_state> blocks; // a larger message: its record of the blocks, made by send()
+        block_state_ptr blocks; // a larger message: its record of the blocks, made by send()
     };
 
     std::mutex mtx;        // the producer lock

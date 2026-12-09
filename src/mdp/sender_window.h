@@ -196,11 +196,7 @@ public:
     // (the round began before the call).
     // `prepared` is the record of the blocks of a message of more than one datagram, made by make_block_state() where a
     // refusal can be answered; without it the window makes one.
-    void on_sent(msg_id id,
-                 payload_ptr payload,
-                 time_point now,
-                 time_point queued_at = {},
-                 pmr_ptr<sender_block_state> prepared = {});
+    void on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at = {}, block_state_ptr prepared = {});
 
     // The same for a message of one datagram whose `bytes` stay the caller's: the window keeps no more than where they
     // are, until the event that ends the message gives them back (event::lent).
@@ -347,6 +343,7 @@ private:
     // The record of the first transmission of `id`; false when the id is not above the last.
     bool begin(msg_id id, time_point queued_at, entry& e);
     void add_single(msg_id id, entry&& e, time_point now);
+    void add_multipart(msg_id id, entry&& e, block_state_ptr prepared);
 };
 
 // unused-symbol-ok: both forms are instantiated in sender_window.cc; the build uses one, the test of the windows both
@@ -356,7 +353,7 @@ extern template class basic_sender_window<pending_ring>;
 
 // The record of the blocks of a message of `message_size` bytes (more than one block), made in `from`. Throws what `from`
 // throws when it has no room.
-pmr_ptr<sender_block_state> make_block_state(size_t message_size, size_t block_size, std::pmr::memory_resource* from);
+block_state_ptr make_block_state(size_t message_size, size_t block_size, std::pmr::memory_resource* from);
 
 // The form a context uses: the build option sender_window.
 #ifdef MDP_SENDER_WINDOW_RING

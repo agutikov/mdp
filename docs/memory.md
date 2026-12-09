@@ -37,7 +37,7 @@ caps them), and neither are the buffers `receive()` hands to the application (th
 2. Of what is left (less a 2 MiB granule for the rounding of the region), the peers' parts take at most half. The
    *span* of a window (the ids of one peer held above its watermark) is the largest power of two from 256 to
    `max_enqueued_packets` for which `max_peers` parts fit that half. A peer's part is the sum of what that span makes
-   of its rings, vectors and nodes (`peer_layout`, `memory_plan.cc`): about 740 bytes an id.
+   of its rings, vectors and nodes (`peer_layout`, `memory_plan.cc`): about 716 bytes an id.
 3. The message slots are what remains. Each peer is always able to have 256 of them (or `max_enqueued_messages` if
    fewer); the rest are shared first come, first served.
 
@@ -46,12 +46,12 @@ caps them), and neither are the buffers `receive()` hands to the application (th
 | | 1 GiB, 64 peers | 1 GiB, 8 peers | 24 GiB, 64 peers | 24 GiB, 1024 peers |
 | --- | --- | --- | --- | --- |
 | span of a window (ids) | 8192 | 131 072 | 131 072 | 16 384 |
-| a peer's part | 5.8 MiB | 44.2 MiB | 44.2 MiB | 8.3 MiB |
-| all peers' parts | 370 MiB | 354 MiB | 2830 MiB | 8544 MiB |
-| message slots | 483 861 (506 MiB) | 499 647 (522 MiB) | 19 078 864 (19 940 MiB) | 13 608 003 (14 223 MiB) |
-| of them guaranteed a peer / shared | 256 / 467 477 | 256 / 497 599 | 256 / 19 062 480 | 256 / 13 345 859 |
+| a peer's part | 5.6 MiB | 43.1 MiB | 43.1 MiB | 8.1 MiB |
+| all peers' parts | 358 MiB | 345 MiB | 2758 MiB | 8288 MiB |
+| message slots | 495 461 (518 MiB) | 508 378 (531 MiB) | 19 147 868 (20 014 MiB) | 13 853 045 (14 479 MiB) |
+| of them guaranteed a peer / shared | 256 / 479 077 | 256 / 506 330 | 256 / 19 131 484 | 256 / 13 590 901 |
 | heap of larger messages | 107 MiB | 107 MiB | 1763 MiB | 1763 MiB |
-| delivery queue (ring and blocks) | 17.6 MiB | 17.6 MiB | 17.6 MiB | 17.6 MiB |
+| delivery queue (ring and blocks) | 17.4 MiB | 17.4 MiB | 17.4 MiB | 17.4 MiB |
 | events ring | 3 MiB | 3 MiB | 3 MiB | 3 MiB |
 | engine (`new`) | 18.2 MiB | 18.2 MiB | 18.2 MiB | 18.2 MiB |
 | region mapped and written | 1004 MiB | 1004 MiB | 24 556 MiB | 24 556 MiB |
@@ -77,11 +77,11 @@ the next new address gets it.
 
 Worked refusals at 1 GiB with 64 peers (`tests/test_memory_plan.cc`, `tests/test_data_path.cc`):
 
-- Slots: the pool has 483 861, of which 64 x 256 are the peers' guarantees and 467 477 are shared. Peers 1 to 58 each
-  queue `max_enqueued_messages` (8192) messages of one datagram: 475 136 slots, 460 288 of them from the shared part. Peer
-  59 gets its 256 and the 7189 the shared part has left: 7445 slots, its 7446th `send()` is `queue_full` and
-  `memory.slots_refused` counts it. Peer 60, which had nothing, still gets its 256. What is left in the pool, 1024 slots, is
-  the guarantee of the other 4 peers.
+- Slots: the pool has 495 461, of which 64 x 256 are the peers' guarantees and 479 077 are shared. Peers 1 to 60 each
+  queue `max_enqueued_messages` (8192) messages of one datagram: 491 520 slots, 476 160 of them from the shared part. Peer
+  61 gets its 256 and the 2917 the shared part has left: 3173 slots, its 3174th `send()` is `queue_full` and
+  `memory.slots_refused` counts it. Peer 62, which had nothing, still gets its 256. What is left in the pool, 512 slots, is
+  the guarantee of the other 2 peers.
 - Peers: a 65th address sends a datagram: dropped, `peers_refused_limit` is 1, no record is made, nothing is allocated;
   `connect()` to it throws `peer_limit_error`; after a peer is evicted the next address is a peer.
 - Larger messages: the heap is 107 MiB (112 361 472 bytes). Messages of the largest size, 8 192 000 bytes, take 8 192 000
