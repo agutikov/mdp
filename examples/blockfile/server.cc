@@ -178,7 +178,9 @@ public:
     }
 
 private:
-    static constexpr size_t slots_wanted = 16; // slots one claim() asks for
+    // Slots one claim() asks for. The replies of a connection go out each time this many are written, not only at the end
+    // of a batch of requests, so that the library sends the first while the next are being written.
+    static constexpr size_t slots_wanted = 16;
 
     // The connection of `peer` if it belongs to the client that owns the file, else nullptr; `claim`: a free file goes
     // to it.

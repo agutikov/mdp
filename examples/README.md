@@ -9,7 +9,7 @@ test.
 | [echo/](echo/) | the smallest server and client | `examples` |
 | [stream/](stream/) | a stream of messages over the batch calls (`mdp/batch.h`): written and read in the library's memory | `stream_example` |
 | [chat/](chat/) | a terminal chat: a server, clients, private messages | `chat_example` |
-| [blockfile/](blockfile/) | 4 KiB reads and writes of a file mapped by a server, and the load that measures them | `blockfile_example` |
+| [blockfile/](blockfile/) | 4 KiB reads and writes of a file mapped by a server, over the batch calls, and the load that measures them | `blockfile_example` |
 
 ## echo
 
@@ -55,7 +55,7 @@ The messages, one MDP message of text each ([chat/protocol.h](chat/protocol.h)):
 
 ```
 build/examples/blockfile/blockfile_server 127.0.0.1 9100 /dev/shm/blocks --size 64M
-build/examples/blockfile/blockfile_client 127.0.0.1 9100 --connections 4 --depth 32 --read-percent 70 --seconds 10 --check
+build/examples/blockfile/blockfile_client 127.0.0.1 9100 --connections 4 --depth 128 --read-percent 70 --seconds 10 --check
 ```
 
 A deliberately limited application, and a small benchmark of the library under it:
@@ -88,7 +88,23 @@ u32 zero, u64 arg`, little-endian:
 peer one, the receiver sees it, and the reply names it.
 
 The client keeps `--depth` requests outstanding on each of `--connections` contexts, and prints the operations per
-second, the data rate and the latency of reads and of writes, how many writes a confirmation named, and what failed.
+second, the data rate and the latency of reads and of writes (the upper bound of the bin of the library's histogram
+layout that holds the percentile: at most 12.5 % above it), how many writes a confirmation named, and what failed.
 `--ops N` runs that many operations per connection instead of a duration. `--check` verifies that every block read holds
 what the client writes to that block number, or zeros. A file on `tmpfs` (`/dev/shm`) measures the protocol and the
 copies; on a drive the numbers are those of the page cache, since nothing is synced.
+
+Both programs use the batch calls (`mdp/batch.h`, [stream/](stream/)):
+
+- The server takes views of the requests, copies a written block from the view into the mapping and a block to read from
+  the mapping into the slot its reply is sent from: one copy each, and no message is allocated or copied by the library
+  for the application. A connection of the owner has a `batch_sender` of its own; the replies of a batch of requests are
+  committed in groups, so that the library sends the first while the next are written. The refusals, which need no
+  connection of the owner, go by `send()`.
+- The client writes each request into a slot (a write's block is filled in the slot), commits the batch, and reads the
+  replies as views, checking a block where it lies. The requests wait in a ring indexed by the id the library gave them,
+  the latencies are counted in bins: nothing is allocated for an operation once the contexts have their slots.
+
+One server context is one engine thread, and the default load (4 connections of 128) is enough to keep it busy: more
+outstanding requests make the replies wait longer, not come faster. A load far below that leaves the server idle between
+requests, and what is measured is the round trip. A client with more connections than CPUs to run them on is slower.

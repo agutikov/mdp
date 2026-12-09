@@ -37,7 +37,7 @@ struct options
     std::string port;
     std::string local = "0.0.0.0";
     unsigned connections = 4;
-    unsigned depth = 32;
+    unsigned depth = 128;
     unsigned read_percent = 70;
     unsigned seconds = 10;
     uint64_t ops = 0;  // per connection; 0: run for `seconds`
