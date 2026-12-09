@@ -10,12 +10,15 @@ foreach t : ['smoke']
 endforeach
 
 # Tests of the library through its public header.
-foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'batch', 'blocklists', 'reliable', 'lossy', 'large', 'large_invariance', 'filter', 'options']
+foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'batch', 'blocklists', 'copies', 'reliable', 'lossy', 'large', 'large_invariance', 'filter', 'options']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc],
         cpp_args : werror_args,
         dependencies : external_deps + [mdp_dep])
     test(t, exe, timeout : 300)
+    if t == 'copies'
+        copies_exe = exe
+    endif
 endforeach
 
 # These define sendmmsg()/recvmmsg() or use internal headers.
@@ -158,3 +161,10 @@ endforeach
 # function name, a thread, mutex or queue missing from the inventory; skipped when dot or plantuml is not installed.
 test('diagrams', python, timeout : 300,
     args : [files('diagrams/test_gen_diagrams.py')])
+
+# The mutations of the library that the copy test catches (src/mdp/mutation.h): in a build made with -Dmutations=true the test
+# passes with none selected and fails with copy_on_commit.
+if get_option('mutations')
+    test('mutation_copies', python, timeout : 600,
+        args : [files('mutation_copies.py'), copies_exe])
+endif

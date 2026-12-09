@@ -8,6 +8,7 @@
 #include "mdp/config.h"
 #include "mdp/context.h"
 #include "mdp/messages.h"
+#include "mutation.h"
 #include "payload_copy.h"
 #include "peer.h"
 #include "pending_store.h"
@@ -187,6 +188,19 @@ commit_result batch_sender::commit_message(message_claim& c, uint64_t bytes)
     }
     const size_t capacity = s.inst->cfg.block_size;
     if (c.list_ && n > capacity) {
+#ifdef MDP_MUTATIONS
+        if (mutation::active("copy_on_commit")) { // the blocks are copied once more on the way out
+            const auto* list = static_cast<const block_list*>(c.list_.get());
+            std::vector<std::byte> again(n);
+            size_t at = 0;
+            for (size_t b = 0; at < n; b++) {
+                const size_t length = std::min<size_t>(capacity, n - at);
+                copy_payload_shared(s.peer->copied_in_blocks, std::span<const std::byte>(list->block(b), length), again.data() + at);
+                at += length;
+            }
+            asm volatile("" : : "r"(again.data()) : "memory");
+        }
+#endif
         r = s.peer->commit_blocks(std::static_pointer_cast<block_list>(c.list_), n);
     } else {
         // One datagram goes from a slot. A claim of several blocks committed for no more than one: the bytes are copied into
@@ -381,6 +395,14 @@ std::span<const received_view> batch_receiver::take(size_t max, std::chrono::mil
                 }
                 v.blocks = std::span<const block_view>(&s.store[at], e->blocks);
             }
+#ifdef MDP_MUTATIONS
+            if (e->table != nullptr && e->blocks >= 2 && mutation::active("swap_blocks")) {
+                std::swap(s.store[at], s.store[at + 1]); // two blocks of the view in each other's place
+            }
+            if (e->table != nullptr && mutation::active("early_give_back")) {
+                in.give_back(const_cast<rx_entry&>(*e)); // the blocks are free for the next message while the application reads them
+            }
+#endif
             s.views.push_back(v);
             in.hand_out(*e, e->size, now);
             in.delivery.pass();

@@ -8,6 +8,9 @@
 //   skip_dedup    a data message that was received before is delivered again
 //   leak_buffer   a buffer the size of the message is allocated and never freed, per message delivered
 //   stall_drain   the confirmation of every 100th message is not reported to the application
+//   copy_on_commit  commit_message() copies the blocks of a message of several blocks once more (counted as a copy in)
+//   swap_blocks     take() lists the first two blocks of a message of several blocks in each other's place
+//   early_give_back take() gives the blocks of a message of several blocks back to the pool as it hands the view out
 
 #ifdef MDP_MUTATIONS
 
