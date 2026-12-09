@@ -18,8 +18,8 @@ using namespace std::chrono_literals;
 
 static mdp::config fast_config(const char* extra = "")
 {
-    mdp::config cfg =
-        mdp::config::from_string(std::string("packet_retransmission_timeout=20ms\npeer_heartbeat_delay=10ms\n") + extra);
+    mdp::config cfg = mdp::config::from_string(
+        std::string("memory_limit=256M\nmax_peers=8\npacket_retransmission_timeout=20ms\npeer_heartbeat_delay=10ms\n") + extra);
     cfg.listen = mdp::resolve("127.0.0.1", "0");
     return cfg;
 }

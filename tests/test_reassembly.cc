@@ -20,7 +20,7 @@ namespace {
 
 mdp::config loopback(const std::string& extra)
 {
-    mdp::config cfg = mdp::config::from_string(extra);
+    mdp::config cfg = mdp::config::from_string("memory_limit=256M\nmax_peers=8\n" + extra);
     cfg.listen = mdp::resolve("127.0.0.1", "0");
     return cfg;
 }

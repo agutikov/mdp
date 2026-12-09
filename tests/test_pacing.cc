@@ -350,7 +350,7 @@ struct scripted
 
 mdp::config node(const std::string& keys, uint16_t port = 0)
 {
-    mdp::config cfg = mdp::config::from_string("log_level=error\n" + keys);
+    mdp::config cfg = mdp::config::from_string("memory_limit=256M\nmax_peers=8\nlog_level=error\n" + keys);
     cfg.listen = mdp::resolve("127.0.0.1", std::to_string(port));
     return cfg;
 }
