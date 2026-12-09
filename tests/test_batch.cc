@@ -30,7 +30,7 @@ namespace {
 
 mdp::config node(const std::string& extra = "", uint16_t port = 0)
 {
-    std::string keys = "memory_limit=256M\nmax_peers=8\nlog_level=off\npeer_heartbeat_delay=5ms\n" + extra;
+    std::string keys = "memory_limit=128M\nmax_peers=4\nlog_level=off\npeer_heartbeat_delay=5ms\n" + extra;
     if (extra.find("packet_retransmission_timeout") == std::string::npos) {
         keys += "\npacket_retransmission_timeout=20ms";
     }
