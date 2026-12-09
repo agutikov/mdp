@@ -240,6 +240,8 @@ outcome run(uint64_t seed, const scenario& sc)
                         case bv::stale:
                             out.stale++;
                             break;
+                        case bv::beyond:
+                            break;
                         case bv::limit:
                             out.blocks_dropped_limit++;
                             break;
@@ -326,8 +328,8 @@ outcome run(uint64_t seed, const scenario& sc)
         if (!entries.empty()) {
             packet p{ packet::confirmation, 0, 0, {} };
             for (auto& e : entries) {
-                if (e.bits) {
-                    p.blocks.emplace_back(e.word, std::make_shared<const mdp::buffer>(std::move(*e.bits)));
+                if (!e.bits.empty()) {
+                    p.blocks.emplace_back(e.word, std::make_shared<const mdp::buffer>(e.bits));
                 } else {
                     p.entries.push_back(e.word);
                 }

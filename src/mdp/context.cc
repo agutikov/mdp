@@ -7,6 +7,7 @@
 #include "mdp/config.h"
 #include "mdp/messages.h"
 #include "mdp/stats.h"
+#include "memory_plan.h"
 #include "mtu.h"
 #include "mutation.h" // NOLINT(misc-include-cleaner): used inside #ifdef MDP_MUTATIONS
 #include "peer.h"
@@ -31,6 +32,7 @@
 #include <limits>
 #include <linux/udp.h>
 #include <memory>
+#include <memory_resource>
 #include <mutex>
 #include <netinet/in.h>
 #include <optional>
@@ -92,6 +94,7 @@ constexpr std::array<duration_key, 5> duration_keys{
 
 // The most datagram slots a thread can be given.
 constexpr size_t most_slots = 65536;
+constexpr size_t most_peers = 65536;
 // The most datagrams of one kind for one peer in one round.
 constexpr size_t most_datagrams_per_peer = 65536;
 // The whole of a share given in percent.
@@ -115,6 +118,7 @@ struct ranged_key
 };
 
 constexpr std::array ranged_keys{
+    ranged_key{ .name = "max_peers", .member = &config::max_peers, .least = 1, .most = most_peers },
     ranged_key{ .name = "receive_slots", .member = &config::receive_slots, .least = 1, .most = most_slots },
     ranged_key{ .name = "send_slots", .member = &config::send_slots, .least = 1, .most = most_slots },
     ranged_key{
@@ -234,6 +238,15 @@ size_t hold_mark(const config& c)
            (c.max_rx_queue % most_percent * c.confirmation_hold_percent / most_percent);
 }
 
+// The keys the plan lowers when the memory is small (a larger message that the limit cannot hold).
+config planned(config c)
+{
+    const memory_plan p = plan_memory(c);
+    c.max_message_size = p.max_message_size;
+    c.max_reassembly_bytes = p.reassembly_bytes;
+    return c;
+}
+
 int clamp_buffer(size_t n)
 {
     return static_cast<int>(std::min(n, largest_socket_buffer));
@@ -242,10 +255,14 @@ int clamp_buffer(size_t n)
 } // namespace
 
 context::impl::impl(config c) :
-    cfg(validated(std::move(c))), incarnation(mint_incarnation()), sock(io),
-    recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), rstate(cfg), sstate(cfg),
+    cfg(planned(validated(std::move(c)))), plan(plan_memory(cfg)), mem(plan),
+    slots(mem.slot_area, mem.slot_list, plan.slot_stride, plan.slots, plan.peers, plan.slots_guaranteed),
+    env(mem.units, mem.nodes, mem.large, slots, plan), incarnation(mint_incarnation()), sock(io),
+    recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), rstate(cfg), sstate(cfg, plan),
     budget(std::make_shared<reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages)),
-    peers(cfg, budget, incarnation, recovery.get()), blocks_of_delivery(cfg.block_size), hold_above(hold_mark(cfg))
+    peers(cfg, budget, incarnation, recovery.get(), env), delivery(&mem.delivery_ring, plan.delivery_entries),
+    blocks_of_delivery(mem.delivery_chunks, plan.delivery_chunks, cfg.block_size, std::pmr::get_default_resource()),
+    hold_above(hold_mark(cfg)), events(&mem.event_ring, plan.event_entries)
 {
     if (cfg.latency_histograms) {
         latency = std::make_unique<latency_set>();
@@ -401,7 +418,7 @@ void context::impl::push_event(event_type type, peer_id peer, msg_id id)
             }
         }
     }
-    events.push({ .type = type, .peer = peer, .id = id });
+    [[maybe_unused]] const bool pushed = events.push({ .type = type, .peer = peer, .id = id }); // room was made above
 }
 
 bool context::impl::delivery_has_room(size_t bytes)
@@ -433,7 +450,7 @@ void context::impl::queue_delivery(mdp_peer& peer, rx_entry&& entry)
     if (stamp_received) {
         entry.entered = rstate.now();
     }
-    delivery.push(std::move(entry));
+    [[maybe_unused]] const bool pushed = delivery.push(std::move(entry)); // delivery_has_room() saw to the room
 }
 
 bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, std::span<const std::byte> payload)
@@ -442,6 +459,9 @@ bool context::impl::deliver(const std::shared_ptr<mdp_peer>& peer, msg_id id, st
         return false;
     }
     const delivery_blocks::block at = blocks_of_delivery.place(payload.size());
+    if (at.data == nullptr) { // the plan makes enough chunks for a full queue; this counts a defect, as a full queue
+        return false;
+    }
     std::ranges::copy(payload, at.data);
     rx_entry entry;
     entry.id = id;
@@ -498,7 +518,7 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
             return;
         }
         if (range.count != 0 && (range.outcome != type || range.first + range.count != e.id)) {
-            peer.completions.push(range);
+            [[maybe_unused]] const bool pushed = peer.completions.push(range); // as many places as messages
             range.count = 0;
         }
         if (range.count == 0) {
@@ -553,7 +573,7 @@ void context::impl::publish_events(mdp_peer& peer, std::span<const sender_window
         }
     }
     if (reported) {
-        peer.completions.push(range);
+        [[maybe_unused]] const bool pushed = peer.completions.push(range);
         peer.done.notify();
     }
 }
@@ -856,6 +876,37 @@ std::optional<error> context::last_error() const
     return impl_->first_error;
 }
 
+memory_stats context::impl::memory_snapshot() const
+{
+    memory_stats m;
+    const size_t slots_used = slots.used();
+    const size_t nodes_used = mem.node_arena.used();
+    m.limit_bytes = cfg.memory_limit;
+    m.region_bytes = mem.region.size();
+    m.start_ns = static_cast<uint64_t>(mem.region.populate_time().count());
+    m.peers_max = plan.peers;
+    m.peers_in_use = mem.units.in_use();
+    m.peers_high_water = mem.units.high_water();
+    m.peer_unit_bytes = plan.peer_unit_bytes;
+    m.max_message_size = plan.max_message_size;
+    m.span = plan.span;
+    m.slots = plan.slots;
+    m.slots_in_use = slots_used;
+    m.slots_high_water = slots.high_water();
+    m.slots_refused = slots.refusals();
+    m.large_bytes = mem.large.size();
+    m.large_in_use = mem.large.in_use();
+    m.large_high_water = mem.large.high_water();
+    m.large_refused = mem.large.refusals();
+    m.nodes_bytes = plan.node_bytes;
+    m.nodes_used = nodes_used;
+    m.delivery_entries = plan.delivery_entries;
+    m.delivery_blocks_refused = blocks_of_delivery.refusals();
+    m.used_bytes = plan.delivery_bytes + plan.event_bytes + (m.peers_in_use * plan.peer_unit_bytes) +
+                   (slots_used * plan.slot_stride) + m.large_in_use + nodes_used;
+    return m;
+}
+
 stats context::stats_snapshot() const
 {
     stats s;
@@ -876,6 +927,7 @@ stats context::stats_snapshot() const
     if (impl_->trace) {
         s.trace = impl_->trace->summary();
     }
+    s.memory = impl_->memory_snapshot();
     for (const auto& peer : impl_->peers.get_all_peers()) {
         s.peers.push_back(peer->stats_snapshot());
         const peer_stats& p = s.peers.back();

@@ -13,17 +13,22 @@
 //      meanwhile, and whose slot another message has, is not sent.
 //   5. Delivery blocks: messages of all sizes, read a few at a time, keep their bytes, and a full queue drops and takes
 //      again.
+//   6. After start nothing allocates, with a new peer in the middle of a burst, loss and larger messages; a budget
+//      used up (peers, slots) refuses with a defined answer and allocates nothing.
 #include "check.h"
 #include "count_new.h"
 
 #include "mdp/context.h"
+#include "oracle/oracle.h"
 #include "peer.h"
+#include "peer_world.h"
 #include "raw_packets.h"
 
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <poll.h>
 #include <random>
@@ -480,13 +485,7 @@ void a_waiting_retransmission_of_an_ended_message_is_not_sent()
     cfg.block_size = block;
     cfg.max_enqueued_messages = 4;
     cfg.packet_retransmission_timeout = 100ms;
-    auto peer = std::make_shared<mdp::mdp_peer>(
-        0,
-        mdp::resolve("127.0.0.1", "9"),
-        cfg,
-        std::make_shared<mdp::reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages),
-        1,
-        nullptr);
+    auto peer = make_test_peer(cfg);
     peer->established = true;
     const auto t0 = std::chrono::steady_clock::now();
     std::array<std::byte, block> payload{};
@@ -534,9 +533,14 @@ void delivery_keeps_the_bytes()
     b.start();
     std::array<std::byte, block> payload{};
     uint64_t sent = 0;
+    // What the raw sender announces as its watermark before each datagram: the window of ids the receiver holds is a ring
+    // that a watermark (of a sender that answers the receiver's run) trims, so a sender that announced none could not go
+    // beyond it.
+    uint64_t watermark = 0;
     const auto send = [&](uint64_t id) {
         const std::span<std::byte> bytes = std::span(payload).first(size_of(id));
         fill(bytes, id);
+        r.send(raw::confirmation(watermark, {}, b.incarnation()).cspan()); // it answers b's run: its watermark counts
         r.send(raw::datagram(0, id, bytes).cspan());
         sent++;
     };
@@ -559,6 +563,7 @@ void delivery_keeps_the_bytes()
         const size_t room = bound - (id - taken);
         const size_t in = std::min<size_t>(rng() % 80, room);
         for (size_t i = 0; i < in; i++) {
+            watermark = id; // everything before it was accepted
             send(++id);
         }
         CHECK(arrived());
@@ -569,18 +574,253 @@ void delivery_keeps_the_bytes()
     CHECK_EQ(taken, id);
     // Full: what does not fit is dropped unconfirmed and is taken when it comes again.
     const uint64_t first = id + 1;
+    watermark = id;
     for (uint64_t i = first; i < first + bound + 20; i++) {
         send(i);
     }
     CHECK(arrived());
     CHECK_EQ(b.stats_snapshot().counters.rx_queue_full, 20u);
     CHECK_EQ(take(bound + 20), bound);
+    watermark = first + bound - 1;
     for (uint64_t i = first + bound; i < first + bound + 20; i++) {
         send(i);
     }
     CHECK(arrived());
     CHECK_EQ(take(bound), 20u);
     b.stop();
+}
+
+// ---- 6. no allocation after start: a new peer, loss, a large message, a budget used up ------------------------------
+
+// A small budget: every page of it is written when a context is made.
+constexpr const char* small_budget = "memory_limit=268435456\nmax_peers=3\npacket_retransmission_timeout=30ms\n"
+                                     "max_enqueued_messages=256\nmax_rx_queue=512\nmax_message_size=1000000\n";
+
+// Drops every `period`-th datagram a context sends, data and confirmations alike.
+mdp::packet_filter drops_every(int period)
+{
+    auto seen = std::make_shared<std::atomic<int>>(0);
+    return [seen, period](mdp::filter_direction d, const mdp::endpoint&, std::span<const std::byte>) {
+        mdp::filter_verdict v;
+        v.drop = d == mdp::filter_direction::tx && period > 0 && seen->fetch_add(1) % period == period - 1;
+        return v;
+    };
+}
+
+// Engines allocate nothing, and the calls that send allocate nothing, from the moment the instances are made: a third
+// instance appears in the middle of a burst (a new peer), datagrams are lost, a message of many blocks is sent and
+// received, and a context whose slots and peers are all in use refuses what does not fit.
+void nothing_is_allocated_after_start()
+{
+    mdp::config ca = node(small_budget);
+    ca.filter = drops_every(9);
+    mdp::context a(ca);
+    mdp::context b(node(small_budget));
+    mdp::context c(node(small_budget));
+    const mdp::peer_id to_b = a.connect(b.local_endpoint());
+    const mdp::peer_id to_a = b.connect(a.local_endpoint());
+    a.start();
+    b.start();
+
+    mdp::buffer small(700);
+    std::memset(small.data(), 7, small.size());
+    mdp::buffer large(300000);
+    std::memset(large.data(), 9, large.size());
+    std::vector<mdp::received_message> got;
+    std::vector<mdp::event> events;
+    got.reserve(1024);
+    events.reserve(4096);
+    uint64_t sends = 0;
+    uint64_t received_from_c = 0;
+    uint64_t in_calls = 0; // allocations of the calls that send
+    const auto send = [&](mdp::context& from, mdp::peer_id to, std::span<const std::byte> payload) {
+        const uint64_t before = t_allocations;
+        const auto r = from.send(to, payload);
+        in_calls += t_allocations - before;
+        sends++;
+        return r.status;
+    };
+    // Messages received and events seen, by instance: a round is over when every message sent has ended at its sender and
+    // arrived at its receiver.
+    uint64_t events_a = 0, events_b = 0, events_c = 0, received_a = 0, received_b = 0;
+    uint64_t sent_a = 0, sent_b = 0;
+    const auto drain = [&](mdp::context& x) {
+        got.clear();
+        events.clear();
+        const size_t r = x.receive(got, 1024, 0ms);
+        const size_t e = x.poll_events(events, 4096, 0ms);
+        if (&x == &a) {
+            received_a += r;
+            events_a += e;
+        } else if (&x == &b) {
+            received_b += r;
+            events_b += e;
+        } else {
+            events_c += e;
+        }
+    };
+    const auto settled = [&] {
+        drain(a);
+        drain(b);
+        drain(c);
+        return events_a == sent_a && events_b == sent_b && received_b == sent_a && received_a == sent_b + received_from_c;
+    };
+    // Warm: the busiest moment of every queue, with loss, and a larger message each way.
+    for (int round = 0; round < 3; round++) {
+        for (int i = 0; i < 200; i++) {
+            send(a, to_b, small.cspan());
+            send(b, to_a, small.cspan());
+        }
+        sent_a += 200;
+        sent_b += 200;
+        const auto sl = send(a, to_b, large.cspan());
+        CHECK(sl == mdp::send_status::ok);
+        CHECK(send(b, to_a, large.cspan()) == mdp::send_status::ok);
+        sent_a++;
+        sent_b++;
+        CHECK(wait_for(settled));
+    }
+    CHECK(a.stats_snapshot().counters.retransmissions_data > 0); // the loss was felt
+    const auto base_a = a.stats_snapshot().counters;
+
+    // The window of the measurement: the engines (all threads but this one) allocate nothing in it.
+    in_calls = 0;
+    const uint64_t all_before = g_allocations.load();
+    const uint64_t mine_before = t_allocations;
+    for (int i = 0; i < 150; i++) {
+        send(a, to_b, small.cspan());
+        send(b, to_a, small.cspan());
+    }
+    sent_a += 150;
+    sent_b += 150;
+    // A new peer in the middle of the burst: `c` is a datagram from an address `a` has no record of.
+    const mdp::peer_id to_a_from_c = c.connect(a.local_endpoint());
+    c.start();
+    for (int i = 0; i < 100; i++) {
+        send(a, to_b, small.cspan());
+        CHECK(send(c, to_a_from_c, small.cspan()) == mdp::send_status::ok);
+    }
+    sent_a += 100;
+    received_from_c += 100;
+    CHECK(send(a, to_b, large.cspan()) == mdp::send_status::ok);
+    sent_a++;
+    CHECK(wait_for([&] { return settled() && events_c == 100; }));
+    const uint64_t mine = t_allocations - mine_before;
+    const uint64_t all = g_allocations.load() - all_before;
+    std::printf("%-40s: %llu sends, loss, a new peer, large messages: engines %llu allocations, the send calls %llu\n",
+                "after start",
+                static_cast<unsigned long long>(sends),
+                static_cast<unsigned long long>(all - mine),
+                static_cast<unsigned long long>(in_calls));
+    CHECK_EQ(all - mine, 0u);
+    CHECK_EQ(in_calls, 0u);
+    CHECK(a.stats_snapshot().counters.retransmissions_data > base_a.retransmissions_data);
+    const mdp::stats sa = a.stats_snapshot();
+    CHECK_EQ(sa.memory.delivery_blocks_refused, 0u);
+    CHECK_EQ(sa.memory.peers_in_use, 2u);
+    a.stop();
+    b.stop();
+    c.stop();
+}
+
+// A context whose peers are all taken and whose slots are all in use: what does not fit is refused with a defined answer,
+// and refusing allocates nothing (the exception of connect() is the application's).
+void a_used_up_budget_refuses_and_allocates_nothing()
+{
+    const std::string keys = "memory_limit=268435456\nmax_peers=2\nmax_enqueued_messages=64\nmax_rx_queue=512\nmax_message_"
+                             "size=1000000\npacket_retransmission_timeout=20s\n";
+    mdp::context a(node(keys));
+    mdp::context b(node(keys));
+    mdp::context c(node(keys));
+    mdp::context d(node(keys));
+    a.start();
+    const mdp::peer_id to_b = a.connect(b.local_endpoint());
+    const mdp::peer_id to_c = a.connect(c.local_endpoint());
+    // The third peer is refused by connect(), which says so and counts it.
+    bool refused = false;
+    try {
+        a.connect(d.local_endpoint());
+    } catch (const mdp::peer_limit_error& e) {
+        refused = e.max_peers == 2;
+    }
+    CHECK(refused);
+    CHECK_EQ(a.stats_snapshot().counters.peers_refused_limit, 1u);
+    // b, c and d are not started: a's messages stay queued; the 65th is queue_full, and so is a message too large for
+    // what the heap has left.
+    mdp::buffer small(100);
+    std::memset(small.data(), 1, small.size());
+    mdp::buffer large(900000);
+    std::memset(large.data(), 2, large.size());
+    oracle::reliable_channel judge; // what b is sent while the budget is used up is held to the reference
+    for (int i = 0; i < 64; i++) {
+        const auto r = a.send(to_b, small.cspan());
+        CHECK(r.status == mdp::send_status::ok);
+        judge.sent(0, r.id, small.cspan());
+    }
+    const uint64_t before = t_allocations;
+    const auto full = a.send(to_b, small.cspan());
+    CHECK(full.status == mdp::send_status::queue_full);
+    CHECK_EQ(t_allocations - before, 0u);
+    // A datagram from an address with no record is dropped and counted, whatever is sent by it.
+    d.start();
+    const mdp::peer_id d_to_a = d.connect(a.local_endpoint());
+    const uint64_t all_before = g_allocations.load();
+    const uint64_t mine_before = t_allocations;
+    CHECK(d.send(d_to_a, small.cspan()).status == mdp::send_status::ok);
+    CHECK(wait_for([&] { return a.stats_snapshot().counters.peers_refused_limit >= 2; }));
+    CHECK_EQ(a.stats_snapshot().peer_count, 2u);
+    const uint64_t engines = (g_allocations.load() - all_before) - (t_allocations - mine_before);
+    // The threads that run now are this one, `a`'s engine and `d`'s: `d`'s own engine makes no allocation either.
+    CHECK_EQ(engines, 0u);
+    std::printf("%-40s: peers refused %llu, queue_full, engines %llu allocations\n",
+                "budget used up",
+                static_cast<unsigned long long>(a.stats_snapshot().counters.peers_refused_limit),
+                static_cast<unsigned long long>(engines));
+    // Larger messages to a peer that is not started, until the heap of larger messages has no room: queue_full, with the
+    // heap as it was and no allocation by the refused call.
+    int accepted = 0;
+    mdp::send_status status = mdp::send_status::ok;
+    while (accepted < 64) {
+        const uint64_t calls = t_allocations;
+        status = a.send(to_c, large.cspan()).status;
+        if (status != mdp::send_status::ok) {
+            CHECK_EQ(t_allocations - calls, 0u);
+            break;
+        }
+        accepted++;
+    }
+    CHECK(status == mdp::send_status::queue_full);
+    CHECK(accepted > 0 && accepted < 64);
+    const mdp::stats full_heap = a.stats_snapshot();
+    CHECK(full_heap.memory.large_refused > 0);
+    CHECK(full_heap.counters.messages_refused_memory > 0);
+    CHECK(a.send(to_c, large.cspan()).status == mdp::send_status::queue_full);
+    CHECK_EQ(a.stats_snapshot().memory.large_in_use, full_heap.memory.large_in_use);
+    // A message of one datagram still fits: its slot is a peer's own.
+    CHECK(a.send(to_c, small.cspan()).status == mdp::send_status::ok);
+    // What was accepted is delivered, once, when its peer starts; what was refused never was (the oracle knows only the
+    // first): the refusals changed nothing for the accepted messages.
+    b.start();
+    std::vector<mdp::received_message> in;
+    size_t got = 0;
+    const auto until = std::chrono::steady_clock::now() + 20s;
+    while (got < 64 && std::chrono::steady_clock::now() < until) {
+        in.clear();
+        b.receive(in, 64, 100ms);
+        for (const auto& m : in) {
+            judge.received(0, m.id, m.payload.cspan());
+            got++;
+        }
+    }
+    CHECK_EQ(got, 64u);
+    const auto problems = judge.verify(true);
+    for (const auto& pr : problems) {
+        std::fprintf(stderr, "%s\n", pr.c_str());
+    }
+    CHECK(problems.empty());
+    a.stop();
+    b.stop();
+    d.stop();
 }
 
 } // namespace
@@ -598,5 +838,7 @@ int main()
     a_slot_is_not_written_while_a_round_points_into_it();
     a_waiting_retransmission_of_an_ended_message_is_not_sent();
     delivery_keeps_the_bytes();
+    nothing_is_allocated_after_start();
+    a_used_up_budget_refuses_and_allocates_nothing();
     return CHECK_RESULT();
 }

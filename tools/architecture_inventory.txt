@@ -55,10 +55,10 @@ map | src/mdp/receiver.h | held | docs/architecture/instance.dot | rstate.held |
 map | src/mdp/sender.h | held | docs/architecture/instance.dot | sstate.held | datagrams to send that a packet filter delayed, by release time; the engine's
 map | src/mdp/pending_store.h | pending_ | docs/architecture/state.dot | | messages sent and not yet confirmed (sender window, map form); the engine's
 map | src/mdp/pending_store.h | by_deadline_ | docs/architecture/state.dot | | retransmission deadlines of single-datagram messages (map form)
-ring | src/mdp/pending_store.h | ring_ | docs/architecture/state.dot | | messages sent and not yet confirmed (ring form), a slot per id, grown to max_enqueued_packets; the engine's
+ring | src/mdp/pending_store.h | ring_ | docs/architecture/state.dot | | messages sent and not yet confirmed (ring form), a slot per id, made at the start for the span of the window; the engine's
 map | src/mdp/pending_store.h | far_ | docs/architecture/state.dot | | records of the messages beyond the span of that ring
 map | src/mdp/sender_window.h | block_deadlines_ | docs/architecture/state.dot | | retransmission deadlines of blocks
-ring | src/mdp/receiver_window.h | ring_ | docs/architecture/state.dot | | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, grown to max_enqueued_packets; the engine's
+ring | src/mdp/receiver_window.h | ring_ | docs/architecture/state.dot | | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, made at the start for the span of the window; the engine's
 map | src/mdp/receiver_window.h | far_ | docs/architecture/state.dot | | records of the confirmed ids beyond the span of the ring
 map | src/mdp/receiver_window.h | refused_ | docs/architecture/state.dot | | ids refused while closing, named in the closing notice
 map | src/mdp/receiver_window.h | refused_by_due_ | docs/architecture/state.dot | | next naming of refused_
@@ -70,6 +70,8 @@ map | src/mdp/receiver_window.h | report_due_ | docs/architecture/state.dot | | 
 mutex | src/mdp/engine.h | mutex_ | docs/architecture/locks.dot | engine_lock::mutex_ | the protocol state of the instance
 mutex | src/mdp/peer.h | mtx | docs/architecture/locks.dot | mdp_peer::mtx | per peer: the producer side of its send queue, and the seal
 mutex | src/mdp/peer.h | peer_mutex_ | docs/architecture/locks.dot | peer_table::peer_mutex_ | the two peer maps
+mutex | src/mdp/memory.h | m_ | docs/architecture/locks.dot | node_pool::m_ | the free lists of the node classes, the free parts for peers, the free blocks of the heap of larger messages (each pool its own, leaves)
+mutex | src/mdp/payload_memory.h | m_ | docs/architecture/locks.dot | slot_pool::m_ | the free message slots of all peers and the count each holds
 mutex | src/mdp/wake.h | mutex | docs/architecture/locks.dot | sleepers::mutex | the consumers' side of delivery (rx) and of events (ev), and the wait of completed() (mdp_peer::done)
 mutex | src/mdp/instance.h | lifecycle_mutex | docs/architecture/locks.dot | context::impl::lifecycle_mutex | start() and stop()
 mutex | src/mdp/instance.h | error_mutex | docs/architecture/locks.dot | context::impl::error_mutex | the first error
@@ -90,4 +92,4 @@ ignore | src/mdp/config.cc | dict | local of the configuration parser
 ignore | src/mdp/config.cc | d | local of the configuration printer
 ignore | src/mdp/context.cc | io | local io_context of resolve(), address resolution only
 ignore | src/mdp/receiver_window.cc | bigger | the new ring while ring_ grows (a local variable)
-ignore | src/mdp/pending_store.h | old | the earlier ring while pending_ring::ring_ grows (a local variable)
+ignore | src/mdp/pending_store.h | bigger | the new ring while pending_ring::ring_ grows (a local variable)

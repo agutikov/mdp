@@ -7,6 +7,7 @@
 #include "mdp/config.h"
 #include "mdp/context.h"
 #include "peer.h"
+#include "peer_world.h"
 #include "receiver_window.h"
 #include "sender_window.h"
 #include "wire.h"
@@ -70,7 +71,7 @@ mdp::sender_window::actions confirm(mdp::sender_window& s, std::initializer_list
     return s.on_entries(words, at(t));
 }
 
-std::vector<mdp::msg_id> ids_of(const std::vector<mdp::sender_window::transmission>& sent)
+std::vector<mdp::msg_id> ids_of(const std::pmr::vector<mdp::sender_window::transmission>& sent)
 {
     std::vector<mdp::msg_id> out;
     out.reserve(sent.size());
@@ -205,7 +206,7 @@ void reports_by_count_and_entries_held()
     add(7, 3ms);
     add(8, 3ms);
     const auto held = r.poll(at(3ms), 100, false);
-    CHECK(held.size() == 1 && held[0].bits.has_value());
+    CHECK(held.size() == 1 && !held[0].bits.empty());
     CHECK_EQ(r.unsent(), 1u);
     const auto released = r.poll(at(50ms), 100);
     CHECK(released.size() == 1 && mdp::wire::entry_id(released[0].word) == 2 && !released[0].repeat);
@@ -223,13 +224,7 @@ struct record
     explicit record(const std::string& keys = "")
     {
         cfg = mdp::config::from_string("block_size=1024\n" + keys);
-        peer = std::make_shared<mdp::mdp_peer>(
-            0,
-            mdp::resolve("127.0.0.1", "9"),
-            cfg,
-            std::make_shared<mdp::reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages),
-            1,
-            nullptr);
+        peer = make_test_peer(cfg);
         peer->established = true;
         peer->confirmed_at = t0;
     }

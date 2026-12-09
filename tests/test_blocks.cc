@@ -294,9 +294,9 @@ static std::set<uint32_t> present(const std::vector<receiver_window::entry_out>&
 {
     std::set<uint32_t> s;
     for (auto& e : out) {
-        if (e.bits && wire::entry_id(e.word) == id) {
-            for (uint32_t i = 0; i < e.bits->size() * 8; i++) {
-                if (blocks::bit_get(e.bits->cspan(), i)) {
+        if (!e.bits.empty() && wire::entry_id(e.word) == id) {
+            for (uint32_t i = 0; i < e.bits.size() * 8; i++) {
+                if (blocks::bit_get(e.bits, i)) {
                     s.insert(i);
                 }
             }
@@ -305,7 +305,7 @@ static std::set<uint32_t> present(const std::vector<receiver_window::entry_out>&
     return s;
 }
 
-static receiver_window::deliver_fn sink(mdp::buffer& out, bool& got)
+static std::function<bool(mdp::buffer&)> sink(mdp::buffer& out, bool& got)
 {
     return [&out, &got](mdp::buffer& b) {
         out = std::move(b);
@@ -350,7 +350,7 @@ static void every_permutation()
             CHECK_EQ(r.unsent(), 1u);
             auto out = r.poll(T(100), 100);
             CHECK_EQ(out.size(), 1u); // no report of a complete message
-            CHECK(!out[0].bits && out[0].word == raw::received(3));
+            CHECK(out[0].bits.empty() && out[0].word == raw::received(3));
             // a block of the complete message is a duplicate, its entry is due again
             auto d = block_data(m, order[0]);
             CHECK(r.add_block({ 3, n, order[0], d.cspan() }, T(200), deliver) == bv::duplicate_message);
@@ -382,7 +382,7 @@ static void duplicates_and_reports()
     auto out = r.poll(T(1), 100);
     CHECK_EQ(out.size(), 1u);
     CHECK((present(out, 8) == std::set<uint32_t>{ 1, 4 }));
-    CHECK_EQ(out[0].bits->size(), 8u); // the whole bitmap of the message, from block 0
+    CHECK_EQ(out[0].bits.size(), 8u); // the whole bitmap of the message, from block 0
     CHECK_EQ(out[0].words(), 2u);
     // nothing more until something changes
     CHECK(r.poll(T(500), 100).empty());
@@ -434,7 +434,7 @@ static void report_whole_bitmap()
     auto out = r.poll(T(1), 6);
     CHECK_EQ(out.size(), 1u);
     CHECK_EQ(out[0].words(), 6u);
-    CHECK_EQ(out[0].bits->size(), wire::window_bytes(count));
+    CHECK_EQ(out[0].bits.size(), wire::window_bytes(count));
     CHECK(present(out, 4) == have);
     CHECK(r.poll(T(1), 100).empty()); // reported; nothing changed
 }
@@ -463,7 +463,7 @@ static void bitmap_exactly_fits()
         auto out = r.poll(T(0), capacity);
         CHECK_EQ(out.size(), 1u);
         CHECK_EQ(out[0].words(), capacity);
-        CHECK_EQ(out[0].bits->size(), block - 24);
+        CHECK_EQ(out[0].bits.size(), block - 24);
         CHECK_EQ(20 + 8 + 8 + out[0].words() * 8, 20 + block); // header, watermark, incarnation, entry: one full datagram
         CHECK((present(out, 1) == std::set<uint32_t>{ 0 }));
         // one block more than the bitmap can say, and one byte more than the limit
@@ -591,7 +591,7 @@ static void queue_full_at_completion()
     mdp::buffer m = message_of(250, 9); // 3 blocks
     bool open = false;
     mdp::buffer got;
-    receiver_window::deliver_fn deliver = [&](mdp::buffer& b) {
+    std::function<bool(mdp::buffer&)> deliver = [&](mdp::buffer& b) {
         if (!open) {
             return false;
         }

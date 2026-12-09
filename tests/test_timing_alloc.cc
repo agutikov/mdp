@@ -136,7 +136,7 @@ static void instance_sites_allocate_the_same()
     CHECK_EQ(timed[1], 20000u); // the timing did run
     CHECK_EQ(timed[2], 20000u);
     CHECK_EQ(timed[3], 20000u);
-    CHECK(counts[0] > 0);
+    CHECK_EQ(counts[0], 0u); // the queues are fixed rings: delivering and publishing allocate nothing
     CHECK_EQ(counts[1], counts[0]);
     CHECK_EQ(counts[2], counts[0]);
     CHECK_EQ(counts[3], counts[0]);

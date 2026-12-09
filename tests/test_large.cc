@@ -21,7 +21,10 @@ static lossy::test_case make_case(size_t size, double loss, size_t block, int me
     c.seed = seed;
     // the message size limit is the size under test (at least 1 MiB); the reassembly limit leaves room for two
     const size_t limit = std::max<size_t>(size, 1 << 20);
-    c.config = "block_size=" + std::to_string(block) + "\nmax_message_size=" + std::to_string(limit) +
+    // A message is at most a sixteenth of memory_limit less its bitmap: the limit is the size under test, thirty-two times
+    c.config = "block_size=" + std::to_string(block) +
+               "\nmemory_limit=" + std::to_string(std::max<size_t>(size_t{ 1 } << 30, size * 32)) +
+               "\nmax_message_size=" + std::to_string(limit) +
                "\nmax_reassembly_bytes=" + std::to_string(std::max<size_t>(limit * 2, 64 << 20)) + "\n";
     return c;
 }

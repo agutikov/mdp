@@ -1,7 +1,8 @@
-// send() against a stop: a send() that has passed its test of "stopping" and is held before it queues its message (in
-// the allocation of the copy that a message larger than a datagram gets, which this executable's operator new[] holds)
-// while the context runs its whole stop sequence, or stops at once, is refused. Were the message queued then, it would be
-// accepted, never sent and without an outcome after stop() had returned.
+// send() against a stop: a message larger than a datagram is copied (into the memory of the instance) between send()'s
+// test of "stopping" and the queueing. A send() that is in that step while the context runs its whole stop sequence is
+// refused; were its message queued then, it would be accepted, never sent and without an outcome after stop() had
+// returned. A thread sends such messages while another stops the context, at many different moments: every message
+// accepted ends with an event, and what is refused after the stop says so.
 #include "check.h"
 
 #include "mdp/context.h"
@@ -10,89 +11,72 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
-#include <cstdlib>
-#include <new>
 #include <thread>
 #include <vector>
 
 using namespace std::chrono_literals;
 
-namespace {
-
-constexpr size_t marked = 1777; // the size of the payload whose copy is held: more than a block, so it is allocated
-thread_local bool hold_this_thread = false;
-std::atomic<bool> held{ false };
-std::atomic<bool> release{ false };
-
-} // namespace
-
-void* operator new[](std::size_t n)
-{
-    if (hold_this_thread && n == marked) {
-        held = true;
-        while (!release) {
-            std::this_thread::sleep_for(1ms);
-        }
-    }
-    if (void* p = std::malloc(n)) {
-        return p;
-    }
-    throw std::bad_alloc();
-}
-void operator delete[](void* p) noexcept
-{
-    std::free(p);
-}
-void operator delete[](void* p, std::size_t) noexcept
-{
-    std::free(p);
-}
+constexpr size_t marked = 1777; // more than a block: it is copied
 
 static mdp::config node()
 {
-    mdp::config c = mdp::config::from_string("log_level=off");
+    mdp::config c = mdp::config::from_string("log_level=off\nmemory_limit=134217728\nmax_peers=2");
     c.listen = mdp::resolve("127.0.0.1", "0");
     return c;
 }
 
-static void held_over_the_stop(std::chrono::milliseconds budget)
+static void sent_over_the_stop(std::chrono::microseconds after, std::chrono::milliseconds budget)
 {
-    held = false;
-    release = false;
     mdp::context b(node());
     mdp::context a(node());
     b.start();
     a.start();
     const mdp::peer_id to_b = a.connect(b.local_endpoint());
-    const std::array<std::byte, 100> first{};
-    CHECK(a.send(to_b, first).status == mdp::send_status::ok);
-
-    mdp::sent_message late;
+    std::atomic<uint64_t> accepted{ 0 };
     std::thread sender([&] {
-        hold_this_thread = true;
         const std::array<std::byte, marked> payload{};
-        late = a.send(to_b, payload);
+        for (int i = 0; i < 100000; i++) {
+            const mdp::send_status status = a.send(to_b, payload).status;
+            if (status == mdp::send_status::ok) {
+                accepted++;
+            } else if (status != mdp::send_status::queue_full) {
+                return;
+            }
+        }
     });
-    while (!held) {
-        std::this_thread::sleep_for(1ms);
-    }
+    // b hands what it receives to its application, so that it confirms (it holds confirmations back while many wait).
+    std::atomic<bool> stopping{ false };
+    std::thread consumer([&] {
+        std::vector<mdp::received_message> in;
+        while (!stopping) {
+            in.clear();
+            b.receive(in, 1024, 5ms);
+        }
+    });
+    std::this_thread::sleep_for(after);
     const bool clean = a.stop(budget);
-    release = true;
+    stopping = true;
+    consumer.join();
     sender.join();
-
-    CHECK(late.status == mdp::send_status::stopped);
-    CHECK_EQ(late.id, mdp::msg_id{ 0 });
+    // After the stop nothing more is taken: this call is refused.
+    const std::array<std::byte, marked> payload{};
+    CHECK(a.send(to_b, payload).status == mdp::send_status::stopped);
     if (budget.count() > 0) {
         CHECK(clean);
         std::vector<mdp::event> events;
-        a.poll_events(events, 16);
-        CHECK_EQ(events.size(), size_t{ 1 }); // the first message, and nothing else
+        while (a.poll_events(events, 4096, 0ms) != 0) {
+        }
+        CHECK_EQ(events.size(), static_cast<size_t>(accepted.load())); // an outcome for every message accepted
     }
 }
 
 int main()
 {
-    held_over_the_stop(10s);
-    held_over_the_stop(0ms);
+    for (int i = 0; i < 60; i++) {
+        sent_over_the_stop(std::chrono::microseconds(i * 150), 10s);
+    }
+    for (int i = 0; i < 20; i++) {
+        sent_over_the_stop(std::chrono::microseconds(i * 150), 0ms);
+    }
     return CHECK_RESULT();
 }

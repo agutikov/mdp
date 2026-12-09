@@ -35,8 +35,8 @@
   (the option is asked for at construction; later `EINVAL`, `EIO`, `EOPNOTSUPP`, `ENOPROTOOPT`); after any other error of a
   joined message the rest of the batch is sent one datagram to a message, where the error is handled as without the key
   (`tests/test_segmentation.cc` holds the rules of the kernel, these cases and the same messages either way).
-- Datagram slots of both directions are allocated when the context is created and reused; message slots and delivery
-  blocks are allocated in chunks when first needed and kept. The batch size of a call is the datagram
+- Datagram slots of both directions are allocated when the context is created and reused; message slots (the pool, `slot_pool`) and delivery
+  blocks (chunks) are cut from the region of `memory_limit` when the context is made. The batch size of a call is the datagram
   slot count (`receiver_state::slots` for receive, `sender_state::datagram_slots` for send: the keys
   `receive_slots` and `send_slots`), and per round
   the engine takes a bounded number of datagrams of confirmations and of data from each peer

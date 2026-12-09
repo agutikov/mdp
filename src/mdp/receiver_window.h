@@ -19,18 +19,23 @@
 // A message that is complete becomes an ordinary `confirmed` id, so that
 // everything after the last block is the path of a single-packet message.
 
+#include "function_ref.h"
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
+#include "memory.h"
 #include "sender_window.h"
 #include "wire.h"
 
+#include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <memory_resource>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -102,6 +107,9 @@ public:
         size_t report_blocks = config{}.blocks_per_progress_report;
         // Null: a private one, as large as an instance with these two sizes gives its peers by default.
         std::shared_ptr<reassembly_budget> budget;
+        // Where the window's memory comes from. With `memory.eager` the ring is made at once with `id_span` places (a
+        // power of two), and a message with an id beyond it is `beyond`: dropped unconfirmed, for its sender to repeat.
+        window_memory memory;
     };
 
     enum class verdict : uint8_t
@@ -109,6 +117,7 @@ public:
         fresh,     // not seen: queue it, then accept()
         duplicate, // seen, its confirmation is pending: drop, rearm()
         stale,     // settled at the sender (id <= pccmid): drop
+        beyond,    // above the watermark by more than the ring holds (an eager window): drop unconfirmed
     };
 
     // One block of a message larger than one block: `total` is the size of
@@ -129,6 +138,7 @@ public:
         duplicate_block,   // the block was present: dropped, the report is repeated
         duplicate_message, // the message is complete already: dropped, its entry is re-armed
         stale,             // id <= pccmid
+        beyond,            // above the watermark by more than the ring holds (an eager window): dropped unconfirmed
         oversized,         // size above the limit: dropped
         mismatch,          // size or block length differs from the earlier blocks or the size model: dropped
         limit,             // a reassembly limit would be exceeded: dropped unconfirmed
@@ -138,16 +148,17 @@ public:
 
     // The delivery of a complete message (the buffer is taken, i.e. moved from,
     // only when it returns true).
-    using deliver_fn = std::function<bool(buffer&)>;
+    using deliver_fn = function_ref<bool(buffer&)>;
 
     struct entry_out
     {
         uint64_t word = 0;   // wire::make_entry
         bool repeat = false; // not the first send of this entry
-        // Blocks entry (type wire::entry_blocks): the bitmap of all blocks.
-        std::optional<buffer> bits = std::nullopt;
+        // Blocks entry (type wire::entry_blocks): the bitmap of all blocks, in the window's own memory until its next call;
+        // empty for a one-word entry.
+        std::span<const std::byte> bits;
 
-        [[nodiscard]] size_t words() const { return bits ? 1 + (bits->size() / wire::word_bytes) : 1; }
+        [[nodiscard]] size_t words() const { return bits.empty() ? 1 : 1 + (bits.size() / wire::word_bytes); }
     };
 
     explicit receiver_window(params p);
@@ -216,6 +227,8 @@ public:
     [[nodiscard]] size_t unsent() const { return unsent_; }
     [[nodiscard]] bool empty() const { return confirmed_count_ == 0 && rasm_.empty() && refused_.empty(); }
     // Bytes of the records of the confirmed ids: the ring, and the records kept apart.
+    // Bytes of the ring of a window of `span` ids (the span rounded up to a power of two).
+    static constexpr size_t ring_bytes(size_t span) { return std::bit_ceil(std::max(span, first_ring)) * sizeof(record); }
     [[nodiscard]] size_t record_bytes() const { return (ring_.size() * sizeof(record)) + (far_.size() * sizeof(far_node)); }
 
 private:
@@ -268,17 +281,17 @@ private:
     params params_;
     std::shared_ptr<reassembly_budget> budget_;
     uint64_t pccmid_ = 0;
-    std::vector<record> ring_;     // the record of id i is ring_[i & (size - 1)] while i - pccmid_ <= size
-    std::map<msg_id, record> far_; // records of ids beyond the span of the ring
+    std::pmr::vector<record> ring_;     // the record of id i is ring_[i & (size - 1)] while i - pccmid_ <= size
+    std::pmr::map<msg_id, record> far_; // records of ids beyond the span of the ring
     std::array<list, lists> due_lists_{};
     uint32_t nonempty_ = 0; // bit l: due_lists_[l] is not empty
     size_t confirmed_count_ = 0;
-    std::map<msg_id, rec> refused_;
-    std::set<std::pair<time_point, msg_id>> refused_by_due_;
+    std::pmr::map<msg_id, rec> refused_;
+    std::pmr::set<std::pair<time_point, msg_id>> refused_by_due_;
     size_t unsent_ = 0;
-    std::map<msg_id, reassembly> rasm_;
-    std::set<std::pair<time_point, msg_id>> expiry_;
-    std::set<std::pair<time_point, msg_id>> report_due_;
+    std::pmr::map<msg_id, reassembly> rasm_;
+    std::pmr::set<std::pair<time_point, msg_id>> expiry_;
+    std::pmr::set<std::pair<time_point, msg_id>> report_due_;
     size_t rasm_bytes_ = 0;
 
     void set_due(msg_id id, time_point due);
@@ -292,7 +305,9 @@ private:
     static size_t list_of(uint32_t sends, uint32_t doublings);
     void mark_dirty(msg_id id, reassembly& r, time_point now);
     void touch(msg_id id, reassembly& r, time_point now);
-    void drop(std::map<msg_id, reassembly>::iterator it);
+    void drop(std::pmr::map<msg_id, reassembly>::iterator it);
+    // Whether `id` is above what the ring holds, for a window that never makes it larger.
+    [[nodiscard]] bool beyond(msg_id id) const { return params_.memory.eager && id - pccmid_ > ring_.size(); }
 };
 
 } // namespace mdp

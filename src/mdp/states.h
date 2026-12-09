@@ -5,7 +5,7 @@
 //
 // An id has its place by its remainder; what is kept there names which turn of the places an id is of, so that a change
 // meant for an id whose place has since been given to a newer one says nothing about the newer one. Places are
-// allocated in pages as the ids reach them.
+// made in pages, all of them when the table is made.
 
 #include "mdp/messages.h"
 
@@ -15,6 +15,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <memory_resource>
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -23,23 +25,43 @@ namespace mdp {
 class message_states_table
 {
 public:
-    explicit message_states_table(size_t tracked) : tracked_(std::max<size_t>(1, tracked)) {}
+    // The pages come from `from`; throws what it throws when it has no room.
+    message_states_table(size_t tracked, std::pmr::memory_resource* from) :
+        tracked_(std::max<size_t>(1, tracked)), from_(from), pages_(from)
+    {
+        const size_t count = (tracked_ + page_places - 1) / page_places;
+        pages_.reserve(count);
+        for (size_t i = 0; i < count; i++) {
+            void* const place = from->allocate(sizeof(page), alignof(page));
+            pages_.push_back(new (place) page{}); // NOLINT(cppcoreguidelines-owning-memory): placed in the memory `from` lent;
+                                                  // given back by the destructor
+        }
+    }
+
+    message_states_table(const message_states_table&) = delete;
+    message_states_table& operator=(const message_states_table&) = delete;
+    message_states_table(message_states_table&&) = delete;
+    message_states_table& operator=(message_states_table&&) = delete;
+    ~message_states_table()
+    {
+        for (page* const p : pages_) {
+            p->~page();
+            from_->deallocate(p, sizeof(page), alignof(page));
+        }
+    }
+
+    // Bytes of the pages and the directory of a table of `tracked` places.
+    static constexpr size_t table_bytes(size_t tracked)
+    {
+        const size_t pages = (std::max<size_t>(1, tracked) + page_places - 1) / page_places;
+        return (pages * sizeof(page)) + (pages * sizeof(page*));
+    }
 
     // The thread that gives the ids (one at a time): `id`, the next after the last, is queued.
     void queued(msg_id id)
     {
         const size_t place = place_of(id);
-        const size_t index = place / page_places;
-        directory* dir = directory_.load(std::memory_order_relaxed);
-        if (dir == nullptr || index >= dir->size()) {
-            dir = grow(dir, index);
-        }
-        page* p = (*dir)[index].load(std::memory_order_relaxed);
-        if (p == nullptr) {
-            pages_.push_back(std::make_unique<page>());
-            p = pages_.back().get();
-            (*dir)[index].store(p, std::memory_order_release);
-        }
+        page* const p = pages_[place / page_places];
         p->given[place % page_places].store(turn_of(id), std::memory_order_relaxed);
         last_.store(id, std::memory_order_release);
     }
@@ -95,7 +117,6 @@ private:
         std::array<std::atomic<uint32_t>, page_places> given{};
         std::array<std::atomic<uint32_t>, page_places> reached{};
     };
-    using directory = std::vector<std::atomic<page*>>;
 
     [[nodiscard]] size_t place_of(msg_id id) const { return static_cast<size_t>((id - 1) % tracked_); }
     [[nodiscard]] uint32_t turn_of(msg_id id) const { return 1 + static_cast<uint32_t>(((id - 1) / tracked_) % turns); }
@@ -116,32 +137,13 @@ private:
         if (id < first || id > last) {
             return nullptr;
         }
-        const size_t index = place_of(id) / page_places;
-        const directory* dir = directory_.load(std::memory_order_acquire);
-        if (dir == nullptr || index >= dir->size()) {
-            return nullptr;
-        }
-        return (*dir)[index].load(std::memory_order_acquire);
-    }
-
-    // A directory twice as long; the old one stays, for a reader that has it.
-    directory* grow(const directory* old, size_t index)
-    {
-        const size_t size = std::max(index + 1, old == nullptr ? size_t{ 1 } : 2 * old->size());
-        auto made = std::make_unique<directory>(size);
-        for (size_t i = 0; old != nullptr && i < old->size(); i++) {
-            (*made)[i].store((*old)[i].load(std::memory_order_relaxed), std::memory_order_relaxed);
-        }
-        directories_.push_back(std::move(made));
-        directory_.store(directories_.back().get(), std::memory_order_release);
-        return directories_.back().get();
+        return pages_[place_of(id) / page_places];
     }
 
     const size_t tracked_;
+    std::pmr::memory_resource* const from_;
     std::atomic<msg_id> last_{ 0 };
-    std::atomic<directory*> directory_{ nullptr };
-    std::vector<std::unique_ptr<directory>> directories_; // the giving thread's
-    std::vector<std::unique_ptr<page>> pages_;            // the giving thread's
+    std::pmr::vector<page*> pages_; // all made with the table: nothing is added after it
 };
 
 } // namespace mdp

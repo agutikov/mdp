@@ -225,6 +225,7 @@ static constexpr std::array size_keys{
     size_key{ "max_closing_datagrams_per_peer", "4", 1, 65536 },
     size_key{ "max_rx_held_datagrams", "100000", 1, 16777216 },
     size_key{ "max_backoff_doublings", "6", 0, 16 },
+    size_key{ "max_peers", "64", 1, 65536 },
 };
 
 // The text of the exception a context refuses a configuration with; empty: accepted.
@@ -249,7 +250,13 @@ static void sizes()
         const std::string text =
             "mdp::config::" + name + ": must be " + std::to_string(k.least) + " to " + std::to_string(k.most);
         CHECK_EQ(refusal(name, k.least), std::string());
-        CHECK_EQ(refusal(name, k.most), std::string());
+        // The largest value is accepted when the memory limit holds what it asks for, and refused naming the sizes when
+        // not (the plan, tests/test_memory_plan.cc).
+        const std::string most = refusal(name, k.most);
+        if (!most.empty()) {
+            std::printf("%s=%llu: %s\n", name.c_str(), static_cast<unsigned long long>(k.most), most.c_str());
+            CHECK(most.find("memory_limit") != std::string::npos);
+        }
         CHECK_EQ(refusal(name, k.most + 1), text);
         if (k.least > 0) {
             CHECK_EQ(refusal(name, k.least - 1), text);

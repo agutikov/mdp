@@ -4,11 +4,13 @@
 
 #include "mdp/buffer.h"
 #include "mdp/context.h"
+#include "memory_plan.h"
 #include "peer.h"
 #include "stat_counters.h"
 #include "wake.h"
 #include "wire.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -163,14 +165,24 @@ struct sender_state
     sender_state& operator=(sender_state&&) = delete;
     ~sender_state() = default;
 
-    explicit sender_state(const config& cfg) :
+    sender_state(const config& cfg, const memory_plan& plan) :
         datagram_slots(cfg.send_slots), messages(datagram_slots), payload_max_size(cfg.block_size),
         scratch(wire::header_size + cfg.block_size), header_store(datagram_slots * wire::header_size),
         payload_store(datagram_slots * payload_max_size), iovecs(datagram_slots),
         pinned(cfg.send_from_payload ? datagram_slots : 0), tags(datagram_slots), segmentation(cfg.send_segmentation),
         msg_confirms_capacity((payload_max_size / sizeof(uint64_t)) - wire::confirmation_prefix_words)
     {
-        // As large as a batch gets: no round allocates.
+        // As large as a round gets: no round allocates. The stores are written now, as the rest of the memory is.
+        std::ranges::fill(scratch.span(), std::byte{});
+        std::ranges::fill(header_store.span(), std::byte{});
+        std::ranges::fill(payload_store.span(), std::byte{});
+        items.reserve(datagram_slots);
+        events.reserve(plan.span);
+        entries.reserve(std::min<size_t>(plan.span, cfg.max_confirmation_datagrams_per_peer * msg_confirms_capacity));
+        words.reserve(msg_confirms_capacity);
+        refused_ids.reserve(payload_max_size / sizeof(uint64_t));
+        holding.reserve(plan.peers);
+        peers.reserve(plan.peers);
         batch.reserve(datagram_slots);
         batch_tags.reserve(datagram_slots);
         if (segmentation) {

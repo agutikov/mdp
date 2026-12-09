@@ -88,6 +88,10 @@ struct receiver_state
         slots(coalescing ? std::min(cfg.receive_slots, coalesced_slots) : cfg.receive_slots), messages(slots), addrs(slots),
         iovecs(slots), controls(coalescing ? slots : 0), storage(slots * slot_size)
     {
+        // Written now, as the rest of the memory is; and as large as a datagram makes the vectors of its entries.
+        std::ranges::fill(storage.span(), std::byte{});
+        entries.reserve(cfg.block_size / sizeof(uint64_t));
+        block_entries.reserve(cfg.block_size / sizeof(uint64_t));
         for (size_t i = 0; i < slots; i++) {
             messages[i] = {};
             iovecs[i].iov_base = slot(i).data();

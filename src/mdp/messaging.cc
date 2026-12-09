@@ -21,7 +21,9 @@
 #include <cstring>
 #include <iterator>
 #include <memory>
+#include <memory_resource>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -94,7 +96,7 @@ void require_v4(const endpoint& address, const char* call)
 
 // Queues one message; `copy` is made on first use, so that a message for several
 // peers is copied once.
-sent_message queue_one(const context::impl& in, peer_id id, std::span<const std::byte> payload, payload_ptr& copy)
+sent_message queue_one(context::impl& in, peer_id id, std::span<const std::byte> payload, payload_ptr& copy)
 {
     sent_message r;
     r.peer = id;
@@ -125,7 +127,15 @@ sent_message queue_one(const context::impl& in, peer_id id, std::span<const std:
     }
     // A message of one datagram is copied into a slot of each peer; a larger one is copied once and shared.
     if (!copy && payload.size() > in.cfg.block_size) {
-        copy = std::make_shared<const buffer>(payload);
+        try {
+            // From the memory of larger messages, the control block too: the copy is shared by the peers' queues
+            copy = std::allocate_shared<const buffer>(
+                std::pmr::polymorphic_allocator<buffer>(&in.mem.large), payload, in.mem.large);
+        } catch (const std::bad_alloc&) {
+            add(in.ctrs.messages_refused_memory);
+            r.status = send_status::queue_full;
+            return r;
+        }
     }
     switch (peer->enqueue(payload, copy, in.cfg.max_enqueued_messages, r.id)) {
         case mdp_peer::enqueue_result::ok:
@@ -151,6 +161,11 @@ sent_message queue_one(const context::impl& in, peer_id id, std::span<const std:
             r.status = send_status::datagram_exceeds_mtu;
             r.id = 0;
             break;
+        case mdp_peer::enqueue_result::no_memory: // the memory of larger messages has no room for the message's blocks
+            add(in.ctrs.messages_refused_memory);
+            r.status = send_status::queue_full;
+            r.id = 0;
+            break;
     }
     return r;
 }
@@ -162,7 +177,13 @@ template<class F>
 peer_table::lookup change_peer(context::impl& in, const endpoint& address, F change)
 {
     for (;;) {
-        peer_table::lookup found = in.peers.get_or_create_peer(address);
+        peer_table::lookup found;
+        try {
+            found = in.peers.get_or_create_peer(address);
+        } catch (const peer_limit_error&) {
+            add_unlocked(in.ctrs.peers_refused_limit);
+            throw;
+        }
         {
             std::scoped_lock lock(found.peer->mtx);
             if (!found.peer->evicted) {
@@ -349,9 +370,11 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
             if (e == nullptr) {
                 break;
             }
-            // A message of one datagram is copied out of its delivery block, which is free from then on; the buffer of
-            // a reassembled one is handed over.
-            buffer payload = e->data != nullptr ? buffer(std::span<const std::byte>(e->data, e->size)) : std::move(e->whole);
+            // A message is copied out of its delivery block or its reassembly buffer, which are free from then on: the
+            // memory of the instance never leaves it. The application's buffer is its own, and outlives the instance.
+            buffer payload = e->data != nullptr ? buffer(std::span<const std::byte>(e->data, e->size))
+                                                : buffer(std::span<const std::byte>(e->whole.cspan()));
+            e->whole = buffer();
             in.hand_out(*e, payload.size(), now);
             out.push_back({ .peer = e->peer->id, .id = e->id, .payload = std::move(payload) });
             e->done = true;

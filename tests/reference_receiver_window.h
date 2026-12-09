@@ -76,7 +76,7 @@ public:
             if (r.sends == 0) {
                 unsent_--;
             }
-            out.push_back({ .word = wire::make_entry(wire::entry_received, id), .repeat = r.sends > 0 });
+            out.push_back({ .word = wire::make_entry(wire::entry_received, id), .repeat = r.sends > 0, .bits = {} });
             r.sends++;
             r.due = now + backoff(params_.repeat_delay, r.sends, params_.max_backoff_doublings);
             by_due_.insert({ r.due, id });

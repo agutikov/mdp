@@ -2,6 +2,7 @@
 
 #include "blocks.h"
 #include "mdp/config.h"
+#include "memory.h"
 #include "pending_store.h"
 #include "wire.h"
 
@@ -9,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <memory_resource>
 #include <span>
 #include <utility>
 
@@ -108,8 +110,24 @@ void basic_sender_window<Store>::on_lent(msg_id id,
     add_single(id, std::move(e), now);
 }
 
+pmr_ptr<sender_block_state> make_block_state(size_t message_size, size_t block_size, std::pmr::memory_resource* from)
+{
+    auto b = make_pmr<sender_block_state>(from, from);
+    b->count = static_cast<uint32_t>(blocks::block_count(message_size, block_size));
+    b->bits = buffer(wire::window_bytes(b->count), *from);
+    std::ranges::fill(b->bits.span(), std::byte{ 0 });
+    b->attempts.assign(b->count, 0);
+    b->early.assign(b->count, false);
+    b->deadline.assign(b->count, time_point{});
+    return b;
+}
+
 template<class Store>
-void basic_sender_window<Store>::on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at)
+void basic_sender_window<Store>::on_sent(msg_id id,
+                                         payload_ptr payload,
+                                         time_point now,
+                                         time_point queued_at,
+                                         pmr_ptr<sender_block_state> prepared)
 {
     entry e;
     if (!begin(id, queued_at, e)) {
@@ -121,14 +139,7 @@ void basic_sender_window<Store>::on_sent(msg_id id, payload_ptr payload, time_po
         add_single(id, std::move(e), now);
         return;
     }
-    auto b = std::make_unique<block_state>();
-    b->count = static_cast<uint32_t>(blocks::block_count(e.bytes.size(), params_.block_size));
-    b->bits = buffer(wire::window_bytes(b->count));
-    std::ranges::fill(b->bits.span(), std::byte{ 0 });
-    b->attempts.assign(b->count, 0);
-    b->early.assign(b->count, false);
-    b->deadline.assign(b->count, time_point{});
-    e.blocks = std::move(b);
+    e.blocks = prepared ? std::move(prepared) : make_block_state(e.bytes.size(), params_.block_size, params_.memory.large);
     emit_queue_.push_back(id);
     multipart_pending_++;
     pending_.add(id, std::move(e));

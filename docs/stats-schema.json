@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MDP statistics snapshot (mdp::stats_to_json)",
   "x-generated-by": "tools/gen_stats_schema.py from include/mdp/stats.h; do not edit",
-  "x-schema-version": 14,
+  "x-schema-version": 15,
   "x-csv-columns": [
     "schema",
     "t_ms",
@@ -61,6 +61,9 @@
     "messages_dropped_at_stop",
     "messages_datagram_exceeds_mtu",
     "datagrams_refused_mtu",
+    "peers_refused_limit",
+    "messages_refused_memory",
+    "window_span_dropped",
     "peers_refused_mtu",
     "retransmissions_data",
     "tx_decided_packets",
@@ -116,11 +119,12 @@
     "recovery_histograms",
     "recovery",
     "trace",
+    "memory",
     "peers"
   ],
   "properties": {
     "schema": {
-      "const": 14,
+      "const": 15,
       "description": "Schema version"
     },
     "peer_count": {
@@ -156,6 +160,9 @@
     },
     "trace": {
       "$ref": "#/$defs/trace"
+    },
+    "memory": {
+      "$ref": "#/$defs/memory"
     },
     "peers": {
       "type": "array",
@@ -221,6 +228,9 @@
         "messages_dropped_at_stop",
         "messages_datagram_exceeds_mtu",
         "datagrams_refused_mtu",
+        "peers_refused_limit",
+        "messages_refused_memory",
+        "window_span_dropped",
         "peers_refused_mtu",
         "retransmissions_data",
         "tx_decided_packets",
@@ -504,6 +514,21 @@
           "type": "integer",
           "minimum": 0,
           "description": "Datagrams the kernel refused as larger than the path MTU (EMSGSIZE): not sent, never fragmented"
+        },
+        "peers_refused_limit": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Datagrams from an address with no peer record dropped, and connect() calls refused, because max_peers peers exist or the memory of one more is not free (instance only)"
+        },
+        "messages_refused_memory": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages send() or claim() refused with queue_full because the memory of the instance had no message slot, or no room for a larger message, for the peer"
+        },
+        "window_span_dropped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data datagrams dropped unconfirmed because their id is more above the peer's watermark than the window's span (memory.span) holds: the sender repeats them"
         },
         "peers_refused_mtu": {
           "type": "integer",
@@ -909,6 +934,146 @@
           "type": "integer",
           "minimum": 0,
           "description": "Records overwritten by newer ones (records minus those still in the ring)"
+        }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limit_bytes",
+        "region_bytes",
+        "start_ns",
+        "used_bytes",
+        "peers_max",
+        "peers_in_use",
+        "peers_high_water",
+        "peer_unit_bytes",
+        "max_message_size",
+        "span",
+        "slots",
+        "slots_in_use",
+        "slots_high_water",
+        "slots_refused",
+        "large_bytes",
+        "large_in_use",
+        "large_high_water",
+        "large_refused",
+        "nodes_bytes",
+        "nodes_used",
+        "delivery_entries",
+        "delivery_blocks_refused"
+      ],
+      "properties": {
+        "limit_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "config::memory_limit"
+        },
+        "region_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The region taken at the start, every page written (the limit rounded down to what the parts take)"
+        },
+        "start_ns": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Time to map and write the region, nanoseconds"
+        },
+        "used_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of the region handed out now: the fixed rings, the peers' parts, the slots, the larger messages and the nodes in use"
+        },
+        "peers_max": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "config::max_peers"
+        },
+        "peers_in_use": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Parts of the region held by peer records now"
+        },
+        "peers_high_water": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Most parts held at once"
+        },
+        "peer_unit_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "One peer's part: its windows, queues and tables"
+        },
+        "max_message_size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The largest message in effect: config::max_message_size, lowered when memory_limit holds less (a sixteenth of it)"
+        },
+        "span": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Message ids a window of one peer holds above its watermark (a power of two; max_enqueued_packets lowered to it)"
+        },
+        "slots": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Message slots of the pool, all peers"
+        },
+        "slots_in_use": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Slots held by queued, unconfirmed and received messages now"
+        },
+        "slots_high_water": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Most slots held at once"
+        },
+        "slots_refused": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Draws that got fewer slots than asked: send() answered queue_full (the instance has no slot left for the peer)"
+        },
+        "large_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The heap of messages larger than one datagram: send copies, reassembly buffers, and their records"
+        },
+        "large_in_use": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of it handed out now"
+        },
+        "large_high_water": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Most bytes handed out at once"
+        },
+        "large_refused": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Requests it could not serve: a larger message refused (send(): queue_full) or not reassembled (not confirmed)"
+        },
+        "nodes_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The part for peer records and the nodes of the peer table"
+        },
+        "nodes_used": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes of it handed out"
+        },
+        "delivery_entries": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages the delivery queue holds"
+        },
+        "delivery_blocks_refused": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages not queued for lack of a block of delivery memory (the plan makes this impossible; not zero is a defect)"
         }
       }
     },

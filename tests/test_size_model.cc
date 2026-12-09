@@ -8,7 +8,9 @@
 //   - on the wire: the confirmation of a message of the maximum size is exactly one datagram of
 //     20 + block bytes; a message above the maximum is refused before anything is allocated.
 //
-// `--heavy` also sends the maximum at 4 KiB (127.2 MiB) and 8 KiB (510.5 MiB).
+// A message is at most a sixteenth of memory_limit (the 1 GiB default holds 64 MiB): the model's maximum at 4 KiB (127.2 MiB)
+// needs 2 GiB, at 8 KiB (510.5 MiB) 8 GiB. `--heavy` also sends the maximum at 4 KiB, and checks the bitmap of the
+// maximum at 8 KiB.
 #include "blocks.h"
 #include "lossy_harness.h"
 #include "raw_packets.h"
@@ -43,10 +45,10 @@ mdp::buffer pattern(size_t n, uint64_t seed)
 
 // Sends one message of each size from one context to another and checks what arrives.
 // Returns the hash of what was delivered, by size.
-std::map<size_t, uint64_t> transfer(size_t block, const std::vector<size_t>& sizes)
+std::map<size_t, uint64_t> transfer(size_t block, const std::vector<size_t>& sizes, const std::string& extra = "")
 {
-    mdp::context a(node(block));
-    mdp::context b(node(block));
+    mdp::context a(node(block, extra));
+    mdp::context b(node(block, extra));
     a.start();
     b.start();
     mdp::peer_id pb = a.connect(b.local_endpoint());
@@ -113,11 +115,18 @@ struct big_view
     std::span<const std::byte> span() const { return { static_cast<const std::byte*>(p), n }; }
 };
 
+// The most a message may be: the model's, which the memory limit lowers (a sixteenth of it is the most a message can be).
+size_t effective_max(mdp::context& c)
+{
+    return static_cast<size_t>(c.stats_snapshot().memory.max_message_size);
+}
+
 void send_limit(size_t block)
 {
-    const size_t max = mdp::max_message_size_for(block);
     mdp::context a(node(block));
     mdp::context b(node(block));
+    const size_t max = effective_max(a);
+    CHECK(max <= mdp::max_message_size_for(block));
     a.start();
     b.start();
     mdp::peer_id pb = a.connect(b.local_endpoint());
@@ -135,13 +144,21 @@ void send_limit(size_t block)
     c.stop();
 }
 
+// The memory limit that holds a message of the model's maximum for this block size, to receive: a sixteenth of it.
+std::string room_for_the_maximum(size_t block)
+{
+    const size_t need = (mdp::max_message_size_for(block) + block) * 16;
+    return "memory_limit=" + std::to_string(std::max<size_t>(need, size_t(1) << 30)) + "\n";
+}
+
 // The first block of a message of the maximum size: the confirmation that reports it is exactly
 // one datagram of 20 + block bytes (header, watermark, incarnation, id word, bitmap of block - 24 bytes).
 void bitmap_fits_one_datagram(size_t block)
 {
     const uint32_t max = static_cast<uint32_t>(mdp::max_message_size_for(block));
     const uint64_t blocks = mdp::max_blocks_for(block);
-    mdp::context rx(node(block));
+    mdp::context rx(node(block, room_for_the_maximum(block)));
+    CHECK_EQ(effective_max(rx), size_t(max));
     rx.start();
     raw::socket_to r(rx.local_endpoint());
     auto first_block = [&](uint64_t id, uint32_t total) {
@@ -191,9 +208,12 @@ void bitmap_fits_one_datagram(size_t block)
 int main(int argc, char** argv)
 {
     const bool heavy = argc > 1 && std::strcmp(argv[1], "--heavy") == 0;
+    // The maximum of 4 KiB blocks needs 2 GiB of memory to receive, that of 8 KiB blocks 8 GiB: that one is heavy.
     for (size_t block : { size_t(1024), size_t(4096), size_t(8192) }) {
         send_limit(block);
-        bitmap_fits_one_datagram(block);
+        if (block != 8192 || heavy) {
+            bitmap_fits_one_datagram(block);
+        }
     }
     const auto sizes = common_sizes();
     auto reference = transfer(1024, sizes);
@@ -203,11 +223,10 @@ int main(int argc, char** argv)
         CHECK(transfer(block, sizes) == reference);
     }
     if (heavy) {
-        for (size_t block : { size_t(4096), size_t(8192) }) {
-            const size_t max = mdp::max_message_size_for(block);
-            auto h = transfer(block, { max - 1, max });
-            CHECK_EQ(h.size(), 2u);
-        }
+        // Two instances at the room the maximum needs: 4 KiB blocks only (2 x 2 GiB); 8 KiB blocks would take 2 x 8 GiB.
+        const size_t max = mdp::max_message_size_for(4096);
+        auto h = transfer(4096, { max - 1, max }, room_for_the_maximum(4096));
+        CHECK_EQ(h.size(), 2u);
     }
     return CHECK_RESULT();
 }

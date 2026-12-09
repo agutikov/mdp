@@ -7,10 +7,13 @@
 // over goes through `send_queue`, whose producers hold `mtx`, the producer lock; the engine takes `mtx` only for what
 // must not happen while a message is queued: eviction, a refused path and the seal. The rest is atomic.
 
+#include "function_ref.h"
 #include "mdp/batch.h"
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
+#include "memory.h"
+#include "memory_plan.h"
 #include "payload_memory.h"
 #include "queue.h"
 #include "receiver_window.h"
@@ -27,21 +30,49 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <memory_resource>
 #include <mutex>
 #include <vector>
 
 namespace mdp {
 
+// The memory of the instance that its peers' records are made from (instance_memory.h).
+struct peer_environment
+{
+    peer_environment(unit_pool& parts,
+                     node_pool& records,
+                     std::pmr::memory_resource& larger,
+                     slot_pool& message_slots,
+                     const memory_plan& the_plan) :
+        units(parts), nodes(records), large(larger), slots(message_slots), plan(the_plan)
+    {
+    }
+    // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members): the pools belong to the instance, which outlives every
+    // peer
+    unit_pool& units;                 // a peer's part
+    node_pool& nodes;                 // the records themselves and the nodes of the peer table
+    std::pmr::memory_resource& large; // larger messages: send copies, reassembly and their records
+    slot_pool& slots;                 // message slots
+    const memory_plan& plan;
+    // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
+};
+
 struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 {
     using payload_ptr = std::shared_ptr<const buffer>;
 
+    // Throws peer_limit_error when no part of the region is free for the peer, std::bad_alloc when a part is too small
+    // for its arrays (the plan made it large enough: a defect).
     mdp_peer(peer_id own_id,
              endpoint remote,
              const config& cfg,
              std::shared_ptr<reassembly_budget> budget,
              uint64_t incarnation,
-             recovery_set* of_instance);
+             recovery_set* of_instance,
+             const peer_environment& env);
+
+    // The peer's part of the region. First, so that the last of the members to go: what is made of it goes before.
+    peer_memory memory;
 
     const peer_id id;
     const endpoint addr;
@@ -63,12 +94,16 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     atomic_counters ctrs;
 
     // The latency histograms of this peer; null when config::latency_histograms is off.
-    const std::unique_ptr<latency_set> latency;
+    const pmr_ptr<latency_set> latency;
 
     // The recovery distributions of this peer; null when config::recovery_histograms is off.
-    const std::unique_ptr<recovery_set> recovery;
+    const pmr_ptr<recovery_set> recovery;
     recovery_set* const instance_recovery; // the instance's, same condition
-    std::unique_ptr<recovery_tap> tap;     // what the sender window reports to
+    pmr_ptr<recovery_tap> tap;             // what the sender window reports to
+
+    // Larger messages: where the copy of one and the record of its blocks are made, and the size of a block.
+    std::pmr::memory_resource* const large;
+    const size_t block_bytes;
 
     // Received messages of this peer that are not yet the application's: those that entered the instance's delivery
     // queue (written under the engine lock) less those that receive() has handed over or stop() has dropped (added by
@@ -91,6 +126,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         bool batch = false;        // committed by the sender object: its end is reported to it
         payload_ptr whole;         // a larger message
         time_point queued_at;
+        pmr_ptr<sender_block_state> blocks; // a larger message: its record of the blocks, made by send()
     };
 
     std::mutex mtx;        // the producer lock
@@ -99,8 +135,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     uint64_t last_id = 0;  // last id given by enqueue() (under mtx)
     uint64_t accepted = 0; // messages enqueue() took (under mtx)
     // From enqueue() to the engine, which moves them to out_queue.
-    static constexpr size_t send_queue_chunk = 64;
-    spsc_queue<queued_message, send_queue_chunk> send_queue;
+    spsc_ring<queued_message> send_queue;
     // Messages that reached an outcome (written under the engine lock): accepted - ended are queued or unconfirmed.
     std::atomic<uint64_t> ended{ 0 };
     message_states_table sent_states;
@@ -112,11 +147,14 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     ring_queue<queued_message> out_queue;
     size_t queued_single = 0; // messages of out_queue that are one datagram
     sender_window swin;
-    ring_queue<sender_window::transmission> backlog; // retransmissions waiting for a datagram of a round
+    ring_queue<sender_window::transmission> backlog; // retransmissions waiting for a datagram of a round; at most the span
     // When something sent to the peer was last confirmed, or the peer was established (config::max_datagrams_in_flight).
     time_point confirmed_at;
     size_t block_share_carry = 0; // hundredths of a place in flight the blocks are owed
     uint64_t anomalies_reported = 0;
+    uint64_t beyond_seen = 0; // datagrams of the peer beyond its window of ids, and when the log says so next
+    uint64_t beyond_warn_at = 1;
+    uint64_t backlog_dropped = 0; // retransmissions the backlog had no place for (it has as many as ids in the window)
 
     // Takes the first queued message out of out_queue.
     queued_message pop_queued();
@@ -136,6 +174,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
         sealed,       // the instance is stopping: nothing would ever end what it queued
         path_refused, // the largest datagram does not fit the path (mtu_refused): nothing is sent to the peer, so nothing is
                       // queued
+        no_memory,    // the memory of larger messages has no room for the record of the message's blocks
     };
     // Queues a message and gives it the next id. A message of one datagram is copied into a slot; a larger one is kept
     // in `whole`, which holds `payload`.
@@ -188,6 +227,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
     // What the window says has to happen, kept for its memory.
     sender_window::actions window_actions;
+    sender_window::actions notice_actions; // the messages a closing notice refused
 
     // The entries of a confirmation from the peer; events to publish are returned, and last until the next call that
     // hands this record entries or collects what to send. Early retransmissions that it brings go to the backlog.
@@ -250,8 +290,8 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     // when the notice answers this run the pending messages it names end as refused. Events are returned.
     struct closing_notice
     {
-        sender_window::actions actions;
-        bool first = false; // the first notice of this run of the peer
+        const sender_window::actions* actions = nullptr; // the peer's own, which last until the next call that fills them
+        bool first = false;                              // the first notice of this run of the peer
     };
     closing_notice on_closing_notice(const observation& o, std::span<const uint64_t> ids, time_point now);
 
@@ -276,7 +316,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
 
 private:
     // What follows from ended messages: their slots come back and they are counted.
-    void apply(const std::vector<sender_window::event>& events);
+    void apply(std::span<const sender_window::event> events);
     void ends(uint64_t messages) { ended.store(ended.load(std::memory_order_relaxed) + messages, std::memory_order_release); }
     // The parts of collect_tx(). The first ends the queued messages that will not be sent and says whether
     // anything is to be sent; the second takes the retransmissions that wait for a datagram and returns the room left;
@@ -289,6 +329,8 @@ private:
     template<class Due>
     void end_queued(message_status status, sender_window::event_kind kind, std::vector<sender_window::event>& events, Due due);
     void drop_run_state(std::vector<sender_window::event>& events);
+    // What the window says to send again goes to the backlog.
+    void to_backlog();
 
 public:
     // ---- what a batch_sender touches (batch.h) -------------------------------
@@ -302,9 +344,8 @@ public:
     uint64_t committed = 0;
     uint64_t reported = 0;
     // How committed messages ended: from whoever holds the engine lock to the sender object.
-    static constexpr size_t completion_chunk = 256; // ranges; two chunks cover many confirmation datagrams unread
-    spsc_queue<completion, completion_chunk> completions;
-    sleepers done; // completed() with a timeout waits here
+    spsc_ring<completion> completions; // as many places as messages: a range holds one message or more
+    sleepers done;                     // completed() with a timeout waits here
 
     // Appends slots to `held` until it has `want` from `first` on, or there is no room: `max_messages` bounds the
     // messages queued or unconfirmed and the slots held, and, apart from that, the committed messages whose end was not
@@ -327,13 +368,20 @@ public:
 class peer_table
 {
 public:
-    peer_table(const config& cfg, std::shared_ptr<reassembly_budget> budget, uint64_t incarnation, recovery_set* recovery) :
-        cfg_(cfg), budget_(std::move(budget)), incarnation_(incarnation), recovery_(recovery)
+    peer_table(const config& cfg,
+               std::shared_ptr<reassembly_budget> budget,
+               uint64_t incarnation,
+               recovery_set* recovery,
+               const peer_environment& env) :
+        cfg_(cfg), budget_(std::move(budget)), incarnation_(incarnation), recovery_(recovery), env_(env),
+        peer_by_addr_(&env.nodes), peer_by_id_(&env.nodes)
     {
     }
 
     // Every peer, in the order of their ids.
     std::vector<std::shared_ptr<mdp_peer>> get_all_peers() const;
+    // The same, into `out`, which is emptied first: a caller that keeps it allocates nothing once it has grown.
+    void get_all_peers(std::vector<std::shared_ptr<mdp_peer>>& out) const;
 
     std::shared_ptr<mdp_peer> get_peer_by_id(peer_id id) const;
 
@@ -347,7 +395,12 @@ public:
     };
     // `prepare` is run on a record the call makes, before any other thread can find it; it runs under the table's lock and
     // must not call into the table.
-    lookup get_or_create_peer(const endpoint& addr, const std::function<void(mdp_peer&)>& prepare = {});
+    // True when no part of the region is free for another record: a datagram from an unknown address is dropped then,
+    // without making the record (and the exception) that get_or_create_peer() would throw.
+    bool full() const { return env_.units.in_use() >= env_.units.count(); }
+
+    // Throws peer_limit_error when no part of the region is free for a record.
+    lookup get_or_create_peer(const endpoint& addr, function_ref<void(mdp_peer&)> prepare = {});
 
     // Removes an evicted peer from the table.
     void erase(const std::shared_ptr<mdp_peer>& peer);
@@ -365,9 +418,10 @@ private:
     std::shared_ptr<reassembly_budget> budget_;
     const uint64_t incarnation_;
     recovery_set* const recovery_;
+    const peer_environment& env_;
     peer_id last_peer_id_ = 0;
-    std::map<endpoint, std::shared_ptr<mdp_peer>> peer_by_addr_;
-    std::map<peer_id, std::shared_ptr<mdp_peer>> peer_by_id_;
+    std::pmr::map<endpoint, std::shared_ptr<mdp_peer>> peer_by_addr_;
+    std::pmr::map<peer_id, std::shared_ptr<mdp_peer>> peer_by_id_;
     mutable std::mutex peer_mutex_;
     std::atomic<uint64_t> generation_{ 1 };
     bool sealed_ = false; // under peer_mutex_

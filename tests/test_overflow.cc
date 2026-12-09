@@ -61,29 +61,10 @@ static void callback_may_ask_the_context()
     }
 }
 
-int main()
+// A raw socket plays a peer that sends distinct data messages (ids 1, 2, ...) and never acknowledges what it gets back:
+// until the context fails, or `most` messages (0: no limit). Returns how many were sent.
+static uint64_t send_distinct(mdp::context& c, uint64_t most)
 {
-    callback_may_ask_the_context();
-    std::atomic<int> handler_calls{ 0 };
-    mdp::config cfg;
-    cfg.listen = mdp::resolve("127.0.0.1", "0");
-    cfg.max_pending_confirmations = 50'000;
-    cfg.on_error = [&](const mdp::error& e) {
-        CHECK(e.code == mdp::error_code::confirmations_overflow);
-        handler_calls++;
-    };
-    mdp::context c(cfg);
-    c.start();
-    // The application takes everything it gets, so the delivery queue never fills.
-    std::atomic<bool> done{ false };
-    std::thread consumer([&] {
-        std::vector<mdp::received_message> in;
-        while (!done) {
-            in.clear();
-            c.receive(in, 4096, 20ms);
-        }
-    });
-
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     CHECK(fd >= 0);
     auto dst = c.local_endpoint();
@@ -107,7 +88,7 @@ int main()
     uint64_t next_id = 1;
     uint64_t total = 0;
     auto deadline = std::chrono::steady_clock::now() + 280s;
-    while (!c.failed() && std::chrono::steady_clock::now() < deadline) {
+    while (!c.failed() && (most == 0 || total < most) && std::chrono::steady_clock::now() < deadline) {
         for (int i = 0; i < BATCH; i++) {
             mdp::wire::header h;
             h.id = next_id++;
@@ -127,6 +108,34 @@ int main()
         }
     }
     close(fd);
+    return total;
+}
+
+int main()
+{
+    callback_may_ask_the_context();
+    std::atomic<int> handler_calls{ 0 };
+    mdp::config cfg;
+    cfg.listen = mdp::resolve("127.0.0.1", "0");
+    cfg.max_pending_confirmations =
+        5'000; // below the window of ids a peer's memory holds: more is not kept (statistics memory.span)
+    cfg.on_error = [&](const mdp::error& e) {
+        CHECK(e.code == mdp::error_code::confirmations_overflow);
+        handler_calls++;
+    };
+    mdp::context c(cfg);
+    c.start();
+    // The application takes everything it gets, so the delivery queue never fills.
+    std::atomic<bool> done{ false };
+    std::thread consumer([&] {
+        std::vector<mdp::received_message> in;
+        while (!done) {
+            in.clear();
+            c.receive(in, 4096, 20ms);
+        }
+    });
+
+    send_distinct(c, 0);
 
     CHECK(c.failed());
     done = true;
@@ -138,6 +147,41 @@ int main()
         CHECK(e->sys_errno == 0);
     }
     c.stop();
+    CHECK(handler_calls.load() == 1);
+
+    // The same peer against the default maximum of 1 000 000: the ids beyond what the window of the peer's memory holds
+    // are dropped unconfirmed, so what is kept never reaches it and the instance goes on (a sender whose span is above the
+    // receiver's cannot stop the receiver).
+    mdp::config calm;
+    calm.listen = mdp::resolve("127.0.0.1", "0");
+    calm.on_error = [&](const mdp::error&) { handler_calls++; };
+    mdp::context d(calm);
+    d.start();
+    const uint64_t span = d.stats_snapshot().memory.span;
+    CHECK(span > 0);
+    std::atomic<bool> d_done{ false };
+    std::thread eater([&] {
+        std::vector<mdp::received_message> in;
+        while (!d_done) {
+            in.clear();
+            d.receive(in, 4096, 20ms);
+        }
+    });
+    const uint64_t sent = send_distinct(d, 3 * span);
+    CHECK(sent >= 3 * span);
+    std::this_thread::sleep_for(300ms);
+    const mdp::stats after = d.stats_snapshot();
+    std::printf("span %llu, ids sent %llu, dropped beyond the window %llu, pending confirmations %llu\n",
+                static_cast<unsigned long long>(span),
+                static_cast<unsigned long long>(sent),
+                static_cast<unsigned long long>(after.counters.window_span_dropped),
+                static_cast<unsigned long long>(after.gauges.pending_confirmations));
+    CHECK(!d.failed());
+    CHECK(after.counters.window_span_dropped > 0);
+    CHECK(after.gauges.pending_confirmations <= span);
+    d_done = true;
+    eater.join();
+    d.stop();
     CHECK(handler_calls.load() == 1);
     return CHECK_RESULT();
 }

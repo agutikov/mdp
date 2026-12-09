@@ -16,7 +16,7 @@ digraph datapath {
     in_data [label="handle_data_msg (one datagram)\lrwin.classify: stale / duplicate / fresh\l"];
     in_block [label="handle_block_msg (a block of a larger message)\lrwin.add_block into the reassembly buffer\l(rasm_ entry: data + bitmap; budget reserved first)\l"];
     in_conf [label="handle_confirm_msg / handle_closing_msg\lobserve incarnation; entries into swin\l(on_entries, on_block_entry, on_closing_notice)\l"];
-    in_rxq [label="delivery (spsc_queue of rx_entry: peer, id, delivery block or reassembled buffer)\lbound config::max_rx_queue; full: dropped\lunconfirmed, the sender retransmits; above the hold mark\lnothing is confirmed\l", fillcolor="#fff4d6"];
+    in_rxq [label="delivery (spsc_ring of rx_entry: peer, id, delivery block or reassembled buffer)\lbound config::max_rx_queue; full: dropped\lunconfirmed, the sender retransmits; above the hold mark\lnothing is confirmed\l", fillcolor="#fff4d6"];
     in_ev [label="events: publish_events -> push_event\l(delivered, timeout, ...)\l", fillcolor="#fff4d6"];
     in_app [label="receive() copies a block into a new buffer (COPY 3), or hands\lover the reassembled buffer; take() gives views of the block or\lbuffer, no copy; poll_events() returns the events, completed()\lthose of committed messages", fillcolor="#f2f2f2"];
     in_k -> in_slots [label="recvmmsg: COPY 1 (kernel to slot)", color="#aa0000", fontcolor="#aa0000", penwidth=2];

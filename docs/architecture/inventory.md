@@ -71,8 +71,8 @@ the source declares one that is not listed, and when a listed name or a picture'
 | Name | Declared in | What it is | Picture |
 | --- | --- | --- | --- |
 | `ring_` | `src/mdp/timing.h` | the message trace: fixed-size ring of message records, any thread, under trace_ring::mutex_ | [instance.dot](instance.svg) |
-| `ring_` | `src/mdp/pending_store.h` | messages sent and not yet confirmed (ring form), a slot per id, grown to max_enqueued_packets; the engine's | [state.dot](state.svg) |
-| `ring_` | `src/mdp/receiver_window.h` | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, grown to max_enqueued_packets; the engine's | [state.dot](state.svg) |
+| `ring_` | `src/mdp/pending_store.h` | messages sent and not yet confirmed (ring form), a slot per id, made at the start for the span of the window; the engine's | [state.dot](state.svg) |
+| `ring_` | `src/mdp/receiver_window.h` | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, made at the start for the span of the window; the engine's | [state.dot](state.svg) |
 
 ## Maps and sets
 
@@ -100,6 +100,8 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `mutex_` | `src/mdp/engine.h` | the protocol state of the instance | [locks.dot](locks.svg) |
 | `mtx` | `src/mdp/peer.h` | per peer: the producer side of its send queue, and the seal | [locks.dot](locks.svg) |
 | `peer_mutex_` | `src/mdp/peer.h` | the two peer maps | [locks.dot](locks.svg) |
+| `m_` | `src/mdp/memory.h` | the free lists of the node classes, the free parts for peers, the free blocks of the heap of larger messages (each pool its own, leaves) | [locks.dot](locks.svg) |
+| `m_` | `src/mdp/payload_memory.h` | the free message slots of all peers and the count each holds | [locks.dot](locks.svg) |
 | `mutex` | `src/mdp/wake.h` | the consumers' side of delivery (rx) and of events (ev), and the wait of completed() (mdp_peer::done) | [locks.dot](locks.svg) |
 | `lifecycle_mutex` | `src/mdp/instance.h` | start() and stop() | [locks.dot](locks.svg) |
 | `error_mutex` | `src/mdp/instance.h` | the first error | [locks.dot](locks.svg) |

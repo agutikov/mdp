@@ -84,8 +84,29 @@ const std::shared_ptr<mdp_peer>& peer_for(context::impl& inst, const endpoint& a
     // afterwards would never be sent and never end.
     if (!peer) {
         std::optional<size_t> refused_mtu;
-        const peer_table::lookup found =
-            inst.peers.get_or_create_peer(addr, [&](mdp_peer& made) { refused_mtu = inst.check_new_peer(made); });
+        // The datagram is dropped, nothing is allocated for it: the sender repeats what is not confirmed.
+        const auto refuse_limit = [&] {
+            add(inst.ctrs.peers_refused_limit);
+            if (!inst.peer_limit_logged.exchange(true, std::memory_order_relaxed)) {
+                SPDLOG_LOGGER_WARN(
+                    inst.log,
+                    "[peers] {} has no peer record and no memory is free for one (max_peers {}): its datagrams are "
+                    "dropped and counted (peers_refused_limit)",
+                    to_string(addr),
+                    inst.cfg.max_peers);
+            }
+        };
+        if (inst.peers.full()) {
+            refuse_limit();
+            return peer;
+        }
+        peer_table::lookup found;
+        try {
+            found = inst.peers.get_or_create_peer(addr, [&](mdp_peer& made) { refused_mtu = inst.check_new_peer(made); });
+        } catch (const peer_limit_error&) {
+            refuse_limit();
+            return peer;
+        }
         inst.rstate.last_peer = found.peer;
         inst.rstate.last_generation = inst.peers.generation();
         if (found.created) {
@@ -160,6 +181,27 @@ void refuse_new(context::impl& inst, mdp_peer& peer, uint64_t id, std::chrono::s
     }
 }
 
+// A message id above what the peer's window holds (statistics memory.span above its watermark): dropped unconfirmed. A peer
+// that keeps to the window never does this; one that does not announce its watermark, or has a window of its own larger
+// than ours, is told of in the log, once for the 1st, 16th, 256th ... such datagram.
+void note_beyond(const context::impl& inst, mdp_peer& peer, uint64_t id)
+{
+    if (++peer.beyond_seen < peer.beyond_warn_at) {
+        return;
+    }
+    peer.beyond_warn_at *= warning_repeat_factor;
+    SPDLOG_LOGGER_WARN(
+        inst.log,
+        "[receiver] {} datagram(s) of {} dropped unconfirmed: id {} is more than {} above its watermark {} (the window "
+        "of {} ids, memory_limit and max_peers make it); the sender repeats them once its watermark has come on",
+        peer.beyond_seen,
+        to_string(peer.addr),
+        id,
+        inst.plan.span,
+        peer.rwin.pccmid(),
+        inst.plan.span);
+}
+
 // A block of a message larger than one datagram.
 void handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
@@ -215,6 +257,10 @@ void handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer
         case bv::refused:
             refuse_new(inst, *peer, id, now);
             break;
+        case bv::beyond:
+            count(&atomic_counters::window_span_dropped);
+            note_beyond(inst, *peer, id);
+            break;
     }
     if (failure) {
         inst.fail(std::move(*failure));
@@ -240,6 +286,12 @@ void handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer,
             peer->rwin.rearm(p.h.id, now);
             add(peer->ctrs.duplicates_dropped);
             add(inst.ctrs.duplicates_dropped);
+            return;
+        case receiver_window::verdict::beyond:
+            // Past the window of ids this peer is held to: not confirmed, the sender repeats it when the watermark has come on.
+            add(peer->ctrs.window_span_dropped);
+            add(inst.ctrs.window_span_dropped);
+            note_beyond(inst, *peer, p.h.id);
             return;
         case receiver_window::verdict::fresh:
             break;
@@ -339,10 +391,12 @@ void handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
     if (first) {
         SPDLOG_LOGGER_INFO(inst.log, "[peers] {} is closing: new messages to it are refused", to_string(peer->addr));
     }
-    inst.publish_events(*peer, a.events, now);
-    if (a.ignored_entries != 0U) {
-        add(peer->ctrs.confirmations_ignored, a.ignored_entries);
-        add(inst.ctrs.confirmations_ignored, a.ignored_entries);
+    if (a != nullptr) {
+        inst.publish_events(*peer, a->events, now);
+        if (a->ignored_entries != 0U) {
+            add(peer->ctrs.confirmations_ignored, a->ignored_entries);
+            add(inst.ctrs.confirmations_ignored, a->ignored_entries);
+        }
     }
     inst.note_anomalies(*peer);
     // Tell the closing peer our watermark at once (see the sends).

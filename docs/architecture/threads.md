@@ -56,7 +56,7 @@
 - `src/mdp/sender.h`: `max_idle_wait`, `sender_gathers`
 - `src/mdp/instance.h`: `delivery`, `events`, `rx_drained_cv`, `lifecycle_mutex`, `error_mutex`, `stop_flag`, `wake_consumers`
 - `src/mdp/peer.h`: `mtx`, `sealed`, `seal`, `send_queue`, `peer_mutex_`, `hello_due`
-- `src/mdp/queue.h`: `spsc_queue`
+- `src/mdp/queue.h`: `spsc_ring`
 - `src/mdp/states.h`: `message_states_table`
 - `src/mdp/receiver_window.h`: `reassembly_budget`
 - `src/mdp/timing.h`: `trace_ring`

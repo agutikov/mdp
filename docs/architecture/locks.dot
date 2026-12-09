@@ -18,6 +18,10 @@ digraph locks {
 
   budget [label="reassembly_budget::m_\lguards: bytes_, messages_\lshared by the windows of all peers (reserve, release)\ltaken by: whoever adds a block, drops or resets a reassembly\l(engine lock held); stats readers\l"];
 
+  pools [label="node_pool::m_, unit_pool::m_, large_heap::m_   (the memory of the instance, memory.h)\lguard: the free lists of the classes of nodes, the free parts of the region for peers, the free blocks of the\lheap of larger messages\lleaves: nothing is taken while one is held; taken by the engine, and by send() for a larger message and\lby connect() for a peer\l"];
+
+  slots_m [label="slot_pool::m_   (the message slots of all peers, payload_memory.h)\lguards: the list of free slots and the counts of what each peer holds\lleaf; taken in batches of 64 slots by the engine and by send()\l"];
+
   peer_mutex_ [label="peer_table::peer_mutex_\lguards: peer_by_addr_, peer_by_id_, last_peer_id_, sealed_\lone lookup, insert or erase; get_all_peers copies\lthe shared_ptrs out and releases it\ltaken by: every thread\l"];
 
   trace [label="trace_ring::mutex_\lguards: ring_, records_\lleaf: nothing is taken while it is held\ltaken by: every thread that records a message\l"];
@@ -38,6 +42,6 @@ digraph locks {
   rx -> trace [style=invis]; ev -> filter [style=invis]; budget -> err [style=invis];
   trace -> life [style=invis];
   {rank=same; mtx; budget; peer_mutex_; ev; rx; done;}
-  {rank=same; trace; filter;}
+  {rank=same; trace; filter; pools; slots_m;}
   {rank=same; err; life; order;}
 }

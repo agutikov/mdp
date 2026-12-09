@@ -77,6 +77,14 @@ any thread at any time, also after `stop()`.
   `reassembly_timeout`. The gauges `incomplete_messages` and `reassembly_bytes`
   are the messages being reassembled and the memory they hold; the second never
   exceeds `max_reassembly_bytes`.
+- **Memory** (`memory`, instance only; [memory.md](memory.md)): the budget (`limit_bytes`, `region_bytes`, the time to
+  write it, `start_ns`), what the plan made of it (`peers_max`, `peer_unit_bytes`, `span`, `slots`, `large_bytes`,
+  `max_message_size`, ...) and, for each pool, what is handed out now, the most it was and how many requests it refused
+  (`peers_in_use` / `peers_high_water`, `slots_in_use` / `slots_high_water` / `slots_refused`, `large_in_use` /
+  `large_high_water` / `large_refused`). The counters `peers_refused_limit` (datagrams of an address that has no peer when
+  `max_peers` peers exist, and `connect()` calls), `messages_refused_memory` (`send()` answered `queue_full` for lack of
+  slots or heap) and `window_span_dropped` (data datagrams dropped unconfirmed for an id above the window) say what was
+  refused for memory. `delivery_blocks_refused` is expected to stay 0.
 - Socket batching: `recvmmsg_datagrams / recvmmsg_calls` and
   `sendmmsg_datagrams / sendmmsg_calls` are the mean batch fill.
 - **Datagram size and the MTU.** `peers_refused_mtu` counts the times a peer was refused for

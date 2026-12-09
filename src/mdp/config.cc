@@ -381,6 +381,8 @@ std::span<const key_entry> keys()
         MDP_KEY(duration, reassembly_timeout),
         MDP_KEY(size, max_tracked_messages),
         MDP_KEY(size, max_pending_events),
+        MDP_KEY(size, memory_limit),
+        MDP_KEY(count, max_peers),
         MDP_KEY(size, socket_receive_buffer),
         MDP_KEY(size, socket_send_buffer),
         MDP_KEY(cpu, engine_cpu),

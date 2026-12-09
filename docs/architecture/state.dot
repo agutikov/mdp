@@ -23,14 +23,14 @@ digraph state {
       <TR><TD ALIGN="LEFT"><B>mdp_peer</B>   one per remote endpoint, shared_ptr</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>the application's side</B></TD></TR>
       <TR><TD ALIGN="LEFT">under mtx, the producer lock: last_id, accepted, evicted, sealed</TD></TR>
-      <TR><TD ALIGN="LEFT">send_queue: spsc_queue of queued_message (id, slot or buffer, queued_at)</TD></TR>
+      <TR><TD ALIGN="LEFT">send_queue: spsc_ring of queued_message (id, slot or buffer, queued_at)</TD></TR>
       <TR><TD ALIGN="LEFT">slots: message_slots, a slot per message of one datagram not yet ended:</TD></TR>
       <TR><TD ALIGN="LEFT">  taken by send() under mtx, given back by the engine into free_</TD></TR>
       <TR><TD ALIGN="LEFT">sent_states: message_states_table, a word per tracked id, no lock</TD></TR>
       <TR><TD ALIGN="LEFT">ended: messages that reached an outcome (atomic)</TD></TR>
       <TR><TD ALIGN="LEFT">batch_sender (at most one open; the record stays while it is): sender_open,</TD></TR>
       <TR><TD ALIGN="LEFT">  claimed slots (under mtx), committed and reported counts (its own)</TD></TR>
-      <TR><TD ALIGN="LEFT">completions: spsc_queue of id ranges with their outcome; done: sleepers</TD></TR>
+      <TR><TD ALIGN="LEFT">completions: spsc_ring of id ranges with their outcome; done: sleepers</TD></TR>
       <TR><TD ALIGN="LEFT">  push: whoever holds the engine lock   pop: batch_sender::completed()</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>the engine's (the engine lock)</B></TD></TR>
       <TR><TD ALIGN="LEFT">out_queue: ring_queue of queued_message, taken from send_queue</TD></TR>

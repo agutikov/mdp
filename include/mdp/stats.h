@@ -91,7 +91,7 @@
 // one definition that the structures below, the writers and the schema generator read
 // Version of the JSON document and of the CSV column set. Changes with any
 // field added, removed or renamed.
-#define MDP_STATS_SCHEMA_VERSION 14
+#define MDP_STATS_SCHEMA_VERSION 15
 
 // clang-format off
 
@@ -149,6 +149,9 @@
     X(messages_dropped_at_stop, "Confirmed messages still in the delivery queue when stop() ran out of time for the application: dropped, never returned by receive() or take()") \
     X(messages_datagram_exceeds_mtu, "Messages ended because a datagram to the peer was larger than the path MTU (outcome unknown)") \
     X(datagrams_refused_mtu, "Datagrams the kernel refused as larger than the path MTU (EMSGSIZE): not sent, never fragmented") \
+    X(peers_refused_limit, "Datagrams from an address with no peer record dropped, and connect() calls refused, because max_peers peers exist or the memory of one more is not free (instance only)") \
+    X(messages_refused_memory, "Messages send() or claim() refused with queue_full because the memory of the instance had no message slot, or no room for a larger message, for the peer") \
+    X(window_span_dropped, "Data datagrams dropped unconfirmed because their id is more above the peer's watermark than the window's span (memory.span) holds: the sender repeats them") \
     X(peers_refused_mtu, "Times a peer was refused for data because the largest datagram does not fit the path to it (connect(), first contact, or a datagram refused by the kernel)") \
     X(retransmissions_data, "Data message retransmissions") \
     X(tx_decided_packets, "Datagrams the sender decided to send, counted before the packet filter (a dropped one is in it, a duplicate is not)") \
@@ -245,6 +248,32 @@
 #define MDP_RECOVERY_SCALARS(X) \
     X(episodes_unrecovered, "Recovery episodes in which a message was given up or ended by a restart before its retransmission was confirmed")
 
+// The memory of the instance (gauges, bytes unless said; config::memory_limit, docs/memory.md): X(name, description).
+// All of it is taken when the context is made; what is "in use" is a part of it handed out, never a new allocation.
+#define MDP_MEMORY_FIELDS(X) \
+    X(limit_bytes, "config::memory_limit") \
+    X(region_bytes, "The region taken at the start, every page written (the limit rounded down to what the parts take)") \
+    X(start_ns, "Time to map and write the region, nanoseconds") \
+    X(used_bytes, "Bytes of the region handed out now: the fixed rings, the peers' parts, the slots, the larger messages and the nodes in use") \
+    X(peers_max, "config::max_peers") \
+    X(peers_in_use, "Parts of the region held by peer records now") \
+    X(peers_high_water, "Most parts held at once") \
+    X(peer_unit_bytes, "One peer's part: its windows, queues and tables") \
+    X(max_message_size, "The largest message in effect: config::max_message_size, lowered when memory_limit holds less (a sixteenth of it)") \
+    X(span, "Message ids a window of one peer holds above its watermark (a power of two; max_enqueued_packets lowered to it)") \
+    X(slots, "Message slots of the pool, all peers") \
+    X(slots_in_use, "Slots held by queued, unconfirmed and received messages now") \
+    X(slots_high_water, "Most slots held at once") \
+    X(slots_refused, "Draws that got fewer slots than asked: send() answered queue_full (the instance has no slot left for the peer)") \
+    X(large_bytes, "The heap of messages larger than one datagram: send copies, reassembly buffers, and their records") \
+    X(large_in_use, "Bytes of it handed out now") \
+    X(large_high_water, "Most bytes handed out at once") \
+    X(large_refused, "Requests it could not serve: a larger message refused (send(): queue_full) or not reassembled (not confirmed)") \
+    X(nodes_bytes, "The part for peer records and the nodes of the peer table") \
+    X(nodes_used, "Bytes of it handed out") \
+    X(delivery_entries, "Messages the delivery queue holds") \
+    X(delivery_blocks_refused, "Messages not queued for lack of a block of delivery memory (the plan makes this impossible; not zero is a defect)")
+
 // The message trace: X(name, description).
 #define MDP_TRACE_FIELDS(X) \
     X(capacity, "Records the ring holds (config::message_trace_capacity)") \
@@ -317,6 +346,13 @@ struct recovery_stats
 #undef X
 };
 
+struct memory_stats
+{
+#define X(name, desc) uint64_t name = 0;
+    MDP_MEMORY_FIELDS(X)
+#undef X
+};
+
 struct trace_stats
 {
 #define X(name, desc) uint64_t name = 0;
@@ -350,6 +386,7 @@ struct stats
     bool recovery_histograms = false; // config::recovery_histograms: when false the recovery summaries are zero
     mdp::recovery_stats recovery;     // the instance: all peers, evicted ones included
     mdp::trace_stats trace;
+    mdp::memory_stats memory;
     uint64_t peer_count = 0;
     std::vector<peer_stats> peers; // in order of creation
 };

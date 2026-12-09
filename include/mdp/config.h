@@ -120,6 +120,16 @@ struct mtu_error : std::runtime_error
     size_t datagram_on_wire; // the largest datagram, IPv4 and UDP headers included, bytes
 };
 
+// Thrown by context::connect() when the instance has config::max_peers peers already, or the memory of one more is not
+// free (an evicted peer's memory comes back when nothing refers to it any more). A datagram from an address that has no
+// peer is dropped instead, and counted (statistics peers_refused_limit).
+struct peer_limit_error : std::runtime_error
+{
+    peer_limit_error(const std::string& what, size_t limit) : std::runtime_error(what), max_peers(limit) {}
+
+    size_t max_peers; // config::max_peers
+};
+
 // Size of the header every datagram starts with (see docs/protocol.md).
 inline constexpr size_t datagram_header_size = 20;
 
@@ -252,15 +262,17 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(checksum, text, "off", applied, "Datagram checksum: crc32c (CRC-32C of the header and the payload, computed and checked) or off (neither); both ends should agree") \
     X(block_size, size, "1024", applied, "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K; a datagram larger than the MTU is an error, never fragmented); a message larger than a block is sent as blocks; both ends must use the same value") \
     X(max_message_size, size, "0", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 24) * block_size (7.8 MiB for 1K, 127.2 MiB for 4K, 510.5 MiB for 8K); a lower value is allowed") \
-    X(max_enqueued_messages, count, "8192", applied, "Messages to one peer that are queued or sent and not yet confirmed; beyond it send() fails with queue_full. Those of one datagram wait in a slot each, of block_size + 64 bytes, allocated as first needed and kept") \
-    X(max_enqueued_packets, count, "131072", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue (bounds the state both ends keep)") \
+    X(max_enqueued_messages, count, "8192", applied, "Messages to one peer that are queued or sent and not yet confirmed; beyond it send() fails with queue_full. Those of one datagram wait in a slot each, of block_size + 64 bytes, taken from the pool of the instance's message slots (memory_limit); when the pool has none left for the peer, send() fails with queue_full too") \
+    X(max_enqueued_packets, count, "131072", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue. At most: the span in effect is the largest power of two that memory_limit allows each of max_peers peers (statistics memory.span), and a datagram beyond a receiver's span is dropped unconfirmed") \
     X(max_incomplete_messages, count, "1024", applied, "Messages being reassembled, all peers together; beyond it blocks of new messages are dropped unconfirmed and the sender retransmits") \
     X(max_reassembly_bytes, size, "0", applied, "Memory of the messages being reassembled (message sizes and bitmaps), all peers together; 0 is four times the largest message size in effect, otherwise at least max_message_size; beyond it blocks of new messages are dropped unconfirmed") \
     X(reassembly_timeout, duration, "30s", applied, "An incomplete message that received no new block for this long is dropped; it should exceed 2^max_backoff_doublings (64) times packet_retransmission_timeout") \
     X(max_pending_confirmations, count, "1000000", applied, "Confirmations one peer may leave unacknowledged (not passed by its watermark); more means the peer does not acknowledge and the instance stops with confirmations_overflow") \
-    X(max_rx_queue, count, "16384", applied, "Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits. The memory for those of one datagram is allocated as first needed and kept") \
+    X(max_rx_queue, count, "16384", applied, "Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits. The memory for those of one datagram is a block of the delivery memory, taken when the instance is made") \
     X(max_tracked_messages, count, "100000", applied, "Messages per peer whose state message_state() can report; older ones read as unknown") \
     X(max_pending_events, count, "100000", applied, "Events waiting for poll_events(); beyond it the oldest are dropped") \
+    X(memory_limit, size, "1073741824", applied, "The memory of the instance, all of it taken and written when it is made (1G: 1073741824): queues, windows, message slots, blocks of received messages, larger messages and their reassembly, and the datagram slots. What the keys state (max_peers, max_enqueued_messages, max_rx_queue, ...) is the most each can be; the limit divides what is left among them (docs/memory.md). A limit that cannot hold the keys' smallest form (one peer's windows, one message) is an error naming both sizes. The kernel's socket buffers and the buffers receive() hands to the application are not counted") \
+    X(max_peers, count, "64", applied, "Peers the instance has at once, connected, pinned or met; a datagram from a further address is dropped and counted (peers_refused_limit) and connect() throws peer_limit_error, until an idle peer is evicted. Each peer has its share of memory_limit made at start: its windows, queues and tracked states") \
     X(socket_receive_buffer, size, "16777216", applied, "Kernel receive buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.rmem_max), which is warned at start and shown in the statistics (socket_receive_buffer)") \
     X(socket_send_buffer, size, "16777216", applied, "Kernel send buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.wmem_max), which is warned at start and shown in the statistics (socket_send_buffer)") \
     X(engine_cpu, cpu, "any", applied, "CPU the engine thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
@@ -336,6 +348,9 @@ struct config
     std::chrono::milliseconds reassembly_timeout{ 30'000 };
     size_t max_tracked_messages = 100'000;
     size_t max_pending_events = 100'000;
+    // The memory of the instance in bytes, all of it made at start (docs/memory.md), and the most peers it has at once.
+    size_t memory_limit = size_t{ 1 } << 30U;
+    size_t max_peers = 64;
 
     // Socket buffers, in bytes.
     size_t socket_receive_buffer = size_t{ 16 } * 1024 * 1024;

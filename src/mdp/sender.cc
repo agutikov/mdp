@@ -3,6 +3,7 @@
 #include "blocks.h"
 #include "engine.h"
 #include "instance.h"
+#include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/context.h"
 #include "payload_memory.h"
@@ -161,7 +162,7 @@ void sstate_prepare_confirmations(sender_state& sstate, mdp_peer& peer, const co
     std::vector<uint64_t>& words = sstate.words;
     // One-word entries first, in their order, then the reports. poll() gives them so; a stable partition allocates, and is
     // not asked for what is in order.
-    const auto one_word = [](const receiver_window::entry_out& e) { return !e.bits; };
+    const auto one_word = [](const receiver_window::entry_out& e) { return e.bits.empty(); };
     if (!std::ranges::is_partitioned(entries, one_word)) {
         std::ranges::stable_partition(entries, one_word);
     }
@@ -171,8 +172,8 @@ void sstate_prepare_confirmations(sender_state& sstate, mdp_peer& peer, const co
         uint32_t repeats = 0;
         while (next < entries.size() && words.size() + entries[next].words() <= sstate.msg_confirms_capacity) {
             const auto& e = entries[next++];
-            if (e.bits) {
-                wire::append_blocks_entry(words, wire::entry_id(e.word), e.bits->cspan());
+            if (!e.bits.empty()) {
+                wire::append_blocks_entry(words, wire::entry_id(e.word), e.bits);
             } else {
                 words.push_back(e.word);
             }
@@ -792,7 +793,7 @@ void sstate_list_peers(context::impl& inst)
     sender_state& sstate = inst.sstate;
     if (const uint64_t generation = inst.peers.generation(); generation != sstate.peers_generation) {
         sstate.peers_generation = generation;
-        sstate.peers = inst.peers.get_all_peers();
+        inst.peers.get_all_peers(sstate.peers); // into the vector made for max_peers records
     }
 }
 

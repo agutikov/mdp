@@ -36,7 +36,7 @@ struct test_case
     double reorder = 0;   // per datagram, each direction
     int messages = 1000;
     size_t max_size = 1024;
-    size_t rx_queue = 100000;  // delivery queue limit of the receiver
+    size_t rx_queue = 16384;   // delivery queue limit of the receiver (the memory of the queue is taken at the start)
     int consumer_delay_us = 0; // the application is slow
     int sender_threads = 1;
     int consumer_threads = 1;
@@ -132,7 +132,7 @@ inline outcome run(const test_case& c)
     fc.seed = c.seed * 2 + 1;
     mdp::loss_filter fb(fc);
 
-    mdp::context a(node_config(c, 0, fa, 100000));
+    mdp::context a(node_config(c, 0, fa, 16384));
     mdp::context b(node_config(c, 1, fb, c.rx_queue));
     a.start();
     b.start();

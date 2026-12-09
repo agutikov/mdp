@@ -12,6 +12,7 @@
 
 #include "mdp/buffer.h"
 #include "mdp/messages.h"
+#include "memory.h"
 
 #include <algorithm>
 #include <array>
@@ -21,6 +22,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <memory_resource>
 #include <optional>
 #include <set>
 #include <span>
@@ -39,13 +41,18 @@ struct sender_block_state
     uint32_t confirmed = 0;
     uint32_t retries = 0; // blocks sent again, all blocks together
     buffer bits;          // confirmed blocks, bit i of byte j = block 8j + i
-    std::vector<uint32_t> attempts;
-    std::vector<time_point> deadline;
+    std::pmr::vector<uint32_t> attempts;
+    std::pmr::vector<time_point> deadline;
     // Early retransmission (sender_window::params::early_distance): the highest block confirmed, the first block not yet
     // looked at, and the blocks that were sent again before their timer.
     uint32_t highest = 0;
     uint32_t early_next = 0;
-    std::vector<bool> early;
+    std::pmr::vector<bool> early;
+
+    explicit sender_block_state(std::pmr::memory_resource* from = std::pmr::get_default_resource()) :
+        attempts(from), deadline(from), early(from)
+    {
+    }
 };
 
 // What the window keeps of one message it waits for.
@@ -56,10 +63,10 @@ struct sender_entry
     uint32_t attempts = 0;
     time_point deadline;
     time_point queued_at, first_tx;
-    bool retried = false;                       // a datagram of it was sent again and it is counted as retried
-    bool early = false;                         // a message of one datagram that was sent again before its timer
-    bool batch = false;                         // committed by a batch_sender: its end is reported to it
-    std::unique_ptr<sender_block_state> blocks; // null for a single-packet message
+    bool retried = false;               // a datagram of it was sent again and it is counted as retried
+    bool early = false;                 // a message of one datagram that was sent again before its timer
+    bool batch = false;                 // committed by a batch_sender: its end is reported to it
+    pmr_ptr<sender_block_state> blocks; // null for a single-packet message
 };
 
 // The earliest deadline of a message of one datagram, and its id.
@@ -68,7 +75,7 @@ using sender_due = std::optional<std::pair<time_point, msg_id>>;
 class pending_map
 {
 public:
-    explicit pending_map(size_t /*id_span*/) {}
+    pending_map(size_t /*id_span*/, const window_memory& memory) : pending_(memory.nodes), by_deadline_(memory.nodes) {}
 
     [[nodiscard]] sender_entry* find(msg_id id)
     {
@@ -107,8 +114,8 @@ public:
     }
 
 private:
-    std::map<msg_id, sender_entry> pending_;
-    std::set<std::pair<time_point, msg_id>> by_deadline_;
+    std::pmr::map<msg_id, sender_entry> pending_;
+    std::pmr::set<std::pair<time_point, msg_id>> by_deadline_;
 };
 
 // A record sits in the slot id mod the ring's size, which grows by doubling with the span from the oldest id to the
@@ -119,7 +126,17 @@ private:
 class pending_ring
 {
 public:
-    explicit pending_ring(size_t id_span) : most_(std::bit_ceil(std::max(id_span, first_ring))) {}
+    // With `memory.eager` the ring is made at once at the most it will have: it never grows after that.
+    pending_ring(size_t id_span, const window_memory& memory) :
+        most_(std::bit_ceil(std::max(id_span, first_ring))), ring_(memory.nodes), far_(memory.nodes)
+    {
+        if (memory.eager) {
+            grow(most_);
+        }
+    }
+
+    // Bytes of the ring of a window of `span` ids (the span rounded up to a power of two).
+    static constexpr size_t ring_bytes(size_t span) { return std::bit_ceil(std::max(span, first_ring)) * sizeof(record); }
 
     [[nodiscard]] sender_entry* find(msg_id id)
     {
@@ -288,17 +305,18 @@ private:
         if (slots <= ring_.size()) {
             return;
         }
-        std::vector<record> old = std::exchange(ring_, std::vector<record>(slots));
-        for (record& r : old) {
+        std::pmr::vector<record> bigger(slots, ring_.get_allocator());
+        for (record& r : ring_) {
             if (r.id != 0) {
-                ring_[r.id & (slots - 1)] = std::move(r);
+                bigger[r.id & (slots - 1)] = std::move(r);
             }
         }
+        ring_.swap(bigger);
     }
 
     size_t most_;
-    std::vector<record> ring_;
-    std::map<msg_id, record> far_;
+    std::pmr::vector<record> ring_;
+    std::pmr::map<msg_id, record> far_;
     msg_id oldest_ = 0;
     msg_id newest_ = 0;
     size_t size_ = 0;

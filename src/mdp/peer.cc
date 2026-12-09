@@ -1,9 +1,11 @@
 #include "peer.h"
 
+#include "function_ref.h"
 #include "mdp/batch.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
 #include "mdp/stats.h"
+#include "memory.h"
 #include "receiver_window.h"
 #include "sender_window.h"
 #include "timing.h"
@@ -14,12 +16,14 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <memory_resource>
 #include <mutex>
+#include <new>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -29,15 +33,16 @@ namespace {
 
 constexpr size_t percent = 100;
 
-sender_window::params sender_params(const config& c)
+sender_window::params sender_params(const config& c, const peer_environment& env, std::pmr::memory_resource* nodes)
 {
     sender_window::params p;
     p.retransmission_timeout = c.packet_retransmission_timeout;
     p.max_retries = c.retransmission_retry_limit;
     p.max_backoff_doublings = c.max_backoff_doublings;
     p.block_size = c.block_size;
-    p.id_span = c.max_enqueued_packets;
+    p.id_span = std::min<size_t>(c.max_enqueued_packets, env.plan.span);
     p.early_distance = c.early_retransmission_distance;
+    p.memory = { .nodes = nodes, .large = &env.large, .eager = true };
     return p;
 }
 
@@ -53,18 +58,22 @@ size_t report_count(const config& c)
     return std::min(c.blocks_per_progress_report, std::max<size_t>(1, c.max_datagrams_in_flight / 2));
 }
 
-receiver_window::params receiver_params(const config& c, std::shared_ptr<reassembly_budget> budget)
+receiver_window::params receiver_params(const config& c,
+                                        std::shared_ptr<reassembly_budget> budget,
+                                        const peer_environment& env,
+                                        std::pmr::memory_resource* nodes)
 {
     receiver_window::params p;
     p.delay = c.peer_heartbeat_delay;
     p.repeat_delay = c.confirmation_repeat_base();
     p.max_backoff_doublings = c.max_backoff_doublings;
-    p.id_span = c.max_enqueued_packets;
+    p.id_span = std::min<size_t>(c.max_enqueued_packets, env.plan.span);
     p.max_message_size = c.max_message_size;
     p.block_size = c.block_size;
     p.reassembly_timeout = c.reassembly_timeout;
     p.report_blocks = report_count(c);
     p.budget = std::move(budget);
+    p.memory = { .nodes = nodes, .large = &env.large, .eager = true };
     return p;
 }
 
@@ -89,15 +98,24 @@ mdp_peer::mdp_peer(peer_id own_id,
                    const config& cfg,
                    std::shared_ptr<reassembly_budget> budget,
                    uint64_t incarnation,
-                   recovery_set* of_instance) :
-    id(own_id), addr(std::move(remote)), created_ns(to_ns(std::chrono::steady_clock::now())),
-    latency(cfg.latency_histograms ? std::make_unique<latency_set>() : nullptr),
-    recovery(cfg.recovery_histograms ? std::make_unique<recovery_set>() : nullptr), instance_recovery(of_instance),
-    sent_states(cfg.max_tracked_messages), slots(cfg.block_size, cfg.max_enqueued_messages), swin(sender_params(cfg)),
-    rwin(receiver_params(cfg, std::move(budget))), hold_limit(hold_limit_of(cfg)), my_inc(incarnation)
+                   recovery_set* of_instance,
+                   const peer_environment& env) :
+    memory(env.units, cfg.max_peers), id(own_id), addr(std::move(remote)), created_ns(to_ns(std::chrono::steady_clock::now())),
+    latency(cfg.latency_histograms ? make_pmr<latency_set>(memory.resource()) : pmr_ptr<latency_set>{}),
+    recovery(cfg.recovery_histograms ? make_pmr<recovery_set>(memory.resource()) : pmr_ptr<recovery_set>{}),
+    instance_recovery(of_instance), large(&env.large), block_bytes(cfg.block_size),
+    send_queue(memory.resource(), cfg.max_enqueued_messages), sent_states(cfg.max_tracked_messages, memory.resource()),
+    slots(env.slots, cfg.max_enqueued_messages, memory.resource()), out_queue(memory.resource(), cfg.max_enqueued_messages),
+    swin(sender_params(cfg, env, memory.resource())), backlog(memory.resource(), env.plan.span),
+    window_actions(memory.resource()), notice_actions(memory.resource()),
+    rwin(receiver_params(cfg, std::move(budget), env, memory.resource())), hold_limit(hold_limit_of(cfg)), my_inc(incarnation),
+    completions(memory.resource(), cfg.max_enqueued_messages)
 {
+    window_actions.retransmit.reserve(env.plan.span);
+    window_actions.events.reserve(env.plan.span);
+    notice_actions.events.reserve(cfg.block_size / wire::word_bytes);
     if (recovery && (instance_recovery != nullptr)) {
-        tap = std::make_unique<recovery_tap>(*recovery, *instance_recovery);
+        tap = make_pmr<recovery_tap>(memory.resource(), *recovery, *instance_recovery);
         swin.set_observer(tap.get());
     }
 }
@@ -123,9 +141,10 @@ void mdp_peer::end_queued(message_status status,
 
 void mdp_peer::drop_run_state(std::vector<sender_window::event>& events)
 {
-    auto a = swin.abandon_all(std::chrono::steady_clock::now());
-    apply(a.events);
-    events.insert(events.end(), a.events.begin(), a.events.end());
+    window_actions.clear();
+    swin.abandon_all(std::chrono::steady_clock::now(), sender_window::event_kind::peer_restarted, window_actions);
+    apply(window_actions.events);
+    events.insert(events.end(), window_actions.events.begin(), window_actions.events.end());
     backlog.clear();
     rwin.reset();
     max_id_seen = 0;
@@ -173,9 +192,10 @@ bool mdp_peer::refuse_path(std::vector<sender_window::event>& events)
         std::scoped_lock lock(mtx);
     }
     take_send_queue();
-    auto a = swin.abandon_all(std::chrono::steady_clock::now(), sender_window::event_kind::datagram_exceeds_mtu);
-    apply(a.events);
-    events.insert(events.end(), a.events.begin(), a.events.end());
+    window_actions.clear();
+    swin.abandon_all(std::chrono::steady_clock::now(), sender_window::event_kind::datagram_exceeds_mtu, window_actions);
+    apply(window_actions.events);
+    events.insert(events.end(), window_actions.events.begin(), window_actions.events.end());
     backlog.clear();
     end_queued(message_status::datagram_exceeds_mtu,
                sender_window::event_kind::datagram_exceeds_mtu,
@@ -218,6 +238,11 @@ mdp_peer::enqueue_result mdp_peer::enqueue(std::span<const std::byte> payload,
     m.size = static_cast<uint32_t>(payload.size());
     if (swin.is_multipart(payload.size())) {
         m.whole = whole;
+        try {
+            m.blocks = make_block_state(payload.size(), block_bytes, large);
+        } catch (const std::bad_alloc&) {
+            return enqueue_result::no_memory;
+        }
     } else {
         // None is free while a round of sends holds back the slots that ended in it: the queue is then as good as full.
         m.slot = slots.take();
@@ -231,7 +256,7 @@ mdp_peer::enqueue_result mdp_peer::enqueue(std::span<const std::byte> payload,
     sent_states.queued(id_out);
     m.id = id_out;
     m.queued_at = std::chrono::steady_clock::now();
-    send_queue.push(std::move(m));
+    [[maybe_unused]] const bool pushed = send_queue.push(std::move(m)); // as many places as messages may be queued
     return enqueue_result::ok;
 }
 
@@ -292,7 +317,8 @@ commit_result mdp_peer::commit(std::span<const send_slot> held, size_t n, size_t
             r.first = next;
         }
         sent_states.queued(next);
-        send_queue.push({ .id = next, .slot = s.data, .size = s.size, .batch = true, .whole = {}, .queued_at = now });
+        [[maybe_unused]] const bool pushed = send_queue.push(
+            { .id = next, .slot = s.data, .size = s.size, .batch = true, .whole = {}, .queued_at = now, .blocks = {} });
     }
     accepted += r.count;
     committed += r.count;
@@ -316,12 +342,13 @@ void mdp_peer::take_send_queue()
         if (!swin.is_multipart(m->size)) {
             queued_single++;
         }
-        out_queue.push_back(std::move(*m));
+        // As many places as messages: a message is in one of the two queues, or in neither
+        [[maybe_unused]] const bool pushed = out_queue.push_back(std::move(*m));
         send_queue.pop();
     }
 }
 
-void mdp_peer::apply(const std::vector<sender_window::event>& events)
+void mdp_peer::apply(std::span<const sender_window::event> events)
 {
     // The slots first: send() looks for one once the count says there is room.
     for (const auto& e : events) {
@@ -426,10 +453,7 @@ void mdp_peer::collect_tx(time_point now,
     }
     window_actions.clear();
     swin.poll(now, window_actions);
-    for (auto& t : window_actions.retransmit) {
-        // cppcheck-suppress useStlAlgorithm ; on the data path, written as the loops beside it
-        backlog.push_back(std::move(t));
-    }
+    to_backlog();
     apply(window_actions.events);
     events.insert(events.end(), window_actions.events.begin(), window_actions.events.end());
 
@@ -473,7 +497,7 @@ void mdp_peer::collect_tx(time_point now,
                 items.push_back({ .id = m.id, .slot = m.slot, .size = m.size, .whole = {}, .retransmission = false });
                 room--;
             } else {
-                swin.on_sent(m.id, std::move(m.whole), now, m.queued_at);
+                swin.on_sent(m.id, std::move(m.whole), now, m.queued_at, std::move(m.blocks));
             }
             sent_states.change(m.id, message_status::queued, message_status::sent);
             moved = true;
@@ -502,8 +526,10 @@ mdp_peer::closing_notice mdp_peer::on_closing_notice(const observation& o, std::
     notice.first = !closing;
     closing = true;
     if (o.answered) {
-        notice.actions = swin.refuse(ids, now);
-        apply(notice.actions.events);
+        notice_actions.clear();
+        swin.refuse(ids, now, notice_actions);
+        apply(notice_actions.events);
+        notice.actions = &notice_actions;
     }
     return notice;
 }
@@ -516,8 +542,7 @@ const sender_window::actions& mdp_peer::on_entries(std::span<const uint64_t> ent
     if (!window_actions.events.empty()) {
         confirmed_at = now;
     }
-    std::ranges::move(window_actions.retransmit, std::back_inserter(backlog));
-    window_actions.retransmit.clear();
+    to_backlog();
     return window_actions;
 }
 
@@ -534,9 +559,18 @@ const sender_window::actions& mdp_peer::on_block_entry(const wire::entry_view& e
     if (window_actions.ignored_entries == 0) {
         confirmed_at = now;
     }
-    std::ranges::move(window_actions.retransmit, std::back_inserter(backlog));
-    window_actions.retransmit.clear();
+    to_backlog();
     return window_actions;
+}
+
+void mdp_peer::to_backlog()
+{
+    for (auto& t : window_actions.retransmit) {
+        if (!backlog.push_back(std::move(t))) {
+            backlog_dropped++;
+        }
+    }
+    window_actions.retransmit.clear();
 }
 
 uint64_t mdp_peer::take_anomalies()
@@ -603,11 +637,15 @@ peer_stats mdp_peer::stats_snapshot()
 std::vector<std::shared_ptr<mdp_peer>> peer_table::get_all_peers() const
 {
     std::vector<std::shared_ptr<mdp_peer>> all_peers;
-
-    std::scoped_lock lock(peer_mutex_);
-    std::ranges::transform(peer_by_id_, std::back_inserter(all_peers), [](const auto& p) { return p.second; });
-
+    get_all_peers(all_peers);
     return all_peers;
+}
+
+void peer_table::get_all_peers(std::vector<std::shared_ptr<mdp_peer>>& out) const
+{
+    out.clear();
+    std::scoped_lock lock(peer_mutex_);
+    std::ranges::transform(peer_by_id_, std::back_inserter(out), [](const auto& p) { return p.second; });
 }
 
 std::shared_ptr<mdp_peer> peer_table::get_peer_by_id(peer_id id) const
@@ -624,14 +662,29 @@ std::shared_ptr<mdp_peer> peer_table::get_peer_by_addr(const endpoint& addr) con
     return it == peer_by_addr_.end() ? nullptr : it->second;
 }
 
-peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr, const std::function<void(mdp_peer&)>& prepare)
+peer_table::lookup peer_table::get_or_create_peer(const endpoint& addr, function_ref<void(mdp_peer&)> prepare)
 {
     std::scoped_lock lock(peer_mutex_);
     const auto it = peer_by_addr_.find(addr);
     if (it != peer_by_addr_.end()) {
         return { .peer = it->second, .created = false };
     }
-    auto peer = std::make_shared<mdp_peer>(last_peer_id_++, addr, cfg_, budget_, incarnation_, recovery_);
+    std::shared_ptr<mdp_peer> peer;
+    try {
+        peer = std::allocate_shared<mdp_peer>(std::pmr::polymorphic_allocator<mdp_peer>(&env_.nodes),
+                                              last_peer_id_,
+                                              addr,
+                                              cfg_,
+                                              budget_,
+                                              incarnation_,
+                                              recovery_,
+                                              env_);
+    } catch (const std::bad_alloc&) {
+        // The record or the nodes of the table had no room: the plan counts them for max_peers peers, so this is the limit
+        throw peer_limit_error("mdp: no memory is free for another peer (max_peers " + std::to_string(cfg_.max_peers) + ")",
+                               cfg_.max_peers);
+    }
+    last_peer_id_++;
     peer->sealed = sealed_;
     if (prepare) {
         prepare(*peer);

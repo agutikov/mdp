@@ -48,6 +48,7 @@ def build():
     kinds = fields(text, "MDP_LATENCY_KINDS")
     latency_fields = fields(text, "MDP_LATENCY_FIELDS")
     trace = fields(text, "MDP_TRACE_FIELDS")
+    memory = fields(text, "MDP_MEMORY_FIELDS")
     rec_times = fields(text, "MDP_RECOVERY_TIMES")
     rec_counts = fields(text, "MDP_RECOVERY_COUNTS")
     count_fields = fields(text, "MDP_COUNT_FIELDS")
@@ -88,6 +89,7 @@ def build():
             "recovery_histograms": {"type": "boolean", "description": "The recovery distributions are on (config recovery_histograms); when false every recovery summary is zero: not measured"},
             "recovery": {"$ref": "#/$defs/recovery"},
             "trace": {"$ref": "#/$defs/trace"},
+            "memory": {"$ref": "#/$defs/memory"},
             "peers": {"type": "array", "items": {"$ref": "#/$defs/peer"}},
         }),
         "$defs": {
@@ -102,6 +104,7 @@ def build():
                              **{n: {"$ref": "#/$defs/count_summary", "description": d} for n, d in rec_counts},
                              **{n: uint(d) for n, d in rec_scalars}}),
             "trace": obj({n: uint(d) for n, d in trace}),
+            "memory": obj({n: uint(d) for n, d in memory}),
             "peer": obj(peer_props),
         },
     }

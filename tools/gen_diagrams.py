@@ -73,11 +73,11 @@ SCANS = (
     ("condvar", re.compile(r"\bstd::condition_variable(?:_any)?\s+" + NAME + r"\s*[;{=(]"), None),
     ("socket", re.compile(r"\basio::ip::udp::socket\s+" + NAME + r"\s*[;{=(]"), None),
     ("socket", re.compile(r"\basio::io_context\s+" + NAME + r"\s*[;{=(]"), None),
-    ("queue", re.compile(r"\b(?:std::(?:deque|queue|priority_queue)|spsc_queue|ring_queue)<[^;]*>\s+" + NAME + r"\s*[;{=(]"), None),
-    ("map", re.compile(r"\bstd::(?:unordered_)?(?:multi)?(?:map|set)<[^;]*>\s+" + NAME + r"\s*[;{=(]"), None),
+    ("queue", re.compile(r"\b(?:std::(?:pmr::)?(?:deque|queue|priority_queue)|spsc_ring|ring_queue)<[^;]*>\s+" + NAME + r"\s*[;{=(]"), None),
+    ("map", re.compile(r"\bstd::(?:pmr::)?(?:unordered_)?(?:multi)?(?:map|set)<[^;]*>\s+" + NAME + r"\s*[;{=(]"), None),
     ("slots", re.compile(r"\bstd::vector<(?:struct )?(?:mmsghdr|iovec|sockaddr_in|mdp_iovecs|tx_tag)>\s+" + NAME + r"\s*[;{=(]"), None),
     ("slots", re.compile(r"(?<![\w:])(?:mdp::)?buffer\s+" + NAME + r"\s*;"), ("receiver.h", "sender.h")),
-    ("ring", re.compile(r"\bstd::vector<(?:message_record|record)>\s+" + NAME + r"\s*[;{=(]"), None),
+    ("ring", re.compile(r"\bstd::(?:pmr::)?vector<(?:message_record|record)>\s+" + NAME + r"\s*[;{=(]"), None),
     ("histogram", re.compile(r"\bstd::array<concurrent_histogram,[^;]*>\s+" + NAME + r"\s*[;{=]"), None),
 )
 

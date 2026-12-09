@@ -5,6 +5,8 @@
 #include "mdp/context.h"
 
 #include "engine.h"
+#include "instance_memory.h"
+#include "memory_plan.h"
 #include "payload_memory.h"
 #include "peer.h"
 #include "queue.h"
@@ -50,6 +52,13 @@ struct context::impl
 {
     config cfg;
 
+    // What the memory limit makes of the keys (memory_plan.h), and the memory made of it: the region, every page written.
+    // Before everything that is made of it.
+    const memory_plan plan;
+    instance_memory mem;
+    slot_pool slots;
+    peer_environment env;
+
     // The incarnation of this run of the instance (see wire.h), made when it was created.
     const uint64_t incarnation;
 
@@ -85,8 +94,7 @@ struct context::impl
 
     // Messages waiting for receive(), and events waiting for poll_events(). The producer of each is whoever holds the
     // engine lock; the consumers hold the mutex of `rx` or `ev`.
-    static constexpr size_t queue_chunk = 256;
-    spsc_queue<rx_entry, queue_chunk> delivery;
+    spsc_ring<rx_entry> delivery;
     delivery_blocks blocks_of_delivery; // where the messages of one datagram in the queue are
     sleepers rx;
     std::condition_variable rx_drained_cv; // everything queued was handed out (stop waits for the application)
@@ -95,7 +103,7 @@ struct context::impl
     // (config::confirmation_hold_percent).
     const size_t hold_above;
     bool rx_full_warned = false;
-    spsc_queue<event, queue_chunk> events;
+    spsc_ring<event> events;
     sleepers ev;
     bool events_overflow_warned = false;
 
@@ -103,6 +111,10 @@ struct context::impl
     // stop(timeout) is running its sequence: send() refuses new messages, new peers and new message ids
     // are refused (see "Stopping" in mdp/context.h).
     std::atomic<bool> closing{ false };
+    // The memory section of the statistics: read between two pieces of the engine's work.
+    memory_stats memory_snapshot() const;
+
+    std::atomic<bool> peer_limit_logged{ false };
     std::atomic<bool> closing_peer_logged{ false };
 
     std::mutex lifecycle_mutex; // start()/stop()

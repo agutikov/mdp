@@ -231,8 +231,8 @@ reached: try again later.
 
 A received message's `payload` is an `mdp::buffer` (`include/mdp/buffer.h`): owning, move-only,
 `size()`, `data()`, `cspan()`/`span()` views; raw bytes are never `std::vector`. It is the
-application's to keep: it holds no memory of the context. For a message of one datagram `receive()`
-makes it, on the caller's thread; a larger one is the buffer it was reassembled in.
+application's to keep: it holds no memory of the context. `receive()` makes it on the caller's thread, by copying the
+message out of the library's memory, which is what lets the buffer outlive the context.
 
 `receive(out, max, timeout)` and `poll_events(out, max, timeout)` append to a
 vector; with timeout 0 they only look, otherwise they wait for the first item.
@@ -242,18 +242,11 @@ retransmits; confirmations are held back long before, `confirmation_hold_percent
 event queue discards the oldest events, each with one warning
 in the log. Nothing is delivered by callback.
 
-Memory for messages of one datagram is taken as the traffic first needs it and kept until the
-context (or, for what is sent to a peer, the peer's record) is gone, so the data path allocates
-nothing once it has seen its busiest moment:
-
-- Sending: a slot of `block_size` + 64 bytes for every message to a peer that is queued or
-  unconfirmed, and for every slot a `batch_sender` holds, at most `max_enqueued_messages` of them. At the defaults 8192 slots, 8.5 MiB, for a
-  peer that ever had that many outstanding; a peer that was sent a few messages has 16 slots or so.
-- Receiving: the messages waiting for `receive()` or held as views, packed one behind the
-  other, each from a boundary of 64 bytes. At the defaults 16384 of them fit 16.8 MiB when all are full blocks.
-
-What the application holds (its own payloads, received buffers) is not part of either. Messages
-larger than a datagram are allocated one by one, as large as they are.
+The memory of the data path is taken when the context is made and written then (`memory_limit`, `max_peers`:
+[memory.md](memory.md)): a new peer, a burst, loss and a larger message allocate nothing. What does not fit is
+refused: `send()` and `claim()` return `queue_full` when the peer's slots or the heap of larger messages have no room, a
+datagram from an address when `max_peers` peers exist is dropped and counted, and `connect()` then throws
+`peer_limit_error`. What the application holds (its own payloads, the buffers `receive()` returns) is not part of it.
 
 `message_trace(out)` appends the records of the message trace (`message_trace_capacity` records of the
 last messages with their `steady_clock` stamps, oldest first; nothing when it is off), and `stats_snapshot()`
@@ -324,7 +317,7 @@ memory of the messages themselves is that of the instance ("Sizes and bounds").
 
 - `take(max, timeout)` returns up to `max` messages not handed out before, from all
   peers in arrival order. Nothing is copied: a message of one datagram is read where it
-  was received into, a larger one in the buffer it was reassembled in. The span is
+  was received into, a larger one in the buffer it was reassembled in (memory of the context). The span is
   valid until the next `take()`, the bytes of a view until it is released.
 - `release(n)` gives back the `n` oldest views held. A view held is a message waiting
   in the delivery queue: it counts against `max_rx_queue` and

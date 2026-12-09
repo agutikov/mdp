@@ -10,6 +10,7 @@
 #include "mdp/config.h"
 #include "mdp/context.h"
 #include "peer.h"
+#include "peer_world.h"
 #include "wire.h"
 
 #include <algorithm>
@@ -46,13 +47,7 @@ struct fixture
     {
         cfg.block_size = block;
         cfg.packet_retransmission_timeout = retransmit_after;
-        peer = std::make_shared<mdp::mdp_peer>(
-            0,
-            mdp::resolve("127.0.0.1", "9"),
-            cfg,
-            std::make_shared<mdp::reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages),
-            1,
-            nullptr);
+        peer = make_test_peer(cfg);
         peer->established = true;
     }
 

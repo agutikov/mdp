@@ -33,6 +33,7 @@
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
+#include "memory.h"
 #include "pending_store.h"
 #include "wire.h"
 
@@ -42,6 +43,7 @@
 #include <deque>
 #include <limits>
 #include <memory>
+#include <memory_resource>
 #include <set>
 #include <span>
 #include <tuple>
@@ -111,6 +113,8 @@ struct sender_window_types
         size_t id_span = config{}.max_enqueued_packets;
         // Early retransmission; 0: timers only.
         uint64_t early_distance = config{}.early_retransmission_distance;
+        // Where the window's memory comes from.
+        window_memory memory;
     };
 
     struct transmission
@@ -153,8 +157,10 @@ struct sender_window_types
 
     struct actions
     {
-        std::vector<transmission> retransmit;
-        std::vector<event> events;
+        explicit actions(std::pmr::memory_resource* from = std::pmr::get_default_resource()) : retransmit(from), events(from) {}
+
+        std::pmr::vector<transmission> retransmit;
+        std::pmr::vector<event> events;
         uint32_t ignored_entries = 0; // entries for ids that are not waiting
 
         // Emptied, with the memory kept.
@@ -172,7 +178,10 @@ template<class Store>
 class basic_sender_window : public sender_window_types
 {
 public:
-    explicit basic_sender_window(params p) : params_(p), pending_(p.id_span) {}
+    explicit basic_sender_window(params p) :
+        params_(p), pending_(p.id_span, p.memory), block_deadlines_(p.memory.nodes), emit_queue_(p.memory.nodes)
+    {
+    }
 
     // Where recovery is reported (null: nothing is tracked). Set before the window is used.
     void set_observer(recovery_observer* obs) { obs_ = obs; }
@@ -185,7 +194,13 @@ public:
     // its blocks, and stamps the first transmission when it hands out the first. `queued_at` is the time of the
     // send() call, kept for the events; the first transmission is stamped `now`, or `queued_at` if that is later
     // (the round began before the call).
-    void on_sent(msg_id id, payload_ptr payload, time_point now, time_point queued_at = {});
+    // `prepared` is the record of the blocks of a message of more than one datagram, made by make_block_state() where a
+    // refusal can be answered; without it the window makes one.
+    void on_sent(msg_id id,
+                 payload_ptr payload,
+                 time_point now,
+                 time_point queued_at = {},
+                 pmr_ptr<sender_block_state> prepared = {});
 
     // The same for a message of one datagram whose `bytes` stay the caller's: the window keeps no more than where they
     // are, until the event that ends the message gives them back (event::lent).
@@ -303,8 +318,8 @@ private:
 
     params params_;
     Store pending_; // the messages waited for, and the order of the deadlines of those of one datagram
-    std::set<std::tuple<time_point, msg_id, uint32_t>> block_deadlines_;
-    std::deque<msg_id> emit_queue_; // messages with blocks never sent, in order
+    std::pmr::set<std::tuple<time_point, msg_id, uint32_t>> block_deadlines_;
+    std::pmr::deque<msg_id> emit_queue_; // messages with blocks never sent, in order
     uint64_t last_sent_ = 0;
     uint64_t watermark_ = 0;
     uint64_t anomalies_ = 0;
@@ -338,6 +353,10 @@ private:
 extern template class basic_sender_window<pending_map>;
 // unused-symbol-ok: see the line above
 extern template class basic_sender_window<pending_ring>;
+
+// The record of the blocks of a message of `message_size` bytes (more than one block), made in `from`. Throws what `from`
+// throws when it has no room.
+pmr_ptr<sender_block_state> make_block_state(size_t message_size, size_t block_size, std::pmr::memory_resource* from);
 
 // The form a context uses: the build option sender_window.
 #ifdef MDP_SENDER_WINDOW_RING

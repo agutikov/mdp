@@ -26,8 +26,8 @@ digraph threads {
     udp [label="sock  (asio::ip::udp::socket, one fd, bound to config::listen,\lblocking for sendmmsg; the io_context io only holds the handle)\lkernel receive buffer / kernel send buffer (config::socket_*_buffer)\l", shape=cylinder, fillcolor="#e8e8e8"];
 
     peers [label="peers (peer_table)\lpeer_by_addr_, peer_by_id_   under peer_mutex_\lper peer: windows and queues of the engine (engine lock);\lsend_queue and sent_states: what send() and message_state() touch\l", fillcolor="#fff4d6"];
-    rxq   [label="delivery (spsc_queue of rx_entry)\lbound config::max_rx_queue\lsleepers rx: the consumers' mutex and wait\l", fillcolor="#fff4d6"];
-    evq   [label="events (spsc_queue of event)\lbound config::max_pending_events, oldest dropped\lsleepers ev: the consumers' mutex and wait\l", fillcolor="#fff4d6"];
+    rxq   [label="delivery (spsc_ring of rx_entry)\lbound config::max_rx_queue\lsleepers rx: the consumers' mutex and wait\l", fillcolor="#fff4d6"];
+    evq   [label="events (spsc_ring of event)\lbound config::max_pending_events, oldest dropped\lsleepers ev: the consumers' mutex and wait\l", fillcolor="#fff4d6"];
   }
 
   subgraph cluster_app {

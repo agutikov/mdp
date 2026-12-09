@@ -11,8 +11,8 @@
   messages pending a confirmation (`pending_`, a ring indexed by id by default, an ordered map and set with
   `-Dsender_window=map`) and their deadlines in order of time; a message that is
   confirmed leaves it and nothing of it is kept. `receiver_window` is what the peer has sent
-  here: the highest watermark, the ids accepted and still being confirmed (a record each in `ring_`, indexed by the id and grown to
-  `max_enqueued_packets`, with an id beyond its span in `far_`; the ring is also the duplicate test), partial
+  here: the highest watermark, the ids accepted and still being confirmed (a record each in `ring_`, indexed by the id, made at the start for the span
+  of the window (`memory.span`), with an id beyond its span in `far_`; the ring is also the duplicate test), partial
   reassemblies, and the lists and sets that say when the next entry or progress report is due. Neither window has a clock, a socket or a thread: the time is an
   argument and the result says what to send.
 - Deadlines are not timers. Each is an element of an ordered set or the front of a list; the engine reads the front of each on
@@ -39,8 +39,11 @@
 - `src/mdp/receiver_window.h`: `receiver_window`, `pccmid_`, `ring_`, `far_`, `due_lists_`, `refused_`, `refused_by_due_`, `rasm_`, `expiry_`, `report_due_`, `reassembly_budget`
 - `src/mdp/instance.h`: `rx_entry`, `delivery`, `events`, `impl`
 - `src/mdp/states.h`: `message_states_table`, `queued`, `change`, `range`
-- `src/mdp/queue.h`: `spsc_queue`, `ring_queue`
-- `src/mdp/payload_memory.h`: `message_slots`, `delivery_blocks`
+- `src/mdp/queue.h`: `spsc_ring`, `ring_queue`
+- `src/mdp/payload_memory.h`: `slot_pool`, `message_slots`, `delivery_blocks`
+- `src/mdp/memory.h`: `memory_region`, `region_carver`, `bump_resource`, `node_pool`, `unit_pool`, `large_heap`, `peer_memory`
+- `src/mdp/memory_plan.h`: `memory_plan`, `peer_layout`, `plan_memory`
+- `src/mdp/instance_memory.h`: `instance_memory`
 - `src/mdp/receiver.h`: `receiver_state`, `storage`, `held`
 - `src/mdp/sender.h`: `sender_state`, `tx_tag`, `released`, `batch`, `batch_tags`
 - `src/mdp/timing.h`: `latency_set`, `recovery_set`, `trace_ring`

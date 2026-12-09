@@ -12,6 +12,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -31,10 +32,16 @@ std::shared_ptr<reassembly_budget> private_budget(const receiver_window::params&
 
 } // namespace
 
-receiver_window::receiver_window(params p) : params_(std::move(p)), budget_(params_.budget)
+receiver_window::receiver_window(params p) :
+    params_(std::move(p)), budget_(params_.budget), ring_(params_.memory.nodes), far_(params_.memory.nodes),
+    refused_(params_.memory.nodes), refused_by_due_(params_.memory.nodes), rasm_(params_.memory.nodes),
+    expiry_(params_.memory.nodes), report_due_(params_.memory.nodes)
 {
     if (!budget_) {
         budget_ = private_budget(params_);
+    }
+    if (params_.memory.eager) {
+        grow(std::bit_ceil(std::max<size_t>(params_.id_span, first_ring)));
     }
 }
 
@@ -80,6 +87,9 @@ receiver_window::verdict receiver_window::classify(msg_id id) const
     if (id <= pccmid_) {
         return verdict::stale;
     }
+    if (beyond(id)) {
+        return verdict::beyond;
+    }
     return find(id) != nullptr ? verdict::duplicate : verdict::fresh;
 }
 
@@ -103,13 +113,13 @@ receiver_window::record& receiver_window::create(msg_id id)
 
 void receiver_window::grow(size_t size)
 {
-    std::vector<record> bigger(size);
+    std::pmr::vector<record> bigger(size, ring_.get_allocator());
     for (const record& r : ring_) {
         if (r.id != 0) {
             bigger[r.id & (size - 1)] = r;
         }
     }
-    ring_ = std::move(bigger);
+    ring_.swap(bigger);
 }
 
 // Puts the record in list `l` after the last one that is not due later than it (the lists are in the order of (due, id);
@@ -193,7 +203,7 @@ void receiver_window::rearm(msg_id id, time_point now)
     }
 }
 
-void receiver_window::drop(std::map<msg_id, reassembly>::iterator it)
+void receiver_window::drop(std::pmr::map<msg_id, reassembly>::iterator it)
 {
     const reassembly& r = it->second;
     expiry_.erase({ r.last_progress + params_.reassembly_timeout, it->first });
@@ -264,6 +274,9 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b,
         rearm(b.id, now);
         return block_verdict::duplicate_message;
     }
+    if (beyond(b.id)) {
+        return block_verdict::beyond;
+    }
     const uint64_t p = params_.block_size;
     auto it = rasm_.find(b.id);
     if (it == rasm_.end() && !accept_new) {
@@ -286,8 +299,13 @@ receiver_window::block_verdict receiver_window::add_block(const block_in& b,
         reassembly r;
         r.total = b.total;
         r.count = static_cast<uint32_t>(count);
-        r.data = buffer(b.total);
-        r.bits = buffer(wire::window_bytes(count));
+        try {
+            r.data = buffer(b.total, *params_.memory.large);
+            r.bits = buffer(wire::window_bytes(count), *params_.memory.large);
+        } catch (const std::bad_alloc&) { // the memory of larger messages has no room: as the budget saying so
+            budget_->release(cost);
+            return block_verdict::limit;
+        }
         std::ranges::fill(r.bits.span(), std::byte{ 0 });
         r.cost = cost;
         r.last_progress = now;
@@ -406,7 +424,7 @@ void receiver_window::poll(time_point now, size_t max_words, bool words, std::ve
         if (r.sends == 0) {
             unsent_--;
         }
-        out.push_back({ .word = wire::make_entry(wire::entry_received, r.id), .repeat = r.sends > 0 });
+        out.push_back({ .word = wire::make_entry(wire::entry_received, r.id), .repeat = r.sends > 0, .bits = {} });
         // Out of its list until all are collected: an entry whose wait is none is not collected again by this call.
     }
     for (const entry_out& e : out) {
@@ -424,9 +442,9 @@ void receiver_window::poll(time_point now, size_t max_words, bool words, std::ve
         if (1 + (r.bits.size() / wire::word_bytes) > words_left) {
             break;
         }
-        entry_out e{ .word = wire::make_entry(wire::entry_blocks, id), .repeat = false, .bits = buffer(r.bits.cspan()) };
+        const entry_out e{ .word = wire::make_entry(wire::entry_blocks, id), .repeat = false, .bits = r.bits.cspan() };
         words_left -= e.words();
-        out.push_back(std::move(e));
+        out.push_back(e);
         report_due_.erase(report_due_.begin());
         r.dirty = false;
         r.next_report = now + params_.delay;

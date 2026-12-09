@@ -8,6 +8,7 @@
 
 #include "mdp/context.h"
 #include "peer.h"
+#include "peer_world.h"
 
 #include <chrono>
 #include <cstdint>
@@ -22,13 +23,7 @@ using namespace std::chrono_literals;
 
 static std::shared_ptr<mdp::mdp_peer> idle_record(const mdp::config& cfg)
 {
-    return std::make_shared<mdp::mdp_peer>(
-        0,
-        mdp::resolve("127.0.0.1", "9"),
-        cfg,
-        std::make_shared<mdp::reassembly_budget>(cfg.max_reassembly_bytes, cfg.max_incomplete_messages),
-        1,
-        nullptr);
+    return make_test_peer(cfg);
 }
 
 static void evicted_record_takes_no_message()
