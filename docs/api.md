@@ -383,7 +383,7 @@ described together in [options.md](options.md). With $B$ = `block_size`:
   starts), then the blocks never sent take what is left. The order changes when
   a message is sent, never what is delivered. At the default a message of one
   datagram queued behind a 64 MiB message goes out in the next round, and the
-  64 MiB message keeps 16 of every 32 datagrams while small ones wait; 100 sends every
+  64 MiB message keeps 31 of every 62 datagrams while small ones wait; 100 sends every
   block of the started messages before the next queued message.
 - `max_rx_held_datagrams`: the received datagrams a packet filter holds back at
   once; one it delays beyond that is dropped, counted `filter_rx_dropped`, and sent
