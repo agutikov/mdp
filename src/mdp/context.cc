@@ -698,8 +698,13 @@ void context::impl::begin_closing()
     SPDLOG_LOGGER_INFO(log, "[context] stopping: no new peers or message ids are taken, the peers are told");
 }
 
-void context::impl::hand_out(const rx_entry& entry, uint64_t size, time_point now)
+void context::impl::hand_out(const rx_entry& entry, uint64_t size, time_point& now)
 {
+    // The queue is filled while it is read: a message that came after `now` was taken is read after a new look at the
+    // clock, so that no record of it ends before it began.
+    if (stamp_received && now < entry.entered) {
+        now = std::chrono::steady_clock::now();
+    }
     add(entry.peer->ctrs.messages_delivered);
     add(ctrs.messages_delivered);
     if (latency) {

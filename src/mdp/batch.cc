@@ -201,7 +201,7 @@ std::span<const received_view> batch_receiver::take(size_t max, std::chrono::mil
         context::impl& in = *s.inst;
         std::unique_lock<std::mutex> lock(in.rx.mutex, std::defer_lock);
         wait_for_work(in.cfg, in.rx, lock, timeout, [&] { return in.delivery.unpassed() != 0 || in.stopping(); });
-        const time_point now = in.stamp_received ? std::chrono::steady_clock::now() : time_point{};
+        time_point now = in.stamp_received ? std::chrono::steady_clock::now() : time_point{};
         while (s.views.size() < max) {
             const rx_entry* e = in.delivery.peek();
             if (e == nullptr) {

@@ -342,7 +342,7 @@ size_t context::receive(std::vector<received_message>& out, size_t max, std::chr
     {
         std::unique_lock<std::mutex> lock(in.rx.mutex, std::defer_lock);
         wait_for_work(in.cfg, in.rx, lock, timeout, [&] { return in.delivery.unpassed() != 0 || in.stopping(); });
-        const time_point now = in.stamp_received ? std::chrono::steady_clock::now() : time_point{};
+        time_point now = in.stamp_received ? std::chrono::steady_clock::now() : time_point{};
         impl::peer_run last;
         while (taken < max) {
             rx_entry* e = in.delivery.peek();

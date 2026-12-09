@@ -179,8 +179,9 @@ public:
     void begin_closing();
 
     // What receive() and take() do with the entry at the read position: counts it as handed over and records its timing
-    // (`now` is read only when the timing is on). The consumers' lock is held.
-    void hand_out(const rx_entry& entry, uint64_t size, time_point now);
+    // (`now`, the consumer's reading of the clock when the timing is on, is taken again for an entry later than it). The
+    // consumers' lock is held.
+    void hand_out(const rx_entry& entry, uint64_t size, time_point& now);
 
     // The records of the entries popped learn of them one run of a peer at a time (mdp_peer::delivery_out): a record may
     // go from then on.

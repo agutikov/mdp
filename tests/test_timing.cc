@@ -3,6 +3,7 @@
 // sanitizer too). The identities hold exactly once both instances have stopped.
 #include "check.h"
 
+#include "mdp/batch.h"
 #include "mdp/context.h"
 #include "mdp/histogram.h"
 
@@ -181,6 +182,50 @@ static void off()
         CHECK(rec.empty());
     }
     CHECK_EQ(a.stats_snapshot().counters.messages_confirmed, 100u);
+}
+
+// Messages arrive while the application reads the queue, with receive() and with take(): every received record still
+// ends no earlier than it began.
+static void arriving_while_read(bool views)
+{
+    constexpr int N = 20000;
+    mdp::context a(base_config(true, 0)), b(base_config(true, N));
+    a.start();
+    b.start();
+    const mdp::peer_id to = a.connect(b.local_endpoint());
+    std::thread sender([&] {
+        mdp::buffer payload(100);
+        std::fill(payload.span().begin(), payload.span().end(), std::byte{ 0x5A });
+        const auto end = std::chrono::steady_clock::now() + 30s;
+        for (int sent = 0; sent < N && std::chrono::steady_clock::now() < end;) {
+            sent += a.send(to, payload.cspan()).status == mdp::send_status::ok ? 1 : 0;
+        }
+    });
+    auto taker = b.open_receiver();
+    std::vector<mdp::received_message> got;
+    int received = 0;
+    const auto end = std::chrono::steady_clock::now() + 30s;
+    while (received < N && std::chrono::steady_clock::now() < end) {
+        if (views) {
+            const size_t n = taker->take(N, 0ms).size();
+            taker->release(n);
+            received += static_cast<int>(n);
+        } else {
+            got.clear();
+            received += static_cast<int>(b.receive(got, N, 0ms));
+        }
+    }
+    sender.join();
+    CHECK_EQ(received, N);
+    std::vector<mdp::message_record> rec;
+    CHECK_EQ(b.message_trace(rec), static_cast<size_t>(N));
+    int backwards = 0;
+    for (const auto& r : rec) {
+        backwards += r.end_ns < r.sent_ns ? 1 : 0;
+    }
+    CHECK_EQ(backwards, 0);
+    a.stop();
+    b.stop();
 }
 
 // A message to a peer that never answers ends as a timeout: it is traced (never sent: no first
@@ -411,6 +456,8 @@ static void totals_and_peers_of_one_moment()
 int main()
 {
     identities();
+    arriving_while_read(false);
+    arriving_while_read(true);
     off();
     timed_out();
     concurrent_histogram_exact();
