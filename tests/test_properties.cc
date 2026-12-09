@@ -220,13 +220,17 @@ outcome run(uint64_t seed, const scenario& sc)
                     auto whole = payload_of(p.id, sc.max_size);
                     buffer d(blocks::block_length(whole->size(), sc.block_payload, p.block));
                     std::memcpy(d.data(), whole->data() + blocks::block_offset(p.block, sc.block_payload), d.size());
-                    auto v = R.add_block({ p.id, p.total, p.block, d.cspan() }, T(now), test::by_buffer([&](buffer& b) {
-                        if (rxq.size() >= sc.rx_queue) {
-                            return false;
-                        }
-                        rxq.push_back({ p.id, std::make_shared<const buffer>(std::move(b)) });
-                        return true;
-                    }, sc.block_payload));
+                    auto v = R.add_block({ p.id, p.total, p.block, d.cspan() },
+                                         T(now),
+                                         test::by_buffer(
+                                             [&](buffer& b) {
+                                                 if (rxq.size() >= sc.rx_queue) {
+                                                     return false;
+                                                 }
+                                                 rxq.push_back({ p.id, std::make_shared<const buffer>(std::move(b)) });
+                                                 return true;
+                                             },
+                                             sc.block_payload));
                     using bv = receiver_window::block_verdict;
                     switch (v) {
                         case bv::accepted:
@@ -494,10 +498,14 @@ void blocks_invariance(uint64_t seed)
             auto& m = messages.at(x.id);
             buffer d(blocks::block_length(m->size(), p, x.b));
             std::memcpy(d.data(), m->data() + blocks::block_offset(x.b, p), d.size());
-            R.add_block({ x.id, static_cast<uint32_t>(m->size()), x.b, d.cspan() }, T(1), test::by_buffer([&](buffer& b) {
-                CHECK(got.emplace(x.id, oracle::fnv(b.cspan())).second); // once
-                return true;
-            }, p));
+            R.add_block({ x.id, static_cast<uint32_t>(m->size()), x.b, d.cspan() },
+                        T(1),
+                        test::by_buffer(
+                            [&](buffer& b) {
+                                CHECK(got.emplace(x.id, oracle::fnv(b.cspan())).second); // once
+                                return true;
+                            },
+                            p));
         }
         if (variant == 0) {
             reference = got;

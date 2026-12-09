@@ -207,7 +207,8 @@ void take_views(side& s, std::atomic<bool>& done, uint32_t seed)
             std::scoped_lock lock(s.mutex);
             for (const auto& v : views) {
                 // A message of one datagram is its payload, a larger one its blocks (the first holds the tag).
-                const std::span<const std::byte> first = v.blocks.empty() ? v.payload : std::span(v.blocks[0].data, v.blocks[0].size);
+                const std::span<const std::byte> first =
+                    v.blocks.empty() ? v.payload : std::span(v.blocks[0].data, v.blocks[0].size);
                 if (v.size >= sizeof(uint64_t) && first.size() >= sizeof(uint64_t)) {
                     uint64_t tag = 0;
                     std::memcpy(&tag, first.data(), sizeof(tag));

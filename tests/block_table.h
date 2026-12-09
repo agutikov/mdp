@@ -14,13 +14,15 @@
 
 namespace test {
 
-// A deliver_fn made of a function of the complete message's bytes: the message is gathered into a buffer and offered to `f`; when
-// `f` takes it (returns true) the blocks go back, as the application's release() gives them back, and when it does not the
+// A deliver_fn made of a function of the complete message's bytes: the message is gathered into a buffer and offered to `f`;
+// when `f` takes it (returns true) the blocks go back, as the application's release() gives them back, and when it does not the
 // window keeps them. The window has no region: its blocks come from the heap, its table from `large`.
 class by_buffer
 {
 public:
-    by_buffer(std::function<bool(mdp::buffer&)> f, size_t block_size, std::pmr::memory_resource* large = std::pmr::get_default_resource()) :
+    by_buffer(std::function<bool(mdp::buffer&)> f,
+              size_t block_size,
+              std::pmr::memory_resource* large = std::pmr::get_default_resource()) :
         f_(std::move(f)), block_size_(block_size), large_(large)
     {
     }

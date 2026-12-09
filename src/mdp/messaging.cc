@@ -2,12 +2,12 @@
 
 #include "mdp/context.h"
 
+#include "block_list.h"
 #include "engine.h"
 #include "instance.h"
 #include "mdp/buffer.h"
 #include "mdp/config.h"
 #include "mdp/messages.h"
-#include "block_list.h"
 #include "payload_copy.h"
 #include "peer.h"
 #include "sender_window.h"

@@ -57,7 +57,8 @@ void print(const char* name, const mdp::memory_plan& p)
                 n(p.peers_bytes),
                 n(p.node_bytes),
                 n(p.large_bytes));
-    std::printf("  blocks: stride %llu, send %llu (%llu bytes, %llu guaranteed a peer, largest send %llu), reassembly %llu (%llu bytes), "
+    std::printf("  blocks: stride %llu, send %llu (%llu bytes, %llu guaranteed a peer, largest send %llu), reassembly %llu "
+                "(%llu bytes), "
                 "lists %llu, records %llu\n",
                 n(p.block_stride),
                 n(p.send_blocks),
@@ -295,15 +296,15 @@ void the_block_pools_count_what_they_hand_out()
     std::vector<std::byte*> list2(count);
     mdp::block_pool parts(area.get(), list2.data(), stride, stride, count, 4, 4); // 4 guaranteed to each of 4, 48 shared
     std::vector<std::byte*> a(count), b(count), c(count), d(count);
-    CHECK(parts.take(a.data(), 20, 0));  // 4 of its own and 16 shared
-    CHECK(parts.take(b.data(), 30, 1));  // 4 of its own and 26 shared: 6 are left of them
+    CHECK(parts.take(a.data(), 20, 0));       // 4 of its own and 16 shared
+    CHECK(parts.take(b.data(), 30, 1));       // 4 of its own and 26 shared: 6 are left of them
     CHECK(!parts.take(b.data() + 30, 11, 1)); // 11 shared are needed: nothing is taken
     CHECK_EQ(parts.used(), size_t{ 50 });
-    CHECK(parts.take(c.data(), 4, 2));   // part 2's guarantee, whatever the others hold
-    CHECK(parts.take(d.data(), 10, 3));  // 4 of its own and the 6 shared that are left
+    CHECK(parts.take(c.data(), 4, 2));  // part 2's guarantee, whatever the others hold
+    CHECK(parts.take(d.data(), 10, 3)); // 4 of its own and the 6 shared that are left
     CHECK_EQ(parts.used(), count);
     CHECK(!parts.take(d.data() + 10, 1, 3));
-    parts.give(a.data(), 20, 0);         // 16 shared blocks are free again
+    parts.give(a.data(), 20, 0); // 16 shared blocks are free again
     CHECK_EQ(parts.used(), size_t{ 44 });
     CHECK(parts.take(a.data(), 16, 3));
     CHECK(!parts.take(a.data() + 16, 1, 3));
@@ -312,7 +313,7 @@ void the_block_pools_count_what_they_hand_out()
     parts.give(c.data(), 4, 2);
     parts.give(b.data(), 30, 1);
     CHECK_EQ(parts.used(), size_t{ 0 });
-    CHECK(parts.take(a.data(), 52, 0));   // its guarantee and all that is shared: the others' guarantees are kept
+    CHECK(parts.take(a.data(), 52, 0)); // its guarantee and all that is shared: the others' guarantees are kept
     CHECK(!parts.take(b.data(), 1, 0));
     CHECK(parts.take(b.data(), 4, 1));
 }

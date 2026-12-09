@@ -122,9 +122,9 @@ struct received_view
 {
     peer_id peer = 0;
     msg_id id = 0;
-    std::span<const std::byte> payload; ///< the message when it is one datagram; empty when it has several blocks
-    uint64_t size = 0;                  ///< bytes of the message
-    std::span<const block_view> blocks; ///< in index order; one for a message of one datagram
+    std::span<const std::byte> payload;          ///< the message when it is one datagram; empty when it has several blocks
+    uint64_t size = 0;                           ///< bytes of the message
+    std::span<const block_view> blocks;          ///< in index order; one for a message of one datagram
     std::atomic<uint64_t>* linearized = nullptr; ///< the context's count of the bytes linearize() has copied (set by take())
 };
 
