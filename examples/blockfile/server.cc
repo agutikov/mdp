@@ -9,18 +9,20 @@
 // SIGTERM, then prints what it served.
 #include "protocol.h"
 
+#include "mdp/batch.h"
 #include "mdp/context.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
-#include <map>
+#include <cstring>
 #include <optional>
-#include <set>
 #include <string>
 #include <system_error>
+#include <unordered_map>
 #include <vector>
 
 #include <fcntl.h>
@@ -92,31 +94,43 @@ private:
     size_t size_ = 0;
 };
 
+// What the server keeps for one connection of the client that owns the file (a peer of the context).
+struct connection
+{
+    mdp::batch_sender sender;        // the replies are written into its slots and committed in batches
+    std::span<mdp::send_slot> slots; // claimed and not yet committed; the first `used` are written
+    size_t used = 0;
+    std::vector<uint64_t> done; // ids of the writes copied into the file and not yet confirmed
+};
+
 class server
 {
 public:
     server(mdp::context& ctx, mapped_file& file) : ctx_(ctx), file_(file) {}
 
-    void handle(const mdp::received_message& m)
+    // The messages that were taken: each is read where the library put it, and what it asks is written where the
+    // library sends from.
+    void handle(const mdp::received_view& m)
     {
-        const auto h = blockfile::decode(m.payload.cspan());
+        const auto h = blockfile::decode(m.payload);
         if (!h) {
             bad_++;
             return;
         }
-        const bool owned = owns(m.peer, h->kind == blockfile::type::info);
+        connection* owner = owned(m.peer, h->kind == blockfile::type::info);
         switch (h->kind) {
             case blockfile::type::info:
-                reply(m.peer,
-                      { .kind = blockfile::type::info_reply,
-                        .result = owned ? blockfile::status::ok : blockfile::status::not_owner,
-                        .arg = file_.blocks() });
+                if (owner != nullptr) {
+                    header_only(*owner, { .kind = blockfile::type::info_reply, .arg = file_.blocks() });
+                } else {
+                    refuse(m.peer, { .kind = blockfile::type::info_reply, .result = blockfile::status::not_owner });
+                }
                 break;
             case blockfile::type::read:
-                read(m, *h, owned);
+                read(m, *h, owner);
                 break;
             case blockfile::type::write:
-                write(m, *h, owned);
+                write(m, *h, owner);
                 break;
             default:
                 bad_++;
@@ -124,21 +138,22 @@ public:
         }
     }
 
-    // Sends the confirmations of the writes done since the last call: once after each batch of received messages, so
-    // that one message confirms many writes without any timer.
+    // Sends what the messages taken made: the confirmations of the writes done, one message for many writes, and the
+    // replies written; reads how the replies ended. Once after each batch of messages taken, so that no timer is needed.
     void flush()
     {
-        for (auto& [peer, ids] : done_) {
-            confirm(peer, ids, blockfile::status::ok);
-            ids.clear();
+        for (auto& [peer, c] : connections_) {
+            confirm(c);
+            commit(c);
+            ended(c);
         }
     }
 
     // Forgets the connections that stopped answering; the file is free when none is left.
     void expire()
     {
-        std::erase_if(connections_, [this](mdp::peer_id peer) {
-            const auto info = ctx_.peer(peer);
+        std::erase_if(connections_, [this](const auto& entry) {
+            const auto info = ctx_.peer(entry.first);
             return !info || !info->active;
         });
         if (owner_ && connections_.empty()) {
@@ -146,6 +161,9 @@ public:
             std::fflush(stdout);
             owner_.reset();
         }
+        // the refusals went by send(): what became of them is not looked at
+        events_.clear();
+        ctx_.poll_events(events_, 4096);
     }
 
     void report() const
@@ -160,15 +178,18 @@ public:
     }
 
 private:
-    // Whether `peer` belongs to the client that owns the file; `claim`: a free file goes to it.
-    bool owns(mdp::peer_id peer, bool claim)
+    static constexpr size_t slots_wanted = 64; // slots one claim() asks for
+
+    // The connection of `peer` if it belongs to the client that owns the file, else nullptr; `claim`: a free file goes
+    // to it.
+    connection* owned(mdp::peer_id peer, bool claim)
     {
-        if (connections_.contains(peer)) {
-            return true;
+        if (const auto it = connections_.find(peer); it != connections_.end()) {
+            return &it->second;
         }
         const auto info = ctx_.peer(peer);
         if (!info) {
-            return false;
+            return nullptr;
         }
         const auto address = info->address.address();
         if (!owner_ && claim) {
@@ -177,69 +198,136 @@ private:
             std::fflush(stdout);
         }
         if (owner_ != address) {
-            return false;
+            return nullptr;
         }
-        connections_.insert(peer);
-        return true;
+        auto sender = ctx_.open_sender(peer);
+        if (!sender) {
+            return nullptr;
+        }
+        auto& c = connections_.emplace(peer, connection{ std::move(*sender), {}, 0, {} }).first->second;
+        c.done.reserve(blockfile::max_ids);
+        return &c;
     }
 
-    void read(const mdp::received_message& m, const blockfile::header& h, bool owned)
+    // The next slot of the connection to write a message into, or nullptr when there is none.
+    mdp::send_slot* next_slot(connection& c)
     {
-        blockfile::header answer{ .kind = blockfile::type::read_data, .arg = m.id };
-        if (!owned) {
-            answer.result = blockfile::status::not_owner;
-        } else if (h.arg >= file_.blocks()) {
-            answer.result = blockfile::status::out_of_range;
+        if (c.used == c.slots.size()) {
+            commit(c); // the slots written go out; the claim after it also gives back those not yet used
+            mdp::claim_result claim = c.sender.claim(slots_wanted);
+            if (claim.status == mdp::send_status::queue_full) {
+                ended(c); // room comes back with the outcomes read
+                claim = c.sender.claim(slots_wanted);
+            }
+            if (claim.slots.empty()) {
+                not_sent_++;
+                return nullptr;
+            }
+            c.slots = claim.slots;
         }
-        if (answer.result != blockfile::status::ok) {
+        return &c.slots[c.used++];
+    }
+
+    void commit(connection& c)
+    {
+        if (c.used != 0) {
+            const mdp::commit_result done = c.sender.commit(c.used);
+            not_sent_ += c.used - done.count;
+        }
+        c.slots = {};
+        c.used = 0;
+    }
+
+    // Reads the outcomes of what was committed: a reply that was not delivered is not sent.
+    void ended(connection& c)
+    {
+        std::array<mdp::completion, 16> ranges{};
+        for (size_t n = c.sender.completed(ranges); n != 0; n = c.sender.completed(ranges)) {
+            for (size_t i = 0; i < n; i++) {
+                not_sent_ += ranges[i].outcome == mdp::event_type::delivered ? 0 : ranges[i].count;
+            }
+        }
+    }
+
+    void header_only(connection& c, const blockfile::header& h)
+    {
+        if (mdp::send_slot* slot = next_slot(c)) {
+            blockfile::encode(slot->data, h);
+            slot->size = blockfile::header_bytes;
+        }
+    }
+
+    void read(const mdp::received_view& m, const blockfile::header& h, connection* owner)
+    {
+        if (owner == nullptr || h.arg >= file_.blocks()) {
             refused_++;
-            reply(m.peer, answer);
+            refuse(m.peer,
+                   { .kind = blockfile::type::read_data,
+                     .result = owner == nullptr ? blockfile::status::not_owner : blockfile::status::out_of_range,
+                     .arg = m.id });
             return;
         }
-        blockfile::encode(out_.data(), answer);
-        std::ranges::copy(file_.block(h.arg), out_.span().begin() + blockfile::header_bytes);
-        send(m.peer, out_.cspan());
+        mdp::send_slot* slot = next_slot(*owner);
+        if (slot == nullptr) {
+            return;
+        }
+        // the block goes from the file into the slot, where the library sends it from
+        blockfile::encode(slot->data, { .kind = blockfile::type::read_data, .arg = m.id });
+        std::memcpy(slot->data + blockfile::header_bytes, file_.block(h.arg).data(), blockfile::block_bytes);
+        slot->size = blockfile::max_message;
         reads_++;
     }
 
-    void write(const mdp::received_message& m, const blockfile::header& h, bool owned)
+    void write(const mdp::received_view& m, const blockfile::header& h, connection* owner)
     {
-        if (!owned || h.arg >= file_.blocks()) {
+        if (owner == nullptr || h.arg >= file_.blocks()) {
             refused_++;
-            const uint64_t id = m.id;
-            confirm(m.peer, { id }, owned ? blockfile::status::out_of_range : blockfile::status::not_owner);
+            refuse_write(m.peer, m.id, owner == nullptr ? blockfile::status::not_owner : blockfile::status::out_of_range);
             return;
         }
-        std::ranges::copy(m.payload.cspan().subspan(blockfile::header_bytes), file_.block(h.arg).begin());
+        std::memcpy(file_.block(h.arg).data(), m.payload.data() + blockfile::header_bytes, blockfile::block_bytes);
         writes_++;
-        auto& ids = done_[m.peer];
-        ids.push_back(m.id);
-        if (ids.size() == blockfile::max_ids) {
-            confirm(m.peer, ids, blockfile::status::ok);
-            ids.clear();
+        owner->done.push_back(m.id);
+        if (owner->done.size() == blockfile::max_ids) {
+            confirm(*owner);
         }
     }
 
-    void confirm(mdp::peer_id peer, const std::vector<uint64_t>& ids, blockfile::status result)
+    // One message for the writes done.
+    void confirm(connection& c)
     {
-        if (ids.empty()) {
+        if (c.done.empty()) {
             return;
         }
-        blockfile::encode(out_.data(),
-                          { .kind = blockfile::type::written, .result = result, .count = static_cast<uint16_t>(ids.size()) });
-        size_t at = blockfile::header_bytes;
-        for (const uint64_t id : ids) {
-            blockfile::store<uint64_t>(out_.data() + at, id);
-            at += blockfile::id_bytes;
+        if (mdp::send_slot* slot = next_slot(c)) {
+            blockfile::encode(slot->data, { .kind = blockfile::type::written, .count = static_cast<uint16_t>(c.done.size()) });
+            std::byte* at = slot->data + blockfile::header_bytes;
+            for (const uint64_t id : c.done) {
+                blockfile::store<uint64_t>(at, id);
+                at += blockfile::id_bytes;
+            }
+            slot->size = static_cast<uint32_t>(at - slot->data);
+            confirmations_++;
         }
-        send(peer, out_.cspan().first(at));
-        confirmations_ += result == blockfile::status::ok ? 1 : 0;
+        c.done.clear();
     }
 
-    void reply(mdp::peer_id peer, const blockfile::header& h)
+    // The rare replies, to a peer that does not own the file or for a request that cannot be served, go by send():
+    // they need no connection of the owner, and the library copies them.
+    void refuse(mdp::peer_id peer, const blockfile::header& h)
     {
-        blockfile::encode(out_.data(), h);
-        send(peer, out_.cspan().first(blockfile::header_bytes));
+        std::array<std::byte, blockfile::header_bytes> message{};
+        blockfile::encode(message.data(), h);
+        send(peer, message);
+    }
+
+    // The refusal of a write is a `written` that names it and says why.
+    void refuse_write(mdp::peer_id peer, uint64_t id, blockfile::status result)
+    {
+        std::array<std::byte, blockfile::header_bytes + blockfile::id_bytes> message{};
+        blockfile::encode(message.data(), { .kind = blockfile::type::written, .result = result, .count = 1 });
+        blockfile::store<uint64_t>(message.data() + blockfile::header_bytes, id);
+        send(peer, message);
     }
 
     void send(mdp::peer_id peer, std::span<const std::byte> message)
@@ -252,10 +340,9 @@ private:
 
     mdp::context& ctx_;
     mapped_file& file_;
-    mdp::buffer out_{ blockfile::max_message };
     std::optional<asio::ip::address> owner_;
-    std::set<mdp::peer_id> connections_; // of the owner
-    std::map<mdp::peer_id, std::vector<uint64_t>> done_;
+    std::unordered_map<mdp::peer_id, connection> connections_; // of the owner
+    std::vector<mdp::event> events_;
     uint64_t reads_ = 0;
     uint64_t writes_ = 0;
     uint64_t confirmations_ = 0;
@@ -322,24 +409,23 @@ int main(int argc, char* argv[])
                     static_cast<unsigned long long>(file.blocks()));
         std::fflush(stdout);
 
+        auto receiver = ctx.open_receiver();
+        if (!receiver) {
+            return 1;
+        }
         server srv(ctx, file);
-        std::vector<mdp::received_message> batch;
-        std::vector<mdp::event> events;
         auto looked = steady::now();
         while (interrupted == 0 && !ctx.failed()) {
-            batch.clear();
-            ctx.receive(batch, 256, std::chrono::milliseconds(100));
-            for (const auto& m : batch) {
+            const auto views = receiver->take(256, std::chrono::milliseconds(100));
+            for (const mdp::received_view& m : views) {
                 srv.handle(m);
             }
+            receiver->release(views.size());
             srv.flush();
             if (steady::now() - looked >= std::chrono::milliseconds(100)) {
                 looked = steady::now();
                 srv.expire();
             }
-            // what became of the replies is not looked at: a client that misses one counts its request as unanswered
-            events.clear();
-            ctx.poll_events(events, 4096);
         }
         ctx.stop(std::chrono::milliseconds(500));
         srv.report();
