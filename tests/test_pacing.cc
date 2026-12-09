@@ -223,7 +223,7 @@ struct record
 
     explicit record(const std::string& keys = "")
     {
-        cfg = mdp::config::from_string("block_size=1024\n" + keys);
+        cfg = mdp::config::from_string("memory_limit=128M\nmax_peers=2\nblock_size=1024\n" + keys);
         peer = make_test_peer(cfg);
         peer->established = true;
         peer->confirmed_at = t0;
