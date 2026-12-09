@@ -64,6 +64,14 @@ uint64_t pattern(uint64_t n)
     return (n + 1) * 0x9e3779b97f4a7c15ULL;
 }
 
+// A block of every word the same.
+void fill(std::byte* block, uint64_t word)
+{
+    for (size_t at = 0; at < blockfile::block_bytes; at += sizeof word) {
+        blockfile::store<uint64_t>(block + at, word);
+    }
+}
+
 class connection
 {
 public:
@@ -106,7 +114,7 @@ private:
 
     uint64_t ask_size(mdp::context& ctx, mdp::peer_id server)
     {
-        blockfile::encode(message_.span(), { .kind = blockfile::type::info });
+        blockfile::encode(message_.data(), { .kind = blockfile::type::info });
         send(ctx, server, blockfile::header_bytes);
         std::vector<mdp::received_message> batch;
         const auto deadline = steady::now() + std::chrono::seconds(5);
@@ -139,12 +147,11 @@ private:
     {
         const bool read = random_() % 100 < opt_.read_percent;
         const uint64_t block = random_() % span;
-        blockfile::encode(message_.span(), { .kind = read ? blockfile::type::read : blockfile::type::write, .arg = block });
+        blockfile::encode(message_.data(), { .kind = read ? blockfile::type::read : blockfile::type::write, .arg = block });
         size_t length = blockfile::header_bytes;
         if (!read) {
-            for (; length < blockfile::max_message; length += 8) {
-                blockfile::put(message_.span().subspan(length, 8), pattern(block));
-            }
+            fill(message_.data() + length, pattern(block));
+            length = blockfile::max_message;
         }
         const auto now = steady::now();
         outstanding_.emplace(send(ctx, server, length), operation{ .read = read, .block = block, .sent = now });
@@ -174,10 +181,10 @@ private:
 
     static void check(uint64_t block, std::span<const std::byte> data, result& out)
     {
-        const uint64_t first = blockfile::get(data.first(8));
+        const uint64_t first = blockfile::load<uint64_t>(data.data());
         bool same = first == 0 || first == pattern(block);
         for (size_t at = 8; same && at < data.size(); at += 8) {
-            same = blockfile::get(data.subspan(at, 8)) == first;
+            same = blockfile::load<uint64_t>(data.data() + at) == first;
         }
         if (!same) {
             out.wrong++;
@@ -199,7 +206,7 @@ private:
             out.confirmations += h->result == blockfile::status::ok ? 1 : 0;
             for (size_t i = 0; i < h->count; i++) {
                 const size_t at = blockfile::header_bytes + i * blockfile::id_bytes;
-                complete(blockfile::get(bytes.subspan(at, blockfile::id_bytes)), h->result, {}, out);
+                complete(blockfile::load<uint64_t>(bytes.data() + at), h->result, {}, out);
             }
         }
     }
@@ -211,6 +218,8 @@ private:
         const auto deadline = out.started + std::chrono::seconds(opt_.seconds);
         uint64_t issued = 0;
         auto progress = out.started;
+        auto looked = out.started;
+        bool alive = true;
         std::vector<mdp::received_message> batch;
         std::vector<mdp::event> events;
         while (true) {
@@ -235,12 +244,16 @@ private:
                     out.unanswered += outstanding_.erase(e.id);
                 }
             }
+            const auto now = steady::now();
             if (!batch.empty()) {
-                progress = steady::now();
+                progress = now;
             }
-            const auto info = ctx.peer(server);
-            if (ctx.failed() || server_restarted_ || !info || !info->active ||
-                steady::now() - progress > std::chrono::seconds(10)) {
+            if (now - looked >= std::chrono::milliseconds(100)) { // the peer's record is not asked for after every call
+                looked = now;
+                const auto info = ctx.peer(server);
+                alive = info && info->active;
+            }
+            if (ctx.failed() || server_restarted_ || !alive || now - progress > std::chrono::seconds(10)) {
                 out.unanswered += outstanding_.size();
                 throw std::runtime_error(server_restarted_ ? "the server restarted" : "the server stopped answering");
             }

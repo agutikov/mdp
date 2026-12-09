@@ -30,6 +30,8 @@
 
 namespace {
 
+using steady = std::chrono::steady_clock;
+
 volatile std::sig_atomic_t interrupted = 0;
 
 void on_signal(int /*signal*/)
@@ -194,7 +196,7 @@ private:
             reply(m.peer, answer);
             return;
         }
-        blockfile::encode(out_.span(), answer);
+        blockfile::encode(out_.data(), answer);
         std::ranges::copy(file_.block(h.arg), out_.span().begin() + blockfile::header_bytes);
         send(m.peer, out_.cspan());
         reads_++;
@@ -223,11 +225,11 @@ private:
         if (ids.empty()) {
             return;
         }
-        blockfile::encode(out_.span(),
+        blockfile::encode(out_.data(),
                           { .kind = blockfile::type::written, .result = result, .count = static_cast<uint16_t>(ids.size()) });
         size_t at = blockfile::header_bytes;
         for (const uint64_t id : ids) {
-            blockfile::put(out_.span().subspan(at, blockfile::id_bytes), id);
+            blockfile::store<uint64_t>(out_.data() + at, id);
             at += blockfile::id_bytes;
         }
         send(peer, out_.cspan().first(at));
@@ -236,7 +238,7 @@ private:
 
     void reply(mdp::peer_id peer, const blockfile::header& h)
     {
-        blockfile::encode(out_.span(), h);
+        blockfile::encode(out_.data(), h);
         send(peer, out_.cspan().first(blockfile::header_bytes));
     }
 
@@ -323,6 +325,7 @@ int main(int argc, char* argv[])
         server srv(ctx, file);
         std::vector<mdp::received_message> batch;
         std::vector<mdp::event> events;
+        auto looked = steady::now();
         while (interrupted == 0 && !ctx.failed()) {
             batch.clear();
             ctx.receive(batch, 256, std::chrono::milliseconds(100));
@@ -330,7 +333,10 @@ int main(int argc, char* argv[])
                 srv.handle(m);
             }
             srv.flush();
-            srv.expire();
+            if (steady::now() - looked >= std::chrono::milliseconds(100)) {
+                looked = steady::now();
+                srv.expire();
+            }
             // what became of the replies is not looked at: a client that misses one counts its request as unanswered
             events.clear();
             ctx.poll_events(events, 4096);

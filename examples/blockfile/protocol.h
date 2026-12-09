@@ -19,9 +19,11 @@
 
 #include "mdp/config.h"
 
+#include <bit>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <span>
 
@@ -58,31 +60,35 @@ struct header
     uint64_t arg = 0;
 };
 
-inline void put(std::span<std::byte> out, uint64_t value)
+// An unsigned number of any width at `at`, little-endian (one load or store on a little-endian machine).
+template<typename T>
+inline void store(std::byte* at, T value)
 {
-    for (std::byte& b : out) {
-        b = static_cast<std::byte>(value & 0xffU);
-        value >>= 8U;
+    if constexpr (std::endian::native == std::endian::big) {
+        value = std::byteswap(value);
     }
+    std::memcpy(at, &value, sizeof value);
 }
 
-inline uint64_t get(std::span<const std::byte> in)
+template<typename T>
+inline T load(const std::byte* at)
 {
-    uint64_t value = 0;
-    for (size_t i = in.size(); i > 0; i--) {
-        value = (value << 8U) | std::to_integer<uint64_t>(in[i - 1]);
+    T value;
+    std::memcpy(&value, at, sizeof value);
+    if constexpr (std::endian::native == std::endian::big) {
+        value = std::byteswap(value);
     }
     return value;
 }
 
 // Writes the header into the first header_bytes of `message`.
-inline void encode(std::span<std::byte> message, const header& h)
+inline void encode(std::byte* message, const header& h)
 {
-    put(message.subspan(0, 1), static_cast<uint64_t>(h.kind));
-    put(message.subspan(1, 1), static_cast<uint64_t>(h.result));
-    put(message.subspan(2, 2), h.count);
-    put(message.subspan(4, 4), 0);
-    put(message.subspan(8, 8), h.arg);
+    store<uint8_t>(message, static_cast<uint8_t>(h.kind));
+    store<uint8_t>(message + 1, static_cast<uint8_t>(h.result));
+    store<uint16_t>(message + 2, h.count);
+    store<uint32_t>(message + 4, 0);
+    store<uint64_t>(message + 8, h.arg);
 }
 
 // The header of a message whose length is the one its type, status and count ask for; nothing otherwise. The one place
@@ -92,16 +98,16 @@ inline std::optional<header> decode(std::span<const std::byte> message)
     if (message.size() < header_bytes) {
         return std::nullopt;
     }
-    const uint64_t kind = get(message.subspan(0, 1));
-    const uint64_t result = get(message.subspan(1, 1));
+    const uint64_t kind = load<uint8_t>(message.data());
+    const uint64_t result = load<uint8_t>(message.data() + 1);
     if (kind < static_cast<uint64_t>(type::info) || kind > static_cast<uint64_t>(type::written) ||
         result > static_cast<uint64_t>(status::not_owner)) {
         return std::nullopt;
     }
     header h{ .kind = static_cast<type>(kind),
               .result = static_cast<status>(result),
-              .count = static_cast<uint16_t>(get(message.subspan(2, 2))),
-              .arg = get(message.subspan(8, 8)) };
+              .count = load<uint16_t>(message.data() + 2),
+              .arg = load<uint64_t>(message.data() + 8) };
     size_t length = header_bytes;
     if (h.kind == type::write || (h.kind == type::read_data && h.result == status::ok)) {
         length += block_bytes;
