@@ -123,15 +123,15 @@ inline std::optional<header> decode(std::span<const std::byte> message)
     return h;
 }
 
-// What both ends configure. A block and its header do not fit a 4 KiB datagram payload, so the block size is 8 KiB,
-// which needs an MTU of at least max_datagram_on_wire(8K) = 8240 bytes (loopback has 65536; Ethernet needs jumbo
-// frames). max_message_size keeps every message of this protocol within one datagram.
+// What both ends configure. A block and its header do not fit a 4 KiB datagram payload, so the block size is 8 KiB, which
+// needs an MTU of at least max_datagram_on_wire(8K) = 8240 bytes (loopback has 65536; Ethernet needs jumbo frames).
+// max_message_size keeps every message of this protocol within one datagram.
 inline void configure(mdp::config& cfg)
 {
     cfg.block_size = mdp::block_size_large;
     cfg.max_message_size = max_message;
-    cfg.peer_heartbeat_timeout = std::chrono::milliseconds(3000);
-    cfg.log.level = spdlog::level::warn;
 }
+
+inline constexpr const char* mtu_hint = "blockfile needs an MTU of at least 8240 (loopback, jumbo frames)";
 
 } // namespace blockfile

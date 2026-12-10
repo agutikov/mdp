@@ -19,8 +19,9 @@ namespace chat {
 class session
 {
 public:
-    session(const mdp::endpoint& server, std::string name) :
-        name_(std::move(name)), ctx_(configuration(restarted_)), server_(connect(ctx_, server))
+    // `cfg` has what the command line gave (the log level, the memory); the session adds what the chat needs.
+    session(const mdp::endpoint& server, std::string name, mdp::config cfg) :
+        name_(std::move(name)), ctx_(configuration(std::move(cfg), restarted_)), server_(connect(ctx_, server))
     {
         join();
     }
@@ -100,11 +101,9 @@ public:
     const std::string& name() const { return name_; }
 
 private:
-    static mdp::config configuration(std::atomic<bool>& restarted)
+    static mdp::config configuration(mdp::config cfg, std::atomic<bool>& restarted)
     {
-        mdp::config cfg;
         configure(cfg);
-        cfg.log.level = spdlog::level::off; // log lines would be written over the screen
         cfg.listen = mdp::resolve("0.0.0.0", "0");
         cfg.on_peer_restarted = [&restarted](mdp::peer_id, const mdp::endpoint&) { restarted = true; };
         return cfg;

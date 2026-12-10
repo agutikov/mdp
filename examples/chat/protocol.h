@@ -73,7 +73,6 @@ inline std::string_view text(std::span<const std::byte> message)
 inline void configure(mdp::config& cfg)
 {
     cfg.peer_heartbeat_timeout = std::chrono::milliseconds(3000);
-    cfg.log.level = spdlog::level::err;
 }
 
 } // namespace chat

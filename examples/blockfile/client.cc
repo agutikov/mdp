@@ -1,186 +1,46 @@
-// The client of the blockfile example and its load: random 4 KiB reads and writes of the server's file, a fixed number
-// outstanding on each connection (see protocol.h and ../README.md).
+// The MDP use of the blockfile client, on the batch calls (mdp/batch.h): the requests are written into slots where the library
+// sends them from and committed in a batch, the replies are read as views where the library put them, and how each request
+// ended is read from completed(). The size of the file is asked once with send() and receive().
 //
-//   blockfile_client <ip> <port> [--connections N] [--depth N] [--read-percent N] [--seconds N | --ops N]
-//                    [--span BLOCKS] [--seed N] [--check] [--local IP]
-//
-// Each connection is a context of its own (a UDP port of its own) driven by a thread of its own. --ops: that many
-// operations on each connection instead of a duration. --span: use blocks 0 .. BLOCKS-1 instead of the whole file.
-// --check: every block read must hold what this client writes to that block number, or zeros. Exit status 1 when an
-// operation failed or a checked block was wrong.
+// What a request costs here: a write's block is filled in the slot, a read's reply is checked where it lies in the library's
+// memory; nothing is copied or allocated for an operation once the context has started. The requests wait in a ring indexed by
+// the id the library gave them (outstanding.h) and the latencies are counted in bins (latencies.h).
+#include "client.h"
+
+#include "pattern.h"
 #include "protocol.h"
 
 #include "mdp/batch.h"
 #include "mdp/context.h"
-#include "mdp/histogram.h"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <bit>
-#include <cstdio>
-#include <cstdlib>
-#include <latch>
-#include <map>
+#include <chrono>
+#include <cstddef>
 #include <random>
+#include <span>
+#include <stdexcept>
 #include <string>
-#include <thread>
 #include <vector>
 
+namespace blockfile {
+
 namespace {
-
-using steady = std::chrono::steady_clock;
-
-struct options
-{
-    std::string ip;
-    std::string port;
-    std::string local = "0.0.0.0";
-    unsigned connections = 4;
-    unsigned depth = 128;
-    unsigned read_percent = 70;
-    unsigned seconds = 10;
-    uint64_t ops = 0;  // per connection; 0: run for `seconds`
-    uint64_t span = 0; // 0: the whole file
-    uint64_t seed = 1;
-    bool check = false;
-};
-
-// Latencies in microseconds counted in the bins of the library's histogram (mdp/histogram.h), so that nothing is
-// allocated for a sample; a percentile is the upper bound of its bin, at most 12.5 % above the sample. The library's own
-// histogram cannot be added to another one, and the connections' are.
-class latencies
-{
-public:
-    void record(uint64_t us)
-    {
-        bins_[mdp::histogram_layout::index(us)]++;
-        count_++;
-    }
-
-    void add(const latencies& other)
-    {
-        for (size_t i = 0; i < bins_.size(); i++) {
-            bins_[i] += other.bins_[i];
-        }
-        count_ += other.count_;
-    }
-
-    uint64_t count() const { return count_; }
-
-    uint64_t percentile(uint64_t p) const
-    {
-        uint64_t seen = 0;
-        for (size_t i = 0; i < bins_.size(); i++) {
-            seen += bins_[i];
-            if (count_ != 0 && seen > (count_ - 1) * p / 100) {
-                return mdp::histogram_layout::upper_bound(i);
-            }
-        }
-        return 0;
-    }
-
-private:
-    std::array<uint64_t, mdp::histogram_layout::buckets> bins_{};
-    uint64_t count_ = 0;
-};
-
-struct result
-{
-    latencies reads;
-    latencies writes;
-    uint64_t confirmations = 0;
-    uint64_t error_replies = 0;
-    uint64_t unanswered = 0;
-    uint64_t never_written = 0; // checked blocks that were zeros
-    uint64_t wrong = 0;
-    uint64_t file_blocks = 0;
-    steady::time_point started;
-    steady::time_point ended;
-    std::string error;
-};
-
-// What every 8-byte word of block `n` holds once written; never 0.
-uint64_t pattern(uint64_t n)
-{
-    return (n + 1) * 0x9e3779b97f4a7c15ULL;
-}
-
-// A block of every word the same.
-void fill(std::byte* block, uint64_t word)
-{
-    for (size_t at = 0; at < blockfile::block_bytes; at += sizeof word) {
-        blockfile::store<uint64_t>(block + at, word);
-    }
-}
-
-// The requests sent and not answered, found by the id the library gave the request. Ids follow one another, so the
-// requests are a window of them in a ring: nothing is allocated for one.
-class outstanding
-{
-public:
-    struct operation
-    {
-        bool read = false;
-        uint64_t block = 0;
-        steady::time_point sent;
-    };
-
-    explicit outstanding(size_t depth) : ring_(std::bit_ceil(depth * 2)), live_(ring_.size(), false) {}
-
-    size_t size() const { return count_; }
-
-    // How many more requests the window holds: fewer than the ring while the oldest still waits.
-    size_t room() const { return ring_.size() - (next_ - oldest_); }
-
-    void add(mdp::msg_id id, const operation& op)
-    {
-        if (count_ == 0) {
-            oldest_ = id;
-        }
-        ring_[id % ring_.size()] = op;
-        live_[id % ring_.size()] = true;
-        next_ = id + 1;
-        count_++;
-    }
-
-    // The request `id` and its removal; nullptr when it is not waiting.
-    const operation* remove(mdp::msg_id id)
-    {
-        if (id < oldest_ || id >= next_ || !live_[id % ring_.size()]) {
-            return nullptr;
-        }
-        live_[id % ring_.size()] = false;
-        count_--;
-        const operation* op = &ring_[id % ring_.size()];
-        while (oldest_ < next_ && !live_[oldest_ % ring_.size()]) {
-            oldest_++;
-        }
-        return op; // valid until the next add()
-    }
-
-private:
-    std::vector<operation> ring_;
-    std::vector<bool> live_;
-    mdp::msg_id oldest_ = 0;
-    mdp::msg_id next_ = 0;
-    size_t count_ = 0;
-};
 
 class connection
 {
 public:
-    connection(const options& opt, unsigned index) : opt_(opt), random_(opt.seed + index), waiting_(opt.depth)
+    connection(const load_options& opt, unsigned index) : opt_(opt), random_(opt.seed + index), waiting_(opt.depth)
     {
         staged_.reserve(opt.depth);
     }
 
-    void run(std::latch& ready, result& out)
+    void run(mdp::config cfg, std::latch& ready, result& out)
     {
         bool counted = false;
         try {
-            mdp::config cfg;
-            blockfile::configure(cfg);
+            configure(cfg); // the block size, the largest message
             cfg.listen = mdp::resolve(opt_.local, "0");
             cfg.on_peer_restarted = [this](mdp::peer_id, const mdp::endpoint&) { server_restarted_ = true; };
             mdp::context ctx(cfg);
@@ -194,7 +54,7 @@ public:
         } catch (const std::exception& e) {
             out.error = e.what();
             if (dynamic_cast<const mdp::mtu_error*>(&e) != nullptr) {
-                out.error += "; blockfile needs an MTU of at least 8240 (loopback, jumbo frames)";
+                out.error += std::string("; ") + mtu_hint;
             }
             if (!counted) {
                 ready.count_down();
@@ -206,8 +66,8 @@ private:
     // The size of the file, asked once with the single calls: the load that follows uses the batch calls.
     uint64_t ask_size(mdp::context& ctx, mdp::peer_id server)
     {
-        std::array<std::byte, blockfile::header_bytes> message{};
-        blockfile::encode(message.data(), { .kind = blockfile::type::info });
+        std::array<std::byte, header_bytes> message{};
+        encode(message.data(), { .kind = type::info });
         if (const auto sent = ctx.send(server, message); sent.status != mdp::send_status::ok) {
             throw std::runtime_error(std::string("send: ") + mdp::to_string(sent.status));
         }
@@ -217,9 +77,9 @@ private:
             batch.clear();
             ctx.receive(batch, 1, std::chrono::milliseconds(100));
             for (const auto& m : batch) {
-                const auto h = blockfile::decode(m.payload.cspan());
-                if (h && h->kind == blockfile::type::info_reply) {
-                    if (h->result != blockfile::status::ok) {
+                const auto h = decode(m.payload.cspan());
+                if (h && h->kind == type::info_reply) {
+                    if (h->result != status::ok) {
                         throw std::runtime_error("the file belongs to another client");
                     }
                     return h->arg;
@@ -243,11 +103,11 @@ private:
         for (mdp::send_slot& slot : claim.slots) {
             const bool read = random_() % 100 < opt_.read_percent;
             const uint64_t block = random_() % span;
-            blockfile::encode(slot.data, { .kind = read ? blockfile::type::read : blockfile::type::write, .arg = block });
-            slot.size = blockfile::header_bytes;
+            encode(slot.data, { .kind = read ? type::read : type::write, .arg = block });
+            slot.size = header_bytes;
             if (!read) {
-                fill(slot.data + blockfile::header_bytes, pattern(block));
-                slot.size = blockfile::max_message;
+                fill(slot.data + header_bytes, pattern(block));
+                slot.size = max_message;
             }
             staged_.push_back({ .read = read, .block = block, .sent = now });
         }
@@ -262,18 +122,14 @@ private:
     }
 
     // A reply: the request it answers is done.
-    void complete(mdp::msg_id id,
-                  blockfile::status status,
-                  std::span<const std::byte> data,
-                  steady::time_point now,
-                  result& out)
+    void complete(mdp::msg_id id, status status, std::span<const std::byte> data, steady::time_point now, result& out)
     {
         const outstanding::operation* op = waiting_.remove(id);
         if (op == nullptr) {
             return;
         }
         const auto us = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(now - op->sent).count());
-        if (status != blockfile::status::ok) {
+        if (status != status::ok) {
             out.error_replies++;
         } else if (op->read) {
             out.reads.record(us);
@@ -288,30 +144,26 @@ private:
 
     static void check(uint64_t block, std::span<const std::byte> data, result& out)
     {
-        const uint64_t first = blockfile::load<uint64_t>(data.data());
-        bool same = first == 0 || first == pattern(block);
-        for (size_t at = 8; same && at < data.size(); at += 8) {
-            same = blockfile::load<uint64_t>(data.data() + at) == first;
-        }
-        if (!same) {
+        bool zeros = false;
+        if (!plausible(block, data, zeros)) {
             out.wrong++;
-        } else if (first == 0) {
+        } else if (zeros) {
             out.never_written++;
         }
     }
 
-    void take(const mdp::received_view& m, steady::time_point now, result& out)
+    void examine(const mdp::received_view& m, steady::time_point now, result& out)
     {
-        const auto h = blockfile::decode(m.payload);
+        const auto h = decode(m.payload);
         if (!h) {
             return;
         }
-        if (h->kind == blockfile::type::read_data) {
-            complete(h->arg, h->result, m.payload.subspan(blockfile::header_bytes), now, out);
-        } else if (h->kind == blockfile::type::written) {
-            out.confirmations += h->result == blockfile::status::ok ? 1 : 0;
+        if (h->kind == type::read_data) {
+            complete(h->arg, h->result, m.payload.subspan(header_bytes), now, out);
+        } else if (h->kind == type::written) {
+            out.confirmations += h->result == status::ok ? 1 : 0;
             for (size_t i = 0; i < h->count; i++) {
-                const size_t at = blockfile::header_bytes + i * blockfile::id_bytes;
+                const size_t at = header_bytes + i * id_bytes;
                 complete(blockfile::load<uint64_t>(m.payload.data() + at), h->result, {}, now, out);
             }
         }
@@ -361,7 +213,7 @@ private:
             const auto views = receiver->take(256, std::chrono::milliseconds(10));
             now = steady::now();
             for (const mdp::received_view& m : views) {
-                take(m, now, out);
+                examine(m, now, out);
             }
             receiver->release(views.size());
             ended(*sender, out);
@@ -380,7 +232,7 @@ private:
         }
     }
 
-    const options& opt_;
+    const load_options& opt_;
     std::mt19937_64 random_;
     std::atomic<bool> server_restarted_{ false };
     outstanding waiting_;
@@ -388,139 +240,12 @@ private:
     uint64_t issued_ = 0;
 };
 
-void line(const char* name, const latencies& us, double seconds)
-{
-    const double iops = static_cast<double>(us.count()) / seconds;
-    std::printf("%-6s %llu ops  %.0f IOPS  %.1f MiB/s  p50 %llu us  p99 %llu us\n",
-                name,
-                static_cast<unsigned long long>(us.count()),
-                iops,
-                iops * static_cast<double>(blockfile::block_bytes) / (1024.0 * 1024.0),
-                static_cast<unsigned long long>(us.percentile(50)),
-                static_cast<unsigned long long>(us.percentile(99)));
-}
-
-bool parse(int argc, char* argv[], options& opt)
-{
-    if (argc < 3) {
-        return false;
-    }
-    opt.ip = argv[1];
-    opt.port = argv[2];
-    std::map<std::string, std::string> values;
-    for (int i = 3; i < argc; i++) {
-        const std::string flag = argv[i];
-        if (flag == "--check") {
-            opt.check = true;
-        } else if (i + 1 < argc) {
-            values[flag] = argv[++i];
-        } else {
-            return false;
-        }
-    }
-    for (const auto& [flag, value] : values) {
-        if (flag == "--local") {
-            opt.local = value;
-            continue;
-        }
-        const uint64_t n = std::stoull(value);
-        if (flag == "--connections") {
-            opt.connections = static_cast<unsigned>(n);
-        } else if (flag == "--depth") {
-            opt.depth = static_cast<unsigned>(n);
-        } else if (flag == "--read-percent") {
-            opt.read_percent = static_cast<unsigned>(n);
-        } else if (flag == "--seconds") {
-            opt.seconds = static_cast<unsigned>(n);
-        } else if (flag == "--ops") {
-            opt.ops = n;
-        } else if (flag == "--span") {
-            opt.span = n;
-        } else if (flag == "--seed") {
-            opt.seed = n;
-        } else {
-            return false;
-        }
-    }
-    return opt.connections >= 1 && opt.connections <= 64 && opt.depth >= 1 && opt.depth <= 4096 && opt.read_percent <= 100;
-}
-
 } // namespace
 
-int main(int argc, char* argv[])
+void run_connection(mdp::config cfg, const load_options& opt, unsigned index, std::latch& ready, result& out)
 {
-    options opt;
-    try {
-        if (!parse(argc, argv, opt)) {
-            std::fprintf(stderr,
-                         "usage: %s <ip> <port> [--connections 1..64] [--depth 1..4096] [--read-percent 0..100] "
-                         "[--seconds N | --ops N] [--span BLOCKS] [--seed N] [--check] [--local IP]\n",
-                         argv[0]);
-            return 2;
-        }
-    } catch (const std::exception&) {
-        std::fprintf(stderr, "blockfile_client: not a number\n");
-        return 2;
-    }
-
-    std::vector<result> results(opt.connections);
-    std::latch ready(opt.connections);
-    {
-        std::vector<std::jthread> threads;
-        for (unsigned i = 0; i < opt.connections; i++) {
-            threads.emplace_back([&opt, &ready, &results, i] {
-                connection c(opt, i);
-                c.run(ready, results[i]);
-            });
-        }
-    }
-
-    result all;
-    bool first = true;
-    for (result& r : results) {
-        if (!r.error.empty() && r.error != all.error) {
-            std::fprintf(stderr, "blockfile_client: %s\n", r.error.c_str());
-            all.error = r.error;
-        }
-        all.reads.add(r.reads);
-        all.writes.add(r.writes);
-        all.confirmations += r.confirmations;
-        all.error_replies += r.error_replies;
-        all.unanswered += r.unanswered;
-        all.never_written += r.never_written;
-        all.wrong += r.wrong;
-        if (r.file_blocks != 0) {
-            all.started = first ? r.started : std::min(all.started, r.started);
-            all.ended = first ? r.ended : std::max(all.ended, r.ended);
-            all.file_blocks = r.file_blocks;
-            first = false;
-        }
-    }
-    if (all.file_blocks == 0) {
-        return 1;
-    }
-    const double seconds = std::max(std::chrono::duration<double>(all.ended - all.started).count(), 1e-6);
-    std::printf("%u connections x %u outstanding, %u %% reads, %.1f s, %llu blocks\n",
-                opt.connections,
-                opt.depth,
-                opt.read_percent,
-                seconds,
-                static_cast<unsigned long long>(all.file_blocks));
-    line("read", all.reads, seconds);
-    line("write", all.writes, seconds);
-    std::printf("write confirmations: %zu writes in %llu messages (%.1f each)\n",
-                static_cast<size_t>(all.writes.count()),
-                static_cast<unsigned long long>(all.confirmations),
-                all.confirmations == 0 ? 0.0
-                                       : static_cast<double>(all.writes.count()) / static_cast<double>(all.confirmations));
-    std::printf("failed: %llu timeouts, %llu error replies\n",
-                static_cast<unsigned long long>(all.unanswered),
-                static_cast<unsigned long long>(all.error_replies));
-    if (opt.check) {
-        std::printf("checked: %llu blocks read, %llu never written, %llu wrong\n",
-                    static_cast<unsigned long long>(all.reads.count()),
-                    static_cast<unsigned long long>(all.never_written),
-                    static_cast<unsigned long long>(all.wrong));
-    }
-    return all.error.empty() && all.unanswered == 0 && all.error_replies == 0 && all.wrong == 0 ? 0 : 1;
+    connection c(opt, index);
+    c.run(std::move(cfg), ready, out);
 }
+
+} // namespace blockfile

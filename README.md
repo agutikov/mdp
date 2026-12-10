@@ -74,7 +74,7 @@ In priority order:
   ([docs/protocol.md](docs/protocol.md)).
 - `examples/` holds example programs written against the public headers only
   ([examples/README.md](examples/README.md)): an echo pair, a terminal chat, and
-  a server and load generator for 4 KiB reads and writes of a mapped file.
+  a server and load generator for 4 KiB reads and writes of a mapped file, a stream and a file copy over the batch calls.
 
 ## What does not work yet
 
@@ -106,6 +106,7 @@ Debian's; Arch: `spdlog fmt glaze`):
 | --- | --- | --- |
 | spdlog with fmt | `libspdlog-dev` | logging; part of the public headers (`mdp::config::log`), so programs that use the library need it too |
 | Glaze | `libglaze-dev` | JSON output of the statistics; needs C++23; not in the public headers |
+| CLI11, optional | `libcli11-dev` (Arch `cli11`) | the command lines of the examples; header-only; without it no example is built |
 | FTXUI, optional | `libftxui-dev` (Arch `ftxui`) | the screen of the chat example's client; without it that client is not built |
 
 ```
