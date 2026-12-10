@@ -221,6 +221,7 @@ struct record
     mdp::config cfg;
     std::shared_ptr<mdp::mdp_peer> peer;
     std::vector<mdp::sender_window::event> events;
+    mdp::time_point base = t0; // what the made-up times of round() and confirmed() are counted from
 
     explicit record(const std::string& keys = "")
     {
@@ -237,12 +238,19 @@ struct record
                   mdp::mdp_peer::enqueue_result::ok);
         }
     }
+    // Counts the made-up times from now, after the messages queued so far: enqueue() stamps them with the real time, so a case
+    // about how long a message has waited counts from here, however long the program has run.
+    void start_after_queued()
+    {
+        base = std::chrono::steady_clock::now();
+        peer->confirmed_at = base;
+    }
     // `sN` message N of one datagram, `LN.bK` block K of message N; a trailing ' a retransmission.
     std::vector<std::string> round(std::chrono::milliseconds t, size_t limit)
     {
         std::vector<mdp::mdp_peer::tx_item> items;
         peer->collect_tx(
-            at(t),
+            base + t,
             { .room = 32, .block_reserve = 16, .block_share_percent = 50, .max_span = 65536, .max_in_flight = limit },
             items,
             events);
@@ -257,7 +265,7 @@ struct record
     void confirmed(mdp::msg_id id, std::chrono::milliseconds t)
     {
         const std::vector<uint64_t> words{ mdp::wire::make_entry(mdp::wire::entry_received, id) };
-        peer->on_entries(words, at(t));
+        peer->on_entries(words, base + t);
     }
 };
 
@@ -300,6 +308,7 @@ void behind_a_silent_peer_the_queued_messages_end_too()
 {
     record r("packet_retransmission_timeout=20ms\nretransmission_retry_limit=2\n");
     r.queue(1, 10);
+    r.start_after_queued();
     CHECK_EQ(r.round(1ms, 4).size(), 4u);
     CHECK(r.events.empty());
     CHECK_EQ(r.round(500ms, 4).size(), 4u); // the four again
@@ -309,6 +318,7 @@ void behind_a_silent_peer_the_queued_messages_end_too()
 
     record alive("packet_retransmission_timeout=20ms\nretransmission_retry_limit=2\n");
     alive.queue(1, 10);
+    alive.start_after_queued();
     alive.round(1ms, 4);
     alive.confirmed(1, 400ms); // something was confirmed lately: the queued ones wait their turn
     const auto sent = alive.round(500ms, 4);

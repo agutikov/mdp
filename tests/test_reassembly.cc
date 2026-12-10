@@ -68,7 +68,7 @@ static void flood_stays_at_the_bound()
     mdp::context rx(loopback("max_incomplete_messages=4\n"
                              "max_message_size=2M\n"
                              "max_reassembly_bytes=64M\n"
-                             "reassembly_timeout=1500ms\n"
+                             "reassembly_timeout=5s\n" // far above what passes before the case below looks at the flood
                              "packet_retransmission_timeout=20ms\n"
                              "peer_heartbeat_delay=10ms\n"
                              "log_level=error\n"));
@@ -126,6 +126,11 @@ static void flood_stays_at_the_bound()
     CHECK_EQ(rx.receive(in, 1, 8s), 1u); // admitted after the expiry of the flood
     CHECK(in.size() == 1 && in[0].payload.size() == msg.size() &&
           std::memcmp(in[0].payload.data(), msg.data(), msg.size()) == 0);
+    // The first slot that is free admits the message: the others of the flood, sent one after another, may expire a little later.
+    const auto expiry_end = std::chrono::steady_clock::now() + 8s;
+    while (rx.stats_snapshot().counters.reassemblies_expired < 4 && std::chrono::steady_clock::now() < expiry_end) {
+        std::this_thread::sleep_for(2ms);
+    }
     s = rx.stats_snapshot();
     CHECK_EQ(s.counters.reassemblies_expired, 4u);
     CHECK_EQ(s.gauges.incomplete_messages, 0u);

@@ -26,7 +26,7 @@ cat "$out"
 grep -qx "received $count of $count messages, 0 wrong or repeated" "$out" || { echo "run_stream: the sink did not receive it all" >&2; exit 1; }
 
 # a source that writes no words: every message is wrong to a sink that checks, and the sink says so
-start --check --idle 2
+start --check
 "$source" 127.0.0.1 "$port" "$count" || true
 if wait "$pid"; then
     echo "run_stream: the sink did not notice the messages without their words" >&2

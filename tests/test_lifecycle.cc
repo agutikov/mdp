@@ -75,8 +75,12 @@ int main()
     // Soak: construct, start, stop 1000 times (destructor stops).
     const char* n = std::getenv("MDP_SOAK_ITERATIONS");
     int iterations = n ? std::atoi(n) : 1000;
+    // At a small memory_limit: a context takes and writes it when it is made, and the soak is about starting and stopping.
+    mdp::config small = loopback_config();
+    small.memory_limit = size_t{ 128 } << 20U;
+    small.max_peers = 4;
     for (int i = 0; i < iterations; i++) {
-        mdp::context c(loopback_config());
+        mdp::context c(small);
         c.start();
         if (i % 2 == 0) {
             c.stop();

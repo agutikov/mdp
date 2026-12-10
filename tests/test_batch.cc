@@ -456,12 +456,14 @@ void restart_and_timeout_outcomes()
     CHECK(o.all(1, 1, mdp::event_type::delivered));
     first->stop();
     first.reset();
+    // The second run is made before the next messages are committed and only started after: making a context takes longer than
+    // the sender's retries (140 ms) in a slow build, starting one does not.
+    auto second = std::make_unique<mdp::context>(node("", port));
     CHECK_EQ(commit_filled(*s, s->claim(20).slots, 2).count, size_t{ 20 }); // 2 .. 21
     // A claim made before the restart stays good.
     const mdp::claim_result held = s->claim(1);
     CHECK_EQ(held.slots.size(), size_t{ 1 });
     CHECK(wait_for([&] { return a.message_state(to_b, 9) == mdp::message_status::sent; }));
-    auto second = std::make_unique<mdp::context>(node("", port));
     second->start();
     CHECK(o.until(*s, 21));
     CHECK(o.all(2, 9, mdp::event_type::peer_restarted)); // in flight: the outcome is unknown
