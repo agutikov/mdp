@@ -126,7 +126,8 @@ static void flood_stays_at_the_bound()
     CHECK_EQ(rx.receive(in, 1, 8s), 1u); // admitted after the expiry of the flood
     CHECK(in.size() == 1 && in[0].payload.size() == msg.size() &&
           std::memcmp(in[0].payload.data(), msg.data(), msg.size()) == 0);
-    // The first slot that is free admits the message: the others of the flood, sent one after another, may expire a little later.
+    // The first slot that is free admits the message: the others of the flood, sent one after another, may expire a little
+    // later.
     const auto expiry_end = std::chrono::steady_clock::now() + 8s;
     while (rx.stats_snapshot().counters.reassemblies_expired < 4 && std::chrono::steady_clock::now() < expiry_end) {
         std::this_thread::sleep_for(2ms);
