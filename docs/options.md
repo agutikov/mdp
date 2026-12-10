@@ -79,9 +79,8 @@ stream or a request/response exchange whose gaps are shorter than the spin takes
 
 The receive call takes what is there, so an engine that is quicker than the arrival makes many calls of few datagrams,
 and each call is followed by a round of sends that confirms them. With `receive_coalescing` a call takes at least what one
-send of the peer brought, and an engine that keeps up takes no more than that: at 1 KiB over the loopback it is one send of
-the peer a call, in place of eight or more of an engine that runs a little behind, and both ends pay for the calls and the
-confirmations. With the pause, when at least 32 data datagrams of 2048 bytes or less in the mean (1K blocks, or messages as short) came faster
+send of the peer brought, and an engine that keeps up takes no more than that, where one that runs a little behind takes
+many sends a call: both ends pay for the more calls and confirmations of the first. With the pause, when at least 32 data datagrams of 2048 bytes or less in the mean (1K blocks, or messages as short) came faster
 than one per 10 microseconds since the last look, the engine makes no further receive call for that long (it goes on
 sending) and the datagrams collect in the socket buffer, which must hold them (the pause times the arrival rate). Longer
 datagrams are not waited for: the bytes of 4K and 8K blocks cost more than their calls, and a pause there lowers the rate.
