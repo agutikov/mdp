@@ -81,12 +81,13 @@ The receive call takes what is there, so an engine that is quicker than the arri
 and each call is followed by a round of sends that confirms them. With `receive_coalescing` a call takes at least what one
 send of the peer brought, and an engine that keeps up takes no more than that: at 1 KiB over the loopback it is one send of
 the peer a call, in place of eight or more of an engine that runs a little behind, and both ends pay for the calls and the
-confirmations. With the pause, when at least 2 data datagrams of 2048 bytes or less in the mean (1K blocks, or messages as short) came faster
+confirmations. With the pause, when at least 32 data datagrams of 2048 bytes or less in the mean (1K blocks, or messages as short) came faster
 than one per 10 microseconds since the last look, the engine makes no further receive call for that long (it goes on
 sending) and the datagrams collect in the socket buffer, which must hold them (the pause times the arrival rate). Longer
 datagrams are not waited for: the bytes of 4K and 8K blocks cost more than their calls, and a pause there lowers the rate.
-Confirmations alone start no pause, so a side that only sends is not held up; nor does a request that is alone in flight,
-which is one data datagram. `0s` turns it off.
+Fewer than 32 start none either: with little in flight (a few messages, one request) the next datagrams come only after what
+was taken has been answered, and a pause would only delay them. Confirmations alone start no pause, so a side that only
+sends is not held up. `0s` turns it off.
 
 ## The sender window's records (`-Dsender_window=`)
 

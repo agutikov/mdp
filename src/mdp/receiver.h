@@ -67,7 +67,7 @@ struct receiver_state
     // config::receive_gather_pause: when the engine last looked, the data datagrams the instance had counted then, and the
     // time before which it makes no further receive call. With the key at 0 they are not kept.
     static constexpr std::chrono::microseconds gather_interval{ 10 }; // faster than one datagram per this: pause
-    static constexpr size_t gather_min_datagrams = 2;                 // fewer are no load to gather
+    static constexpr size_t gather_min_datagrams = 32;                // fewer: there is no more to collect
     static constexpr uint64_t gather_largest_datagram = 2048;         // longer ones in the mean are not gathered
     std::chrono::steady_clock::time_point gathered_at;
     std::chrono::steady_clock::time_point receive_after;

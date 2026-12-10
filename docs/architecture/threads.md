@@ -23,7 +23,7 @@
   meanwhile goes in one `sendmmsg`, and a request that is alone in flight is sent as soon as it is queued. Received datagrams,
   confirmations and heartbeats are not delayed. The other values of the key gather by another rule or never
   ([options](../options.md)). With `receive_gather_pause` (20 microseconds by default) the engine makes no further receive
-  call for that long when data datagrams of 2 KiB or less come fast, so that one call takes more of them.
+  call for that long when many data datagrams of 2 KiB or less come fast, so that one call takes more of them.
 - The application sits on the other side of queues with one producer and one consumer at a time: a send queue per peer
   (the application to the engine), `delivery` (messages) and `events` (the engine to the application). A thread in
   `receive()` or `poll_events()` goes on looking for the spin time and then sleeps (`sleepers`); the engine wakes sleepers

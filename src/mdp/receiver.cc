@@ -634,8 +634,9 @@ size_t handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
 // config::receive_gather_pause: while small data datagrams come fast the engine makes no further receive call for a
 // while, so that they collect in the socket buffer. Without it an engine that keeps up takes what one send of the peer
 // brought in a call and answers each, and the more calls and confirmations cost both ends more than the pause does.
-// Longer datagrams are not waited for (their bytes cost more than their calls), nor are confirmations alone: a side
-// that only sends is not held up.
+// Longer datagrams are not waited for (their bytes cost more than their calls), nor are few: with little in flight the
+// next datagrams come only after what was taken is answered. Confirmations alone start no pause: a side that only sends
+// is not held up.
 void receive_gather(context::impl& inst)
 {
     receiver_state& rstate = inst.rstate;
