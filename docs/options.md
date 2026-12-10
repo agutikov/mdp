@@ -18,7 +18,7 @@ timing of datagrams and, for one, which counters are kept. The defaults are what
 | `send_wait_min_datagrams` | key | `2` | 1 to 65536 |
 | `send_segmentation` | key | `true` | `true`, `false` |
 | `send_segmentation_max_message` | key | `4194304` | bytes |
-| `receive_gather_pause` | key | `0s` | `0s` (no pause) to `10ms` |
+| `receive_gather_pause` | key | `20us` | `0s` (no pause) to `10ms` |
 | `receive_coalescing` | key | `true` | `true`, `false` |
 | `sender_window` | build | `ring` | `map`, `ring` |
 
@@ -77,11 +77,16 @@ stream or a request/response exchange whose gaps are shorter than the spin takes
 
 ## Gathering on the receive side (`receive_gather_pause`)
 
-The receive call takes what is there, so an engine that is quicker than the arrival makes many calls of few datagrams.
-With a pause, when at least 2 datagrams came faster than one per 10 microseconds since the last look, the engine makes no
-further receive call for that long (it goes on sending) and the datagrams collect in the socket buffer, which must hold
-them (the pause times the arrival rate). With `receive_coalescing` a call
-already takes many datagrams at a high rate, and there is less left to gather.
+The receive call takes what is there, so an engine that is quicker than the arrival makes many calls of few datagrams,
+and each call is followed by a round of sends that confirms them. With `receive_coalescing` a call takes at least what one
+send of the peer brought, and an engine that keeps up takes no more than that: at 1 KiB over the loopback it is one send of
+the peer a call, in place of eight or more of an engine that runs a little behind, and both ends pay for the calls and the
+confirmations. With the pause, when at least 2 data datagrams of 2048 bytes or less in the mean (1K blocks, or messages as short) came faster
+than one per 10 microseconds since the last look, the engine makes no further receive call for that long (it goes on
+sending) and the datagrams collect in the socket buffer, which must hold them (the pause times the arrival rate). Longer
+datagrams are not waited for: the bytes of 4K and 8K blocks cost more than their calls, and a pause there lowers the rate.
+Confirmations alone start no pause, so a side that only sends is not held up; nor does a request that is alone in flight,
+which is one data datagram. `0s` turns it off.
 
 ## The sender window's records (`-Dsender_window=`)
 

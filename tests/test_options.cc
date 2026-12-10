@@ -1,8 +1,10 @@
 // Every option of the data path (docs/options.md) at each setting gives the same answer: the messages of the lossy harness,
 // of one datagram and of several, under loss, duplication and reordering, held to the oracle; then all of them together.
-// What the one option that changes the statistics leaves out is checked beside.
+// What the one option that changes the statistics leaves out is checked beside, and which datagrams start the pause of
+// receiving.
 
 #include "lossy_harness.h"
+#include "receiver.h"
 
 #include <string>
 #include <vector>
@@ -25,6 +27,7 @@ const setting settings[] = {
     { "no peer counters", "peer_traffic_counters=false" },
     { "receive_clock datagram", "receive_clock=datagram" },
     { "receive_gather_pause", "receive_gather_pause=200us" },
+    { "no receive_gather_pause", "receive_gather_pause=0s" },
     { "confirmation repeats late", "confirmation_repeat_delay=300ms" },
     { "all together",
       "send_wait=gather_after_round\npeer_traffic_counters=false\n"
@@ -91,10 +94,28 @@ void peer_counters()
     }
 }
 
+// Which data datagrams start a pause of receiving (receive_gather_pause): at least two, 2048 bytes or less in the mean,
+// faster than one per 10 us. A datagram is its block and a header.
+void what_starts_a_pause()
+{
+    using namespace std::chrono_literals;
+    constexpr auto gathers = mdp::receiver_state::gathers;
+    CHECK(gathers(2, 2 * 1056, 5us));      // two of a 1K block, fast
+    CHECK(gathers(62, 62 * 1056, 100us));  // what one segmented send brings
+    CHECK(gathers(2, 2 * 2048, 19us));     // at the size and just under the rate
+    CHECK(!gathers(1, 1056, 1us));         // one alone: a request that is alone in flight
+    CHECK(!gathers(0, 0, 1us));            // confirmations only
+    CHECK(!gathers(2, 2 * 1056, 20us));    // not faster than one per 10 us
+    CHECK(!gathers(2, 2 * 2048 + 1, 5us)); // longer in the mean
+    CHECK(!gathers(15, 15 * 4128, 20us));  // full 4K blocks
+    CHECK(!gathers(7, 7 * 8224, 20us));    // full 8K blocks
+}
+
 } // namespace
 
 int main()
 {
+    what_starts_a_pause();
     peer_counters();
     answers();
     return CHECK_RESULT();

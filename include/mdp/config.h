@@ -293,7 +293,7 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
     X(send_wait_min_datagrams, count, "2", applied, "Datagrams since the last wait below which gather_by_rate and gather_after_round do not pause; 1 to 65536") \
     X(send_segmentation, flag, "true", applied, "Send equal datagrams to one peer as one message with UDP_SEGMENT (Linux), which the kernel cuts into the same datagrams again: fewer calls into the kernel per datagram, the same datagrams on the wire; true is used where the kernel takes it and is turned off for the instance at the first refusal; false sends one datagram per message") \
     X(send_segmentation_max_message, size, "4194304", applied, "Longest message whose datagrams send_segmentation joins: the blocks of a longer message are sent one by one, because nothing but the sender's speed paces so long a burst and a receiver that falls behind loses what its socket buffer cannot hold; 0 joins service datagrams only") \
-    X(receive_gather_pause, short_duration, "0s", applied, "Time for which the engine makes no further receive call when datagrams came faster than one per 10us since the last look (at least 2 of them), so that more collect in the socket buffer and one call takes them: fewer calls, at a delay of up to the pause; at a lower rate no call is delayed; 0 (no pause) to 10ms") \
+    X(receive_gather_pause, short_duration, "20us", applied, "Time for which the engine makes no further receive call when small data datagrams came faster than one per 10us since the last look (at least 2 of them, 2048 bytes or less in the mean: 1K blocks, or messages as short, not full blocks of 4K or 8K), so that more collect in the socket buffer and one call takes them: fewer calls and confirmations, at a delay of up to the pause; at a lower rate, with longer datagrams and for confirmations alone no call is delayed; 0 (no pause) to 10ms") \
     X(receive_coalescing, flag, "true", applied, "Ask the kernel to hand several datagrams of one sender over as one message (UDP_GRO), which the engine cuts into the same datagrams again: fewer trips through the socket per datagram, the same datagrams handled; the receive slots are then at most 64 of 65535 bytes each (receive_slots can lower their number) in place of receive_slots of block_size + 20 bytes") \
     X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of sends; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
     X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of sends; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
@@ -383,8 +383,8 @@ struct config
     bool send_segmentation = true;
     // The longest message whose datagrams are joined that way; the blocks of a longer one are sent one by one.
     size_t send_segmentation_max_message = size_t{ 4 } << 20U;
-    // The time the engine makes no further receive call while datagrams come fast (0: none; at most 10 ms).
-    std::chrono::microseconds receive_gather_pause{ 0 };
+    // The time the engine makes no further receive call while small data datagrams come fast (0: none; at most 10 ms).
+    std::chrono::microseconds receive_gather_pause{ 20 };
     // The kernel may hand several datagrams of one sender over as one message (UDP_GRO) when true.
     bool receive_coalescing = true;
     size_t max_confirmation_datagrams_per_peer = 32;

@@ -64,12 +64,23 @@ struct receiver_state
     std::shared_ptr<mdp_peer> last_peer;
     uint64_t last_generation = 0;
 
-    // config::receive_gather_pause: when the engine last looked, and the time before which it makes no further receive
-    // call. With the key at 0 they are not kept.
+    // config::receive_gather_pause: when the engine last looked, the data datagrams the instance had counted then, and the
+    // time before which it makes no further receive call. With the key at 0 they are not kept.
     static constexpr std::chrono::microseconds gather_interval{ 10 }; // faster than one datagram per this: pause
     static constexpr size_t gather_min_datagrams = 2;                 // fewer are no load to gather
+    static constexpr uint64_t gather_largest_datagram = 2048;         // longer ones in the mean are not gathered
     std::chrono::steady_clock::time_point gathered_at;
     std::chrono::steady_clock::time_point receive_after;
+    uint64_t gathered_packets = 0;
+    uint64_t gathered_bytes = 0;
+
+    // Whether the data datagrams that came since the last look start a pause: `datagrams` of them, `bytes` in all, in
+    // the time `since`. Confirmations are not among them.
+    [[nodiscard]] static constexpr bool gathers(uint64_t datagrams, uint64_t bytes, std::chrono::steady_clock::duration since)
+    {
+        return datagrams >= gather_min_datagrams && bytes <= datagrams * gather_largest_datagram &&
+               since < gather_interval * static_cast<std::chrono::microseconds::rep>(datagrams);
+    }
 
     const bool coalescing;
     const size_t datagram_size; // header + block_size: the same for data and confirmations; a longer datagram is cut to it

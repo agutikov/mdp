@@ -10,7 +10,7 @@ foreach t : ['smoke']
 endforeach
 
 # Tests of the library through its public header.
-foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'batch', 'blocklists', 'copies', 'reliable', 'lossy', 'large', 'large_invariance', 'filter', 'options']
+foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'batch', 'blocklists', 'copies', 'reliable', 'lossy', 'large', 'large_invariance', 'filter']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc],
         cpp_args : werror_args,
@@ -22,7 +22,7 @@ foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'batch', '
 endforeach
 
 # These define sendmmsg()/recvmmsg() or use internal headers.
-foreach t : ['errors', 'overflow', 'peer_record', 'send_order', 'sizes', 'pacing', 'memory_plan']
+foreach t : ['errors', 'overflow', 'peer_record', 'send_order', 'sizes', 'pacing', 'memory_plan', 'options']
     exe = executable('test_' + t, 'test_' + t + '.cc',
         include_directories : [inc, tests_inc, internal_inc],
         cpp_args : werror_args,

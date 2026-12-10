@@ -631,16 +631,24 @@ size_t handle_rcvd_msgs(context::impl& inst, size_t rcvd_count)
     return datagrams;
 }
 
-// config::receive_gather_pause: while datagrams come fast the engine makes no further receive call for a while, so
-// that they collect in the socket buffer.
-void receive_gather(context::impl& inst, size_t datagrams)
+// config::receive_gather_pause: while small data datagrams come fast the engine makes no further receive call for a
+// while, so that they collect in the socket buffer. Without it an engine that keeps up takes what one send of the peer
+// brought in a call and answers each, and the more calls and confirmations cost both ends more than the pause does.
+// Longer datagrams are not waited for (their bytes cost more than their calls), nor are confirmations alone: a side
+// that only sends is not held up.
+void receive_gather(context::impl& inst)
 {
     receiver_state& rstate = inst.rstate;
     const auto now = std::chrono::steady_clock::now();
     const auto cycle = now - rstate.gathered_at;
     rstate.gathered_at = now;
-    if (datagrams >= receiver_state::gather_min_datagrams &&
-        cycle < receiver_state::gather_interval * static_cast<std::chrono::microseconds::rep>(datagrams)) {
+    const uint64_t packets = inst.ctrs.rx_data_packets.load(std::memory_order_relaxed);
+    const uint64_t bytes = inst.ctrs.rx_data_bytes.load(std::memory_order_relaxed);
+    const uint64_t came = packets - rstate.gathered_packets;
+    const uint64_t came_bytes = bytes - rstate.gathered_bytes;
+    rstate.gathered_packets = packets;
+    rstate.gathered_bytes = bytes;
+    if (receiver_state::gathers(came, came_bytes, cycle)) {
         rstate.receive_after = now + inst.cfg.receive_gather_pause;
     }
 }
@@ -685,7 +693,7 @@ size_t receive_step(context::impl& inst)
     add(inst.io_ctrs.recvmmsg_calls);
     const size_t datagrams = handle_rcvd_msgs(inst, static_cast<size_t>(r));
     if (gathering) {
-        receive_gather(inst, datagrams);
+        receive_gather(inst);
     }
     return released + datagrams;
 }
