@@ -142,12 +142,11 @@ private:
         if (done.empty()) {
             return;
         }
-        std::vector<std::byte> message(header_bytes + done.size() * id_bytes);
-        encode(message.data(), { .kind = type::written, .count = static_cast<uint16_t>(done.size()) });
+        encode(confirmation_.data(), { .kind = type::written, .count = static_cast<uint16_t>(done.size()) });
         for (size_t i = 0; i < done.size(); i++) {
-            store<uint64_t>(message.data() + header_bytes + i * id_bytes, done[i]);
+            store<uint64_t>(confirmation_.data() + header_bytes + i * id_bytes, done[i]);
         }
-        send(peer, message);
+        send(peer, std::span(confirmation_).first(header_bytes + done.size() * id_bytes));
         confirmations_++;
         done.clear();
     }
@@ -173,6 +172,7 @@ private:
     std::unordered_map<mdp::peer_id, std::vector<uint64_t>>
         done_; // of the owner's connections: ids of writes not yet confirmed
     std::array<std::byte, max_message> reply_{};
+    std::array<std::byte, header_bytes + max_ids * id_bytes> confirmation_{};
     std::vector<mdp::event> events_;
     uint64_t reads_ = 0;
     uint64_t writes_ = 0;
