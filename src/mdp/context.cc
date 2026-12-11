@@ -722,6 +722,14 @@ bool context::impl::quiescent()
     return true;
 }
 
+bool context::impl::peers_told()
+{
+    const engine_lock::visit visit(engine);
+    return std::ranges::all_of(peers.get_all_peers(), [](const auto& peer) {
+        return peer->blacklisted.load(std::memory_order_relaxed) || peer->notice_gone;
+    });
+}
+
 void context::impl::begin_closing()
 {
     closing.store(true, std::memory_order_release);
@@ -840,15 +848,16 @@ bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milli
     uint64_t dropped = 0;
     bool network_clean = false;
     if (sequence) {
-        // 1. Closing, 2. the network part: until nothing seen is incomplete, nothing owed is pending and every peer
-        // saw the last confirmations, or the budget ends.
+        // 1. Closing, 2. the network part: until nothing seen is incomplete, nothing owed is pending, every peer saw the
+        // last confirmations and was sent a closing notice, or the budget ends.
         in.begin_closing();
         const auto end = std::chrono::steady_clock::now() + network_timeout;
-        while (std::chrono::steady_clock::now() < end && !in.stopping() && !in.quiescent()) {
+        while (std::chrono::steady_clock::now() < end && !in.stopping() && !(in.quiescent() && in.peers_told())) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         // What the application takes from now on is not announced to the senders (the socket closes next).
-        network_clean = in.quiescent();
+        // A network budget of 0 asked for no wait: that no notice has left yet is then not something left over.
+        network_clean = in.quiescent() && (network_timeout.count() == 0 || in.peers_told());
     }
     in.stopped = true;
     in.request_stop();

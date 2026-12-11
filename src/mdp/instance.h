@@ -196,6 +196,9 @@ public:
     // peers' watermarks must also have passed everything confirmed or refused to them.
     bool quiescent();
 
+    // True when a closing notice to every peer (a blacklisted one is sent nothing) has left.
+    bool peers_told();
+
     // Starts closing: new peers and new ids are refused, every peer is told.
     void begin_closing();
 

@@ -117,9 +117,11 @@ sequence, in the owner's order:
    saw, so the notice names them), the messages it still has queued for it end the
    same way without being sent, and every advance of its own watermark is announced
    at once.
-2. When nothing is incomplete, nothing owed is pending and every peer's watermark has
-   passed every id confirmed or refused to it, or when the network budget is spent,
-   the stopping context stops reading and closes the socket.
+2. When nothing is incomplete, nothing owed is pending, every peer's watermark has
+   passed every id confirmed or refused to it and a closing notice to every peer has
+   been sent, or when the network budget is spent, the stopping context stops reading
+   and closes the socket. The notice is not confirmed and a lost one is not waited
+   for.
 3. It waits until the application has taken every message queued for it, up to the
    application budget, then drops the rest, counted and logged.
 

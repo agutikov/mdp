@@ -264,6 +264,7 @@ struct mdp_peer : std::enable_shared_from_this<mdp_peer>
     bool closing = false;
     uint64_t announced_watermark = 0;                       // the watermark of the last service datagram prepared for the peer
     std::chrono::steady_clock::time_point last_notice_sent; // our last closing notice to the peer
+    bool notice_gone = false; // a round that held a closing notice to the peer has been sent: stop() waits for it
 
     // What the window says has to happen, kept for its memory.
     sender_window::actions window_actions;

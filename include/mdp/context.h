@@ -131,11 +131,13 @@
  *      Messages already seen are finished: blocks of an incomplete message are
  *      taken, duplicates of confirmed ones are answered again; the messages this
  *      context sent run on to their confirmation or timeout.
- *   2. Network closed. When nothing seen is incomplete, nothing owed is pending
- *      and every peer's watermark has passed every id confirmed or refused to it
- *      (the peer has seen the confirmations), or the network budget has passed,
- *      the engine stops and the socket is closed: the kernel drops what arrives
- *      later (a peer that still sends gets timeouts, outcome unknown).
+ *   2. Network closed. When nothing seen is incomplete, nothing owed is pending,
+ *      every peer's watermark has passed every id confirmed or refused to it
+ *      (the peer has seen the confirmations) and a closing notice to every peer
+ *      has been sent, or the network budget has passed, the engine stops and the
+ *      socket is closed: the kernel drops what arrives later (a peer that still
+ *      sends gets timeouts, outcome unknown). A notice is not confirmed: one lost
+ *      on the way is not waited for.
  *   3. The application takes what is queued. receive() and batch_receiver::take()
  *      keep working during the whole sequence, from another thread than the one in
  *      stop(). stop() waits until every queued message was handed out, up to the
@@ -143,7 +145,8 @@
  *      messages_dropped_at_stop and logged with the number. Views not released
  *      are not waited for and stay valid.
  *   It returns true when nothing was left: no own message pending, nothing owed,
- *   nothing incomplete, every peer saw the last confirmations, nothing dropped.
+ *   nothing incomplete, every peer saw the last confirmations and was sent a
+ *   notice, nothing dropped.
  *   A budget of 0 for both is the immediate stop(); a network budget of 0 closes
  *   the socket at once and only drains the application. poll_events() and
  *   stats_snapshot() work after stop(); local_endpoint() keeps its value.

@@ -11,7 +11,8 @@
 //   5. invariance: a request/response run stopped mid-flight with packets dropped, duplicated and
 //      reordered, for several seeds and stop moments: what the sender saw confirmed is what the
 //      application got. A stop moment is a count of datagrams the closing instance has seen, never a
-//      time, and every wait ends on a condition (the limits are only there so that a failure ends).
+//      time, and every wait ends on a condition (the limits are only there so that a failure ends);
+//   6. a context with nothing outstanding: stop() returns only when a closing notice to every peer has left it.
 #include "check.h"
 
 #include "mdp/context.h"
@@ -716,6 +717,61 @@ static void both_ends_stop()
     CHECK_EQ(b.stats_snapshot().counters.messages_dropped_at_stop, 0u);
 }
 
+// ---- 6. every peer is told ------------------------------------------------------------------------
+
+// Nothing is outstanding when the context is told to stop, so nothing but the notices keeps the socket open. Three raw
+// peers: one whose message was taken and passed by its watermark, one that only said hello, one that was connected to and
+// never answered. Each finds a closing notice in its socket when stop() has returned. With `lose` the packet filter drops
+// every notice: stop() has still sent one to each and does not wait for another (the next is a heartbeat delay away, which
+// is longer than the budget, so waiting for it would end in false).
+static void every_peer_is_told(bool lose)
+{
+    mdp::config cfg = fast_config();
+    cfg.memory_limit = size_t{ 128 } << 20U;
+    cfg.max_peers = 4;
+    cfg.peer_heartbeat_delay = 60s;
+    cfg.peer_heartbeat_timeout = 600s;
+    std::atomic<int> lost{ 0 };
+    if (lose) {
+        cfg.filter = [&](mdp::filter_direction d, const mdp::endpoint&, std::span<const std::byte> datagram) {
+            mdp::filter_verdict v;
+            v.drop = d == mdp::filter_direction::tx &&
+                     mdp::wire::parse(datagram, false, false, 1024).cls == mdp::wire::pkt_class::closing;
+            lost += v.drop ? 1 : 0;
+            return v;
+        };
+    }
+    mdp::context a(cfg);
+    a.start();
+    raw::socket_to done(a.local_endpoint());
+    raw::socket_to hello(a.local_endpoint());
+    raw::socket_to silent(a.local_endpoint());
+
+    done.send(raw::confirmation(0, {}, 0).cspan());
+    done.send(raw::datagram(0, 1, raw::filled(100, 0xA1).cspan()).cspan());
+    hello.send(raw::confirmation(0, {}, 0).cspan());
+    a.connect(mdp::resolve("127.0.0.1", std::to_string(silent.port)));
+    std::vector<mdp::received_message> out;
+    CHECK(wait_for([&] {
+        a.receive(out, 16, 20ms);
+        return out.size() == 1 && a.peer_count() == 3;
+    }));
+    done.send(raw::confirmation(1, {}, a.incarnation()).cspan());
+    CHECK(wait_for([&] { return a.stats_snapshot().counters.rx_packets == 4; }));
+
+    CHECK(a.stop(30s, 0ms));
+
+    if (lose) {
+        CHECK_EQ(lost.load(), 3);
+        return;
+    }
+    CHECK_EQ(a.stats_snapshot().counters.tx_closing_packets, 3u);
+    for (raw::socket_to* r : { &done, &hello, &silent }) {
+        std::vector<seen> got;
+        CHECK(read_until(*r, got, [](const seen& s) { return s.p.cls == mdp::wire::pkt_class::closing; }, 1s));
+    }
+}
+
 int main()
 {
     scripted_sequence();
@@ -725,5 +781,9 @@ int main()
     application_never_reads();
     invariance();
     both_ends_stop();
+    for (int i = 0; i < 10; i++) {
+        every_peer_is_told(false);
+    }
+    every_peer_is_told(true);
     return CHECK_RESULT();
 }

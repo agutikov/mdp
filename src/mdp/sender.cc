@@ -793,6 +793,17 @@ void sstate_unpin(sender_state& sstate)
     }
 }
 
+// The closing notices of the round have been given to the kernel, or dropped by the packet filter as a network would: their
+// peers have been told.
+void sstate_mark_told(sender_state& sstate)
+{
+    for (size_t i = 0; i < sstate.msg_count; i++) {
+        if (sstate.tags[i].cls == wire::pkt_class::closing) {
+            sstate.tags[i].peer->notice_gone = true;
+        }
+    }
+}
+
 // The list of the records, taken again when the table has changed.
 void sstate_list_peers(context::impl& inst)
 {
@@ -862,6 +873,9 @@ bool send_round(context::impl& inst, std::chrono::steady_clock::time_point now)
     }
 
     const bool sent = sender_send_messages(inst, now);
+    if (inst.closing.load(std::memory_order_acquire) && !inst.stopping()) {
+        sstate_mark_told(sstate);
+    }
     sstate_unpin(sstate);
     return sent;
 }

@@ -113,11 +113,13 @@ The call blocks, so `receive()` (or `take()`) has to be called from another thre
    `refused_by_peer`: the message was not delivered, and the application can send it
    elsewhere. A message sent to an address that had no record ends as a `timeout` at
    its sender (outcome unknown), as one sent to a closed socket does.
-2. **Network closed.** When nothing seen is incomplete, nothing owed is pending and
+2. **Network closed.** When nothing seen is incomplete, nothing owed is pending,
    every peer's watermark has passed every id this context confirmed or refused to
-   it (so the peer has the confirmations), or when the network budget has passed,
-   the engine stops and the socket is closed: the kernel drops what arrives later.
-   A confirmation lost on the way is thus sent again before the socket closes.
+   it (so the peer has the confirmations) and a closing notice to every peer has
+   been sent, or when the network budget has passed, the engine stops and the
+   socket is closed: the kernel drops what arrives later. A confirmation lost on the
+   way is thus sent again before the socket closes. A closing notice is not
+   confirmed: the peer of a lost one learns nothing from it and gets timeouts.
 3. **The application takes what is queued.** The call waits until `receive()` or
    `take()` has handed out every queued message, up to the application budget; the
    rest is dropped, counted in `messages_dropped_at_stop` (instance and peer) and
@@ -125,7 +127,8 @@ The call blocks, so `receive()` (or `take()`) has to be called from another thre
    valid.
 
 It returns true when nothing was left: no own message pending, nothing owed,
-nothing incomplete, every peer saw the last confirmations and nothing was dropped.
+nothing incomplete, every peer saw the last confirmations and was sent a closing
+notice, and nothing was dropped.
 A network budget of 0 closes the socket at once and only drains the application;
 `stop()` with no budget is the immediate stop. `poll_events()`, `message_state()` and
 `stats_snapshot()` work after the stop, and so does `local_endpoint()`.
