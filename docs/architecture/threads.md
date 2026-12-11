@@ -21,7 +21,7 @@
 - With the default of the key `send_wait` (`gather_by_rate`), when data datagrams leave faster than one in ten microseconds
   the engine holds further data back for `send_wait_pause`, unless a full round of them is already waiting: what is queued
   meanwhile goes in one `sendmmsg`, and a request that is alone in flight is sent as soon as it is queued. Received datagrams,
-  confirmations and heartbeats are not delayed. The other values of the key gather by another rule or never
+  confirmations and heartbeats are not delayed. With `no_gather` nothing is held back
   ([options](../options.md)). With `receive_gather_pause` (20 microseconds by default) the engine makes no further receive
   call for that long when many data datagrams of 2 KiB or less come fast, so that one call takes more of them.
 - The application sits on the other side of queues with one producer and one consumer at a time: a send queue per peer

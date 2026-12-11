@@ -1,6 +1,6 @@
 # Performance
 
-**Orientation, not a specification.** One laptop (Intel i9-14900HX, Linux 7.3, mains power, `performance` governor, a desktop session running), processes talking over the loopback interface, runs of a few seconds, medians of 3 to 6 rounds. The host capped socket buffers at 4 MiB. Checksum off. Measured at commit `7467788882a2`; the one later change of code is in `stop()` and acts only while a context closes. Expect other figures on another machine, and very likely another picture over a network.
+**Orientation, not a specification.** One laptop (Intel i9-14900HX, Linux 7.3, mains power, `performance` governor, a desktop session running), processes talking over the loopback interface, runs of a few seconds, medians of 3 to 6 rounds. The host capped socket buffers at 4 MiB. Checksum off. Measured at commit `7467788882a2`. Of the code changed since, `stop()` waits for its closing notices, which acts only while a context closes, and settings that were alternatives to the measured defaults are removed; the figures were not taken again. Expect other figures on another machine, and very likely another picture over a network.
 
 ## One way, one sender and one receiver
 

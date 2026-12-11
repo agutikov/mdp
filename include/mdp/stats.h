@@ -1,83 +1,9 @@
 #pragma once
 
 /*
- * MDP statistics: counters and gauges of one instance and of each of its
- * peers, and their machine-readable forms.
- *
- * context::stats_snapshot() returns a copy taken between two pieces of the
- * engine's work. Counters only grow; each is a relaxed atomic updated by the thread
- * that owns the event, so the fields of one snapshot are not taken at the same
- * instant (a snapshot of a running instance may show a packet in `tx_packets`
- * before it shows it in its class). Gauges say how much state exists now.
- *
- * Packet classes. Every datagram handed to the kernel is one of data,
- * confirmation (service packet with confirmation entries), heartbeat
- * (service packet carrying only the watermark) or closing (the notice of an
- * instance that is stopping). Every datagram received is
- * one of those, `other` (a service packet of an unknown type) or `malformed`,
- * so that
- *   tx_packets = tx_data + tx_confirmation + tx_heartbeat + tx_closing
- *   rx_packets = rx_data + rx_confirmation + rx_heartbeat + rx_closing + rx_other + rx_malformed
- * and the same for bytes. Bytes are whole datagrams, header included.
- * Malformed datagrams are counted by reason (exactly one reason each) and
- * dropped: they are never read beyond the bytes received, never confirmed and
- * never delivered.
- *
- * Per-peer counters count the datagrams attributed to that peer: the received
- * ones that were dispatched to a handler that identifies the peer, and the sent
- * ones that were addressed to a known peer. The sum over peers can be smaller
- * than the instance total: `rx_other` and any malformed datagram from an address
- * that is not a known peer carry no peer (a malformed datagram never creates one).
- *
- * Latency histograms (config::latency_histograms, off by default). The library
- * stamps `steady_clock` readings it already takes: the send() call, the moment
- * the engine takes a message from its queue for the first datagram, the
- * moment the engine handles the peer's confirmation (event
- * delivered), the moment a received message enters the receive queue and
- * the moment receive() returns it. The differences are kept in fixed-memory
- * log-linear histograms (mdp/histogram.h, each percentile within 12.5 % above the
- * true value) per peer and for the instance, summarised in `latency`. Messages that were not confirmed
- * (timed out, ended by a restart, refused by a closing peer) are in none of the sender-side histograms.
- * With the histograms off every summary is zero and `latency_histograms` is false:
- * a zero then means "not measured".
- *
- * Message trace (config::message_trace_capacity, 0 = off): a ring of the
- * last records, one per message that reached an outcome at the sender (confirmed,
- * timed out, ended by a restart, refused by a closing peer) and one per message handed out by receive() or take(),
- * with the same stamps; older records are overwritten and counted. Read with
- * context::message_trace().
- *
- * Where the library decides to send. The counters `tx_decided_*` are taken when the sender
- * prepares a datagram, before the packet filter: a datagram the filter drops is in them, a
- * datagram it duplicates is counted once (the copy is not a decision to send). Without a filter
- * they equal the `tx_*` counters of what was handed to the kernel; `tx_decided_retransmission_*`
- * are the data datagrams sent again, the bytes of which divided by `tx_decided_bytes` are the
- * retransmitted share.
- *
- * Recovery distributions (config::recovery_histograms, off by default), per peer and for the
- * instance, in `recovery`:
- *   retransmission_latency  per retransmission of a data datagram: the time since the
- *                           datagram's previous transmission (by its timer never below the
- *                           retransmission timeout in force; an early one comes before it, and the
- *                           timer after an early one is timed from the transmission before that)
- *   retry_count             per message that reached an outcome at the sender: how many data
- *                           datagrams were sent again (the blocks of a larger message together)
- *   block_retry_count       per block of such a larger message: how many times it was sent again
- *   recovery_time           per recovery episode, in nanoseconds: from the first transmission of
- *                           a datagram that had to be sent again to the confirmation that left no
- *                           message with a retransmission outstanding; an episode in which a message
- *                           was given up is counted in `episodes_unrecovered` instead
- *   reorder_distance        per new message that arrived with an id below the highest seen
- *                           (`reordered_seen`): highest id seen minus its id
- * The distributions are fixed-memory histograms (mdp/histogram.h): values below 8 are exact,
- * larger ones are percentiles within the histogram's bound. With the key off every summary is
- * zero and `recovery_histograms` is false: a zero then means "not measured".
- *
- * Output formats (docs/stats-schema.json is generated from this file):
- *   stats_to_json()      one JSON document per snapshot
- *   stats_csv_writer     CSV time series, one instance row and one row per peer
- *                        per call to write(); counters and gauges only (the
- *                        latency summaries are in the JSON document)
+ * MDP statistics: counters and gauges of one instance and of each of its peers, summaries of timing and recovery, the
+ * message trace, and their machine-readable forms. docs/statistics.md describes what they mean; docs/stats-schema.json
+ * is generated from this file.
  */
 
 #include <cstdint>

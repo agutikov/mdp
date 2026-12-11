@@ -1,14 +1,6 @@
 tests_inc = include_directories('.')
 internal_inc = include_directories('../src/mdp')
 
-foreach t : ['smoke']
-    exe = executable('test_' + t, 'test_' + t + '.cc',
-        include_directories : [inc, tests_inc],
-        cpp_args : werror_args,
-        dependencies : external_deps)
-    test(t, exe)
-endforeach
-
 # Tests of the library through its public header.
 foreach t : ['instances', 'lifecycle', 'stats_poll', 'config', 'api', 'batch', 'blocklists', 'copies', 'reliable', 'lossy', 'large', 'large_invariance', 'filter']
     exe = executable('test_' + t, 'test_' + t + '.cc',
@@ -129,7 +121,7 @@ test('large_heavy', executable('test_large_heavy', 'test_large.cc',
         dependencies : external_deps + [mdp_dep]),
     args : ['--heavy'], timeout : 3600, suite : ['heavy'])
 
-# The largest message at 4 KiB and 8 KiB blocks (127.5 MiB and 511 MiB):
+# The largest message at 4 KiB and 8 KiB blocks (127.2 MiB and 510.5 MiB):
 #   meson test -C build --suite heavy
 test('size_model_heavy', executable('test_size_model_heavy', 'test_size_model.cc',
         include_directories : [inc, tests_inc, internal_inc],

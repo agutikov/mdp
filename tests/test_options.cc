@@ -1,7 +1,7 @@
 // Every option of the data path (docs/options.md) at each setting gives the same answer: the messages of the lossy harness,
 // of one datagram and of several, under loss, duplication and reordering, held to the oracle; then all of them together.
-// What the one option that changes the statistics leaves out is checked beside, and which datagrams start the pause of
-// receiving.
+// Which datagrams start the pause of receiving is checked beside, and that the counters of the one peer of an instance are
+// the instance's.
 
 #include "lossy_harness.h"
 #include "receiver.h"
@@ -20,21 +20,13 @@ struct setting
 const setting settings[] = {
     { "defaults", "" },
     { "send_wait no_gather", "send_wait=no_gather" },
-    { "send_wait after short wait", "send_wait=gather_after_short_wait\nsend_wait_interval=50us" },
-    { "send_wait after round", "send_wait=gather_after_round" },
-    { "send_wait fixed sleep", "send_wait=fixed_sleep\nsend_wait_pause=20us" },
     { "send_wait_pause 2ms", "send_wait_pause=2ms\nsend_wait_min_datagrams=1\nsend_wait_interval=1s" },
-    { "no peer counters", "peer_traffic_counters=false" },
-    { "receive_clock datagram", "receive_clock=datagram" },
     { "receive_gather_pause", "receive_gather_pause=200us" },
     { "no receive_gather_pause", "receive_gather_pause=0s" },
     { "confirmation repeats late", "confirmation_repeat_delay=300ms" },
-    { "all together",
-      "send_wait=gather_after_round\npeer_traffic_counters=false\n"
-      "receive_clock=datagram\nreceive_gather_pause=200us\nconfirmation_repeat_delay=300ms" },
+    { "all together", "send_wait=no_gather\nreceive_gather_pause=200us\nconfirmation_repeat_delay=300ms" },
     { "all together, no offloads",
-      "send_wait=gather_after_round\npeer_traffic_counters=false\n"
-      "receive_clock=datagram\nreceive_gather_pause=200us\nconfirmation_repeat_delay=300ms\n"
+      "send_wait=no_gather\nreceive_gather_pause=200us\nconfirmation_repeat_delay=300ms\n"
       "send_segmentation=false\nreceive_coalescing=false" },
 };
 
@@ -61,37 +53,33 @@ void answers()
     }
 }
 
-// peer_traffic_counters=false: the peer's counters of datagrams stay 0, the instance's are kept, and so is the count of
-// confirmed messages of both.
+// With one peer, what an instance counts of the datagrams it counts for that peer too.
 void peer_counters()
 {
     using namespace std::chrono_literals;
-    for (const bool per_peer : { true, false }) {
-        mdp::config cfg = mdp::config::from_string("log_level=warn");
-        cfg.peer_traffic_counters = per_peer;
-        cfg.listen = mdp::resolve("127.0.0.1", "0");
-        mdp::context a(cfg);
-        mdp::context b(cfg);
-        a.start();
-        b.start();
-        const auto peer = a.connect(b.local_endpoint());
-        const mdp::buffer payload(100);
-        for (int i = 0; i < 50; i++) {
-            CHECK(a.send(peer, payload.cspan()).status == mdp::send_status::ok);
-        }
-        CHECK(lossy::wait_for([&] { return a.stats_snapshot().counters.messages_confirmed == 50; }, 10s));
-        const auto sa = a.stats_snapshot();
-        const auto sb = b.stats_snapshot();
-        CHECK(sa.counters.tx_data_packets >= 50);
-        CHECK(sa.counters.messages_sent >= 50);
-        CHECK(sb.counters.rx_data_packets >= 50);
-        CHECK_EQ(sa.peers.at(0).counters.messages_confirmed, 50u);
-        CHECK_EQ(sa.peers.at(0).counters.tx_data_packets, per_peer ? sa.counters.tx_data_packets : 0u);
-        CHECK_EQ(sa.peers.at(0).counters.tx_decided_packets, per_peer ? sa.counters.tx_decided_packets : 0u);
-        CHECK_EQ(sb.peers.at(0).counters.rx_data_packets, per_peer ? sb.counters.rx_data_packets : 0u);
-        a.stop();
-        b.stop();
+    mdp::config cfg = mdp::config::from_string("log_level=warn");
+    cfg.listen = mdp::resolve("127.0.0.1", "0");
+    mdp::context a(cfg);
+    mdp::context b(cfg);
+    a.start();
+    b.start();
+    const auto peer = a.connect(b.local_endpoint());
+    const mdp::buffer payload(100);
+    for (int i = 0; i < 50; i++) {
+        CHECK(a.send(peer, payload.cspan()).status == mdp::send_status::ok);
     }
+    CHECK(lossy::wait_for([&] { return a.stats_snapshot().counters.messages_confirmed == 50; }, 10s));
+    const auto sa = a.stats_snapshot();
+    const auto sb = b.stats_snapshot();
+    CHECK(sa.counters.tx_data_packets >= 50);
+    CHECK(sa.counters.messages_sent >= 50);
+    CHECK(sb.counters.rx_data_packets >= 50);
+    CHECK_EQ(sa.peers.at(0).counters.messages_confirmed, 50u);
+    CHECK_EQ(sa.peers.at(0).counters.tx_data_packets, sa.counters.tx_data_packets);
+    CHECK_EQ(sa.peers.at(0).counters.tx_decided_packets, sa.counters.tx_decided_packets);
+    CHECK_EQ(sb.peers.at(0).counters.rx_data_packets, sb.counters.rx_data_packets);
+    a.stop();
+    b.stop();
 }
 
 // Which data datagrams start a pause of receiving (receive_gather_pause): at least 32, 2048 bytes or less in the mean,

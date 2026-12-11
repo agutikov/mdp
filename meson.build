@@ -46,12 +46,6 @@ elif get_option('src_warnings') == 'review'
     src_args = cxx.get_supported_arguments(src_warnings_clean + src_warnings_open)
 endif
 
-# Which form of the sender window's records a context uses (src/mdp/pending_store.h). Both are compiled into every
-# build; the definition names the one, for the library and for the tests that include its headers.
-if get_option('sender_window') == 'ring'
-    add_project_arguments('-DMDP_SENDER_WINDOW_RING', language : 'cpp')
-endif
-
 # The library's own functions are called directly and may be inlined in the unit that defines them: nobody is meant to
 # interpose one of them (a program that replaces one of the C library's, as an allocation counter does, is not affected).
 add_project_arguments(cxx.get_supported_arguments('-fno-semantic-interposition'), language : 'cpp')

@@ -4,7 +4,7 @@
 // Notation of the rounds: `sN` a message of one datagram with id N, `LN.bK` block K of the larger message N, a
 // trailing ' a block sent again. The rounds are those of the worked examples of the design of the rule: a round of
 // 8 datagrams, the blocks keep 4 of them while a queued message waits (the share 50 %); a share of the whole round
-// is the order of before (every block of the started messages first).
+// sends every block of the started messages before the next queued message.
 #include "check.h"
 
 #include "mdp/config.h"

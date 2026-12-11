@@ -35,10 +35,8 @@ static void round_trip()
     std::string text = "# a comment\n"
                        "listen = 127.0.0.1:4242\n"
                        "log_level=debug\n"
-                       "peer_start_heartbeat_timeout=45s\n"
                        "peer_heartbeat_delay=250ms\n"
                        "peer_heartbeat_timeout=7s\n"
-                       "max_confirmation_delay=3ms\n"
                        "packet_retransmission_timeout=500ms\n"
                        "retransmission_retry_limit=4\n"
                        "max_message_size=512\n"
@@ -63,10 +61,8 @@ static void round_trip()
     mdp::config c = mdp::config::from_string(text);
     CHECK_EQ(mdp::to_string(c.listen), std::string("127.0.0.1:4242"));
     CHECK(c.log.level == spdlog::level::debug);
-    CHECK(c.peer_start_heartbeat_timeout == 45s);
     CHECK(c.peer_heartbeat_delay == 250ms);
     CHECK(c.peer_heartbeat_timeout == 7s);
-    CHECK(c.max_confirmation_delay == 3ms);
     CHECK(c.packet_retransmission_timeout == 500ms);
     CHECK_EQ(c.retransmission_retry_limit, 4u);
     CHECK_EQ(c.max_message_size, 512u);
@@ -100,7 +96,7 @@ static void key_list_is_the_parsers()
 {
     std::map<std::string, std::string> defaults;
     std::set<std::string> macro_keys;
-#define X(name, kind, def, status, desc)                                                                                       \
+#define X(name, kind, def, desc)                                                                                               \
     macro_keys.insert(#name);                                                                                                  \
     defaults[#name] = def;
     MDP_CONFIG_KEYS(X)

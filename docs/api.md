@@ -2,11 +2,35 @@
 
 Headers: `include/mdp/context.h`
 (entry point), `include/mdp/batch.h` (the batch calls), `include/mdp/config.h`,
-`include/mdp/messages.h`, `include/mdp/stats.h`; the comments in them are the reference. Configuration
+`include/mdp/messages.h`, `include/mdp/stats.h`. Configuration
 keys: [config-keys.md](config-keys.md). Statistics: [statistics.md](statistics.md).
+
+A context (`mdp::context`) is one instance of the protocol: it owns a UDP socket, one thread (the engine), the peer
+table, the counters and its configuration. A process may hold any number of contexts, each with its own local port; no
+state is shared between them, and the library has no mutable global state.
 
 **IPv4 only.** Addresses and peers are IPv4 UDP endpoints; a context refuses an
 IPv6 listen address.
+
+## Lifecycle
+
+- `context ctx(cfg)` binds the socket. It throws `std::invalid_argument` for a configuration it cannot honour,
+  `std::system_error` when the socket cannot be set up, and `mtu_error` when the interface it is bound to cannot carry
+  the largest datagram ("Datagram size and the MTU").
+- `start()` starts the engine thread. It throws `std::logic_error` when the context was started or stopped before, and
+  `std::system_error` when the thread cannot be created or pinned; a `start()` that fails after the thread was running
+  leaves the context stopped.
+- `stop()` stops the engine and returns when its thread has exited; it is idempotent, and a stopped context cannot be
+  started again. With a timeout it first runs the stop sequence ("Stopping").
+- The destructor calls `stop()`.
+
+## Errors
+
+Errors of setting up (bind, resolve, thread creation) are exceptions of the constructor, `start()` and `resolve()`. An
+error that happens later in the engine thread (an unrecoverable errno of `recvmmsg()` or `sendmmsg()`, or more than
+`max_pending_confirmations` confirmed ids of one peer that its watermark has not passed) never ends the process: the
+context records the first such error, stops its engine, calls `config::on_error` (if set) from the engine thread, and
+reports it through `failed()` and `last_error()`. `stop()` and the destructor still work, and join, after a failure.
 
 ## Behaviour of the data path
 
@@ -45,7 +69,8 @@ release its buffer. The peer's application may not have called `receive()` or `t
 and what it does with the message is its own protocol (a response, an
 acknowledgement of its own, nothing). A message given
 up and arriving anyway after the receiver learned of it is dropped and counted
-(`stale_dropped`).
+(`stale_dropped`). The peer's application gets each message at most once, and exactly once when the sender is told
+`delivered` and the application goes on receiving.
 
 What paces a stream ([protocol.md](protocol.md), "Pacing and repair"; 0 in a key
 turns its rule off):
@@ -177,8 +202,10 @@ the statistics carry the first as `socket.max_datagram_on_wire`).
 
 A peer is a remote address. `connect()` creates it if needed and pins it;
 a datagram from an unknown address creates an unpinned peer while fewer than `max_peers` exist. A peer that is not
-pinned, not blacklisted and has nothing held for it or from it is evicted after `peer_heartbeat_timeout` of silence
-(`config::on_peer_evicted`). `peers(active)`
+pinned, not blacklisted and has nothing held for it or from it (no message queued or unconfirmed, no confirmation still
+owed or waiting to be passed by a watermark, no batch sender open and no view held) is evicted after
+`peer_heartbeat_timeout` of silence (`config::on_peer_evicted`). A peer id is valid until the peer is evicted; a datagram
+from an evicted peer creates it again with a new id. `peers(active)`
 lists peers a datagram arrived from within `peer_heartbeat_timeout`;
 `peers(connected)` the pinned ones; `peers(all)` every record, blacklisted ones
 included. `blacklist(address)` makes the context drop the datagrams of that
@@ -230,7 +257,7 @@ context; the copy is counted (`copies.out_bytes`).
 
 `receive(out, max, timeout)` and `poll_events(out, max, timeout)` append to a
 vector; with timeout 0 they only look, otherwise they wait for the first item. Received messages come from all peers
-in arrival order, each once.
+in arrival order, which is not the order of their ids, each once.
 Both queues are bounded (`max_rx_queue` for received messages, `max_pending_events`);
 a full delivery queue makes the library drop data packets unconfirmed (the sender
 retransmits; confirmations are held back long before, `confirmation_hold_percent`), a full
@@ -256,7 +283,7 @@ same way.
 
 Beside `send()`, `receive()` and `poll_events()`, on the same context, the same peers
 and the same wire, are calls that move many messages at a time, written and read in the
-library's memory, with no allocation for any of them (`mdp/batch.h`, whose comments are the reference). Neither
+library's memory, with no allocation for any of them (`mdp/batch.h`). Neither
 set is the default: the single calls take any size and hand the application buffers of
 its own; the batch calls send messages that are written into the library's memory, and
 hand out received messages as views of it, for a message of one datagram (`claim()`) and for
@@ -297,7 +324,7 @@ memory of the messages themselves is that of the instance ("Sizes and bounds").
   says why: `queue_full`, `stopped`, `peer_blacklisted`, `datagram_exceeds_mtu`.
 - `commit(n)` sends the first `n` slots held. It stops before a slot whose `size` is 0
   (`empty_message`) or above `capacity()` (`message_too_large`); that one and those
-  after it stay held. Ids are given at commit: `send()` and `commit()` draw from one
+  after it stay held. A committed slot is the library's again. Ids are given at commit: `send()` and `commit()` draw from one
   sequence per peer in the order of the calls, and a slot never committed uses none.
 - `completed()` returns how committed messages ended, as ranges of ids with one
   outcome (`delivered`, `timeout`, `refused_by_peer`, `peer_restarted`,
@@ -316,7 +343,7 @@ memory of the messages themselves is that of the instance ("Sizes and bounds").
   was received into, a larger one as the list of its blocks (memory of the context). The span is
   valid until the next `take()`, the bytes of a view until it is released.
 - `release(n)` gives back the `n` oldest views held. A view held is a message waiting
-  in the delivery queue: it counts against `max_rx_queue` and
+  in the delivery queue: it keeps its peer's record from eviction and counts against `max_rx_queue` and
   `confirmation_hold_percent`, so an application that stops releasing is, to its
   senders, one that stops receiving.
 - `receive()` may be called beside it: each message goes to one of the two. The room of

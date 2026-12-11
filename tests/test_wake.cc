@@ -9,7 +9,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <string>
 #include <thread>
 #include <vector>
 
@@ -147,40 +146,35 @@ void many_notifiers()
 }
 
 // When the engine holds its data back, per policy (config::send_wait), as computed examples: a load (24 datagrams
-// in the 150 us since the last wait, which lasted 8 us), one request open (2 in 35 us, a wait of 30 us) and an idle
-// instance (nothing in a millisecond, a wait of a millisecond).
+// in the 150 us since it last asked), one request open (2 in 35 us) and an idle instance (nothing in a millisecond).
 void pauses_by_policy()
 {
     using std::chrono::microseconds;
     struct want
     {
         send_wait_policy policy;
-        const char* interval;
         bool load;
         bool one_open;
         bool idle;
     };
     const want table[] = {
-        { send_wait_policy::gather_by_rate, "10us", true, false, false },
-        { send_wait_policy::no_gather, "10us", false, false, false },
-        { send_wait_policy::gather_after_short_wait, "50us", true, true, false },
-        { send_wait_policy::gather_after_round, "10us", true, true, false },
-        { send_wait_policy::fixed_sleep, "10us", false, false, false },
+        { send_wait_policy::gather_by_rate, true, false, false },
+        { send_wait_policy::no_gather, false, false, false },
     };
     for (const want& w : table) {
-        config cfg = config::from_string(std::string("send_wait_interval=") + w.interval);
+        config cfg;
         cfg.send_wait = w.policy;
-        CHECK_EQ(sender_gathers(cfg, 24, microseconds{ 150 }, microseconds{ 8 }), w.load);
-        CHECK_EQ(sender_gathers(cfg, 2, microseconds{ 35 }, microseconds{ 30 }), w.one_open);
-        CHECK_EQ(sender_gathers(cfg, 0, microseconds{ 1000 }, microseconds{ 1000 }), w.idle);
+        CHECK_EQ(sender_gathers(cfg, 24, microseconds{ 150 }), w.load);
+        CHECK_EQ(sender_gathers(cfg, 2, microseconds{ 35 }), w.one_open);
+        CHECK_EQ(sender_gathers(cfg, 0, microseconds{ 1000 }), w.idle);
     }
     // The fewest datagrams that make a load, and the edge of the rate: 2 datagrams in 20 us are one per 10 us, not faster.
     config cfg;
-    CHECK(!sender_gathers(cfg, 1, microseconds{ 1 }, microseconds{ 1 }));
-    CHECK(sender_gathers(cfg, 2, microseconds{ 19 }, microseconds{ 1 }));
-    CHECK(!sender_gathers(cfg, 2, microseconds{ 20 }, microseconds{ 1 }));
+    CHECK(!sender_gathers(cfg, 1, microseconds{ 1 }));
+    CHECK(sender_gathers(cfg, 2, microseconds{ 19 }));
+    CHECK(!sender_gathers(cfg, 2, microseconds{ 20 }));
     cfg.send_wait_min_datagrams = 3;
-    CHECK(!sender_gathers(cfg, 2, microseconds{ 1 }, microseconds{ 1 }));
+    CHECK(!sender_gathers(cfg, 2, microseconds{ 1 }));
 }
 
 } // namespace

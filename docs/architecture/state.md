@@ -8,9 +8,8 @@
   received datagrams, by id for `send()`). The engine and the application find it there, so it outlives
   its removal from the table for as long as any of them holds it; `evicted` tells a holder that the record is gone.
 - The window state machines hold the protocol's state. `sender_window` is what this context has sent to the peer:
-  messages pending a confirmation (`pending_`, a ring indexed by id by default, an ordered map and set with
-  `-Dsender_window=map`) and their deadlines in order of time; a message that is
-  confirmed leaves it and nothing of it is kept. `receiver_window` is what the peer has sent
+  messages pending a confirmation (`pending_`, a ring indexed by id) and their deadlines in order of time; a message that
+  is confirmed leaves it and nothing of it is kept. `receiver_window` is what the peer has sent
   here: the highest watermark, the ids accepted and still being confirmed (a record each in `ring_`, indexed by the id, made at the start for the span
   of the window (`memory.span`), with an id beyond its span in `far_`; the ring is also the duplicate test), partial
   reassemblies, and the lists and sets that say when the next entry or progress report is due. Neither window has a clock, a socket or a thread: the time is an
@@ -35,7 +34,7 @@
 - `src/mdp/peer.h`: `mdp_peer`, `peer_table`, `send_queue`, `sent_states`, `out_queue`, `backlog`, `hello_due`, `peer_by_addr_`, `peer_by_id_`
 - `src/mdp/peer.cc`: `get_or_create_peer`, `erase`, `evict_if_idle`, `collect_tx`, `observe`
 - `src/mdp/sender_window.h`: `sender_window`, `pending_`, `block_deadlines_`, `emit_queue_`, `watermark_`
-- `src/mdp/pending_store.h`: `sender_entry`, `pending_map`, `pending_ring`, `pending_`, `by_deadline_`, `ring_`, `far_`
+- `src/mdp/pending_store.h`: `sender_entry`, `pending_ring`, `ring_`, `far_`
 - `src/mdp/receiver_window.h`: `receiver_window`, `pccmid_`, `ring_`, `far_`, `due_lists_`, `refused_`, `refused_by_due_`, `rasm_`, `expiry_`, `report_due_`, `reassembly_budget`
 - `src/mdp/instance.h`: `rx_entry`, `delivery`, `events`, `impl`
 - `src/mdp/states.h`: `message_states_table`, `queued`, `change`, `range`

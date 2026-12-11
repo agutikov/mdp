@@ -32,7 +32,7 @@ def keys():
     m = re.search(r"#define MDP_CONFIG_KEYS\(X\)((?:[^\n]*\\\n)*[^\n]*)", text)
     if not m:
         raise SystemExit("gen_config_docs: MDP_CONFIG_KEYS not found in %s" % HEADER)
-    rows = re.findall(r'X\((\w+),\s*(\w+),\s*"((?:[^"\\]|\\.)*)",\s*(\w+),\s*"((?:[^"\\]|\\.)*)"\)', m.group(1))
+    rows = re.findall(r'X\((\w+),\s*(\w+),\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"\)', m.group(1))
     if not rows:
         raise SystemExit("gen_config_docs: no keys found")
     return rows
@@ -47,18 +47,17 @@ def build():
         "`mdp::config::from_string()` reads `key=value` pairs separated by newlines or `;`",
         "(a line starting with `#` is a comment); `from_dict()` takes the same keys and",
         "values in a map; `to_string()` / `to_dict()` write every key. Keys that are not",
-        "given keep the default. Status `applied` means the value changes what the library",
-        "does; `reserved` means it is accepted and stored but not used yet.",
+        "given keep the default.",
         "A duration of a hundred years or more counts as never: it is held there (for",
         "`peer_heartbeat_delay` and `packet_retransmission_timeout`, whose waits double",
         "`max_backoff_doublings` times, at that fraction of it), and a warning says so.",
         "",
-        "| Key | Type | Default | Status | Meaning |",
-        "| --- | --- | --- | --- | --- |",
+        "| Key | Type | Default | Meaning |",
+        "| --- | --- | --- | --- |",
     ]
-    for name, kind, default, status, desc in keys():
+    for name, kind, default, desc in keys():
         shown = "`%s`" % default if default else "(empty)"
-        lines.append("| `%s` | %s | %s | %s | %s |" % (name, KINDS[kind], shown, status, desc))
+        lines.append("| `%s` | %s | %s | %s |" % (name, KINDS[kind], shown, desc))
     lines.append("")
     return "\n".join(lines)
 

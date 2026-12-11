@@ -47,24 +47,13 @@ struct tx_tag
 };
 
 // Whether the engine holds its next data back (config::send_wait), asked when a round of sends found nothing: `sent`
-// datagrams went since the last time it was asked, `cycle` ago, and the engine last had nothing to do for `waited`. With
-// each policy that pauses, messages that arrive meanwhile go in one call instead of one call for each few datagrams: an
-// engine that sends each message as it appears spends more on its calls than the batching it lost would have.
-inline bool sender_gathers(const config& cfg, size_t sent, std::chrono::nanoseconds cycle, std::chrono::nanoseconds waited)
+// datagrams went since the last time it was asked, `cycle` ago. When it does, messages that arrive meanwhile go in one
+// call instead of one call for each few datagrams: an engine that sends each message as it appears spends more on its
+// calls than the batching it lost would have.
+inline bool sender_gathers(const config& cfg, size_t sent, std::chrono::nanoseconds cycle)
 {
-    switch (cfg.send_wait) {
-        case send_wait_policy::gather_by_rate:
-            return sent >= cfg.send_wait_min_datagrams &&
-                   cycle < cfg.send_wait_interval * static_cast<std::chrono::microseconds::rep>(sent);
-        case send_wait_policy::gather_after_short_wait:
-            return waited < cfg.send_wait_interval;
-        case send_wait_policy::gather_after_round:
-            return sent >= cfg.send_wait_min_datagrams;
-        case send_wait_policy::no_gather:
-        case send_wait_policy::fixed_sleep:
-            break;
-    }
-    return false;
+    return cfg.send_wait == send_wait_policy::gather_by_rate && sent >= cfg.send_wait_min_datagrams &&
+           cycle < cfg.send_wait_interval * static_cast<std::chrono::microseconds::rep>(sent);
 }
 
 struct sender_state
@@ -144,11 +133,10 @@ struct sender_state
     std::vector<std::shared_ptr<mdp_peer>> peers;
     uint64_t peers_generation = 0;
 
-    // Gathering (config::send_wait): when the question was last asked, the datagrams since, how long the engine last had
-    // nothing to do, and the time until which data are held back.
+    // Gathering (config::send_wait): when the question was last asked, the datagrams since, and the time until which data
+    // are held back.
     std::chrono::steady_clock::time_point wait_entered;
     size_t sent_since_wait = 0;
-    std::chrono::nanoseconds last_wait{ 0 };
     std::chrono::steady_clock::time_point data_after;
 
     size_t msg_confirms_capacity; // words of entries that a confirmation datagram holds

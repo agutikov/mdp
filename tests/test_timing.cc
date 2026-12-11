@@ -30,7 +30,7 @@ static mdp::config base_config(bool timing, size_t trace)
 }
 
 // Sends `n` messages of `size` bytes from `a` to `b`; returns when b's application has them all and
-// a's application has seen every received_by_peer event.
+// a's application has seen every delivered event.
 static void send_all(mdp::context& a, mdp::context& b, int n, size_t size)
 {
     mdp::buffer payload(size);
@@ -100,7 +100,7 @@ static void identities()
     b.stop();
     const mdp::stats sa = a.stats_snapshot(), sb = b.stats_snapshot();
 
-    // The sender: one sample per message the peer confirmed (the second, delivered confirmation is not timed).
+    // The sender: one sample per message the peer confirmed.
     CHECK(sa.latency_histograms);
     CHECK_EQ(sa.counters.messages_confirmed, static_cast<uint64_t>(N));
     CHECK_EQ(sa.latency.confirm.count, static_cast<uint64_t>(N));

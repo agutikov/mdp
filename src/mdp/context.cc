@@ -81,7 +81,7 @@ std::chrono::milliseconds longest_of(const duration_key& key, const config& c)
     return key.doubled ? longest_wait / backoff_factor(c.max_backoff_doublings) : longest_wait;
 }
 
-// The duration keys the library waits for (the reserved ones are not read).
+// The duration keys the library waits for.
 constexpr std::array<duration_key, 5> duration_keys{
     {
         { .name = "peer_heartbeat_delay", .member = &config::peer_heartbeat_delay, .doubled = true },
@@ -448,7 +448,7 @@ void context::impl::queue_delivery(mdp_peer& peer, rx_entry entry)
     peer.delivery_in.store(peer.delivery_in.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
     entry.peer = &peer;
     if (stamp_received) {
-        entry.entered = rstate.now();
+        entry.entered = rstate.call_time;
     }
     [[maybe_unused]] const bool pushed = delivery.push(entry); // delivery_has_room() saw to the room
 }
@@ -842,7 +842,7 @@ bool context::stop(std::chrono::milliseconds network_timeout, std::chrono::milli
 {
     std::scoped_lock lock(impl_->lifecycle_mutex);
     impl& in = *impl_;
-    // The sequence of "Stopping" in context.h; without a budget the engine stops at once.
+    // The sequence of "Stopping" in docs/api.md; without a budget the engine stops at once.
     const bool sequence =
         (network_timeout.count() > 0 || application_timeout.count() > 0) && in.started && !in.stopped && !in.stopping();
     uint64_t dropped = 0;

@@ -45,8 +45,8 @@ reference for delivery is [oracle/](oracle/README.md).
 | `test_windows.cc` | scripted sequences of the sender and receiver windows |
 | `test_blocks.cc` | block arithmetic, wire forms, reassembly, selective retransmission |
 | `test_properties.cc` | seeded sequences of the two windows over a simulated network, with invariants |
-| `test_sender_window.cc` | the `map` and `ring` forms of the sender window's records behave the same |
-| `test_receiver_window.cc` | the receiver window against a reference made of `std::map` and `std::set` |
+| `test_sender_window.cc` | the sender window's records: seeded sequences against a look at every record |
+| `test_receiver_window.cc` | the receiver window's confirmed ids: order of the entries, ids beyond the ring, the span limit |
 | `test_pacing.cc` | the pacing and repair rules, with computed counts |
 | `test_overflow.cc` | `confirmations_overflow` is reported, and a sender stays within the receiver's window |
 | `test_peer_record.cc` | a peer record driven directly: eviction races, a peer that never answers |
@@ -73,7 +73,6 @@ reference for delivery is [oracle/](oracle/README.md).
 | `test_timing.cc` | latency histograms and the message trace, the concurrent histogram |
 | `test_timing_alloc.cc` | the timing code allocates nothing |
 | `test_recovery.cc` | recovery distributions with a made-up clock and scripted faults |
-| `test_smoke.cc` | that a test builds and runs |
 
 ## Helpers and scripts
 
@@ -86,7 +85,6 @@ reference for delivery is [oracle/](oracle/README.md).
 | `raw_packets.h` | builds datagrams for tests that talk to a context through a plain socket |
 | `peer_world.h` | the memory of an instance for tests that make peer records directly |
 | `block_table.h` | hands a lone receiver window's block table to a test as bytes |
-| `reference_receiver_window.h` | the `std::map` and `std::set` reference of `test_receiver_window.cc` |
 | `count_new.h` | a counting replacement of `operator new` and `delete` |
 | `check_stats_output.py` | checks the JSON and CSV output of `test_stats` against `docs/stats-schema.json` |
 | `mutation_copies.py` | in a `-Dmutations=true` build, `test_copies` must fail with a copy added on purpose |

@@ -62,8 +62,8 @@ sent and not reported as timed out has arrived.
 | Held | Tests (`meson test` names) |
 | --- | --- |
 | The oracle's verdict under loss, duplication and reordering, one datagram and many | `lossy`, `reliable`, `large`, `large_invariance`, `blocklists`, `batch`, `size_model` |
-| The same answer at every option and at the ends of the sizing keys | `options`, `sizes`, `segmentation`, `sender_window` |
-| Window invariants: the watermark never decreases nor passes an unconfirmed id, in flight within the limit, no state left after quiescence | `properties`, `windows`, `receiver_window` |
+| The same answer at every option and at the ends of the sizing keys | `options`, `sizes`, `segmentation` |
+| Window invariants: the watermark never decreases nor passes an unconfirmed id, in flight within the limit, no state left after quiescence | `properties`, `windows`, `sender_window`, `receiver_window` |
 | A restarted peer is a new run | `restart` |
 | Every accepted message gets an outcome across stop; nothing confirmed is lost by `stop(timeout)` | `send_seal`, `stop_sequence` |
 | Nothing is allocated by the library after the start; reassembly stays within its limits | `data_path`, `timing_alloc`, `reassembly`, `memory_plan` |

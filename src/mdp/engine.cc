@@ -22,22 +22,15 @@ struct engine_pace
 {
     clock::time_point last_work;  // when something last arrived, was published or was sent
     clock::time_point next_round; // when a round of sends is due whatever happens
-    clock::time_point idle_since;
-    bool idle = false;
 };
 
 // Nothing arrived, nothing was sent: spin, or sleep until something does (config::engine_idle).
-void engine_idle(context::impl& inst, engine_pace& pace, clock::time_point now)
+void engine_idle(context::impl& inst, const engine_pace& pace, clock::time_point now)
 {
     const config& cfg = inst.cfg;
     // While a pause of receiving lasts the socket is not looked at (config::receive_gather_pause).
     const bool receiving = cfg.receive_gather_pause.count() == 0 || now >= inst.rstate.receive_after;
     const int socket = receiving ? inst.sock.native_handle() : -1;
-    if (cfg.send_wait == send_wait_policy::fixed_sleep) {
-        engine_wake::pause(cfg.send_wait_pause, socket);
-        pace.next_round = now;
-        return;
-    }
     if (cfg.engine_idle == engine_idle_policy::spin ||
         (cfg.engine_idle == engine_idle_policy::spin_then_sleep && now - pace.last_work < cfg.engine_spin)) {
         spin_yield();
@@ -76,18 +69,7 @@ void engine_turn(context::impl& inst, engine_pace& pace, bool& sending)
     if (received != 0 || sent || published) {
         pace.last_work = now;
     }
-    if (received != 0 || sent) {
-        if (pace.idle) {
-            inst.sstate.last_wait = now - pace.idle_since;
-            pace.idle = false;
-        }
-        return;
-    }
-    if (!pace.idle) {
-        pace.idle = true;
-        pace.idle_since = now;
-    }
-    if (!inst.stopping()) {
+    if (received == 0 && !sent && !inst.stopping()) {
         engine_idle(inst, pace, now);
     }
 }

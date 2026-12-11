@@ -51,7 +51,7 @@
 
 namespace mdp {
 
-// The time the windows take (the stores of pending_store.h take the same).
+// The time the windows take (the store of pending_store.h takes the same).
 using time_point = std::chrono::steady_clock::time_point;
 
 // How many times its base the longest wait of a back-off is that doubles `doublings` times
@@ -96,9 +96,9 @@ public:
     virtual void unrecovered() = 0;
 };
 
-// What the window takes and returns, whichever the form of its records.
-struct sender_window_types
+class sender_window
 {
+public:
     using payload_ptr = std::shared_ptr<const buffer>;
 
     struct params
@@ -171,14 +171,8 @@ struct sender_window_types
             ignored_entries = 0;
         }
     };
-};
 
-// `Store` keeps the records of the pending messages (pending_store.h).
-template<class Store>
-class basic_sender_window : public sender_window_types
-{
-public:
-    explicit basic_sender_window(params p) :
+    explicit sender_window(params p) :
         params_(p), pending_(p.id_span, p.memory), block_deadlines_(p.memory.nodes), emit_queue_(p.memory.nodes)
     {
     }
@@ -228,12 +222,6 @@ public:
     // `refused_by_peer` and leaves the window (the watermark passes it); the others are ignored
     // (counted in ignored_entries).
     void refuse(std::span<const uint64_t> ids, time_point now, actions& a);
-    actions refuse(std::span<const uint64_t> ids, time_point now)
-    {
-        actions a;
-        refuse(ids, now, a);
-        return a;
-    }
 
     // Number of blocks of pending message `id` sent as blocks (0: not pending, or
     // a single-packet message): the length of the bitmap of its blocks entry.
@@ -318,7 +306,7 @@ private:
     using entry = sender_entry;
 
     params params_;
-    Store pending_; // the messages waited for, and the order of the deadlines of those of one datagram
+    pending_ring pending_; // the messages waited for, and the order of the deadlines of those of one datagram
     std::pmr::set<std::tuple<time_point, msg_id, uint32_t>> block_deadlines_;
     std::pmr::deque<msg_id> emit_queue_; // messages with blocks never sent, in order
     uint64_t last_sent_ = 0;
@@ -329,7 +317,7 @@ private:
     msg_id early_next_ = 1;        // ids below it were looked at for an early retransmission
 
     void send_singles_early(actions& a);
-    void send_blocks_early(msg_id id, entry& e, actions& a);
+    void send_blocks_early(msg_id id, entry& e, actions& a) const;
 
     // Recovery tracking (only with an observer). An episode is open while a message with a
     // retransmission is pending; it starts at the first transmission of the first datagram that
@@ -351,20 +339,8 @@ private:
     void add_multipart(msg_id id, entry&& e, block_state_ptr prepared);
 };
 
-// unused-symbol-ok: both forms are instantiated in sender_window.cc; the build uses one, the test of the windows both
-extern template class basic_sender_window<pending_map>;
-// unused-symbol-ok: see the line above
-extern template class basic_sender_window<pending_ring>;
-
 // The record of the blocks of a message of `message_size` bytes (more than one block), made in `from`. Throws what `from`
 // throws when it has no room.
 block_state_ptr make_block_state(size_t message_size, size_t block_size, std::pmr::memory_resource* from);
-
-// The form a context uses: the build option sender_window.
-#ifdef MDP_SENDER_WINDOW_RING
-using sender_window = basic_sender_window<pending_ring>;
-#else
-using sender_window = basic_sender_window<pending_map>;
-#endif
 
 } // namespace mdp

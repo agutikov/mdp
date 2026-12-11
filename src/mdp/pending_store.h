@@ -1,12 +1,8 @@
 #pragma once
 
-// The records of the messages a sender window waits for, in two forms with the same members (the build option
-// sender_window chooses the one a context uses; both are compiled, and held to each other by tests/test_sender_window.cc).
-// A store finds a record by its id, knows the oldest id, visits the records oldest first, and keeps the order of the
-// deadlines of the messages of one datagram: earliest deadline first, of equal ones the smaller id.
-//
-//   pending_map    an ordered map by id and an ordered set by (deadline, id)
-//   pending_ring   records in a ring indexed by id, linked in id order and into lists by how often they were sent
+// The records of the messages a sender window waits for (pending_ring). The store finds a record by its id, knows the
+// oldest id, visits the records oldest first, and keeps the order of the deadlines of the messages of one datagram:
+// earliest deadline first, of equal ones the smaller id.
 //
 // Ids are added in increasing order and are never 0. A reference to a record holds until the next add() or erase().
 
@@ -24,7 +20,6 @@
 #include <memory>
 #include <memory_resource>
 #include <optional>
-#include <set>
 #include <span>
 #include <utility>
 #include <vector>
@@ -87,52 +82,6 @@ struct sender_entry
 
 // The earliest deadline of a message of one datagram, and its id.
 using sender_due = std::optional<std::pair<time_point, msg_id>>;
-
-class pending_map
-{
-public:
-    pending_map(size_t /*id_span*/, const window_memory& memory) : pending_(memory.nodes), by_deadline_(memory.nodes) {}
-
-    [[nodiscard]] sender_entry* find(msg_id id)
-    {
-        const auto it = pending_.find(id);
-        return it == pending_.end() ? nullptr : &it->second;
-    }
-    [[nodiscard]] const sender_entry* find(msg_id id) const
-    {
-        const auto it = pending_.find(id);
-        return it == pending_.end() ? nullptr : &it->second;
-    }
-    void add(msg_id id, sender_entry&& e) { pending_.emplace(id, std::move(e)); }
-    void erase(msg_id id) { pending_.erase(id); } // its deadline was disarmed before
-    [[nodiscard]] size_t size() const { return pending_.size(); }
-    [[nodiscard]] msg_id oldest() const { return pending_.begin()->first; } // not empty
-    void clear()
-    {
-        pending_.clear();
-        by_deadline_.clear();
-    }
-
-    template<class F>
-    void for_each(F f) const
-    {
-        for (const auto& [id, e] : pending_) {
-            f(id, e);
-        }
-    }
-
-    // Takes the message of one datagram into the order of the deadlines, with the deadline it has now.
-    void arm(msg_id id, const sender_entry& e) { by_deadline_.insert({ e.deadline, id }); }
-    void disarm(msg_id id, const sender_entry& e) { by_deadline_.erase({ e.deadline, id }); }
-    [[nodiscard]] sender_due earliest() const
-    {
-        return by_deadline_.empty() ? sender_due{} : sender_due{ *by_deadline_.begin() };
-    }
-
-private:
-    std::pmr::map<msg_id, sender_entry> pending_;
-    std::pmr::set<std::pair<time_point, msg_id>> by_deadline_;
-};
 
 // A record sits in the slot id mod the ring's size, which grows by doubling with the span from the oldest id to the
 // newest, up to the span a window may have (`id_span`, rounded up to a power of two); it does not shrink. A record whose
@@ -225,6 +174,7 @@ public:
         }
     }
 
+    // Takes the message of one datagram into the order of the deadlines, with the deadline it has now.
     void arm(msg_id id, const sender_entry& e)
     {
         record& r = *at(id);
@@ -241,7 +191,8 @@ public:
         occupied_ |= 1U << k;
     }
 
-    void disarm(msg_id id, const sender_entry& /*e*/)
+    // Takes it out again; nothing when it is not in that order.
+    void disarm(msg_id id)
     {
         record& r = *at(id);
         const uint8_t k = r.list;

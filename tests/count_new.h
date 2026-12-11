@@ -1,4 +1,4 @@
-// A counting replacement of the global operator new and delete, for tests and the allocation collector.
+// A counting replacement of the global operator new and delete, for tests.
 //
 // Include it in exactly one translation unit of an executable (or of a preloaded library): it defines the
 // replacement functions. It counts the calls and the requested bytes of all threads, and the calls of the calling

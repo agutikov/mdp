@@ -106,7 +106,7 @@ enum class checksum_mode
 
 // Thrown by the constructor of a context when the largest datagram does not fit the MTU of
 // the interface it is bound to, and by context::connect() when it does not fit the MTU of
-// the route to the peer (see "Datagram size and the MTU" in mdp/context.h).
+// the route to the peer (docs/api.md, "Datagram size and the MTU").
 // `code` is error_code::datagram_exceeds_mtu; what() names both sizes.
 struct mtu_error : std::runtime_error
 {
@@ -189,19 +189,8 @@ enum class engine_idle_policy
 // NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
 enum class send_wait_policy
 {
-    gather_by_rate,          // hold back when datagrams went faster than one per send_wait_interval
-    no_gather,               // never hold back
-    gather_after_short_wait, // hold back when the engine last had nothing to do for less than send_wait_interval
-    gather_after_round,      // hold back when any send_wait_min_datagrams went
-    fixed_sleep,             // never hold back; with nothing to do sleep send_wait_pause and take no notification
-};
-
-// When the engine reads the clock for the datagrams it handles (config::receive_clock).
-// NOLINTNEXTLINE(performance-enum-size): the type of the enum is part of the interface
-enum class receive_clock_source
-{
-    datagram, // as each datagram is handled
-    call,     // once for all datagrams one receive call returned
+    gather_by_rate, // hold back when datagrams went faster than one per send_wait_interval
+    no_gather,      // never hold back
 };
 
 // What a packet filter does with one datagram.
@@ -242,68 +231,62 @@ using packet_filter = std::function<filter_verdict(filter_direction, const endpo
 // NOLINTBEGIN(cppcoreguidelines-macro-usage): the key table is the one definition that the library and the generator of
 // docs/config-keys.md read
 // The keys of the string/dictionary form of the configuration (see
-// config::from_string): X(name, kind, default, status, description).
+// config::from_string): X(name, kind, default, description).
 //   kind:   endpoint ("ip:port", IPv4), duration ("<n>ms" or "<n>s"), short_duration (also "<n>us"), size
 //           (bytes, optional K/M/G suffix of powers of 1024 on input), count,
 //           level (spdlog level name), cpu (a CPU number or "any"), flag (true or false), text
-//   status: applied  - the value changes what the library does
-//           reserved - accepted and stored, not used yet
 // docs/config-keys.md is generated from this list.
 #define MDP_CONFIG_KEYS(X) \
-    X(listen, endpoint, "0.0.0.0:0", applied, "Local IPv4 address and port to bind; port 0 lets the system choose") \
-    X(log_level, level, "info", applied, "Log level: off, error, warn, info, debug, trace (also critical); trace lines exist only in a library built with mdp_trace=true") \
-    X(peer_start_heartbeat_timeout, duration, "30s", reserved, "How long a newly connected peer may stay silent before it is considered lost") \
-    X(peer_heartbeat_delay, duration, "100ms", applied, "Interval between service packets to a peer and base of the confirmation retransmission back-off") \
-    X(peer_heartbeat_timeout, duration, "10s", applied, "How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted") \
-    X(confirmation_repeat_delay, duration, "0s", applied, "Base of the back-off with which a confirmation entry is repeated until the sender's watermark has passed it: the first repeat comes twice this after the entry was sent, each further wait doubles, max_backoff_doublings times at most; 0 takes peer_heartbeat_delay. A confirmation that is lost is also sent again when the sender, not having it, sends the data again") \
-    X(max_confirmation_delay, duration, "10ms", reserved, "Longest time a received message waits before it is confirmed") \
-    X(packet_retransmission_timeout, duration, "200ms", applied, "Time after which an unconfirmed data packet is sent again; each further wait doubles, max_backoff_doublings times at most") \
-    X(retransmission_retry_limit, count, "10", applied, "Retransmissions of a data packet before the message is reported as timed out (0: never retransmit)") \
-    X(checksum, text, "off", applied, "Datagram checksum: crc32c (CRC-32C of the header and the payload, computed and checked) or off (neither); both ends should agree") \
-    X(block_size, size, "1024", applied, "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K; a datagram larger than the MTU is an error, never fragmented); a message larger than a block is sent as blocks; both ends must use the same value") \
-    X(max_message_size, size, "0", applied, "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 24) * block_size (7.8 MiB for 1K, 127.2 MiB for 4K, 510.5 MiB for 8K); a lower value is allowed, and memory_limit lowers it to what it can hold (docs/memory.md)") \
-    X(max_enqueued_messages, count, "8192", applied, "Messages to one peer that are queued or sent and not yet confirmed; beyond it send() fails with queue_full. Those of one datagram wait in a slot each, of block_size + 64 bytes, taken from the pool of the instance's message slots (memory_limit); when the pool has none left for the peer, send() fails with queue_full too") \
-    X(max_enqueued_packets, count, "131072", applied, "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue. At most: the span in effect is the largest power of two that memory_limit allows each of max_peers peers (statistics memory.span), and a datagram beyond a receiver's span is dropped unconfirmed") \
-    X(max_incomplete_messages, count, "1024", applied, "Messages being reassembled, all peers together; beyond it blocks of new messages are dropped unconfirmed and the sender retransmits") \
-    X(max_reassembly_bytes, size, "0", applied, "Memory of the messages being reassembled (message sizes and bitmaps), all peers together; 0 is four times the largest message size in effect, otherwise at least max_message_size; memory_limit lowers it to a sixteenth of itself when that is less; beyond it blocks of new messages are dropped unconfirmed") \
-    X(reassembly_timeout, duration, "30s", applied, "An incomplete message that received no new block for this long is dropped; it should exceed 2^max_backoff_doublings (64) times packet_retransmission_timeout") \
-    X(max_pending_confirmations, count, "1000000", applied, "Confirmations one peer may leave unacknowledged (not passed by its watermark); more means the peer does not acknowledge and the instance stops with confirmations_overflow") \
-    X(max_rx_queue, count, "16384", applied, "Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits. The memory for those of one datagram is a block of the delivery memory, taken when the instance is made") \
-    X(max_tracked_messages, count, "100000", applied, "Messages per peer whose state message_state() can report; older ones read as unknown") \
-    X(max_pending_events, count, "100000", applied, "Events waiting for poll_events(); beyond it the oldest are dropped") \
-    X(memory_limit, size, "1073741824", applied, "The memory of the instance, all of it taken and written when it is made (1G: 1073741824): queues, windows, message slots, blocks of received messages, larger messages and their reassembly, and the datagram slots. What the keys state (max_peers, max_enqueued_messages, max_rx_queue, ...) is the most each can be; the limit divides what is left among them (docs/memory.md). A limit that cannot hold the keys' smallest form (one peer's windows, one message) is an error naming both sizes. The kernel's socket buffers and the buffers receive() hands to the application are not counted") \
-    X(max_peers, count, "64", applied, "Peers the instance has at once, connected, pinned or met; a datagram from a further address is dropped and counted (peers_refused_limit) and connect() throws peer_limit_error, until an idle peer is evicted. Each peer has its share of memory_limit made at start: its windows, queues and tracked states") \
-    X(socket_receive_buffer, size, "16777216", applied, "Kernel receive buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.rmem_max), which is warned at start and shown in the statistics (socket_receive_buffer)") \
-    X(socket_send_buffer, size, "16777216", applied, "Kernel send buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.wmem_max), which is warned at start and shown in the statistics (socket_send_buffer)") \
-    X(engine_cpu, cpu, "any", applied, "CPU the engine thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
-    X(engine_idle, text, "spin_then_sleep", applied, "What the engine does with nothing to do: spin_then_sleep spins for engine_spin after the last datagram or published work, then sleeps until a datagram, a wake-up or the next timer (at most 1 ms); sleep sleeps at once; spin never sleeps and holds a CPU. receive() and poll_events() called with a timeout wait the same way") \
-    X(engine_spin, short_duration, "50us", applied, "How long engine_idle=spin_then_sleep spins before it sleeps, in the engine and in a waiting receive() or poll_events(); 0 to 10ms") \
-    X(latency_histograms, flag, "false", applied, "Time the messages: histograms of the time from send() to the first datagram and to the peer's confirmation, and from a message entering the receive queue to receive(), per peer and for the instance (statistics `latency`); about 16 KiB per peer; off: nothing is stamped or stored") \
-    X(message_trace_capacity, count, "0", applied, "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated") \
-    X(recovery_histograms, flag, "false", applied, "Measure recovery: distributions of the time between a datagram and its retransmission, of the retransmissions per message and per block, of the recovery time of a loss event and of the reorder distance, per peer and for the instance (statistics `recovery`); about 20 KiB per peer; off: nothing is tracked or stored") \
-    X(receive_slots, count, "1024", applied, "Messages one recvmmsg() call takes at most, each one datagram: a slot is block_size + 20 bytes and 96 bytes of records, allocated once with the context (about 1.1 MiB at 1K blocks); with receive_coalescing a message is up to 65535 bytes of datagrams and so is a slot, and no more than 64 are used; 1 to 65536") \
-    X(send_slots, count, "2048", applied, "Datagrams the engine prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 2.4 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
-    X(max_data_datagrams_per_peer, count, "62", applied, "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of sends; 1 to 65536") \
-    X(block_share_percent, count, "50", applied, "Share of a round's data datagrams for one peer that the blocks of larger messages keep while a queued message waits, in percent of max_data_datagrams_per_peer (one datagram at least): the rest of the round starts the queued messages first, so a small message is not sent after every block of a large one; 100: the blocks of the started messages go before the next queued message; 1 to 100") \
-    X(receive_clock, text, "call", applied, "When the engine reads the clock for what it stamps while handling datagrams (when a peer was last heard, when a confirmation is due, progress of a reassembly, the end of a sent message): datagram reads it as each datagram is handled, call once for all datagrams one receive call returned, so those stamps are as coarse as the handling of one call") \
-    X(peer_traffic_counters, flag, "true", applied, "Count datagrams and bytes for each peer as well as for the instance; false: the counters of datagrams, bytes, blocks and retransmissions of a peer (statistics peers[].counters) stay 0, those of the instance and the counts of messages and their outcomes are kept as before") \
-    X(send_wait, text, "gather_by_rate", applied, "When the engine holds data back after it has sent what there was, so that messages queued meanwhile go out in one call: gather_by_rate holds back for send_wait_pause when datagrams went faster than one per send_wait_interval since it last asked (at least send_wait_min_datagrams of them); no_gather never; gather_after_short_wait when the engine last had nothing to do for less than send_wait_interval; gather_after_round when at least send_wait_min_datagrams went; fixed_sleep never holds back, and with nothing to do sleeps send_wait_pause and takes no notification. A peer with a whole round of datagrams waiting is not held back; the datagrams are the same with each") \
-    X(send_wait_pause, short_duration, "200us", applied, "The pause of the gathering send_wait policies, and the sleep of fixed_sleep: work that arrives meanwhile is sent in one round; 0 to 10ms") \
-    X(send_wait_interval, short_duration, "10us", applied, "gather_by_rate: the mean time per datagram below which the engine holds data back; gather_after_short_wait: the length of an idle time below which it does; 0 to 1s") \
-    X(send_wait_min_datagrams, count, "2", applied, "Datagrams since the last wait below which gather_by_rate and gather_after_round do not pause; 1 to 65536") \
-    X(send_segmentation, flag, "true", applied, "Send equal datagrams to one peer as one message with UDP_SEGMENT (Linux), which the kernel cuts into the same datagrams again: fewer calls into the kernel per datagram, the same datagrams on the wire; true is used where the kernel takes it and is turned off for the instance at the first refusal; false sends one datagram per message") \
-    X(send_segmentation_max_message, size, "4194304", applied, "Longest message whose datagrams send_segmentation joins: the blocks of a longer message are sent one by one, because nothing but the sender's speed paces so long a burst and a receiver that falls behind loses what its socket buffer cannot hold; 0 joins service datagrams only") \
-    X(receive_gather_pause, short_duration, "20us", applied, "Time for which the engine makes no further receive call when small data datagrams came faster than one per 10us since the last look (at least 32 of them, 2048 bytes or less in the mean: 1K blocks, or messages as short, not full blocks of 4K or 8K), so that more collect in the socket buffer and one call takes them: fewer calls and confirmations, at a delay of up to the pause; at a lower rate, after fewer datagrams, with longer ones and for confirmations alone no call is delayed; 0 (no pause) to 10ms") \
-    X(receive_coalescing, flag, "true", applied, "Ask the kernel to hand several datagrams of one sender over as one message (UDP_GRO), which the engine cuts into the same datagrams again: fewer trips through the socket per datagram, the same datagrams handled; the receive slots are then at most 64 of 65535 bytes each (receive_slots can lower their number) in place of receive_slots of block_size + 20 bytes") \
-    X(max_confirmation_datagrams_per_peer, count, "32", applied, "Datagrams of confirmation entries for one peer in one round of sends; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
-    X(max_closing_datagrams_per_peer, count, "4", applied, "Closing notices for one peer in one round of sends; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
-    X(max_rx_held_datagrams, count, "100000", applied, "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216") \
-    X(max_backoff_doublings, count, "6", applied, "Times a wait doubles at most: the k-th wait after a send of a data datagram (base packet_retransmission_timeout), of a confirmation or of a refused id (base peer_heartbeat_delay) is the base times 2^min(k, this); 0: every wait is the base; 0 to 16") \
-    X(max_datagrams_in_flight, count, "2048", applied, "Datagrams to one peer sent and not yet confirmed: messages of one datagram and blocks of larger ones. A first transmission waits for a free place, its message staying queued; a retransmission is of a datagram already counted. Peers do not share places. When nothing of the peer was confirmed for the time the retransmissions of a message take, a queued message that has waited as long ends as timed out, never sent. 0: no limit") \
-    X(watermark_announce_ids, count, "1024", applied, "A heartbeat carries the watermark to a peer when it has advanced this many ids past the last one sent to it and no confirmation datagram carries it, so that the peer's records of confirmed ids stay few; 0: the watermark goes with confirmations and periodic heartbeats only") \
-    X(early_retransmission_distance, count, "64", applied, "A message of one datagram is sent again at once, before its timer, when a message this many ids later is confirmed; a block likewise when a progress report shows a block this many blocks later. Once for each, and the retries and the time of a timeout are not changed. A datagram that is only late by more is sent twice. 0: timers only") \
-    X(confirmation_hold_percent, count, "50", applied, "While more than this share of max_rx_queue waits for receive(), the confirmations of received messages are held back, so that senders with a limit in flight stop instead of filling the queue until it drops; block progress reports, heartbeats and closing notices go on, and a closing context holds nothing. 0: never held; 0 to 100") \
-    X(blocks_per_progress_report, count, "256", applied, "Receiver: a progress report of a message that is not complete goes at once when this many new blocks of it arrived since the last one (and otherwise at most once per peer_heartbeat_delay). At most half of the receiver's own max_datagrams_in_flight counts, if that is not 0, so that ends configured alike report within the limit; a sender whose limit is below the receiver's count sends a large message one limit per report period. 0: by the time only")
+    X(listen, endpoint, "0.0.0.0:0", "Local IPv4 address and port to bind; port 0 lets the system choose") \
+    X(log_level, level, "info", "Log level: off, error, warn, info, debug, trace (also critical); trace lines exist only in a library built with mdp_trace=true") \
+    X(peer_heartbeat_delay, duration, "100ms", "Interval between service packets to a peer and base of the confirmation retransmission back-off") \
+    X(peer_heartbeat_timeout, duration, "10s", "How long a peer may stay silent before it is no longer listed as active and, if unpinned and idle, is evicted") \
+    X(confirmation_repeat_delay, duration, "0s", "Base of the back-off with which a confirmation entry is repeated until the sender's watermark has passed it: the first repeat comes twice this after the entry was sent, each further wait doubles, max_backoff_doublings times at most; 0 takes peer_heartbeat_delay. A confirmation that is lost is also sent again when the sender, not having it, sends the data again") \
+    X(packet_retransmission_timeout, duration, "200ms", "Time after which an unconfirmed data packet is sent again; each further wait doubles, max_backoff_doublings times at most") \
+    X(retransmission_retry_limit, count, "10", "Retransmissions of a data packet before the message is reported as timed out (0: never retransmit)") \
+    X(checksum, text, "off", "Datagram checksum: crc32c (CRC-32C of the header and the payload, computed and checked) or off (neither); both ends should agree") \
+    X(block_size, size, "1024", "Payload of a full datagram: 1K, 4K or 8K (the datagram is 20 bytes more; the MTU must be at least that plus 28: 1500 for 1K, 9000 for 4K and 8K; a datagram larger than the MTU is an error, never fragmented); a message larger than a block is sent as blocks; both ends must use the same value") \
+    X(max_message_size, size, "0", "Largest message accepted by send() and, announced by a sender, by the receiver; 0 is the most the block size allows, 8 * (block_size - 24) * block_size (7.8 MiB for 1K, 127.2 MiB for 4K, 510.5 MiB for 8K); a lower value is allowed, and memory_limit lowers it to what it can hold (docs/memory.md)") \
+    X(max_enqueued_messages, count, "8192", "Messages to one peer that are queued or sent and not yet confirmed; beyond it send() fails with queue_full. Those of one datagram wait in a slot each, of block_size + 64 bytes, taken from the pool of the instance's message slots (memory_limit); when the pool has none left for the peer, send() fails with queue_full too") \
+    X(max_enqueued_packets, count, "131072", "Largest span between the last message sent to a peer and its watermark; further messages wait in the queue. At most: the span in effect is the largest power of two that memory_limit allows each of max_peers peers (statistics memory.span), and a datagram beyond a receiver's span is dropped unconfirmed") \
+    X(max_incomplete_messages, count, "1024", "Messages being reassembled, all peers together; beyond it blocks of new messages are dropped unconfirmed and the sender retransmits") \
+    X(max_reassembly_bytes, size, "0", "Memory of the messages being reassembled (message sizes and bitmaps), all peers together; 0 is four times the largest message size in effect, otherwise at least max_message_size; memory_limit lowers it to a sixteenth of itself when that is less; beyond it blocks of new messages are dropped unconfirmed") \
+    X(reassembly_timeout, duration, "30s", "An incomplete message that received no new block for this long is dropped; it should exceed 2^max_backoff_doublings (64) times packet_retransmission_timeout") \
+    X(max_pending_confirmations, count, "1000000", "Confirmations one peer may leave unacknowledged (not passed by its watermark); more means the peer does not acknowledge and the instance stops with confirmations_overflow") \
+    X(max_rx_queue, count, "16384", "Received messages waiting for receive(), all peers together; beyond it data packets are dropped unconfirmed and the sender retransmits. The memory for those of one datagram is a block of the delivery memory, taken when the instance is made") \
+    X(max_tracked_messages, count, "100000", "Messages per peer whose state message_state() can report; older ones read as unknown") \
+    X(max_pending_events, count, "100000", "Events waiting for poll_events(); beyond it the oldest are dropped") \
+    X(memory_limit, size, "1073741824", "The memory of the instance, all of it taken and written when it is made (1G: 1073741824): queues, windows, message slots, blocks of received messages, larger messages and their reassembly, and the datagram slots. What the keys state (max_peers, max_enqueued_messages, max_rx_queue, ...) is the most each can be; the limit divides what is left among them (docs/memory.md). A limit that cannot hold the keys' smallest form (one peer's windows, one message) is an error naming both sizes. The kernel's socket buffers and the buffers receive() hands to the application are not counted") \
+    X(max_peers, count, "64", "Peers the instance has at once, connected, pinned or met; a datagram from a further address is dropped and counted (peers_refused_limit) and connect() throws peer_limit_error, until an idle peer is evicted. Each peer has its share of memory_limit made at start: its windows, queues and tracked states") \
+    X(socket_receive_buffer, size, "16777216", "Kernel receive buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.rmem_max), which is warned at start and shown in the statistics (socket_receive_buffer)") \
+    X(socket_send_buffer, size, "16777216", "Kernel send buffer of the UDP socket in bytes; the kernel may accept less (Linux: net.core.wmem_max), which is warned at start and shown in the statistics (socket_send_buffer)") \
+    X(engine_cpu, cpu, "any", "CPU the engine thread is pinned to (any: not pinned); start() fails if the CPU is not allowed") \
+    X(engine_idle, text, "spin_then_sleep", "What the engine does with nothing to do: spin_then_sleep spins for engine_spin after the last datagram or published work, then sleeps until a datagram, a wake-up or the next timer (at most 1 ms); sleep sleeps at once; spin never sleeps and holds a CPU. receive() and poll_events() called with a timeout wait the same way") \
+    X(engine_spin, short_duration, "50us", "How long engine_idle=spin_then_sleep spins before it sleeps, in the engine and in a waiting receive() or poll_events(); 0 to 10ms") \
+    X(latency_histograms, flag, "false", "Time the messages: histograms of the time from send() to the first datagram and to the peer's confirmation, and from a message entering the receive queue to receive(), per peer and for the instance (statistics `latency`); about 16 KiB per peer; off: nothing is stamped or stored") \
+    X(message_trace_capacity, count, "0", "Records of the message trace ring (context::message_trace()): the last messages with their stamps, older ones overwritten and counted; 0: no trace, nothing allocated") \
+    X(recovery_histograms, flag, "false", "Measure recovery: distributions of the time between a datagram and its retransmission, of the retransmissions per message and per block, of the recovery time of a loss event and of the reorder distance, per peer and for the instance (statistics `recovery`); about 20 KiB per peer; off: nothing is tracked or stored") \
+    X(receive_slots, count, "1024", "Messages one recvmmsg() call takes at most, each one datagram: a slot is block_size + 20 bytes and 96 bytes of records, allocated once with the context (about 1.1 MiB at 1K blocks); with receive_coalescing a message is up to 65535 bytes of datagrams and so is a slot, and no more than 64 are used; 1 to 65536") \
+    X(send_slots, count, "2048", "Datagrams the engine prepares in one round at most, of all peers together; each slot is block_size + 20 bytes and 208 bytes of records, allocated once with the context (about 2.4 MiB at the default with 1K blocks); with fewer than the busy peers need, those with later ids wait while the earlier ones have traffic; 1 to 65536") \
+    X(max_data_datagrams_per_peer, count, "62", "Data datagrams (first transmissions, retransmissions, blocks) for one peer in one round of sends; 1 to 65536") \
+    X(block_share_percent, count, "50", "Share of a round's data datagrams for one peer that the blocks of larger messages keep while a queued message waits, in percent of max_data_datagrams_per_peer (one datagram at least): the rest of the round starts the queued messages first, so a small message is not sent after every block of a large one; 100: the blocks of the started messages go before the next queued message; 1 to 100") \
+    X(send_wait, text, "gather_by_rate", "When the engine holds data back after it has sent what there was, so that messages queued meanwhile go out in one call: gather_by_rate holds back for send_wait_pause when datagrams went faster than one per send_wait_interval since it last asked (at least send_wait_min_datagrams of them); no_gather never. A peer with a whole round of datagrams waiting is not held back; the datagrams are the same with each") \
+    X(send_wait_pause, short_duration, "200us", "gather_by_rate: the pause for which data are held back, so that what arrives meanwhile is sent in one round; 0 to 10ms") \
+    X(send_wait_interval, short_duration, "10us", "gather_by_rate: the mean time per datagram below which the engine holds data back; 0 to 1s") \
+    X(send_wait_min_datagrams, count, "2", "gather_by_rate: datagrams since the engine last asked below which it does not pause; 1 to 65536") \
+    X(send_segmentation, flag, "true", "Send equal datagrams to one peer as one message with UDP_SEGMENT (Linux), which the kernel cuts into the same datagrams again: fewer calls into the kernel per datagram, the same datagrams on the wire; true is used where the kernel takes it and is turned off for the instance at the first refusal; false sends one datagram per message") \
+    X(send_segmentation_max_message, size, "4194304", "Longest message whose datagrams send_segmentation joins: the blocks of a longer message are sent one by one, because nothing but the sender's speed paces so long a burst and a receiver that falls behind loses what its socket buffer cannot hold; 0 joins service datagrams only") \
+    X(receive_gather_pause, short_duration, "20us", "Time for which the engine makes no further receive call when small data datagrams came faster than one per 10us since the last look (at least 32 of them, 2048 bytes or less in the mean: 1K blocks, or messages as short, not full blocks of 4K or 8K), so that more collect in the socket buffer and one call takes them: fewer calls and confirmations, at a delay of up to the pause; at a lower rate, after fewer datagrams, with longer ones and for confirmations alone no call is delayed; 0 (no pause) to 10ms") \
+    X(receive_coalescing, flag, "true", "Ask the kernel to hand several datagrams of one sender over as one message (UDP_GRO), which the engine cuts into the same datagrams again: fewer trips through the socket per datagram, the same datagrams handled; the receive slots are then at most 64 of 65535 bytes each (receive_slots can lower their number) in place of receive_slots of block_size + 20 bytes") \
+    X(max_confirmation_datagrams_per_peer, count, "32", "Datagrams of confirmation entries for one peer in one round of sends; a datagram carries block_size / 8 - 2 one-word entries; 1 to 65536") \
+    X(max_closing_datagrams_per_peer, count, "4", "Closing notices for one peer in one round of sends; a notice names block_size / 8 - 1 refused ids; 1 to 65536") \
+    X(max_rx_held_datagrams, count, "100000", "Received datagrams a packet filter (config::filter) holds back at once; one it delays beyond that is dropped and counted filter_rx_dropped; nothing is allocated in advance; 1 to 16777216") \
+    X(max_backoff_doublings, count, "6", "Times a wait doubles at most: the k-th wait after a send of a data datagram (base packet_retransmission_timeout), of a confirmation or of a refused id (base peer_heartbeat_delay) is the base times 2^min(k, this); 0: every wait is the base; 0 to 16") \
+    X(max_datagrams_in_flight, count, "2048", "Datagrams to one peer sent and not yet confirmed: messages of one datagram and blocks of larger ones. A first transmission waits for a free place, its message staying queued; a retransmission is of a datagram already counted. Peers do not share places. When nothing of the peer was confirmed for the time the retransmissions of a message take, a queued message that has waited as long ends as timed out, never sent. 0: no limit") \
+    X(watermark_announce_ids, count, "1024", "A heartbeat carries the watermark to a peer when it has advanced this many ids past the last one sent to it and no confirmation datagram carries it, so that the peer's records of confirmed ids stay few; 0: the watermark goes with confirmations and periodic heartbeats only") \
+    X(early_retransmission_distance, count, "64", "A message of one datagram is sent again at once, before its timer, when a message this many ids later is confirmed; a block likewise when a progress report shows a block this many blocks later. Once for each, and the retries and the time of a timeout are not changed. A datagram that is only late by more is sent twice. 0: timers only") \
+    X(confirmation_hold_percent, count, "50", "While more than this share of max_rx_queue waits for receive(), the confirmations of received messages are held back, so that senders with a limit in flight stop instead of filling the queue until it drops; block progress reports, heartbeats and closing notices go on, and a closing context holds nothing. 0: never held; 0 to 100") \
+    X(blocks_per_progress_report, count, "256", "Receiver: a progress report of a message that is not complete goes at once when this many new blocks of it arrived since the last one (and otherwise at most once per peer_heartbeat_delay). At most half of the receiver's own max_datagrams_in_flight counts, if that is not 0, so that ends configured alike report within the limit; a sender whose limit is below the receiver's count sends a large message one limit per report period. 0: by the time only")
 // NOLINTEND(cppcoreguidelines-macro-usage)
 
 // clang-format on
@@ -317,14 +300,10 @@ struct config
 
     // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the documented defaults of the keys
     // Timings.
-    // unused-symbol-ok: reserved key (MDP_CONFIG_KEYS), accepted and stored
-    std::chrono::milliseconds peer_start_heartbeat_timeout{ 30'000 }; // reserved
     std::chrono::milliseconds peer_heartbeat_delay{ 100 };
     // The base of the repeats of confirmation entries; 0: peer_heartbeat_delay (confirmation_repeat_base()).
     std::chrono::milliseconds confirmation_repeat_delay{ 0 };
     std::chrono::milliseconds peer_heartbeat_timeout{ 10'000 };
-    // unused-symbol-ok: reserved key (MDP_CONFIG_KEYS), accepted and stored
-    std::chrono::milliseconds max_confirmation_delay{ 10 }; // reserved
     std::chrono::milliseconds packet_retransmission_timeout{ 200 };
     uint32_t retransmission_retry_limit = 10;
 
@@ -367,11 +346,6 @@ struct config
     // The share of that round (percent, 1 to 100) that the blocks of larger messages keep while a queued
     // message waits; the queued messages are started with the rest.
     size_t block_share_percent = 50;
-    // The engine's reading of the clock for what it receives: per datagram, or per receive call.
-    receive_clock_source receive_clock = receive_clock_source::call;
-
-    // Datagrams and bytes are counted per peer as well as for the instance (true), or for the instance only.
-    bool peer_traffic_counters = true;
 
     // When the engine holds data back to gather it, and its numbers: the pause (0 to 10 ms), the interval (0 to 1 s)
     // and the fewest datagrams (1 to 65536); see send_wait_policy.
@@ -415,20 +389,20 @@ struct config
     std::chrono::microseconds engine_spin{ 50 };
     // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
-    // Timing (see mdp/stats.h): histograms of the latencies of the messages, per
+    // Timing (docs/statistics.md): histograms of the latencies of the messages, per
     // peer and for the instance; and a ring of the last `message_trace_capacity`
     // messages with their stamps (0: none). Both off by default: nothing is
     // stamped, stored or allocated for them.
     bool latency_histograms = false;
     size_t message_trace_capacity = 0;
 
-    // Recovery (see mdp/stats.h): distributions of retransmission latency, retries per
+    // Recovery (docs/statistics.md): distributions of retransmission latency, retries per
     // message and per block, recovery time and reorder distance, per peer and for the
     // instance. Off by default: nothing is tracked, stored or allocated for them.
     bool recovery_histograms = false;
 
     // Called at most once, from the engine thread, when the instance fails by
-    // itself (see context.h, "Errors"). Must not call stop() or destroy the
+    // itself (docs/api.md, "Errors"). Must not call stop() or destroy the
     // context. May be empty: the error is then only available through
     // context::last_error().
     std::function<void(const error&)> on_error;
@@ -436,11 +410,11 @@ struct config
     log_config log;
 
     // Called from the engine thread, without library locks held, when an
-    // unpinned, idle peer is evicted from the peer table (see context.h, "Peers").
+    // unpinned, idle peer is evicted from the peer table (docs/api.md, "Peers").
     std::function<void(peer_id, const endpoint&)> on_peer_evicted;
 
     // Called without library locks held when a peer started a new run: from
-    // the engine thread when it announced a greater incarnation (see context.h,
+    // the engine thread when it announced a greater incarnation (docs/api.md,
     // "Peers"), and on the caller's thread from inside context::reset_peer().
     // The peer keeps its id; what the application kept per peer (expected
     // sequence numbers, say) is stale.

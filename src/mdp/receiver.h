@@ -42,14 +42,9 @@ struct receiver_state
     {
         alignas(cmsghdr) std::array<std::byte, CMSG_SPACE(sizeof(int))> raw{};
     };
-    // config::receive_clock: with `call` the time that stamps what the datagrams of one call do is the one read when the
-    // call returned (and, for held datagrams a filter releases, at their release).
-    const bool clock_per_call;
+    // The time that stamps what the datagrams of one receive call do: read when the call returned (and, for held
+    // datagrams a filter releases, at their release).
     std::chrono::steady_clock::time_point call_time;
-    [[nodiscard]] std::chrono::steady_clock::time_point now() const
-    {
-        return clock_per_call ? call_time : std::chrono::steady_clock::now();
-    }
 
     // A receive call may bring thousands of datagrams: a round of sends runs after this many of them, so that
     // confirmations and data leave while the rest is handled.
@@ -94,8 +89,8 @@ struct receiver_state
     buffer storage;
 
     explicit receiver_state(const config& cfg) :
-        clock_per_call(cfg.receive_clock == receive_clock_source::call), coalescing(cfg.receive_coalescing),
-        datagram_size(datagram_header_size + cfg.block_size), slot_size(coalescing ? coalesced_slot_size : datagram_size),
+        coalescing(cfg.receive_coalescing), datagram_size(datagram_header_size + cfg.block_size),
+        slot_size(coalescing ? coalesced_slot_size : datagram_size),
         slots(coalescing ? std::min(cfg.receive_slots, coalesced_slots) : cfg.receive_slots), messages(slots), addrs(slots),
         iovecs(slots), controls(coalescing ? slots : 0), storage(slots * slot_size)
     {

@@ -97,7 +97,7 @@ struct header
     uint32_t crc = 0;
 };
 
-// Class of a datagram (see mdp/stats.h) and why a malformed one is.
+// Class of a datagram (docs/statistics.md) and why a malformed one is.
 enum class pkt_class : uint8_t
 {
     data,
@@ -181,7 +181,7 @@ inline header decode_header(std::span<const std::byte, header_size> in)
 // result is the same.
 uint32_t crc32c(std::span<const std::byte> a, std::span<const std::byte> b = {});
 
-// The portable implementation alone (tests and benchmarks compare the two).
+// The portable implementation alone: what crc32c() computes without the instruction, whatever the processor.
 uint32_t crc32c_software(std::span<const std::byte> a, std::span<const std::byte> b = {});
 
 // Whether crc32c() uses a hardware instruction on this processor.

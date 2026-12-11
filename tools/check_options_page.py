@@ -40,7 +40,7 @@ def rows():
 
 
 def problems():
-    keys = {name: default for name, _kind, default, _status, _desc in gen_config_docs.keys()}
+    keys = {name: default for name, _kind, default, _desc in gen_config_docs.keys()}
     build = meson_options()
     out = []
     listed = set()

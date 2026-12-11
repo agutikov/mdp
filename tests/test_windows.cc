@@ -87,7 +87,7 @@ static void lost_data()
     auto a = s.on_entries(e13, T(2));
     CHECK(has(a, ev::delivered, 1) && has(a, ev::delivered, 3));
     CHECK_EQ(s.pending(), 1u);
-    CHECK_EQ(s.watermark(), 1u); // not 3 (the wrong answer of the original)
+    CHECK_EQ(s.watermark(), 1u); // not 3: id 2 is unconfirmed
 
     r.on_watermark(1);
     CHECK_EQ(r.confirmed(), 1u);

@@ -71,7 +71,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 | Name | Declared in | What it is | Picture |
 | --- | --- | --- | --- |
 | `ring_` | `src/mdp/timing.h` | the message trace: fixed-size ring of message records, any thread, under trace_ring::mutex_ | [instance.dot](instance.svg) |
-| `ring_` | `src/mdp/pending_store.h` | messages sent and not yet confirmed (ring form), a slot per id, made at the start for the span of the window; the engine's | [state.dot](state.svg) |
+| `ring_` | `src/mdp/pending_store.h` | messages sent and not yet confirmed (sender window), a slot per id, made at the start for the span of the window; the engine's | [state.dot](state.svg) |
 | `ring_` | `src/mdp/receiver_window.h` | records of the ids accepted and confirmed that the watermark has not passed (the duplicate set), a slot per id, made at the start for the span of the window; the engine's | [state.dot](state.svg) |
 
 ## Maps and sets
@@ -82,8 +82,6 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `peer_by_id_` | `src/mdp/peer.h` | peers by id; under peer_mutex_ | [state.dot](state.svg) |
 | `held` | `src/mdp/receiver.h` | received datagrams a packet filter delayed, by release time; the engine's | [instance.dot](instance.svg) |
 | `held` | `src/mdp/sender.h` | datagrams to send that a packet filter delayed, by release time; the engine's | [instance.dot](instance.svg) |
-| `pending_` | `src/mdp/pending_store.h` | messages sent and not yet confirmed (sender window, map form); the engine's | [state.dot](state.svg) |
-| `by_deadline_` | `src/mdp/pending_store.h` | retransmission deadlines of single-datagram messages (map form) | [state.dot](state.svg) |
 | `far_` | `src/mdp/pending_store.h` | records of the messages beyond the span of that ring | [state.dot](state.svg) |
 | `block_deadlines_` | `src/mdp/sender_window.h` | retransmission deadlines of blocks | [state.dot](state.svg) |
 | `far_` | `src/mdp/receiver_window.h` | records of the confirmed ids beyond the span of the ring | [state.dot](state.svg) |

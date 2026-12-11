@@ -1,9 +1,8 @@
 // Malformed datagrams are counted by reason, dropped, never read past the
-// datagram, never confirmed and never delivered. These are the crafted
-// datagrams that read out of bounds or used stale header bytes in the original
-// receiver (sizes from the wire larger than the datagram, a datagram shorter
-// than a header), and the empty message that called memcpy with a null
-// pointer. Meant to be run under AddressSanitizer and UndefinedBehaviorSanitizer too.
+// datagram, never confirmed and never delivered. Crafted datagrams: among them
+// sizes from the wire larger than the datagram, a datagram shorter than a
+// header and an empty message. Meant to be run under AddressSanitizer and
+// UndefinedBehaviorSanitizer too.
 #include "check.h"
 
 #include "mdp/context.h"

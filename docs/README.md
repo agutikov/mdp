@@ -10,7 +10,7 @@ generator that the tests check; edit the generator, not the page.
 | 3 | [api.md](api.md) | user of the library | contexts, peers, send and receive, the batch calls, events, threads, behaviour of the data path |
 | 4 | [memory.md](memory.md) | user of the library | what is taken at the start (`memory_limit`, `max_peers`), how it is divided, what is refused and how, what still allocates |
 | 5 | [config-keys.md](config-keys.md) | user of the library | every configuration key, default and state (*generated* by `tools/gen_config_docs.py`) |
-| 6 | [options.md](options.md) | user of the library | the ways of doing the same work that can be chosen, by configuration key or build option |
+| 6 | [options.md](options.md) | user of the library | the ways of doing the same work that can be chosen by configuration key |
 | 7 | [statistics.md](statistics.md) | user of the library | counters, gauges, logging, JSON and CSV output |
 | 8 | [stats-schema.json](stats-schema.json) | tools | schema of the statistics output (*generated* by `tools/gen_stats_schema.py`) |
 | 9 | [performance.md](performance.md) | user of the library | measured performance |

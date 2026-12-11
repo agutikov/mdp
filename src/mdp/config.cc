@@ -166,11 +166,6 @@ struct named
     const char* name = nullptr;
 };
 
-constexpr std::array receive_clock_names{
-    named{ .value = receive_clock_source::datagram, .name = "datagram" },
-    named{ .value = receive_clock_source::call, .name = "call" },
-};
-
 constexpr std::array engine_idle_names{
     named{ .value = engine_idle_policy::spin_then_sleep, .name = "spin_then_sleep" },
     named{ .value = engine_idle_policy::sleep, .name = "sleep" },
@@ -180,9 +175,6 @@ constexpr std::array engine_idle_names{
 constexpr std::array send_wait_names{
     named{ .value = send_wait_policy::gather_by_rate, .name = "gather_by_rate" },
     named{ .value = send_wait_policy::no_gather, .name = "no_gather" },
-    named{ .value = send_wait_policy::gather_after_short_wait, .name = "gather_after_short_wait" },
-    named{ .value = send_wait_policy::gather_after_round, .name = "gather_after_round" },
-    named{ .value = send_wait_policy::fixed_sleep, .name = "fixed_sleep" },
 };
 
 template<class E, size_t N>
@@ -349,11 +341,9 @@ std::span<const key_entry> keys()
                 },
             .get = [](const config& c) { return std::string(spdlog::level::to_string_view(c.log.level).data()); },
         },
-        MDP_KEY(duration, peer_start_heartbeat_timeout),
         MDP_KEY(duration, peer_heartbeat_delay),
         MDP_KEY(duration, peer_heartbeat_timeout),
         MDP_KEY(duration, confirmation_repeat_delay),
-        MDP_KEY(duration, max_confirmation_delay),
         MDP_KEY(duration, packet_retransmission_timeout),
         MDP_KEY(count, retransmission_retry_limit),
         {
@@ -400,14 +390,6 @@ std::span<const key_entry> keys()
         MDP_KEY(size, send_slots),
         MDP_KEY(size, max_data_datagrams_per_peer),
         MDP_KEY(size, block_share_percent),
-        {
-            .name = "receive_clock",
-            .set = [](config& c,
-                      const char* key,
-                      const std::string& v) { c.receive_clock = parse_name(key, v, receive_clock_names); },
-            .get = [](const config& c) { return name_of(c.receive_clock, receive_clock_names); },
-        },
-        MDP_KEY(flag, peer_traffic_counters),
         {
             .name = "send_wait",
             .set = [](config& c, const char* key, const std::string& v) { c.send_wait = parse_name(key, v, send_wait_names); },

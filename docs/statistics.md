@@ -35,10 +35,10 @@ any thread at any time, also after `stop()`.
   `malformed_empty_message`, `malformed_block`. Each malformed datagram has exactly one reason; it
   is never read beyond the bytes received, never confirmed, never delivered and
   never creates a peer (see [protocol.md](protocol.md) for the rules).
-- **Per peer.** A peer's counters count the datagrams attributed to it. The sum
-  over peers can be below the instance total (see `include/mdp/stats.h`). With
-  `peer_traffic_counters=false` the datagram, byte, block and retransmission counters of the peers stay 0
-  ([options.md](options.md)).
+- **Per peer.** A peer's counters count the datagrams attributed to it: those sent to it, and those received from its
+  address. A datagram from an address that has no peer record and gets none (a malformed one, which never makes a record,
+  a closing notice, or one dropped because the instance is closing or no peer is free) is counted for the instance only,
+  so the sum over the peers can be below the instance total.
 - **Delivery.** `messages_delivered` counts the messages handed to the application, by
   `receive()` or `batch_receiver::take()`; `delivery_queue_length` is the received messages
   still waiting for it, the views taken and not released, and what `receive()` took behind
@@ -124,14 +124,14 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
   `completed()`, later), the moment a received message enters the receive queue, and the
   `receive()` or `take()` that hands it out. The messages of one `commit()` share the stamp of
   the call. The two stamps taken while datagrams are handled (confirmation, queue entry) are
-  by default the time of the receive call that brought them, as coarse as the handling of one call
-  (`receive_clock`, [options.md](options.md)).
+  the time of the receive call that brought them, as coarse as the handling of one call.
 - **Histograms** (`latency_histograms=true`): per peer and for the instance (evicted peers
   included), four kinds in `latency`: `queue_wait` (call to first datagram), `confirm` (call to
   confirmation), `network` (first datagram to confirmation) of the messages the peer confirmed, so
   that for every message `confirm = queue_wait + network` and the three `sum_ns` agree exactly;
   and `receive_wait` (receive queue entry to `receive()` or `take()`) of the messages handed out. A message that
-  was not confirmed (timed out, ended by a restart) is in none of the first three. Each summary
+  was not confirmed (timed out, ended by a restart, refused by a closing peer, ended by a path that cannot carry a
+  datagram) is in none of the first three. Each summary
   has `count`, `sum_ns`, `p50_ns`, `p95_ns`, `p99_ns`, `p999_ns` and `max_ns`. The histogram is
   `mdp/histogram.h`: 512 buckets, 8 sub-buckets per power of two, 4 KiB per histogram (16 KiB per
   peer, as much for the instance), fixed whatever the number of samples. A percentile is never
@@ -140,7 +140,7 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
   instance runs is not one instant (its count is the sum of the buckets it read).
 - **Message trace** (`message_trace_capacity` = records): a ring of the last records, one per
   message that reached an outcome at the sender (`confirmed`, `timed_out`, `peer_restarted`,
-  `datagram_exceeds_mtu`) and one
+  `refused_by_peer`, `datagram_exceeds_mtu`) and one
   per message `receive()` or `take()` handed out (`received`), each with its stamps in nanoseconds of
   `steady_clock` (see `message_record`). `context::message_trace(out)` appends the records,
   oldest first. A full ring overwrites its oldest record; `trace.records`, `trace.capacity` and
@@ -216,5 +216,5 @@ holds a level and an optional logger.
   library built with `meson setup build -Dmdp_trace=true`, which sets
   `SPDLOG_ACTIVE_LEVEL` to trace for the library; otherwise they are compiled
   out, `trace` behaves as `debug` and `mdp::trace_compiled()` returns false.
-- At `warn`, a peer whose data is dropped as stale (ids at or below its watermark) is reported at the 1st, 16th, 256th ... drop: "dropped N stale datagrams from X": late retransmissions of messages the peer gave up, or a restarted peer whose clock stepped back so that its new run looks older; `stale_dropped` counts every such drop. A peer recognised as a new run is reported once ("started a new run"); confirmations of an older run of a peer are reported at the 1st, 16th, 256th ... drop ("of an older run"). See `include/mdp/context.h`, "Peers".
+- At `warn`, a peer whose data is dropped as stale (ids at or below its watermark) is reported at the 1st, 16th, 256th ... drop: "dropped N stale datagrams from X": late retransmissions of messages the peer gave up, or a restarted peer whose clock stepped back so that its new run looks older; `stale_dropped` counts every such drop. A peer recognised as a new run is reported once ("started a new run"); confirmations of an older run of a peer are reported at the 1st, 16th, 256th ... drop ("of an older run"). See [api.md](api.md#peers).
 - The library never prints anywhere else.

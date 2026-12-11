@@ -116,10 +116,8 @@ const std::shared_ptr<mdp_peer>& peer_for(context::impl& inst, const endpoint& a
             }
         }
     }
-    peer->last_rx_ns.store(to_ns(inst.rstate.now()), std::memory_order_relaxed);
-    if (inst.cfg.peer_traffic_counters) {
-        count_rx(peer->ctrs, p.cls, p.why, len);
-    }
+    peer->last_rx_ns.store(to_ns(inst.rstate.call_time), std::memory_order_relaxed);
+    count_rx(peer->ctrs, p.cls, p.why, len);
     return peer;
 }
 
@@ -205,10 +203,8 @@ void note_beyond(const context::impl& inst, mdp_peer& peer, uint64_t id)
 // A block of a message larger than one datagram.
 void handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    const auto now = inst.rstate.now();
-    if (inst.cfg.peer_traffic_counters) {
-        add(peer->ctrs.blocks_received);
-    }
+    const auto now = inst.rstate.call_time;
+    add(peer->ctrs.blocks_received);
     add(inst.ctrs.blocks_received);
     std::optional<error> failure;
     using bv = receiver_window::block_verdict;
@@ -269,7 +265,7 @@ void handle_block_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer
 
 void handle_data_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    const auto now = inst.rstate.now();
+    const auto now = inst.rstate.call_time;
     switch (peer->rwin.classify(p.h.id)) {
         case receiver_window::verdict::stale:
             add(peer->ctrs.stale_dropped);
@@ -378,7 +374,7 @@ void observe_datagram(context::impl& inst,
 // A closing notice: the peer is stopping. The ids it names ended as refused (known not delivered).
 void handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    const auto now = inst.rstate.now();
+    const auto now = inst.rstate.call_time;
     mdp_peer::observation o;
     observe_datagram(inst, peer, p, p.closing_incarnation(), o, now);
     if (o.stale || o.foreign) {
@@ -405,7 +401,7 @@ void handle_closing_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& pe
 
 void handle_confirm_msg(context::impl& inst, const std::shared_ptr<mdp_peer>& peer, const wire::parsed& p)
 {
-    const auto now = inst.rstate.now();
+    const auto now = inst.rstate.call_time;
     // Whose confirmation is it, and which run of ours does it answer? A greater incarnation is
     // a new run of the peer; entries and the watermark count only when it answers our run.
     mdp_peer::observation o;
@@ -688,9 +684,7 @@ size_t receive_step(context::impl& inst)
     }
 
     const std::scoped_lock lock(inst.engine);
-    if (inst.rstate.clock_per_call) {
-        inst.rstate.call_time = std::chrono::steady_clock::now();
-    }
+    inst.rstate.call_time = std::chrono::steady_clock::now();
     add(inst.io_ctrs.recvmmsg_calls);
     const size_t datagrams = handle_rcvd_msgs(inst, static_cast<size_t>(r));
     if (gathering) {

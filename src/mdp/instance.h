@@ -110,7 +110,7 @@ struct context::impl
 
     std::atomic<bool> stop_flag{ false };
     // stop(timeout) is running its sequence: send() refuses new messages, new peers and new message ids
-    // are refused (see "Stopping" in mdp/context.h).
+    // are refused (docs/api.md, "Stopping").
     std::atomic<bool> closing{ false };
     // The memory section of the statistics: read between two pieces of the engine's work.
     memory_stats memory_snapshot() const;
@@ -192,7 +192,7 @@ public:
     // Counts (and warns about) sender window misuse detected for `peer`.
     void note_anomalies(mdp_peer& peer);
 
-    // True when nothing is waiting to be sent or confirmed (see "Stopping" in context.h). With `closing` the
+    // True when nothing is waiting to be sent or confirmed (docs/api.md, "Stopping"). With `closing` the
     // peers' watermarks must also have passed everything confirmed or refused to them.
     bool quiescent();
 
