@@ -1,5 +1,5 @@
 project('mdp', ['c', 'cpp'],
-    version: '0.1',
+    version: '0.0.1',
     license: 'LGPL-3.0-or-later',
     meson_version: '>=0.63',
     default_options: ['cpp_std=c++23', 'buildtype=release'])

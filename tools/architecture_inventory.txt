@@ -62,7 +62,7 @@ ring | src/mdp/receiver_window.h | ring_ | docs/architecture/state.dot | | recor
 map | src/mdp/receiver_window.h | far_ | docs/architecture/state.dot | | records of the confirmed ids beyond the span of the ring
 map | src/mdp/receiver_window.h | refused_ | docs/architecture/state.dot | | ids refused while closing, named in the closing notice
 map | src/mdp/receiver_window.h | refused_by_due_ | docs/architecture/state.dot | | next naming of refused_
-map | src/mdp/receiver_window.h | rasm_ | docs/architecture/state.dot | | messages being reassembled: buffer, bitmap of blocks
+map | src/mdp/receiver_window.h | rasm_ | docs/architecture/state.dot | | messages being reassembled: table of blocks, bitmap of blocks
 map | src/mdp/receiver_window.h | expiry_ | docs/architecture/state.dot | | when an incomplete message is released for lack of progress
 map | src/mdp/receiver_window.h | report_due_ | docs/architecture/state.dot | | when the next progress report of an incomplete message is due
 

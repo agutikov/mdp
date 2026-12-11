@@ -14,11 +14,11 @@ digraph datapath {
     in_parse [label="handle_datagram\lwire::parse: a view of the slot, nothing copied;\lchecksum checked when config::checksum is crc32c;\lcount_rx; class: data, confirmation, closing, malformed, other\l"];
     in_peer [label="peer_for: peer_table lookup by address\lcreates the peer on a well-formed datagram\l(refused while closing); the engine lock is held\l"];
     in_data [label="handle_data_msg (one datagram)\lrwin.classify: stale / duplicate / fresh\l"];
-    in_block [label="handle_block_msg (a block of a larger message)\lrwin.add_block into the reassembly buffer\l(rasm_ entry: data + bitmap; budget reserved first)\l"];
+    in_block [label="handle_block_msg (a block of a larger message)\lrwin.add_block into the message's blocks of the reassembly pool\l(rasm_ entry: table of blocks + bitmap; budget reserved first)\l"];
     in_conf [label="handle_confirm_msg / handle_closing_msg\lobserve incarnation; entries into swin\l(on_entries, on_block_entry, on_closing_notice)\l"];
-    in_rxq [label="delivery (spsc_ring of rx_entry: peer, id, delivery block or reassembled buffer)\lbound config::max_rx_queue; full: dropped\lunconfirmed, the sender retransmits; above the hold mark\lnothing is confirmed\l", fillcolor="#fff4d6"];
+    in_rxq [label="delivery (spsc_ring of rx_entry: peer, id, delivery block or table of reassembly blocks)\lbound config::max_rx_queue; full: dropped\lunconfirmed, the sender retransmits; above the hold mark\lnothing is confirmed\l", fillcolor="#fff4d6"];
     in_ev [label="events: publish_events -> push_event\l(delivered, timeout, ...)\l", fillcolor="#fff4d6"];
-    in_app [label="receive() copies a block into a new buffer (COPY 3), or hands\lover the reassembled buffer; take() gives views of the block or\lbuffer, no copy; poll_events() returns the events, completed()\lthose of committed messages", fillcolor="#f2f2f2"];
+    in_app [label="receive() copies the delivery block or the reassembly blocks\linto a new buffer (COPY 3); take() gives views of them,\lno copy; poll_events() returns the events, completed()\lthose of committed messages", fillcolor="#f2f2f2"];
     in_k -> in_slots [label="recvmmsg: COPY 1 (kernel to slot)", color="#aa0000", fontcolor="#aa0000", penwidth=2];
     in_slots -> in_filter [style=dashed];
     in_slots -> in_parse;
@@ -26,7 +26,7 @@ digraph datapath {
     in_parse -> in_peer -> in_data;
     in_peer -> in_block; in_peer -> in_conf;
     in_data -> in_rxq [label="deliver: into a delivery block,\nCOPY 2", color="#aa0000", fontcolor="#aa0000", penwidth=2];
-    in_block -> in_rxq [label="block into rasm_.data: COPY 2 (memcpy)\ncomplete: buffer moved, no copy", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+    in_block -> in_rxq [label="into its reassembly block: COPY 2\ncomplete: the table is moved, no copy", color="#aa0000", fontcolor="#aa0000", penwidth=2];
     in_conf -> in_ev;
     in_rxq -> in_app; in_ev -> in_app;
   }
@@ -34,20 +34,20 @@ digraph datapath {
   subgraph cluster_out {
     label="send path"; style="rounded"; color="#3366aa"; fontsize=12;
     o_app [label="send(peer, payload)", fillcolor="#f2f2f2"];
-    o_q [label="mdp_peer::send_queue, then out_queue (queued_message: id, slot or buffer, queued_at)\lone datagram: in a message slot of the peer, behind room for the header\llarger: a shared_ptr<const buffer>, one for all peers of one call\l", fillcolor="#fff4d6"];
-    o_win [label="sender_window pending_ (kept until the received entry arrives)\ldeadlines: lists by attempts, block_deadlines_; the same shared_ptr\l(a retransmission copies from it again)\l", fillcolor="#fff4d6"];
+    o_q [label="mdp_peer::send_queue, then out_queue (queued_message: id, slot or buffer, queued_at)\lone datagram: in a message slot of the peer, behind room for the header\llarger: a block_list of send-pool blocks (shared_ptr), one for each peer\l", fillcolor="#fff4d6"];
+    o_win [label="sender_window pending_ (kept until the received entry arrives)\ldeadlines: lists by attempts, block_deadlines_; the same shared_ptr\l(a retransmission is sent from it again)\l", fillcolor="#fff4d6"];
     o_collect [label="collect_tx (the engine, per peer)\ltake_send_queue; backlog (retransmissions due or early), swin.take, swin.poll\lresult: tx_item list (slot or shared_ptr, no copy)\l"];
     o_conf [label="rwin.poll: entries due (received, blocks)\lsstate_prepare_confirmations / heartbeat / closing\l"];
-    o_slots [label="sstate.messages, iovecs (header + payload), tags (class, peer): datagram_slots entries\lone datagram: the header is written into the message slot, the iovecs point there\lblocks and service messages: sstate.header_store + payload_store\l", fillcolor="#fff4d6"];
+    o_slots [label="sstate.messages, iovecs (header + payload), tags (class, peer): datagram_slots entries\lone datagram: the header is written into the message slot, the iovecs point there\lblock: header in sstate.header_store, payload iovec at the block\lservice messages: sstate.header_store + payload_store\l", fillcolor="#fff4d6"];
     o_seal [label="sstate_seal: checksum into the header (crc32c)\l"];
     o_batch [label="sender_build_batch: counts decided datagrams;\lwith a filter: slot_datagram copies into sstate.scratch,\lheld: multimap by release time (buffer copy), released\lbatch / batch_tags: the mmsghdr list handed to sendmmsg\l", fillcolor="#f6f6f6"];
     o_k [label="kernel send buffer of sock", shape=cylinder, fillcolor="#e8e8e8"];
-    o_app -> o_q [label="send: into a slot of the peer\nor a shared buffer, COPY 1", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+    o_app -> o_q [label="send: into a slot of the peer\nor blocks of the send pool, COPY 1", color="#aa0000", fontcolor="#aa0000", penwidth=2];
     o_q -> o_collect [label="pop_front; swin.on_lent\n(one datagram) or on_sent"];
     o_collect -> o_win [dir=both, style=dashed];
-    o_collect -> o_slots [label="block of a larger message:\nmemcpy, COPY 2", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+    o_collect -> o_slots [label="block of a larger message:\nthe iovec points at the block"];
     o_conf -> o_slots [label="entries encoded straight\ninto the slot (words are small)"];
     o_slots -> o_seal -> o_batch;
-    o_batch -> o_k [label="sendmmsg: iovec header + payload\nCOPY 2 or 3 (to the kernel)", color="#aa0000", fontcolor="#aa0000", penwidth=2];
+    o_batch -> o_k [label="sendmmsg: iovec header + payload\nCOPY 2 (to the kernel)", color="#aa0000", fontcolor="#aa0000", penwidth=2];
   }
 }

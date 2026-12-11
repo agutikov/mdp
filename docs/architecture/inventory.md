@@ -89,7 +89,7 @@ the source declares one that is not listed, and when a listed name or a picture'
 | `far_` | `src/mdp/receiver_window.h` | records of the confirmed ids beyond the span of the ring | [state.dot](state.svg) |
 | `refused_` | `src/mdp/receiver_window.h` | ids refused while closing, named in the closing notice | [state.dot](state.svg) |
 | `refused_by_due_` | `src/mdp/receiver_window.h` | next naming of refused_ | [state.dot](state.svg) |
-| `rasm_` | `src/mdp/receiver_window.h` | messages being reassembled: buffer, bitmap of blocks | [state.dot](state.svg) |
+| `rasm_` | `src/mdp/receiver_window.h` | messages being reassembled: table of blocks, bitmap of blocks | [state.dot](state.svg) |
 | `expiry_` | `src/mdp/receiver_window.h` | when an incomplete message is released for lack of progress | [state.dot](state.svg) |
 | `report_due_` | `src/mdp/receiver_window.h` | when the next progress report of an incomplete message is due | [state.dot](state.svg) |
 

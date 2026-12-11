@@ -527,7 +527,7 @@
         "messages_refused_memory": {
           "type": "integer",
           "minimum": 0,
-          "description": "Messages send() or claim() refused with queue_full because the memory of the instance had no message slot, or no room for a larger message, for the peer"
+          "description": "Messages send() or claim_message() refused with queue_full because the memory of the instance had no message slot, or no room for a larger message, for the peer"
         },
         "window_span_dropped": {
           "type": "integer",
@@ -898,7 +898,7 @@
         },
         "retry_count": {
           "$ref": "#/$defs/count_summary",
-          "description": "Per message that reached an outcome at the sender (confirmed, timed out, ended by a restart): data datagrams sent again, the blocks of a larger message together"
+          "description": "Per message that reached an outcome at the sender: data datagrams sent again, the blocks of a larger message together"
         },
         "block_retry_count": {
           "$ref": "#/$defs/count_summary",

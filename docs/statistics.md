@@ -1,7 +1,5 @@
 # Statistics and logging
 
-Describes what the library does today.
-
 ## Statistics
 
 `context::stats_snapshot()` (`include/mdp/stats.h`) returns a copy of the
@@ -137,8 +135,7 @@ stamped, stored or allocated for timing (the tests `timing` and `timing_alloc` h
   has `count`, `sum_ns`, `p50_ns`, `p95_ns`, `p99_ns`, `p999_ns` and `max_ns`. The histogram is
   `mdp/histogram.h`: 512 buckets, 8 sub-buckets per power of two, 4 KiB per histogram (16 KiB per
   peer, as much for the instance), fixed whatever the number of samples. A percentile is never
-  below the true value and less than 12.5 % above it; the maximum and the sum are exact
-  (`metrics_histogram` holds the bound against an exact sorted reference). Recording is a few
+  below the true value and less than 12.5 % above it; the maximum and the sum are exact. Recording is a few
   relaxed atomic additions per sample, no lock and no allocation; a snapshot taken while the
   instance runs is not one instant (its count is the sum of the buckets it read).
 - **Message trace** (`message_trace_capacity` = records): a ring of the last records, one per
@@ -160,7 +157,7 @@ receiver the distance of reordering, in `recovery`, per peer and for the instanc
 
 - `retransmission_latency` (nanoseconds): one sample per data datagram sent again, the time since its previous
   transmission. By its timer that is at least the retransmission timeout in force, `packet_retransmission_timeout`
-  times 2 to the power of the number of earlier retransmissions by the timer (at most 6); an early one
+  times 2 to the power of the number of earlier retransmissions by the timer (`max_backoff_doublings` at most); an early one
   (`tx_decided_early_retransmission_packets`) comes before it, and the timer after an early one is timed from the
   transmission before that.
 - `retry_count`: one sample per message that reached an outcome at the sender (confirmed, timed out, ended by

@@ -11,7 +11,8 @@ code every example shares is in [common/](common/): [common/cli.h](common/cli.h)
 options of all: `--log-level`, `--memory-limit`) and [common/run.h](common/run.h) (stopping on a signal, the line that says
 where a program listens, the one place an exception ends a program). The command lines are parsed with
 [CLI11](https://github.com/CLIUtils/CLI11) (`libcli11-dev`, Arch `cli11`), header-only; without it no example is built.
-`--memory-limit` is the library's key of that name: a context takes and writes all of it when it starts (docs/memory.md).
+`--memory-limit` is the library's key of that name: a context takes and writes all of it when it is made
+([memory](../docs/memory.md)).
 
 | Folder | Shows | Calls | Test |
 | --- | --- | --- | --- |
@@ -82,7 +83,7 @@ build/examples/blockfile/blockfile_server 127.0.0.1 9100 /dev/shm/blocks --size 
 build/examples/blockfile/blockfile_client 127.0.0.1 9100 --connections 4 --depth 128 --read-percent 70 --seconds 10 --check
 ```
 
-A deliberately limited application, and a small benchmark of the library under it:
+A deliberately limited application, with a client that measures it:
 
 - One server maps one file and serves one client: the first address that asks owns the file, any number of its ports
   are connections of it, and it is free again when all of them have been silent (`--release-after`, 3 s).
@@ -140,10 +141,6 @@ not answered), [blockfile/latencies.h](blockfile/latencies.h), [blockfile/patter
 - The mapped file is the application's memory, and it is not lent to the library: a block is copied between the mapping and
   the library's slots or views, because the library sends from and receives into the memory it took when the context started.
 
-One server context is one engine thread, and the default load (4 connections of 128) is enough to keep it busy: more
-outstanding requests make the replies wait longer, not come faster. A load far below that leaves the server idle between
-requests, and what is measured is the round trip. A client with more connections than CPUs to run them on is slower.
-
 ## filecopy
 
 ```
@@ -156,4 +153,4 @@ Files: [filecopy/source.cc](filecopy/source.cc) and [filecopy/sink.cc](filecopy/
 
 Message n (counting from 1) holds the bytes from (n - 1) MiB of the file on, so the sink writes it where its number says. The
 test copies a file of 50 MiB on a tmpfs and compares it; no drive is read or written. Of the library's copies only the
-placement of each received datagram into a block is made (`stats.copies`: the statistics page).
+placement of each received datagram into a block is made (`stats.copies`, [statistics](../docs/statistics.md)).

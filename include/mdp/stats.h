@@ -60,9 +60,8 @@
  *                           datagram's previous transmission (by its timer never below the
  *                           retransmission timeout in force; an early one comes before it, and the
  *                           timer after an early one is timed from the transmission before that)
- *   retry_count             per message that reached an outcome at the sender (confirmed, timed
- *                           out, ended by a restart): how many data datagrams were sent again
- *                           (the blocks of a larger message together)
+ *   retry_count             per message that reached an outcome at the sender: how many data
+ *                           datagrams were sent again (the blocks of a larger message together)
  *   block_retry_count       per block of such a larger message: how many times it was sent again
  *   recovery_time           per recovery episode, in nanoseconds: from the first transmission of
  *                           a datagram that had to be sent again to the confirmation that left no
@@ -150,7 +149,7 @@
     X(messages_datagram_exceeds_mtu, "Messages ended because a datagram to the peer was larger than the path MTU (outcome unknown)") \
     X(datagrams_refused_mtu, "Datagrams the kernel refused as larger than the path MTU (EMSGSIZE): not sent, never fragmented") \
     X(peers_refused_limit, "Datagrams from an address with no peer record dropped, and connect() calls refused, because max_peers peers exist or the memory of one more is not free (instance only)") \
-    X(messages_refused_memory, "Messages send() or claim() refused with queue_full because the memory of the instance had no message slot, or no room for a larger message, for the peer") \
+    X(messages_refused_memory, "Messages send() or claim_message() refused with queue_full because the memory of the instance had no message slot, or no room for a larger message, for the peer") \
     X(window_span_dropped, "Data datagrams dropped unconfirmed because their id is more above the peer's watermark than the window's span (memory.span) holds: the sender repeats them") \
     X(peers_refused_mtu, "Times a peer was refused for data because the largest datagram does not fit the path to it (connect(), first contact, or a datagram refused by the kernel)") \
     X(retransmissions_data, "Data message retransmissions") \
@@ -230,7 +229,7 @@
     X(recovery_time, "Per recovery episode: first transmission of a datagram that had to be sent again to the confirmation that left no retransmitted message outstanding, nanoseconds")
 
 #define MDP_RECOVERY_COUNTS(X) \
-    X(retry_count, "Per message that reached an outcome at the sender (confirmed, timed out, ended by a restart): data datagrams sent again, the blocks of a larger message together") \
+    X(retry_count, "Per message that reached an outcome at the sender: data datagrams sent again, the blocks of a larger message together") \
     X(block_retry_count, "Per block of a message larger than one datagram that reached an outcome: times it was sent again") \
     X(reorder_distance, "Per new message that arrived with an id below the highest seen: highest id seen minus its id")
 

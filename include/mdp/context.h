@@ -35,7 +35,8 @@
  *
  * Peers
  *   A peer is a remote UDP address (IPv4 only). Peers are created by
- *   connect() and by the first datagram from an unknown address. connect()
+ *   connect() and by the first datagram from an unknown address, up to
+ *   config::max_peers at once. connect()
  *   pins the peer: a pinned peer is never evicted. A peer that is not pinned
  *   and not blacklisted is evicted (config::on_peer_evicted is called) when it
  *   has been silent for config::peer_heartbeat_timeout and nothing is held for
@@ -98,7 +99,8 @@
  *   waits, at most config::retransmission_retry_limit times), then reported
  *   with a timeout event and the state timed_out: the outcome is then unknown,
  *   the peer may have received it. The peer's application gets each message at
- *   most once, and exactly once unless the sender reports a timeout. Messages
+ *   most once, and exactly once when the sender is told delivered and the
+ *   application goes on receiving. Messages
  *   arrive in the order they were received, not in id order. One confirmation
  *   ends a message: the event and state delivered mean the message is in the
  *   peer's application memory, so the sender may release its buffer; they do not
@@ -263,7 +265,7 @@ public:
     /// was accepted; if so `id` is the message id.
     sent_message send(peer_id peer, std::span<const std::byte> payload);
 
-    /// Queues `payload` for each of `peers` (copied once). One result per peer,
+    /// Queues `payload` for each of `peers` (copied once for each). One result per peer,
     /// in order; each is independent (one peer can be full while another accepts).
     std::vector<sent_message> send(std::span<const peer_id> peers, std::span<const std::byte> payload);
 
@@ -275,8 +277,8 @@ public:
     /// @name The batch calls (mdp/batch.h)
     /// @{
 
-    /// A sender of messages of one datagram to `peer`, which is not evicted while it exists. None when the id is unknown
-    /// or a sender is open for the peer.
+    /// The batch sender of `peer`, which is not evicted while it exists. None when the id is unknown or a sender is open
+    /// for the peer.
     std::optional<batch_sender> open_sender(peer_id peer);
 
     /// The receiver of views of the received messages. None when one is open.

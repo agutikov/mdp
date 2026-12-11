@@ -9,8 +9,9 @@
   `peer_for` finds the peer by source address. A single-datagram message is copied into a delivery block
   (copy 2, `delivery_blocks`: messages packed into chunks that are reused once everything in them has been read),
   and `receive()` copies it from there into the buffer it returns (copy 3, on the application's thread).
-  A block of a larger message is copied into the message's reassembly buffer (copy 2); the complete buffer is moved
-  to the queue. Confirmations and closing notices carry no payload to the application: they move the sender
+  A block of a larger message is copied into its block of the reassembly pool (copy 2; the message takes all its blocks
+  at its first one); the table of the blocks of a complete message is moved to the queue, `receive()` copies them into
+  the buffer it returns (copy 3) and `take()` lends them as they are. Confirmations and closing notices carry no payload to the application: they move the sender
   window and become events.
   With `receive_coalescing` the socket asks for `UDP_GRO`: the kernel may put several datagrams of one sender into one slot,
   one behind the other, and name their length in a control message (`rstate.controls`); `handle_rcvd_msgs` cuts the slot into

@@ -23,7 +23,7 @@ digraph state {
       <TR><TD ALIGN="LEFT"><B>mdp_peer</B>   one per remote endpoint, shared_ptr</TD></TR>
       <TR><TD ALIGN="LEFT" BGCOLOR="#e6f0fb"><B>the application's side</B></TD></TR>
       <TR><TD ALIGN="LEFT">under mtx, the producer lock: last_id, accepted, evicted, sealed</TD></TR>
-      <TR><TD ALIGN="LEFT">send_queue: spsc_ring of queued_message (id, slot or buffer, queued_at)</TD></TR>
+      <TR><TD ALIGN="LEFT">send_queue: spsc_ring of queued_message (id, slot or block list, queued_at)</TD></TR>
       <TR><TD ALIGN="LEFT">slots: message_slots, a slot per message of one datagram not yet ended:</TD></TR>
       <TR><TD ALIGN="LEFT">  taken by send() under mtx, given back by the engine into free_</TD></TR>
       <TR><TD ALIGN="LEFT">sent_states: message_states_table, a word per tracked id, no lock</TD></TR>
@@ -72,7 +72,7 @@ digraph state {
       <TR><TD ALIGN="LEFT">far_: map id to record, for ids beyond the span of the ring</TD></TR>
       <TR><TD ALIGN="LEFT">due_lists_: lists of the records linked in order (due, id), the front of each is the next due</TD></TR>
       <TR><TD ALIGN="LEFT">refused_: map id to rec; refused_by_due_: set (due, id)</TD></TR>
-      <TR><TD ALIGN="LEFT">rasm_: map id to reassembly (data, bitmap, have, times)</TD></TR>
+      <TR><TD ALIGN="LEFT">rasm_: map id to reassembly (table of blocks, bitmap, have, times)</TD></TR>
       <TR><TD ALIGN="LEFT">expiry_: set (last progress + timeout, id)</TD></TR>
       <TR><TD ALIGN="LEFT">report_due_: set (due, id): progress reports of blocks</TD></TR>
       <TR><TD ALIGN="LEFT">unsent_, rasm_bytes_</TD></TR>

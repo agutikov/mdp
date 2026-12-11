@@ -40,7 +40,8 @@ one datagram; that bounds the message size:
 The bitmap has `block - 24` bytes: the datagram is the 20-byte header, the
 8-byte watermark word, the 8-byte incarnation word, the 8-byte id word of the
 entry and the bitmap. The largest message is `8 * (block - 24) * block` bytes; `max_message_size` may be
-set lower and defaults to it. The network MTU has to be at least
+set lower and defaults to it, and `memory_limit` lowers it when it cannot hold a
+message that large ([memory.md](memory.md)). The network MTU has to be at least
 `20 + block + 28` (IPv4 and UDP headers): 1 KiB blocks fit an MTU of 1500, 4 KiB
 and 8 KiB blocks need 9000 (at least 1072, 4144 and 8240 bytes). IP never
 fragments a datagram: one lost fragment would lose the whole datagram, and
@@ -102,7 +103,7 @@ A context that is told to stop with a timeout does not just go silent: that woul
 make a sender retry into a closed socket until its retry limit and report a
 timeout, an unknown outcome, for messages that may be delivered, and would let a
 confirmation lost on the last round end a delivered message as timed out. The
-sequence, in the owner's order:
+sequence:
 
 1. The stopping context refuses what is new and finishes what it has seen. A
    datagram from an address with no peer record gets no record and no reply. A
@@ -290,20 +291,21 @@ complete), and the watermark stays below the large message until all its blocks 
 confirmed; the messages after it are confirmed one by one, and
 `max_enqueued_packets` bounds how many ids may be sent beyond it.
 
-The receiver keeps a buffer of the announced size and the bitmap of the blocks
-present for every incomplete message, and reports its progress (the whole
+The receiver takes all the blocks of a message from its reassembly pool when the
+first one arrives, keeps the bitmap of those present, and reports its progress (the whole
 bitmap, one entry) at most once per `peer_heartbeat_delay` per message and after
 every `blocks_per_progress_report` new blocks. Blocks dropped for a limit keep
 their places in the sender's limit in flight until they are admitted or given up, so
 the sender's other messages to this receiver can wait with them. Before
-any buffer is allocated the announced size is compared with `max_message_size`
+any block is taken the announced size is compared with `max_message_size`
 (and so with the largest the block size carries), and the number and total memory
 of the incomplete messages (all peers together) with `max_incomplete_messages`
 and `max_reassembly_bytes`; blocks over a limit are dropped **unconfirmed** (the
 sender retransmits and is admitted when room appears) and counted. A block whose
 message size disagrees with the earlier blocks of its message is dropped and
 counted. `max_reassembly_bytes` defaults to four times the largest message size
-in effect.
+in effect, and is lowered to a sixteenth of `memory_limit` when that is less; a
+message for which the pool of that size has no blocks is dropped the same way.
 An incomplete message that got no new block for `reassembly_timeout` is
 released; the sender's retransmission starts it again, but blocks the sender
 already counts as confirmed are not sent again, so the message then ends as

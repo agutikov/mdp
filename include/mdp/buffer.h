@@ -9,8 +9,7 @@
  * std::vector holds elements, not raw data. All storage is obtained in the
  * constructors below, so that another allocation strategy can replace them in
  * one place: a buffer made from a std::pmr::memory_resource gives its bytes back
- * to it. A payload shared between several transmissions is held as
- * std::shared_ptr<const mdp::buffer>.
+ * to it.
  */
 
 #include <algorithm>

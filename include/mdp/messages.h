@@ -8,8 +8,8 @@
  * Messages are sent to peers with context::send() / send_batch(); each
  * (message, peer) pair gets its own id. A message is retransmitted until the
  * peer confirms it or the retry limit is reached; the peer's application gets
- * it at most once, and exactly once unless the sender reports a timeout or a
- * peer restart; a message the peer refused because it is closing was not delivered. A
+ * it at most once, and exactly once when it is delivered and the application
+ * goes on receiving; a message the peer refused because it is closing was not delivered. A
  * message of up to config::max_message_size bytes is accepted; one that does not
  * fit a block (config::block_size) is sent as blocks and delivered whole.
  * What a message went through is reported by events (context::poll_events())
@@ -31,8 +31,10 @@ namespace mdp {
 enum class send_status
 {
     ok,                   // queued; `id` is valid
-    queue_full,           // config::max_enqueued_messages messages already wait for this peer; try again later
-    message_too_large,    // larger than config::max_message_size
+    queue_full,           // no room now: config::max_enqueued_messages already wait for this peer, or the memory of the
+                          // context has no slot or blocks for it; try again later
+    message_too_large,    // never admitted: above config::max_message_size or above what one peer can hold of the send
+                          // memory (statistics memory.max_send_message_size)
     empty_message,        // zero-length payloads are not supported
     unknown_peer,         // no such peer id
     peer_blacklisted,     // the peer is blacklisted (context::blacklist())

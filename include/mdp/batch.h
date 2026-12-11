@@ -1,7 +1,7 @@
 #pragma once
 
 /*
- * The batch calls: messages of one datagram, many to a call, written and read in the library's own memory.
+ * The batch calls: many messages to a call, written and read in the library's own memory.
  *
  *   sending     context::open_sender(peer) gives a batch_sender: claim() slots, write the messages into them,
  *               commit() them, learn from completed() how they ended.
@@ -9,10 +9,10 @@
  *               release() them in the order they were taken.
  *
  * They are beside the calls of mdp/context.h, on the same context and the same peers, and none of the two is the
- * default: docs/api.md says what each costs and when which.
+ * default: docs/api.md compares them.
  *
  * Sending
- *   A slot is capacity() bytes (config::block_size): a message of this interface is one datagram. claim(want)
+ *   A slot is capacity() bytes (config::block_size): a message sent through slots is one datagram. claim(want)
  *   makes the sender hold up to `want` free slots and returns them, oldest first; those claimed before and not
  *   committed are among them. commit(n) sends the first n slots held, send_slot::size bytes each; their ids are
  *   consecutive. Ids are given at commit: send() and commit() draw from one sequence per peer in the order of the

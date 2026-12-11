@@ -141,8 +141,7 @@ use of each part now and at the most, and the refusals of each.
 ## Cost
 
 A context writes its region when it is made, and the memory stays resident from then on: the resident size of a
-process with a context of the default limit is above 1 GiB, whatever it sends. The time it takes is
-`stats.memory.start_ns`, read from the context; on the development host `mmap` with `MAP_POPULATE` of 1 GiB took 58 to
-83 ms, 4 GiB 300 ms, 8 GiB 780 ms (`tests/test_memory_plan.cc` prints the figure of the default limit). A limit that
-the host cannot back with free memory fails in the constructor (`std::system_error` from `mmap`) or, when the host
-overcommits, later; locking the memory (`mlock`) is the application's.
+process with a context of the default limit is above 1 GiB, whatever it sends. The time the writing takes is
+`stats.memory.start_ns`. A limit that the host cannot back with free memory fails in the constructor
+(`std::system_error` from `mmap`) or, when the host overcommits, later; locking the memory (`mlock`) is the
+application's.

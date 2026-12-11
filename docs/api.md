@@ -1,6 +1,6 @@
 # Library API
 
-Describes what the library does today. Headers: `include/mdp/context.h`
+Headers: `include/mdp/context.h`
 (entry point), `include/mdp/batch.h` (the batch calls), `include/mdp/config.h`,
 `include/mdp/messages.h`, `include/mdp/stats.h`; the comments in them are the reference. Configuration
 keys: [config-keys.md](config-keys.md). Statistics: [statistics.md](statistics.md).
@@ -8,27 +8,13 @@ keys: [config-keys.md](config-keys.md). Statistics: [statistics.md](statistics.m
 **IPv4 only.** Addresses and peers are IPv4 UDP endpoints; a context refuses an
 IPv6 listen address.
 
-## What is final and what is not
-
-| Area | State |
-| --- | --- |
-| `context`, `start`, `stop` (`stop(timeout)` runs the stop sequence, see Stopping), `stats_snapshot`, errors, logging | complete |
-| `connect`, `disconnect`, `blacklist`, `peers(active\|connected\|all)`, `peer` | complete; an unpinned, idle peer silent for `peer_heartbeat_timeout` is evicted and `config::on_peer_evicted` is called |
-| `incarnation`, `reset_peer`, `config::on_peer_restarted` | complete: a peer that starts again on the same address is recognised, see Peers |
-| `send`, `send_batch` | complete: one copy of the payload into library storage, one id per (message, peer) |
-| `receive` | complete; messages arrive from all peers in arrival order, each once |
-| `open_sender`, `open_receiver` (`mdp/batch.h`, [The batch calls](#the-batch-calls)) | complete: sending, messages of one datagram; receiving, views of every message |
-| `poll_events` | `delivered`, `timeout`, `peer_restarted`, `refused_by_peer`, `datagram_exceeds_mtu` are produced |
-| `message_state`, `message_states` | all states are reported |
-| `config::from_string`, `from_dict`, `to_string` | complete; two keys are still `reserved` (see config-keys.md) |
-| `config::filter` (packet filter hook), `mdp::loss_filter` (`mdp/filter.h`) | complete: seeded drop, duplicate, delay, reorder and single-bit corruption on both directions, scripted faults by position and outages, off by default |
-
 ## Behaviour of the data path
 
 A message may be up to `max_message_size` bytes: by default the most the block
 size carries, `8 * (block_size - 24) * block_size` (7.8 MiB with the default 1 KiB
 blocks, 127.2 MiB with 4 KiB, 510.5 MiB with 8 KiB; a lower value can be
-configured). One that does not fit a block (`block_size`: 1 KiB, 4 KiB or 8 KiB;
+configured), and it is at most about a sixteenth of `memory_limit` (just under 64 MiB
+at the default of 1 GiB; [memory.md](memory.md)). One that does not fit a block (`block_size`: 1 KiB, 4 KiB or 8 KiB;
 a datagram is the 20-byte header plus at most one block, so the MTU must be at
 least `block_size + 48`: 1500 for 1 KiB, 9000 for 4 KiB and 8 KiB; see "Datagram
 size and the MTU") is sent as
@@ -190,7 +176,9 @@ the statistics carry the first as `socket.max_datagram_on_wire`).
 ## Peers
 
 A peer is a remote address. `connect()` creates it if needed and pins it;
-a datagram from an unknown address creates an unpinned peer. `peers(active)`
+a datagram from an unknown address creates an unpinned peer while fewer than `max_peers` exist. A peer that is not
+pinned, not blacklisted and has nothing held for it or from it is evicted after `peer_heartbeat_timeout` of silence
+(`config::on_peer_evicted`). `peers(active)`
 lists peers a datagram arrived from within `peer_heartbeat_timeout`;
 `peers(connected)` the pinned ones; `peers(all)` every record, blacklisted ones
 included. `blacklist(address)` makes the context drop the datagrams of that
@@ -224,7 +212,7 @@ recognised until the old state is evicted (warned, `stale_incarnation`).
 
 ## Sending and receiving
 
-`send(peer, payload)` takes `std::span<const std::byte>` and copies the payload and returns `{peer, id, status}`; the
+`send(peer, payload)` takes `std::span<const std::byte>`, copies the payload and returns `{peer, id, status}`; the
 engine transmits it later. Ids to one peer are 1, 2, 3, ... in the order
 of the calls (calls from several threads are serialised per peer). A message to
 several peers (`send(span<peer_id>, payload)`, `send_batch`) gets an independent id
@@ -241,7 +229,8 @@ message out of the library's memory (out of its blocks, for a larger message), w
 context; the copy is counted (`copies.out_bytes`).
 
 `receive(out, max, timeout)` and `poll_events(out, max, timeout)` append to a
-vector; with timeout 0 they only look, otherwise they wait for the first item.
+vector; with timeout 0 they only look, otherwise they wait for the first item. Received messages come from all peers
+in arrival order, each once.
 Both queues are bounded (`max_rx_queue` for received messages, `max_pending_events`);
 a full delivery queue makes the library drop data packets unconfirmed (the sender
 retransmits; confirmations are held back long before, `confirmation_hold_percent`), a full
@@ -266,8 +255,8 @@ same way.
 ## The batch calls
 
 Beside `send()`, `receive()` and `poll_events()`, on the same context, the same peers
-and the same wire, are calls that move many messages at a time without copying or
-allocating for any of them (`mdp/batch.h`, whose comments are the reference). Neither
+and the same wire, are calls that move many messages at a time, written and read in the
+library's memory, with no allocation for any of them (`mdp/batch.h`, whose comments are the reference). Neither
 set is the default: the single calls take any size and hand the application buffers of
 its own; the batch calls send messages that are written into the library's memory, and
 hand out received messages as views of it, for a message of one datagram (`claim()`) and for
@@ -389,10 +378,10 @@ is `std::invalid_argument` from the constructor). They change speed and memory,
 never what is delivered. The keys that choose between ways of doing the same work are
 described together in [options.md](options.md). With $B$ = `block_size`:
 
-- `receive_slots`: the datagrams one receive call takes. Memory, allocated by the
-  constructor: $N_{rx} (B + 20 + 96)$ bytes on x86-64 (about 1.1 MiB at the default
-  with 1 KiB blocks, 519 MiB at 65536 slots of 8 KiB); a slot is not written before
-  a datagram lands in it.
+- `receive_slots`: the messages one receive call takes. Memory, allocated and written by
+  the constructor, on x86-64: with `receive_coalescing` (the default) $\min(N_{rx}, 64)$
+  slots of 65535 + 96 bytes (about 4 MiB); without it $N_{rx} (B + 20 + 96)$ bytes
+  (about 1.1 MiB at 1024 slots of 1 KiB blocks, 519 MiB at 65536 slots of 8 KiB).
 - `send_slots`: the datagrams the engine prepares in one round and hands to
   `sendmmsg` (in several calls above 1024). Memory, allocated by the constructor:
   $N_{tx} (B + 20 + 208) + B + 20$ bytes (about 2.4 MiB at the default with 1 KiB
