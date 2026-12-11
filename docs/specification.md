@@ -123,3 +123,5 @@ wire; empty messages; message ids beyond $2^{53}$ per peer; kernel bypass and ot
   mostly under a sanitizer.
 - `stop-sequence-flaky`: `stop_sequence` has also failed under AddressSanitizer with `stop()` returning false; whether
   the cause is the one above is not established.
+- `sender-loop`: a `sendmmsg()` that fails with `EAGAIN`, `EINTR` or `ECONNREFUSED` is retried at once, without back-off
+  or limit; while that repeats, the context receives and sends nothing. Found by reading the code, never reproduced.
