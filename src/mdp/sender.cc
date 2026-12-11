@@ -795,7 +795,7 @@ void sstate_unpin(sender_state& sstate)
 
 // The closing notices of the round have been given to the kernel, or dropped by the packet filter as a network would: their
 // peers have been told.
-void sstate_mark_told(sender_state& sstate)
+void sstate_mark_told(const sender_state& sstate)
 {
     for (size_t i = 0; i < sstate.msg_count; i++) {
         if (sstate.tags[i].cls == wire::pkt_class::closing) {
